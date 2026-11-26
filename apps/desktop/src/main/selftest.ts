@@ -400,6 +400,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
 
   await phase3a(ctx, t, check);
   await phaseAttach(ctx, t, check, llm);
+  await phaseMemory(ctx, t, check, llm);
 
   // ── 日誌：有寫；沒有 Key、沒有對話內容（08 §3） ──
   await wait(1_000);
@@ -784,6 +785,59 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
   );
 
   fs.rmSync(dir, { recursive: true, force: true });
+  for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
+  await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+}
+
+/** 3b-1：長期記憶（07 §6）。假模型指定呼叫 updateWorkingMemory；設定頁的讀取、修改、清除 */
+async function phaseMemory(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  const created = new Set<string>();
+  const empty = await t.call<string>('memory.get()');
+  const remember = `TOOLCALLS ${JSON.stringify([{ name: 'updateWorkingMemory', args: { memory: '- 住台北\n- 偏好簡短回答' } }])}`;
+  const s1 = await t.send(remember);
+  created.add(s1.threadId);
+  const ev1 = await t.untilFinish(s1.runId);
+  const stored = await t.call<string>('memory.get()');
+  // 新的對話：指示裡附上記住的事，不是 Mastra 的英文規則
+  await t.call('threads.setCurrent(null)');
+  const s2 = await t.send('今天天氣如何？');
+  created.add(s2.threadId);
+  await t.untilFinish(s2.runId);
+  const sys = JSON.stringify(
+    (llm.requests.filter((x) => x.body.stream).at(-1)?.body.messages as { role: string }[]).filter(
+      (m) => m.role === 'system',
+    ),
+  );
+  check(
+    '3b-1. 長期記憶：模型記下來，新的對話看得到；指示是我們的（不是 Mastra 的英文規則）',
+    empty === '' &&
+      fin(ev1) === 'complete' &&
+      ev1.some((e) => e.type === 'toolCall' && e.toolName === 'updateWorkingMemory') &&
+      stored === '- 住台北\n- 偏好簡短回答' &&
+      sys.includes('你記得的事') &&
+      sys.includes('住台北') &&
+      !sys.includes('WORKING_MEMORY_SYSTEM_INSTRUCTION'),
+    { 一開始: empty, 記住: stored, 指示有記憶: sys.includes('住台北') },
+  );
+
+  // 設定頁：修改、清除、太長
+  await t.call(`memory.update(${JSON.stringify('- 手動寫的')})`);
+  const edited = await t.call<string>('memory.get()');
+  const tooLong = await t.callErr(`memory.update(${JSON.stringify('x'.repeat(20_001))})`);
+  await t.call(`memory.update('')`);
+  const cleared = await t.call<string>('memory.get()');
+  await wait(300);
+  const logs = ['main.log', 'agent.log'].map((x) => fs.readFileSync(path.join(ctx.logsDir, x), 'utf8')).join('');
+  check(
+    '3b-1. 長期記憶：設定頁可以修改、清除；太長會擋下；日誌裡沒有記憶內容',
+    edited === '- 手動寫的' &&
+      /最多/.test(tooLong) &&
+      cleared === '' &&
+      !logs.includes('住台北') &&
+      !logs.includes('手動寫的'),
+    { 修改後: edited, 太長: tooLong, 清除後: cleared },
+  );
   for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
   await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
 }

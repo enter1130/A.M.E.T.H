@@ -37,6 +37,22 @@ import { classifyError, maskSecrets } from './errors.js';
 import type { MainBridge } from './main-bridge.js';
 import { Translator } from './translate.js';
 
+/** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
+export const MEMORY_MAX_CHARS = 20_000;
+
+/**
+ * 長期記憶（07 §6、09 §7 3b 決定 ①）：儲存和 updateWorkingMemory 工具用 Mastra 的，
+ * 但每次附上的指示換成我們自己的——Mastra 預設是約 2,100 字的英文規則和英文範本（05「三層」：指示只放事實）
+ */
+class AssistantMemory extends Memory {
+  protected override getWorkingMemoryToolInstruction({ data }: { data: string | null }): string {
+    return [
+      `你記得的事（這個使用者的長期記憶）：\n${data?.trim() || '（還沒有）'}`,
+      '使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。',
+    ].join('\n');
+  }
+}
+
 /** 常用的提供者放最上面（06 §4） */
 export const POPULAR = ['openai', 'anthropic', 'google', 'openrouter'] as const;
 
@@ -279,17 +295,21 @@ type DbMessage = {
 };
 
 export class MastraService {
-  readonly memory: Memory;
+  readonly memory: AssistantMemory;
   private readonly debugTools: boolean;
 
   constructor(o: ServiceOptions) {
     fs.mkdirSync(o.dataDir, { recursive: true });
     // libsql 的檔案路徑用正斜線（技術驗證 #8）
     const url = 'file:' + path.join(o.dataDir, 'assistant.db').replace(/\\/g, '/');
-    this.memory = new Memory({
+    this.memory = new AssistantMemory({
       storage: new LibSQLStore({ id: 'assistant', url }),
-      // emitEvent：「結束」會等標題存好才送出，畫面在結束後重讀清單就有標題（spikes/10）
-      options: { generateTitle: { emitEvent: true, instructions: TITLE_INSTRUCTIONS } },
+      options: {
+        // emitEvent：「結束」會等標題存好才送出，畫面在結束後重讀清單就有標題（spikes/10）
+        generateTitle: { emitEvent: true, instructions: TITLE_INSTRUCTIONS },
+        // 長期記憶：每個個人檔案（resourceId）一份，所有對話共用；不用範本，就是一段中文條列
+        workingMemory: { enabled: true, scope: 'resource', template: '' },
+      },
     });
     this.debugTools = !!o.debugTools;
   }
@@ -505,6 +525,18 @@ export class MastraService {
         model: meta.model ?? args.llm.model,
       },
     });
+  }
+
+  // ---- 長期記憶（07 §6.2）：設定頁查看、修改、清除；作用在送出請求那個個人檔案 ----
+
+  async getMemory(resourceId: string): Promise<string> {
+    // 記憶的範圍是個人檔案（resource），對話 ID 不影響，Mastra 的參數一定要給所以給空字串
+    return ((await this.memory.getWorkingMemory({ threadId: '', resourceId })) ?? '').trim();
+  }
+
+  async updateMemory(resourceId: string, text: string): Promise<void> {
+    if (text.length > MEMORY_MAX_CHARS) throw new Error(`記憶最多 ${MEMORY_MAX_CHARS.toLocaleString()} 個字`);
+    await this.memory.updateWorkingMemory({ threadId: '', resourceId, workingMemory: text.trim() });
   }
 
   // ---- 對話紀錄（03 §2.3） ----

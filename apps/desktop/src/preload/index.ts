@@ -37,6 +37,10 @@ const api: AppApi = {
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
     respondApproval: (toolCallId, decision) => invoke('chat.respondApproval', { toolCallId, decision }),
   },
+  memory: {
+    get: () => invoke('memory.get'),
+    update: (text) => invoke('memory.update', text),
+  },
   folders: {
     list: () => invoke('folders.list'),
     // 參數只有開發和自動測試時 Main 才接受（畫面測試操作不了系統的選擇資料夾視窗）

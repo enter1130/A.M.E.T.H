@@ -199,6 +199,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         title: String(a?.title ?? ''),
       });
     },
+    // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
+    'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
+    'memory.update': (text) => {
+      if (typeof text !== 'string') throw new UserError('記憶的內容不正確');
+      return host.request('memory.update', { resourceId: resourceId(), text });
+    },
     'threads.getCurrent': () => cfg.currentThread,
     'threads.setCurrent': (threadId) => setCurrent(typeof threadId === 'string' && threadId ? threadId : null),
 

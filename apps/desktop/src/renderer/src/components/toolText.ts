@@ -3,6 +3,7 @@
 
 export const TOOL_LABELS: Record<string, string> = {
   getAuthorizedFolders: '查看授權資料夾',
+  updateWorkingMemory: '更新記憶',
   listFolder: '列出資料夾',
   searchFiles: '搜尋檔案',
   readFile: '讀取檔案',

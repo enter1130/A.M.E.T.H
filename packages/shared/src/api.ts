@@ -79,6 +79,11 @@ export interface AppApi {
     test(providerId: string): Promise<ProviderTestResult>;
     catalog(): Promise<CatalogProvider[]>;
   };
+  /** 長期記憶（07 §6.2）：目前個人檔案的記憶，一段文字；清除就是存成空白 */
+  memory: {
+    get(): Promise<string>;
+    update(text: string): Promise<void>;
+  };
   profiles: {
     getCurrent(): Promise<Profile>;
     update(update: ProfileUpdate): Promise<void>;
@@ -119,6 +124,8 @@ export const RENDERER_FUNCTIONS = [
   'providers.setModel',
   'providers.test',
   'providers.catalog',
+  'memory.get',
+  'memory.update',
   'profiles.getCurrent',
   'profiles.update',
   'app.info',

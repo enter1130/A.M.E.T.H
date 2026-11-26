@@ -133,6 +133,12 @@ export const IcFile = () => (
     <path d="M14 3v5h5" />
   </S>
 );
+/** 長期記憶（UI-03） */
+export const IcMemory = () => (
+  <S>
+    <path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5" />
+  </S>
+);
 export const IcFolder = () => (
   <S>
     <path d="M3 7h6l2 2h10v10H3z" />

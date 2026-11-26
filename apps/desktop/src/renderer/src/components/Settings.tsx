@@ -1,14 +1,16 @@
-// 設定頁（10 §4、§4.2）：第 2 階段只有外框＋「模型」「LLM 提供者」兩頁，其他分類在第 4 階段
+// 設定頁（10 §4、§4.2）：模型、授權資料夾、長期記憶、LLM 提供者；其他分類在之後的階段
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcBulb, IcChev, IcFolder, IcGear, IcImage, IcModel, IcProviders } from './icons';
+import { IcBack, IcBulb, IcChev, IcFolder, IcGear, IcImage, IcMemory, IcModel, IcProviders } from './icons';
+import { MemoryPage } from './Memory';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
 
 const DESC = {
   model: '這個個人檔案對話時用的模型。',
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
+  memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
   providers: 'API Key 和連線，所有個人檔案共用。',
 };
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
@@ -16,7 +18,7 @@ const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  const go = (cat: 'model' | 'folders' | 'providers', edit?: string | 'new') =>
+  const go = (cat: 'model' | 'folders' | 'memory' | 'providers', edit?: string | 'new') =>
     s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
@@ -45,6 +47,10 @@ export function Settings({ s }: { s: AppState }) {
           <IcFolder />
           授權資料夾
         </button>
+        <button className={'item' + (v.cat === 'memory' ? ' on' : '')} onClick={() => go('memory')}>
+          <IcMemory />
+          長期記憶
+        </button>
         <div className="sep" />
         <button className={'item' + (v.cat === 'providers' ? ' on' : '')} onClick={() => go('providers')}>
           <IcProviders />
@@ -70,6 +76,14 @@ export function Settings({ s }: { s: AppState }) {
             <h3>授權資料夾</h3>
             <p className="hint">{DESC.folders}</p>
             <FolderList />
+          </>
+        )}
+        {v.cat === 'memory' && (
+          <>
+            {back}
+            <h3>長期記憶</h3>
+            <p className="hint">{DESC.memory}</p>
+            <MemoryPage s={s} />
           </>
         )}
         {v.cat === 'providers' && !v.edit && (

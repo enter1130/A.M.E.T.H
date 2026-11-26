@@ -72,6 +72,13 @@ const handlers: Record<string, Handler> = {
   },
   'providers.test': (args) => svc.testProvider((args as { llm: LlmConfig }).llm),
   'providers.catalog': () => svc.catalog(),
+  // 長期記憶（07 §6.2）
+  'memory.get': (args) => svc.getMemory(need((args as WithResource)?.resourceId, 'resourceId')),
+  'memory.update': (args) => {
+    const a = args as WithResource & { text?: unknown };
+    if (typeof a?.text !== 'string') throw new Error('記憶的內容不正確');
+    return svc.updateMemory(need(a.resourceId, 'resourceId'), a.text);
+  },
 };
 
 // 測試用的功能：只有 Main 用 AGENT_DEBUG=1 啟動時才有（開發和自動測試用；正式版沒有）

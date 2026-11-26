@@ -79,7 +79,7 @@ export interface AnswerNote {
 }
 
 export type View =
-  { page: 'chat' } | { page: 'settings'; cat: 'model' | 'folders' | 'providers'; edit?: string | 'new' };
+  { page: 'chat' } | { page: 'settings'; cat: 'model' | 'folders' | 'memory' | 'providers'; edit?: string | 'new' };
 
 export function useAppState() {
   const [status, setStatus] = useState<AgentStatus>('restarting');

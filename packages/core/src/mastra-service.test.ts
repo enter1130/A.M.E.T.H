@@ -396,3 +396,37 @@ describe('側欄的回答開頭拿掉數學寫法（2026-11-26）', () => {
     expect(withoutMath(String.raw`舊的開頭 $\rightarrow$ 也處理`)).toBe('舊的開頭 也處理');
   });
 });
+
+describe('長期記憶（3b-1，07 §6）', () => {
+  const sysOf = () =>
+    JSON.stringify(
+      (llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as { role: string }[]).filter(
+        (m) => m.role === 'system',
+      ),
+    );
+
+  it('模型用 updateWorkingMemory 記下來：同一個個人檔案的新對話看得到，別的個人檔案看不到；指示不是 Mastra 的英文規則', async () => {
+    const { send } = makeQueue();
+    const remember = `TOOLCALLS ${JSON.stringify([{ name: 'updateWorkingMemory', args: { memory: '- 住台北\n- 偏好簡短回答' } }])}`;
+    await send(remember, { resourceId: 'mem-a' } as Partial<AgentChatSendArgs>);
+    expect(await svc.getMemory('mem-a')).toBe('- 住台北\n- 偏好簡短回答');
+
+    await send('今天天氣如何？', { resourceId: 'mem-a' } as Partial<AgentChatSendArgs>);
+    expect(sysOf()).toContain('你記得的事');
+    expect(sysOf()).toContain('住台北');
+    expect(sysOf()).not.toContain('WORKING_MEMORY_SYSTEM_INSTRUCTION');
+    expect(sysOf()).not.toContain('First Name');
+
+    await send('今天天氣如何？', { resourceId: 'mem-b' } as Partial<AgentChatSendArgs>);
+    expect(sysOf()).not.toContain('住台北');
+    expect(await svc.getMemory('mem-b')).toBe('');
+  });
+
+  it('設定頁：修改、清除；太長不行', async () => {
+    await svc.updateMemory('mem-c', '- 手動寫的\n');
+    expect(await svc.getMemory('mem-c')).toBe('- 手動寫的');
+    await svc.updateMemory('mem-c', '');
+    expect(await svc.getMemory('mem-c')).toBe('');
+    await expect(svc.updateMemory('mem-c', 'x'.repeat(20_001))).rejects.toThrow('最多');
+  });
+});

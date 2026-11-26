@@ -25,3 +25,5 @@ spikes/13-gemma-template/chain-*.json
 spikes/13-gemma-template/chain-*.txt
 spikes/13-gemma-template/user-case-*
 spikes/13-gemma-template/completion-*.json
+# 瀏覽器自動化工具（Playwright MCP）產生的快照，不屬於專案
+.playwright-mcp/

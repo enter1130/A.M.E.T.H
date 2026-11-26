@@ -21,6 +21,8 @@ interface StoredProfile extends Profile {
   currentThread: string | null;
   /** 授權的資料夾（07 §3.3，每個個人檔案一份；真正的位置） */
   folders?: string[];
+  /** 啟用的 MCP 伺服器 ID（07 §7.2：伺服器共用，每個個人檔案用開關選） */
+  mcpServers?: string[];
 }
 interface ProfilesFile {
   currentId: string;
@@ -130,6 +132,34 @@ export class ConfigStore {
   removeFolder(folder: string): void {
     const p = this.current();
     p.folders = (p.folders ?? []).filter((x) => x !== folder);
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  // ---- MCP 伺服器的開關（07 §7.2）：作用在目前的個人檔案 ----
+
+  /** 個人檔案啟用的伺服器；沒給 ID 就是目前的個人檔案 */
+  mcpEnabled(profileId?: string): string[] {
+    const p = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    return [...(p?.mcpServers ?? [])];
+  }
+
+  setMcpEnabled(serverId: string, enabled: boolean): void {
+    const p = this.current();
+    const set = new Set(p.mcpServers ?? []);
+    if (enabled) set.add(serverId);
+    else set.delete(serverId);
+    p.mcpServers = [...set];
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  /** 所有個人檔案有啟用的伺服器（Agent 要連著這些，03 §3.8） */
+  mcpEnabledAnywhere(): Set<string> {
+    return new Set(this.profiles.profiles.flatMap((p) => p.mcpServers ?? []));
+  }
+
+  /** 刪除伺服器：所有個人檔案一起移除 */
+  removeMcpEverywhere(serverId: string): void {
+    for (const p of this.profiles.profiles) p.mcpServers = (p.mcpServers ?? []).filter((x) => x !== serverId);
     writeJson(this.f.profiles, this.profiles);
   }
 

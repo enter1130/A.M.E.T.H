@@ -7,6 +7,7 @@ import {
   type AgentStatus,
   type AppApi,
   type ChatEvent,
+  type McpStatus,
   type RendererFunction,
 } from '@projecta/shared';
 
@@ -36,6 +37,17 @@ const api: AppApi = {
     stop: (runId) => invoke('chat.stop', { runId }),
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
     respondApproval: (toolCallId, decision) => invoke('chat.respondApproval', { toolCallId, decision }),
+  },
+  mcp: {
+    list: () => invoke('mcp.list'),
+    parseJson: (text) => invoke('mcp.parseJson', text),
+    save: (input) => invoke('mcp.save', input),
+    delete: (serverId) => invoke('mcp.delete', serverId),
+    setEnabled: (serverId, enabled) => invoke('mcp.setEnabled', { serverId, enabled }),
+    setToolPermission: (serverId, tool, permission) => invoke('mcp.setToolPermission', { serverId, tool, permission }),
+    listTools: (serverId) => invoke('mcp.listTools', serverId),
+    reconnect: (serverId) => invoke('mcp.reconnect', serverId),
+    onStatusChanged: (handler) => subscribe<McpStatus>(CHANNELS.mcpStatus, handler),
   },
   memory: {
     get: () => invoke('memory.get'),

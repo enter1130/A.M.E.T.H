@@ -1,0 +1,114 @@
+// MCP 連線和工具（07 §7）：本機的假 MCP 伺服器（testing/fake-mcp-server.ts，用 Node 直接跑）
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { McpServerConfig, McpStatus } from '@projecta/shared';
+import { McpManager, type McpToolEnv } from './mcp.js';
+
+const FAKE = path.join(import.meta.dirname, 'testing', 'fake-mcp-server.ts');
+const server = (over: Partial<McpServerConfig> = {}): McpServerConfig => ({
+  id: 'mcp-1',
+  name: 'Fake',
+  type: 'local',
+  command: process.execPath,
+  args: [FAKE],
+  env: { FAKE_TOKEN: 'tok-SECRET-9' },
+  permissions: {},
+  ...over,
+});
+
+let mgr: McpManager;
+let statuses: McpStatus[];
+const until = async (f: () => boolean, ms = 20_000) => {
+  for (let t = 0; t < ms && !f(); t += 50) await new Promise((r) => setTimeout(r, 50));
+};
+const connected = (id = 'mcp-1') => until(() => statuses.some((s) => s.serverId === id && s.state !== 'connecting'));
+const env = (decision: 'allow' | 'deny' = 'allow') => {
+  const asked: string[] = [];
+  const e: McpToolEnv = {
+    signal: new AbortController().signal,
+    ask: async (a) => {
+      if (a.level !== 'safe') asked.push(a.toolName);
+      return a.level === 'safe' ? 'allow' : decision;
+    },
+    track: (_id, p) => p,
+  };
+  return { e, asked };
+};
+type Exec = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
+const ctx = { agent: { toolCallId: 'c1' } };
+
+afterEach(async () => {
+  await mgr?.closeAll();
+});
+
+describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
+  it('連線：連線中 → 已連線、2 個工具；工具名稱加上伺服器前綴；預設「詢問」', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server()]);
+    await connected();
+    expect(statuses.map((s) => s.state)).toEqual(['connecting', 'connected']);
+    expect(statuses.at(-1)?.toolCount).toBe(3);
+    expect(mgr.listTools('mcp-1').map((t) => [t.name, t.permission])).toEqual([
+      ['echo', 'ask'],
+      ['add', 'ask'],
+      ['slow', 'ask'],
+    ]);
+    expect(Object.keys(mgr.toolsFor(['mcp-1'], env().e))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
+  });
+
+  it('權限：詢問的先問、允許的不問、拒絕的不給；沒啟用的伺服器不給', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server({ permissions: { add: 'allow', echo: 'ask' } })]);
+    await connected();
+    const { e, asked } = env('allow');
+    const tools = mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>;
+    const echo = await tools.fake_echo!.execute({ text: '你好' }, ctx);
+    const add = await tools.fake_add!.execute({ a: 2, b: 3 }, ctx);
+    expect(asked).toEqual(['fake_echo']);
+    expect(JSON.stringify(echo)).toContain('echo: 你好');
+    expect(JSON.stringify(add)).toContain('5');
+    // 拒絕：使用者按拒絕時不執行
+    const denied = env('deny');
+    const r = await (mgr.toolsFor(['mcp-1'], denied.e) as Record<string, Exec>).fake_echo!.execute({ text: 'x' }, ctx);
+    expect(r).toEqual({ error: '使用者拒絕了這個操作，沒有執行' });
+    // 權限「拒絕」：不交給模型；只改權限不用重新連線
+    mgr.configure([server({ permissions: { add: 'deny' } })]);
+    expect(Object.keys(mgr.toolsFor(['mcp-1'], e))).toEqual(['fake_echo', 'fake_slow']);
+    expect(statuses.filter((s) => s.state === 'connecting').length).toBe(1);
+    // 這個個人檔案沒啟用
+    expect(mgr.toolsFor([], e)).toEqual({});
+  });
+
+  it('連不上：狀態「錯誤」，原因裡沒有機密；移除後狀態「關」', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server({ id: 'mcp-bad', name: '壞掉的', command: 'no-such-command-tok-SECRET-9', args: [] })]);
+    await connected('mcp-bad');
+    const bad = statuses.at(-1)!;
+    expect(bad.state).toBe('error');
+    expect(bad.error).toBeTruthy();
+    expect(bad.error).not.toContain('tok-SECRET-9');
+    mgr.configure([]);
+    expect(statuses.at(-1)).toEqual({ serverId: 'mcp-bad', state: 'off' });
+  });
+});
+
+describe('MCP 工具執行中按停止（05）', { timeout: 30_000 }, () => {
+  it('停止訊號傳給伺服器：5 秒的工具馬上結束', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server({ permissions: { slow: 'allow' } })]);
+    await connected();
+    const ac = new AbortController();
+    const e: McpToolEnv = { signal: ac.signal, ask: async () => 'allow', track: (_id, p) => p };
+    const slow = (mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>).fake_slow!;
+    const t0 = Date.now();
+    const p = slow.execute({}, ctx);
+    setTimeout(() => ac.abort(), 300);
+    const r = await p;
+    expect(Date.now() - t0).toBeLessThan(2500);
+    expect(JSON.stringify(r)).not.toContain('"done"');
+  });
+});

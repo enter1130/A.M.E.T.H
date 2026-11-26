@@ -22,6 +22,7 @@ import {
   RENDERER_FUNCTIONS,
   type AppInfo,
   type ChatEvent,
+  type McpStatus,
 } from '@projecta/shared';
 import { checkAccess, createLogger } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
@@ -29,6 +30,7 @@ import { attachmentsDir, THREAD_ID_RE } from './attachments.js';
 import { createHandlers } from './handlers.js';
 import { runSelftest } from './selftest.js';
 import { ConfigStore, UserError } from './store/config.js';
+import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
 
 // --selftest：自動測試；跑完會自己用 --selftest-restart 再開一次，檢查重開後還在
@@ -95,6 +97,20 @@ const broadcast = (channel: string, payload: unknown) => {
 };
 host.on('event', (e: ChatEvent) => broadcast(CHANNELS.chatEvent, e));
 host.on('status', (s) => broadcast(CHANNELS.agentStatus, s));
+
+// ---- MCP（07 §7.3、03 §3.8）：Agent 啟動時、設定改變時，把所有個人檔案有啟用的伺服器送給 Agent ----
+const mcpStatuses = new Map<string, McpStatus>();
+let configureMcp: () => Promise<void> = async () => {};
+host.on('mcpStatus', (s: McpStatus) => {
+  mcpStatuses.set(s.serverId, s);
+  broadcast(CHANNELS.mcpStatus, s);
+  if (s.state === 'error') log.warn('MCP 伺服器連線失敗'); // 不記名稱和原因（可能含路徑）
+});
+host.on('status', (s) => {
+  if (s === 'running')
+    void configureMcp().catch((e: unknown) => log.error('MCP 設定送不出去', { name: (e as Error)?.name }));
+  else mcpStatuses.clear();
+});
 
 // ---- 畫面送來的請求（03 §3.3） ----
 // 只接受自己 App 的頁面：開發時是 electron-vite 的網址，打包後是 out/renderer/index.html
@@ -186,9 +202,20 @@ app.whenReady().then(async () => {
   const clearedNames = cfg.markClearedSecrets(loaded.cleared);
   if (clearedNames.length) log.warn('API Key 解不開，已清除，需要重新輸入', { providers: clearedNames });
   if (loaded.unavailable) log.warn('目前無法使用系統的加密功能，機密暫時讀不到');
+  const mcp = new McpStore(userData, secrets);
+  configureMcp = async () => {
+    if (host.status !== 'running') return; // Agent 啟動後會再送一次
+    const ids = [...cfg.mcpEnabledAnywhere()].filter((id) => mcp.has(id));
+    for (const id of mcpStatuses.keys()) if (!ids.includes(id)) mcpStatuses.delete(id);
+    await host.request('mcp.configure', { servers: mcp.configs(ids) });
+  };
+  if (host.status === 'running') void configureMcp().catch(() => {});
   handlers = createHandlers({
     host,
     cfg,
+    mcp,
+    mcpStatus: (id) => mcpStatuses.get(id),
+    configureMcp: () => configureMcp(),
     log,
     userData,
     onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id),

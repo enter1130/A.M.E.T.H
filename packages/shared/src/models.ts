@@ -191,4 +191,6 @@ export interface AgentChatSendArgs {
   appDataDir: string;
   /** 附件（Main 檢查、複製好的；07 §4.5） */
   attachments?: { path: string; name: string; kind: AttachmentInfo['kind']; file: string }[];
+  /** 這個個人檔案啟用的 MCP 伺服器 ID（07 §7.3：Agent 只把這些伺服器的工具交給這次回答） */
+  mcpServers?: string[];
 }

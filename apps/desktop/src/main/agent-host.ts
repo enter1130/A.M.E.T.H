@@ -185,6 +185,9 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       if (e.type === 'finish') this.runs.delete(e.runId);
       else this.runs.set(e.runId, run);
       this.emit('event', e);
+    } else if (m.kind === 'mcpStatus') {
+      // MCP 伺服器狀態改變（03 §3.8）：不是回答事件，另外通知
+      this.emit('mcpStatus', m.status);
     } else if (m.kind === 'req') {
       // Agent 向 Main 發請求（03 §3.7）：只接受白名單裡的功能
       const reply = (r: IpcMessage) => {

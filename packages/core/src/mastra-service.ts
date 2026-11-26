@@ -35,6 +35,7 @@ import { createFileTools, MAX_CHARS, readText } from '@projecta/tools';
 import { ApprovalGate } from './approval.js';
 import { classifyError, maskSecrets } from './errors.js';
 import type { MainBridge } from './main-bridge.js';
+import type { McpManager } from './mcp.js';
 import { Translator } from './translate.js';
 
 /** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
@@ -340,7 +341,19 @@ export class MastraService {
     // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
-    const tools = createFileTools({
+    const track = <T>(toolCallId: string, p: Promise<T>): Promise<T> => {
+      const tracked = p.then((r) => {
+        realResults.set(toolCallId, r);
+        return r;
+      });
+      inflight.add(tracked);
+      tracked.then(
+        () => inflight.delete(tracked),
+        () => inflight.delete(tracked),
+      );
+      return tracked;
+    };
+    const fileTools = createFileTools({
       folders: args.folders ?? [],
       appDataDir: args.appDataDir,
       signal,
@@ -349,19 +362,17 @@ export class MastraService {
         if (!this.bridge) throw new Error('無法使用資源回收筒');
         await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
       },
-      track: (toolCallId, p) => {
-        const tracked = p.then((r) => {
-          realResults.set(toolCallId, r);
-          return r;
-        });
-        inflight.add(tracked);
-        tracked.then(
-          () => inflight.delete(tracked),
-          () => inflight.delete(tracked),
-        );
-        return tracked;
-      },
+      track,
     });
+    // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
+    const tools = {
+      ...fileTools,
+      ...(this.mcp?.toolsFor(args.mcpServers ?? [], {
+        signal,
+        ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+        track,
+      }) ?? {}),
+    };
     // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
     const stream = await this.agentFor(llm, tools).stream(input as never, {
@@ -408,6 +419,8 @@ export class MastraService {
 
   /** 確認（09 §7 決定 ③）：整個 Agent 一份，「一律允許」記在這裡 */
   readonly gate = new ApprovalGate();
+  /** MCP 伺服器的連線（agent-main 設定） */
+  mcp?: McpManager;
   /** 向 Main 發請求（agent-main 設定） */
   bridge?: MainBridge;
 

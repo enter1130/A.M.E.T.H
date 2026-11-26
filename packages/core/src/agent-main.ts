@@ -1,11 +1,12 @@
 // Agent 的進入點：在 Electron 的 utilityProcess 裡執行（Main 用 utilityProcess.fork 啟動）
 // 用 process.parentPort 跟 Main 收發訊息（docs/03 §3.1）；第 2 階段起用 Mastra 產生回答
-import type { AgentChatSendArgs, IpcMessage, LlmConfig } from '@projecta/shared';
+import type { AgentChatSendArgs, IpcMessage, LlmConfig, McpServerConfig } from '@projecta/shared';
 import { HEARTBEAT_FN } from '@projecta/shared';
 import { createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import { createMainBridge } from './main-bridge.js';
 import { buildUserInput, MastraService, type QueuedChatArgs } from './mastra-service.js';
+import { McpManager } from './mcp.js';
 import { createRouter, NO_REPLY, type Handler } from './router.js';
 
 const port = process.parentPort;
@@ -20,6 +21,8 @@ const svc = new MastraService({
   debugTools: process.env.AGENT_TEST_TOOLS === '1',
 });
 svc.bridge = bridge;
+// MCP 伺服器的狀態改變：送給 Main，Main 轉給設定頁（03 §3.8）；不記錯誤內容
+svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }));
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
 const chat = new ChatQueue<QueuedChatArgs>((event) => post({ kind: 'evt', event }), {
   runner: svc.runner,
@@ -72,6 +75,18 @@ const handlers: Record<string, Handler> = {
   },
   'providers.test': (args) => svc.testProvider((args as { llm: LlmConfig }).llm),
   'providers.catalog': () => svc.catalog(),
+  // MCP（07 §7.3、03 §3.8）：Main 給所有個人檔案有啟用的伺服器；連線在背景做，狀態用事件通知
+  'mcp.configure': (args) => {
+    const servers = (args as { servers?: McpServerConfig[] })?.servers;
+    if (!Array.isArray(servers)) throw new Error('MCP 設定不正確');
+    svc.mcp!.configure(servers);
+    return svc.mcp!.statuses();
+  },
+  'mcp.listTools': (args) => svc.mcp!.listTools(need((args as { serverId?: string })?.serverId, 'serverId')),
+  'mcp.reconnect': (args) => {
+    svc.mcp!.reconnect(need((args as { serverId?: string })?.serverId, 'serverId'));
+    return undefined;
+  },
   // 長期記憶（07 §6.2）
   'memory.get': (args) => svc.getMemory(need((args as WithResource)?.resourceId, 'resourceId')),
   'memory.update': (args) => {

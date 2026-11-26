@@ -14,6 +14,7 @@ import type {
   ThreadMessage,
   ThreadSummary,
 } from './models.js';
+import type { McpParseResult, McpPermission, McpServerInfo, McpServerInput, McpStatus, McpToolInfo } from './mcp.js';
 import { PRODUCT } from './product.js';
 
 /** Agent 的狀態（03 §5）：運作中、重新啟動中、無法啟動 */
@@ -79,6 +80,19 @@ export interface AppApi {
     test(providerId: string): Promise<ProviderTestResult>;
     catalog(): Promise<CatalogProvider[]>;
   };
+  /** MCP 伺服器（07 §7.5）：伺服器共用，開關作用在目前的個人檔案 */
+  mcp: {
+    list(): Promise<McpServerInfo[]>;
+    parseJson(text: string): Promise<McpParseResult>;
+    save(input: McpServerInput): Promise<string>;
+    delete(serverId: string): Promise<void>;
+    setEnabled(serverId: string, enabled: boolean): Promise<void>;
+    setToolPermission(serverId: string, tool: string, permission: McpPermission): Promise<void>;
+    listTools(serverId: string): Promise<McpToolInfo[]>;
+    /** 設定頁的「重新連線」 */
+    reconnect(serverId: string): Promise<void>;
+    onStatusChanged(handler: (status: McpStatus) => void): Unsubscribe;
+  };
   /** 長期記憶（07 §6.2）：目前個人檔案的記憶，一段文字；清除就是存成空白 */
   memory: {
     get(): Promise<string>;
@@ -124,6 +138,14 @@ export const RENDERER_FUNCTIONS = [
   'providers.setModel',
   'providers.test',
   'providers.catalog',
+  'mcp.list',
+  'mcp.parseJson',
+  'mcp.save',
+  'mcp.delete',
+  'mcp.setEnabled',
+  'mcp.setToolPermission',
+  'mcp.listTools',
+  'mcp.reconnect',
   'memory.get',
   'memory.update',
   'profiles.getCurrent',
@@ -144,6 +166,7 @@ export const CHANNELS = {
   chatEvent: 'chat:event',
   agentStatus: 'app:agentStatus',
   currentThread: 'threads:currentChanged',
+  mcpStatus: 'mcp:statusChanged',
 } as const;
 
 /** 畫面取得介面：不寫死名稱，從產品設定讀 */

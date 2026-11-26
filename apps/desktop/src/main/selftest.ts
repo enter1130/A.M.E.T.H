@@ -115,7 +115,7 @@ function tools({ host, win }: Ctx) {
     );
     await untilStatus('running', 20_000);
     await js(
-      `window.__ev = []; window.__cur = []; ${API}.chat.onEvent(e => window.__ev.push(e)); ${API}.threads.onCurrentChanged(id => window.__cur.push(id)); true`,
+      `window.__ev = []; window.__cur = []; window.__mcp = []; ${API}.chat.onEvent(e => window.__ev.push(e)); ${API}.threads.onCurrentChanged(id => window.__cur.push(id)); ${API}.mcp.onStatusChanged(s => window.__mcp.push(s)); true`,
     );
   };
   return { js, call, callErr, untilStatus, eventsOf, untilFinish, send, ready };
@@ -142,6 +142,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'threads.onCurrentChanged',
     'app.onAgentStatus',
     'app.pathForFile',
+    'mcp.onStatusChanged',
   ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',
@@ -168,7 +169,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   check('3a. PDF 讀得到文字（unpdf）', !!sp.pdf?.ok && sp.pdf.text === 'Hello PDF 12345', sp.pdf);
   check(
     '3a. MCP 連得上、工具能用（@mastra/mcp＋本機假伺服器）',
-    !!sp.mcp?.ok && (sp.mcp.tools?.length ?? 0) === 2 && !!sp.mcp.chunks?.some((c) => c.type === 'tool-result'),
+    !!sp.mcp?.ok && (sp.mcp.tools?.length ?? 0) === 3 && !!sp.mcp.chunks?.some((c) => c.type === 'tool-result'),
     sp.mcp,
   );
 
@@ -401,6 +402,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   await phase3a(ctx, t, check);
   await phaseAttach(ctx, t, check, llm);
   await phaseMemory(ctx, t, check, llm);
+  await phaseMcp(ctx, t, check, llm);
 
   // ── 日誌：有寫；沒有 Key、沒有對話內容（08 §3） ──
   await wait(1_000);
@@ -839,6 +841,153 @@ async function phaseMemory(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
     { 修改後: edited, 太長: tooLong, 清除後: cleared },
   );
   for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
+  await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+}
+
+/**
+ * 3b-2：MCP（07 §7）。用 App 自己的執行檔跑測試用 MCP 伺服器（out/main/fake-mcp.js，ELECTRON_RUN_AS_NODE）；
+ * 新增、連線狀態、機密不外洩、工具權限（詢問／允許／拒絕）、個人檔案的開關、連不上、重新連線、刪除
+ */
+async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
+  const SECRET = 'SELFTEST-MCP-SECRET-55';
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  const created = new Set<string>();
+  const statusOf = (id: string) =>
+    t.js<{ state: string; toolCount?: number; error?: string } | undefined>(
+      `window.__mcp.filter(s => s.serverId === ${JSON.stringify(id)}).at(-1)`,
+    );
+  const untilState = async (id: string, states: string[], ms = 30_000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      const s = await statusOf(id);
+      if (s && states.includes(s.state)) return s;
+      await wait(100);
+    }
+    return statusOf(id);
+  };
+  const lastTools = () =>
+    (
+      (llm.requests.filter((x) => x.body.stream).at(-1)?.body.tools as { function: { name: string } }[] | undefined) ??
+      []
+    ).map((x) => x.function.name);
+  const script = (calls: { name: string; args: unknown }[]) => `TOOLCALLS ${JSON.stringify(calls)}`;
+  const runWith = async (text: string, decide: 'allow' | 'deny') => {
+    await t.call('threads.setCurrent(null)');
+    const s = await t.send(text);
+    created.add(s.threadId);
+    const answered = new Set<string>();
+    const t0 = Date.now();
+    for (;;) {
+      const ev = await t.eventsOf(s.runId);
+      if (ev.some((e) => e.type === 'finish') || Date.now() - t0 > 30_000) return ev;
+      for (const e of ev)
+        if (e.type === 'approvalRequired' && !answered.has(e.toolCallId)) {
+          answered.add(e.toolCallId);
+          await t.call(`chat.respondApproval(${JSON.stringify(e.toolCallId)}, ${JSON.stringify(decide)})`);
+        }
+      await wait(80);
+    }
+  };
+
+  // 貼上 JSON：畫面只拿到機密的名稱
+  const parsed = await t.call<{ ok: boolean; servers?: { name: string; secretNames: string[] }[] }>(
+    `mcp.parseJson(${JSON.stringify(JSON.stringify({ mcpServers: { fake: { command: 'node', args: ['x.js'], env: { TOKEN: SECRET } } } }))})`,
+  );
+  // 新增：自動在目前的個人檔案啟用並連線
+  const id = await t.call<string>(
+    `mcp.save(${JSON.stringify({
+      name: 'Fake',
+      type: 'local',
+      command: process.execPath,
+      args: [path.join(import.meta.dirname, 'fake-mcp.js')],
+      secrets: { ELECTRON_RUN_AS_NODE: '1', FAKE_TOKEN: SECRET },
+    })})`,
+  );
+  const st = await untilState(id, ['connected', 'error']);
+  const list =
+    await t.call<{ id: string; enabled: boolean; secretNames: string[]; status: { state: string } }[]>('mcp.list()');
+  const tools = await t.call<{ name: string; permission: string }[]>(`mcp.listTools(${JSON.stringify(id)})`);
+  check(
+    '3b-2. MCP：貼上 JSON 只回機密名稱；新增後自動啟用、連線、3 個工具（預設詢問）；清單和 mcp.json 沒有機密',
+    parsed.ok &&
+      JSON.stringify(parsed.servers?.[0]?.secretNames) === '["TOKEN"]' &&
+      !JSON.stringify(parsed).includes(SECRET) &&
+      st?.state === 'connected' &&
+      st.toolCount === 3 &&
+      list[0]?.enabled === true &&
+      !JSON.stringify(list).includes(SECRET) &&
+      !fs.readFileSync(path.join(ctx.userData, 'mcp.json'), 'utf8').includes(SECRET) &&
+      JSON.stringify(tools.map((x) => [x.name, x.permission])) === '[["echo","ask"],["add","ask"],["slow","ask"]]',
+    { 狀態: st, 工具: tools.map((x) => x.name) },
+  );
+
+  // 詢問：跳確認卡，允許後執行；允許：不問
+  const ev1 = await runWith(script([{ name: 'fake_echo', args: { text: '你好' } }]), 'allow');
+  const toolsSent = lastTools();
+  await t.call(`mcp.setToolPermission(${JSON.stringify(id)}, 'add', 'allow')`);
+  const ev2 = await runWith(script([{ name: 'fake_add', args: { a: 2, b: 3 } }]), 'deny');
+  const res = (ev: ChatEvent[]) =>
+    JSON.stringify(ev.filter((e) => e.type === 'toolResult').map((e) => (e.type === 'toolResult' ? e.result : null)));
+  check(
+    '3b-2. MCP 工具：交給模型（伺服器前綴）；「詢問」先跳確認卡、允許後執行；「允許」不問',
+    toolsSent.includes('fake_echo') &&
+      toolsSent.includes('fake_add') &&
+      ev1.some((e) => e.type === 'approvalRequired') &&
+      res(ev1).includes('echo: 你好') &&
+      !ev2.some((e) => e.type === 'approvalRequired') &&
+      res(ev2).includes('5'),
+    {
+      給模型的工具: toolsSent.filter((n) => n.startsWith('fake')),
+      結果1: res(ev1).slice(0, 80),
+      結果2: res(ev2).slice(0, 80),
+    },
+  );
+
+  // 拒絕：模型看不到；關掉這個個人檔案的開關：工具都不給、狀態「關」
+  await t.call(`mcp.setToolPermission(${JSON.stringify(id)}, 'echo', 'deny')`);
+  await runWith('你好', 'deny');
+  const afterDeny = lastTools();
+  await t.call(`mcp.setEnabled(${JSON.stringify(id)}, false)`);
+  const off = await untilState(id, ['off']);
+  await runWith('你好', 'deny');
+  const afterOff = lastTools();
+  check(
+    '3b-2. MCP：「拒絕」的工具模型看不到；關掉開關後工具都不給、狀態「關」',
+    !afterDeny.includes('fake_echo') &&
+      afterDeny.includes('fake_add') &&
+      !afterOff.some((n) => n.startsWith('fake')) &&
+      off?.state === 'off',
+    { 拒絕後: afterDeny.filter((n) => n.startsWith('fake')), 關掉後: afterOff.filter((n) => n.startsWith('fake')) },
+  );
+
+  // 重新打開、重新連線；連不上的伺服器；刪除
+  await t.call(`mcp.setEnabled(${JSON.stringify(id)}, true)`);
+  await untilState(id, ['connected']);
+  await t.js('window.__mcp.length = 0, true');
+  await t.call(`mcp.reconnect(${JSON.stringify(id)})`);
+  const re = await untilState(id, ['connected', 'error']);
+  const sawConnecting = await t.js<boolean>(`window.__mcp.some(s => s.state === 'connecting')`);
+  const badId = await t.call<string>(
+    `mcp.save(${JSON.stringify({ name: '壞掉的', type: 'local', command: 'projecta-no-such-command', secrets: { TOKEN: SECRET } })})`,
+  );
+  const bad = await untilState(badId, ['error', 'connected']);
+  await t.call(`mcp.delete(${JSON.stringify(id)})`);
+  await t.call(`mcp.delete(${JSON.stringify(badId)})`);
+  const afterDelete = await t.call<unknown[]>('mcp.list()');
+  await wait(300);
+  const logs = ['main.log', 'agent.log'].map((x) => fs.readFileSync(path.join(ctx.logsDir, x), 'utf8')).join('');
+  check(
+    '3b-2. MCP：重新連線；連不上時狀態「錯誤」、原因看得懂且沒有機密；刪除；日誌沒有機密',
+    sawConnecting &&
+      re?.state === 'connected' &&
+      bad?.state === 'error' &&
+      !!bad.error &&
+      !bad.error.includes(SECRET) &&
+      afterDelete.length === 0 &&
+      !logs.includes(SECRET),
+    { 重新連線: re?.state, 錯誤: bad?.error },
+  );
+  for (const tid of created) await t.call(`threads.delete(${JSON.stringify(tid)})`).catch(() => {});
   await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
 }
 

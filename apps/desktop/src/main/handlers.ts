@@ -13,7 +13,15 @@ import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
 import { checkAccess, checkFolderToAdd, isInside } from '@projecta/shared/node';
-import { attachmentUrl } from '@projecta/shared';
+import {
+  attachmentUrl,
+  parseMcpJson,
+  type McpPermission,
+  type McpServerInfo,
+  type McpServerInput,
+  type McpStatus,
+} from '@projecta/shared';
+import type { McpStore } from './store/mcp.js';
 import {
   AttachmentError,
   attachmentsDir,
@@ -41,6 +49,12 @@ export interface HandlerDeps {
   /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
+  /** MCP 伺服器設定（07 §7） */
+  mcp: McpStore;
+  /** Agent 最後回報的伺服器狀態 */
+  mcpStatus: (serverId: string) => McpStatus | undefined;
+  /** 把所有個人檔案有啟用的伺服器送給 Agent（mcp.configure，03 §3.8） */
+  configureMcp: () => Promise<void>;
 }
 
 type Handler = (args: unknown) => unknown;
@@ -107,6 +121,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         maxSteps: cfg.getSettings().maxSteps,
         nickname: profile.nickname,
         folders: cfg.folders(),
+        // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
+        mcpServers: cfg.mcpEnabled().filter((id) => d.mcp.has(id)),
         appDataDir: d.userData,
       };
       let r: ChatSendResult;
@@ -199,6 +215,53 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         title: String(a?.title ?? ''),
       });
     },
+    // MCP 伺服器（07 §7.5）：設定和機密 Main 保管；改了就 mcp.configure 通知 Agent
+    'mcp.list': (): McpServerInfo[] => {
+      const enabled = new Set(cfg.mcpEnabled());
+      const anywhere = cfg.mcpEnabledAnywhere();
+      return d.mcp.list().map((s) => ({
+        id: s.id,
+        name: s.name,
+        type: s.type,
+        ...(s.command ? { command: s.command, args: s.args ?? [] } : {}),
+        ...(s.url ? { url: s.url } : {}),
+        secretNames: s.secretNames,
+        enabled: enabled.has(s.id),
+        status: anywhere.has(s.id)
+          ? (d.mcpStatus(s.id) ?? { serverId: s.id, state: 'connecting' })
+          : { serverId: s.id, state: 'off' },
+      }));
+    },
+    'mcp.parseJson': (text) => parseMcpJson(String(text ?? '')),
+    'mcp.save': async (input) => {
+      const a = input as McpServerInput;
+      const isNew = !a?.id;
+      const id = d.mcp.save(a);
+      // 新增後自動在目前的個人檔案啟用（07 §7.2）
+      if (isNew) cfg.setMcpEnabled(id, true);
+      log.info(isNew ? '新增 MCP 伺服器' : '修改 MCP 伺服器', { type: a.type }); // 不記名稱、指令和機密（08 §3）
+      await d.configureMcp();
+      return id;
+    },
+    'mcp.delete': async (id) => {
+      d.mcp.delete(str(id, '伺服器'));
+      cfg.removeMcpEverywhere(String(id));
+      await d.configureMcp();
+    },
+    'mcp.setEnabled': async (args) => {
+      const a = args as { serverId?: string; enabled?: boolean };
+      const id = str(a?.serverId, '伺服器');
+      if (!d.mcp.has(id)) throw new UserError('找不到這個伺服器');
+      cfg.setMcpEnabled(id, !!a.enabled);
+      await d.configureMcp();
+    },
+    'mcp.setToolPermission': async (args) => {
+      const a = args as { serverId?: string; tool?: string; permission?: McpPermission };
+      d.mcp.setPermission(str(a?.serverId, '伺服器'), String(a?.tool ?? ''), a?.permission as McpPermission);
+      await d.configureMcp();
+    },
+    'mcp.listTools': (serverId) => host.request('mcp.listTools', { serverId: str(serverId, '伺服器') }),
+    'mcp.reconnect': (serverId) => host.request('mcp.reconnect', { serverId: str(serverId, '伺服器') }),
     // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
     'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
     'memory.update': (text) => {

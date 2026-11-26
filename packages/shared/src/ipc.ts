@@ -1,6 +1,7 @@
 // Main 和 Agent 之間的訊息（docs/03 §3）
 // 透過 utilityProcess 內建的訊息通道傳送；分成請求、回覆、事件三種
 import type { ChatEvent } from './events.js';
+import type { McpStatus } from './mcp.js';
 
 /** 請求：雙向（Main → Agent，或 Agent → Main） */
 export interface IpcRequest {
@@ -22,7 +23,13 @@ export interface IpcEvent {
   event: ChatEvent;
 }
 
-export type IpcMessage = IpcRequest | IpcReply | IpcEvent;
+/** MCP 伺服器狀態改變：Agent → Main，Main 轉給畫面的 mcp.onStatusChanged（03 §3.8；不屬於回答事件） */
+export interface IpcMcpStatus {
+  kind: 'mcpStatus';
+  status: McpStatus;
+}
+
+export type IpcMessage = IpcRequest | IpcReply | IpcEvent | IpcMcpStatus;
 
 export type IpcErrorCode =
   | 'timeout' // Agent 沒有回應（逾時）

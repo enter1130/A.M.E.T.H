@@ -21,4 +21,17 @@ server.registerTool(
   }),
 );
 
+// 慢工具：測試按停止時會不會通知伺服器取消（5 秒，取消就提早結束）
+server.registerTool(
+  'slow',
+  { description: '等 5 秒才回覆（測試用）', inputSchema: z.object({}) },
+  async (_args, extra) => {
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, 5000);
+      extra.mcpReq.signal.addEventListener('abort', () => (clearTimeout(t), r()), { once: true });
+    });
+    return { content: [{ type: 'text', text: extra.mcpReq.signal.aborted ? 'cancelled' : 'done' }] };
+  },
+);
+
 await server.connect(new StdioServerTransport());

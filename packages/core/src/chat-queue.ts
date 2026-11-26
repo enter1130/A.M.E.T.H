@@ -32,6 +32,9 @@ interface Run<A> {
   ended: boolean;
   started: boolean;
   ac: AbortController;
+  /** 結束（送出「結束」事件）時 resolve */
+  done: Promise<void>;
+  resolveDone: () => void;
 }
 
 const randomId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
@@ -52,6 +55,8 @@ export class ChatQueue<A extends { threadId?: string }> {
   /** chat.send：馬上回傳回答 ID 和對話 ID（新對話在這裡產生 ID），內容用事件陸續送出 */
   send(args: A): ChatSendResult {
     const threadId = args.threadId || this.newId('thread');
+    let resolveDone = () => {};
+    const done = new Promise<void>((r) => (resolveDone = r));
     const run: Run<A> = {
       runId: this.newId('run'),
       threadId,
@@ -60,6 +65,8 @@ export class ChatQueue<A extends { threadId?: string }> {
       ended: false,
       started: false,
       ac: new AbortController(),
+      done,
+      resolveDone,
     };
     this.runs.set(run.runId, run);
     const q = this.queues.get(threadId) ?? [];
@@ -79,6 +86,17 @@ export class ChatQueue<A extends { threadId?: string }> {
     if (run.started) run.ac.abort();
     else this.end(run, { state: 'stopped', reason: 'stopped' });
     return true;
+  }
+
+  /**
+   * 停止符合條件的回答，等它們真的結束（停止的部分回答存好）才回傳（刪除個人檔案時：它正在回答和排隊中的全部停掉，09 §8）。
+   * 不等的話，停止的回答會在對話刪掉之後才存進去，把對話又建回來
+   */
+  async stopWhere(match: (args: A) => boolean): Promise<number> {
+    const runs = [...this.runs.values()].filter((r) => match(r.args));
+    for (const r of runs) this.stop(r.runId);
+    await Promise.all(runs.map((r) => r.done));
+    return runs.length;
   }
 
   /** 正在進行或排隊中的回答數 */
@@ -116,6 +134,7 @@ export class ChatQueue<A extends { threadId?: string }> {
     this.out(run, { type: 'finish', reason: outcome.reason, ...(outcome.usage ? { usage: outcome.usage } : {}) });
     run.ended = true;
     this.runs.delete(run.runId);
+    run.resolveDone();
     const q = this.queues.get(run.threadId) ?? [];
     const wasFirst = q[0] === run;
     const rest = q.filter((r) => r !== run);

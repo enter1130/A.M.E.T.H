@@ -1,27 +1,42 @@
-// 設定頁（10 §4、§4.2）：模型、授權資料夾、長期記憶、LLM 提供者；其他分類在之後的階段
+// 設定頁（10 §4、§4.2）：個人檔案、模型、授權資料夾、MCP、長期記憶、LLM 提供者、一般；「任務」在第 5 階段
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcBulb, IcChev, IcFolder, IcGear, IcImage, IcMcp, IcMemory, IcModel, IcProviders } from './icons';
+import {
+  IcBack,
+  IcBulb,
+  IcChev,
+  IcFolder,
+  IcGear,
+  IcGeneral,
+  IcImage,
+  IcMcp,
+  IcMemory,
+  IcModel,
+  IcProviders,
+} from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
+import { colorOf, GeneralPage, ProfilePage } from './Profiles';
 
 const DESC = {
+  profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
   model: '這個個人檔案對話時用的模型。',
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
   providers: 'API Key 和連線，所有個人檔案共用。',
+  general: '所有個人檔案共用。',
 };
+type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'providers' | 'general';
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  const go = (cat: 'model' | 'folders' | 'mcp' | 'memory' | 'providers', edit?: string | 'new') =>
-    s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
+  const go = (cat: Cat, edit?: string | 'new') => s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
       <IcBack />
@@ -32,15 +47,15 @@ export function Settings({ s }: { s: AppState }) {
   return (
     <div className="settings" style={{ display: 'flex' }}>
       <nav className="scat">
-        <div className="item acct" aria-label="目前的個人檔案">
-          <span className="av" style={{ background: 'var(--accent)' }}>
+        <button className={'item acct' + (v.cat === 'profile' ? ' on' : '')} onClick={() => go('profile')}>
+          <span className="av" style={{ background: colorOf(s.profile?.color).fill }}>
             {(s.profile?.name ?? '我').slice(0, 1)}
           </span>
           <span className="who">
             <b>{s.profile?.name}</b>
             <small>個人檔案</small>
           </span>
-        </div>
+        </button>
         <button className={'item' + (v.cat === 'model' ? ' on' : '')} onClick={() => go('model')}>
           <IcModel />
           模型
@@ -62,12 +77,32 @@ export function Settings({ s }: { s: AppState }) {
           <IcProviders />
           LLM 提供者
         </button>
+        <button className={'item' + (v.cat === 'general' ? ' on' : '')} onClick={() => go('general')}>
+          <IcGeneral />
+          一般
+        </button>
         <button className="foot on" onClick={() => s.setView({ page: 'chat' })}>
           <IcGear />
           設定
         </button>
       </nav>
       <div className="scon">
+        {v.cat === 'profile' && (
+          <>
+            {back}
+            <h3>個人檔案</h3>
+            <p className="hint">{DESC.profile}</p>
+            <ProfilePage s={s} fresh={v.edit === 'new'} />
+          </>
+        )}
+        {v.cat === 'general' && (
+          <>
+            {back}
+            <h3>一般</h3>
+            <p className="hint">{DESC.general}</p>
+            <GeneralPage s={s} />
+          </>
+        )}
         {v.cat === 'model' && (
           <>
             {back}
@@ -81,7 +116,7 @@ export function Settings({ s }: { s: AppState }) {
             {back}
             <h3>授權資料夾</h3>
             <p className="hint">{DESC.folders}</p>
-            <FolderList />
+            <FolderList key={s.profile?.id} />
           </>
         )}
         {v.cat === 'mcp' && !v.edit && (

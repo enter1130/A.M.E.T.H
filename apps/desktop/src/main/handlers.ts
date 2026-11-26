@@ -8,6 +8,8 @@ import type {
   ProviderInput,
   ProviderTestResult,
   ThreadMessage,
+  Appearance,
+  ProfileInput,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
@@ -40,6 +42,10 @@ export interface HandlerDeps {
   log: Logger;
   /** 目前的對話改變時通知所有視窗（03 §7） */
   onCurrentThreadChanged: (threadId: string | null) => void;
+  /** 個人檔案清單或目前的個人檔案改變時通知所有視窗（profiles.onChanged） */
+  onProfilesChanged: () => void;
+  /** 套用外觀（Electron nativeTheme）並通知所有視窗 */
+  applyAppearance: (a: Appearance) => void;
   /** App 資料夾（檔案工具一律不能碰，07 §3.3） */
   userData: string;
   /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
@@ -297,11 +303,48 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'providers.catalog': () => host.request('providers.catalog'),
 
     // ---- 個人檔案（第 2 階段只有「我的」） ----
+    // ---- 個人檔案（10 §3、§5；09 §8） ----
+    'profiles.list': () => cfg.listProfiles(),
     'profiles.getCurrent': () => cfg.currentProfile(),
-    'profiles.update': (u) => cfg.updateProfile(u as ProfileUpdate),
+    'profiles.setCurrent': (id) => {
+      cfg.setCurrentProfile(str(id, '個人檔案'));
+      // 換成這個個人檔案的設定和上次開著的對話；正在回答的不受影響（送出時就決定了，10 §5.2）
+      d.onProfilesChanged();
+      onCurrentThreadChanged(cfg.currentThread);
+    },
+    'profiles.create': (input) => {
+      const id = cfg.createProfile(input as ProfileInput);
+      log.info('新增個人檔案');
+      d.onProfilesChanged();
+      return id;
+    },
+    'profiles.update': (u) => {
+      cfg.updateProfile(u as ProfileUpdate);
+      d.onProfilesChanged();
+    },
+    'profiles.delete': async (id) => {
+      const pid = str(id, '個人檔案');
+      if (cfg.listProfiles().length <= 1) throw new UserError('至少要保留一個個人檔案');
+      if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError('找不到這個個人檔案');
+      // Agent：停止它的回答、刪它的對話、清空記憶（09 §8 決定 ③）；Main：刪附件、移除、切到剩下的第一個
+      const r = (await host.request('profiles.purge', { resourceId: pid }, 60_000)) as { threadIds?: string[] };
+      for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
+      const wasCurrent = cfg.currentProfileId === pid;
+      cfg.removeProfile(pid);
+      log.info('刪除個人檔案', { threads: r?.threadIds?.length ?? 0 });
+      d.onProfilesChanged();
+      if (wasCurrent) onCurrentThreadChanged(cfg.currentThread);
+      // 它啟用的 MCP 伺服器可能已經沒有任何個人檔案在用：重送設定（03 §3.8）
+      await d.configureMcp();
+    },
 
     // ---- 一般設定 ----
     'app.getSettings': () => cfg.getSettings(),
     'app.finishOnboarding': () => cfg.finishOnboarding(),
+    'app.setAppearance': (a) => {
+      cfg.setAppearance(a as Appearance);
+      d.applyAppearance(a as Appearance);
+    },
+    'app.setMaxSteps': (n) => cfg.setMaxSteps(Number(n)),
   };
 }

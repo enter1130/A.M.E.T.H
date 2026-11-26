@@ -10,6 +10,7 @@ import {
   protocol,
   ipcMain,
   Menu,
+  nativeTheme,
   safeStorage,
   shell,
   utilityProcess,
@@ -202,6 +203,8 @@ app.whenReady().then(async () => {
   const clearedNames = cfg.markClearedSecrets(loaded.cleared);
   if (clearedNames.length) log.warn('API Key 解不開，已清除，需要重新輸入', { providers: clearedNames });
   if (loaded.unavailable) log.warn('目前無法使用系統的加密功能，機密暫時讀不到');
+  // 外觀（10 §4.7）：Electron 的 nativeTheme 讓所有視窗的「淺色 / 深色」跟著換
+  nativeTheme.themeSource = cfg.getSettings().appearance;
   const mcp = new McpStore(userData, secrets);
   configureMcp = async () => {
     if (host.status !== 'running') return; // Agent 啟動後會再送一次
@@ -219,6 +222,11 @@ app.whenReady().then(async () => {
     log,
     userData,
     onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id),
+    onProfilesChanged: () => broadcast(CHANNELS.profilesChanged, null),
+    applyAppearance: (a) => {
+      nativeTheme.themeSource = a;
+      broadcast(CHANNELS.appearance, a);
+    },
     pickFolder: async () => {
       const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
       const opts = { title: '選擇要授權的資料夾', properties: ['openDirectory' as const] };

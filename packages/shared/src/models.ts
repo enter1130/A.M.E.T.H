@@ -139,19 +139,57 @@ export interface CatalogProvider {
   models: CatalogModel[];
 }
 
-// ---- 個人檔案（第 2 階段只有預設的「我的」，10 §5） ----
+// ---- 個人檔案（10 §3、§4.1、§5） ----
 
-export interface Profile {
+/** 類型（10 §3）：工作 / 私人 / 其他 */
+export const PROFILE_TYPES = [
+  ['work', '工作'],
+  ['personal', '私人'],
+  ['other', '其他'],
+] as const;
+export type ProfileType = (typeof PROFILE_TYPES)[number][0];
+
+/** 強調色（10 §3、UI-03）：6 種 Apple 系統色；fill 是有白字的填色（按鈕、提問氣泡、頭像），淺色和深色都用；dark 是深色模式的文字連結 */
+export const ACCENT_COLORS = [
+  { id: 'blue', name: '藍', fill: '#0071E3', dark: '#0A84FF' },
+  { id: 'purple', name: '紫', fill: '#8E44C9', dark: '#BF5AF2' },
+  { id: 'green', name: '綠', fill: '#248A3D', dark: '#30D158' },
+  { id: 'orange', name: '橘', fill: '#C93400', dark: '#FF9F0A' },
+  { id: 'pink', name: '粉', fill: '#C2185B', dark: '#FF375F' },
+  { id: 'teal', name: '青', fill: '#0E7C8F', dark: '#40C8E0' },
+] as const;
+export type AccentColor = (typeof ACCENT_COLORS)[number]['id'];
+
+/** 名稱最多幾個字（10 §4.1） */
+export const PROFILE_NAME_MAX = 20;
+
+/** 清單用（側欄選單、設定頁） */
+export interface ProfileSummary {
   id: string;
   name: string;
+  type: ProfileType;
+  color: AccentColor;
+}
+
+export interface Profile extends ProfileSummary {
   /** 怎麼稱呼你（10 §4.1），可以空白 */
   nickname: string;
   model: ModelChoice | null;
 }
 
+export interface ProfileInput {
+  name: string;
+  type: ProfileType;
+  color: AccentColor;
+  nickname?: string;
+}
+
 export interface ProfileUpdate {
   id: string;
+  name?: string;
   nickname?: string;
+  type?: ProfileType;
+  color?: AccentColor;
 }
 
 // ---- 一般設定（settings.json，03 §6） ----
@@ -159,9 +197,13 @@ export interface ProfileUpdate {
 export const MAX_STEPS_DEFAULT = 20;
 export const MAX_STEPS_RANGE = [5, 50] as const;
 
+/** 外觀（10 §4.7）：跟隨系統 / 淺色 / 深色 */
+export type Appearance = 'system' | 'light' | 'dark';
+
 export interface AppSettings {
   maxSteps: number;
   onboarded: boolean;
+  appearance: Appearance;
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----

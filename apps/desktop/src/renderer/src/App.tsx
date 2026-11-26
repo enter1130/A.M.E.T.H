@@ -4,6 +4,7 @@ import { Chat } from './components/Chat';
 import { Onboarding } from './components/Onboarding';
 import { Settings } from './components/Settings';
 import { Sidebar } from './components/Sidebar';
+import { useAccent } from './components/Profiles';
 import { useAppState } from './state';
 
 /** 視窗窄於 720px：側欄自動收起（10 §6.1） */
@@ -11,6 +12,8 @@ const NARROW = 720;
 
 export function App() {
   const s = useAppState();
+  // 強調色跟著目前的個人檔案（UI-03）
+  useAccent(s.profile?.color);
   const [narrow, setNarrow] = useState(() => window.innerWidth < NARROW);
   const [sideOpen, setSideOpen] = useState(true);
   const [wizardDone, setWizardDone] = useState(false);

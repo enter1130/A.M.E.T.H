@@ -5,6 +5,7 @@ import {
   CHANNELS,
   PRODUCT,
   type AgentStatus,
+  type Appearance,
   type AppApi,
   type ChatEvent,
   type McpStatus,
@@ -78,8 +79,13 @@ const api: AppApi = {
     catalog: () => invoke('providers.catalog'),
   },
   profiles: {
+    list: () => invoke('profiles.list'),
     getCurrent: () => invoke('profiles.getCurrent'),
+    setCurrent: (profileId) => invoke('profiles.setCurrent', profileId),
+    create: (input) => invoke('profiles.create', input),
     update: (update) => invoke('profiles.update', update),
+    delete: (profileId) => invoke('profiles.delete', profileId),
+    onChanged: (handler) => subscribe<void>(CHANNELS.profilesChanged, handler),
   },
   app: {
     info: () => invoke('app.info'),
@@ -95,6 +101,9 @@ const api: AppApi = {
     openPath: (p) => invoke('app.openPath', p),
     showInFolder: (p) => invoke('app.showInFolder', p),
     finishOnboarding: () => invoke('app.finishOnboarding'),
+    setAppearance: (appearance) => invoke('app.setAppearance', appearance),
+    onAppearanceChanged: (handler) => subscribe<Appearance>(CHANNELS.appearance, handler),
+    setMaxSteps: (n) => invoke('app.setMaxSteps', n),
   },
 };
 

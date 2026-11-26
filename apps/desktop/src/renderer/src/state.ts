@@ -13,6 +13,7 @@ import {
   type ErrorCategory,
   type FinishReason,
   type Profile,
+  type ProfileSummary,
   type ProviderInfo,
   type ThreadMessage,
   type ThreadSummary,
@@ -82,12 +83,17 @@ export interface AnswerNote {
 
 export type View =
   | { page: 'chat' }
-  | { page: 'settings'; cat: 'model' | 'folders' | 'mcp' | 'memory' | 'providers'; edit?: string | 'new' };
+  | {
+      page: 'settings';
+      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'providers' | 'general';
+      edit?: string | 'new';
+    };
 
 export function useAppState() {
   const [status, setStatus] = useState<AgentStatus>('restarting');
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -126,9 +132,15 @@ export function useAppState() {
     [],
   );
   const loadConfig = useCallback(async () => {
-    const [s, p, pv] = await Promise.all([api.app.getSettings(), api.profiles.getCurrent(), api.providers.list()]);
+    const [s, p, pv, ps] = await Promise.all([
+      api.app.getSettings(),
+      api.profiles.getCurrent(),
+      api.providers.list(),
+      api.profiles.list(),
+    ]);
     setSettings(s);
     setProfile(p);
+    setProfiles(ps);
     setProviders(pv);
   }, []);
 
@@ -166,7 +178,16 @@ export function useAppState() {
     const offEvent = api.chat.onEvent((e) => onEvent(e));
     // 伺服器狀態改變（連線中 → 已連線／錯誤）：重讀清單（工具數量、前綴）
     const offMcp = api.mcp.onStatusChanged(() => void loadMcp());
+    // 換個人檔案、改名稱或顏色：重讀設定、對話清單、MCP（目前的對話由 onCurrentChanged 換）
+    const offProfiles = api.profiles.onChanged(() => {
+      void loadConfig();
+      void loadThreads();
+      void loadMcp();
+    });
+    const offLook = api.app.onAppearanceChanged(() => void loadConfig());
     return () => {
+      offProfiles();
+      offLook();
       offStatus();
       offCur();
       offEvent();
@@ -447,6 +468,7 @@ export function useAppState() {
     catalog,
     settings,
     profile,
+    profiles,
     providers,
     threads,
     current,

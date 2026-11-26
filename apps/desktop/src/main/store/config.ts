@@ -2,7 +2,15 @@
 // 第 2 階段只有一個預設個人檔案「我的」；多個個人檔案在第 4 階段
 import path from 'node:path';
 import {
+  ACCENT_COLORS,
   isCustomKind,
+  PROFILE_NAME_MAX,
+  PROFILE_TYPES,
+  type AccentColor,
+  type Appearance,
+  type ProfileInput,
+  type ProfileSummary,
+  type ProfileType,
   MAX_STEPS_DEFAULT,
   MAX_STEPS_RANGE,
   type AppSettings,
@@ -67,13 +75,22 @@ export class ConfigStore {
       const id = newId('profile');
       this.profiles = {
         currentId: id,
-        profiles: [{ id, name: '我的', nickname: '', model: null, currentThread: null }],
+        profiles: [{ id, name: '我的', nickname: '', type: 'other', color: 'blue', model: null, currentThread: null }],
       };
       writeJson(this.f.profiles, this.profiles);
     }
+    // 第 4 階段以前建立的個人檔案沒有類型和強調色：補上預設（其他、藍，10 §5.3）
+    for (const p of this.profiles.profiles) {
+      p.type ??= 'other';
+      p.color ??= 'blue';
+    }
     this.providers = readJson<{ providers: StoredProvider[] }>(this.f.providers, { providers: [] }).providers;
     const s = readJson<Partial<AppSettings>>(this.f.settings, {});
-    this.settings = { maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT, onboarded: s.onboarded ?? false };
+    this.settings = {
+      maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
+      onboarded: s.onboarded ?? false,
+      appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
+    };
   }
 
   /** 啟動時：解不開的 Key 已被 SecretStore 刪掉，把那些提供者標成「需要重新輸入」 */
@@ -99,10 +116,65 @@ export class ConfigStore {
     return p;
   }
 
+  listProfiles(): ProfileSummary[] {
+    return this.profiles.profiles.map((p) => ({ id: p.id, name: p.name, type: p.type, color: p.color }));
+  }
+
+  get currentProfileId(): string {
+    return this.current().id;
+  }
+
+  /** 名稱：不能空白、不能跟其他個人檔案同名、最多 20 字（10 §4.1） */
+  private checkName(name: unknown, selfId?: string): string {
+    const n = String(name ?? '').trim();
+    if (!n) throw new UserError('名稱不能空白');
+    if (n.length > PROFILE_NAME_MAX) throw new UserError(`名稱最多 ${PROFILE_NAME_MAX} 個字`);
+    if (this.profiles.profiles.some((p) => p.id !== selfId && p.name === n))
+      throw new UserError(`已經有叫「${n}」的個人檔案`);
+    return n;
+  }
+
+  /** 新增（10 §5.3）：模型複製目前的；授權資料夾、MCP 是空的；不切換 */
+  createProfile(input: ProfileInput): string {
+    const id = newId('profile');
+    const model = this.current().model;
+    this.profiles.profiles.push({
+      id,
+      name: this.checkName(input?.name),
+      nickname: String(input?.nickname ?? '')
+        .trim()
+        .slice(0, PROFILE_NAME_MAX),
+      type: checkType(input?.type),
+      color: checkColor(input?.color),
+      model: model ? { ...model } : null,
+      currentThread: null,
+    });
+    writeJson(this.f.profiles, this.profiles);
+    return id;
+  }
+
   updateProfile(u: ProfileUpdate): void {
-    const p = this.profiles.profiles.find((x) => x.id === u.id);
+    const p = this.profiles.profiles.find((x) => x.id === u?.id);
     if (!p) throw new UserError('找不到這個個人檔案');
-    if (u.nickname !== undefined) p.nickname = String(u.nickname).trim().slice(0, 30);
+    if (u.name !== undefined) p.name = this.checkName(u.name, p.id);
+    if (u.nickname !== undefined) p.nickname = String(u.nickname).trim().slice(0, PROFILE_NAME_MAX);
+    if (u.type !== undefined) p.type = checkType(u.type);
+    if (u.color !== undefined) p.color = checkColor(u.color);
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  setCurrentProfile(id: string): void {
+    if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError('找不到這個個人檔案');
+    this.profiles.currentId = id;
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  /** 移除（對話、記憶、附件由呼叫的人先清掉）；刪的是目前的就切到剩下的第一個（10 §4.1） */
+  removeProfile(id: string): void {
+    if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError('找不到這個個人檔案');
+    if (this.profiles.profiles.length <= 1) throw new UserError('至少要保留一個個人檔案');
+    this.profiles.profiles = this.profiles.profiles.filter((p) => p.id !== id);
+    if (this.profiles.currentId === id) this.profiles.currentId = this.profiles.profiles[0]!.id;
     writeJson(this.f.profiles, this.profiles);
   }
 
@@ -299,11 +371,27 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
+  setAppearance(a: Appearance): void {
+    if (!APPEARANCES.includes(a)) throw new UserError('外觀不正確');
+    this.settings.appearance = a;
+    writeJson(this.f.settings, this.settings);
+  }
+
   setMaxSteps(n: number): void {
     if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1]) throw new UserError('超出範圍');
     this.settings.maxSteps = n;
     writeJson(this.f.settings, this.settings);
   }
+}
+
+const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
+function checkType(t: unknown): ProfileType {
+  if (!PROFILE_TYPES.some(([v]) => v === t)) throw new UserError('類型不正確');
+  return t as ProfileType;
+}
+function checkColor(c: unknown): AccentColor {
+  if (!ACCENT_COLORS.some((x) => x.id === c)) throw new UserError('強調色不正確');
+  return c as AccentColor;
 }
 
 function sanitizeHeaders(h: unknown): Record<string, string> {

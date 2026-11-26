@@ -2,11 +2,14 @@
 // 照 03 §2 逐步開放：第 1 階段 chat、app；第 2 階段加 threads、providers、profiles、一般設定
 import type { ChatEvent } from './events.js';
 import type {
+  Appearance,
   AttachmentInfo,
   AppSettings,
   CatalogProvider,
   ModelChoice,
   Profile,
+  ProfileInput,
+  ProfileSummary,
   ProfileUpdate,
   ProviderInfo,
   ProviderInput,
@@ -99,8 +102,16 @@ export interface AppApi {
     update(text: string): Promise<void>;
   };
   profiles: {
+    list(): Promise<ProfileSummary[]>;
     getCurrent(): Promise<Profile>;
+    setCurrent(profileId: string): Promise<void>;
+    /** 新增：模型複製目前的；授權資料夾、MCP 是空的；不會自動切換（畫面接著呼叫 setCurrent） */
+    create(input: ProfileInput): Promise<string>;
     update(update: ProfileUpdate): Promise<void>;
+    /** 刪除：它的對話、記憶、附件都刪掉；只剩一個時不行 */
+    delete(profileId: string): Promise<void>;
+    /** 清單或目前的個人檔案改變時 */
+    onChanged(handler: () => void): Unsubscribe;
   };
   app: {
     info(): Promise<AppInfo>;
@@ -114,6 +125,9 @@ export interface AppApi {
     openPath(path: string): Promise<void>;
     showInFolder(path: string): Promise<void>;
     finishOnboarding(): Promise<void>;
+    setAppearance(appearance: Appearance): Promise<void>;
+    onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
+    setMaxSteps(n: number): Promise<void>;
   };
 }
 
@@ -148,8 +162,12 @@ export const RENDERER_FUNCTIONS = [
   'mcp.reconnect',
   'memory.get',
   'memory.update',
+  'profiles.list',
   'profiles.getCurrent',
+  'profiles.setCurrent',
+  'profiles.create',
   'profiles.update',
+  'profiles.delete',
   'app.info',
   'app.restartAgent',
   'app.openLogsFolder',
@@ -157,6 +175,8 @@ export const RENDERER_FUNCTIONS = [
   'app.openPath',
   'app.showInFolder',
   'app.finishOnboarding',
+  'app.setAppearance',
+  'app.setMaxSteps',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
 
@@ -167,6 +187,8 @@ export const CHANNELS = {
   agentStatus: 'app:agentStatus',
   currentThread: 'threads:currentChanged',
   mcpStatus: 'mcp:statusChanged',
+  profilesChanged: 'profiles:changed',
+  appearance: 'app:appearance',
 } as const;
 
 /** 畫面取得介面：不寫死名稱，從產品設定讀 */

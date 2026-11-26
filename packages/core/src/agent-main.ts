@@ -87,6 +87,15 @@ const handlers: Record<string, Handler> = {
     svc.mcp!.reconnect(need((args as { serverId?: string })?.serverId, 'serverId'));
     return undefined;
   },
+  // 刪除個人檔案（09 §8 決定 ③、10 §5.3）：停止它的回答 → 逐一刪對話 → 清空長期記憶；回傳刪掉的對話 ID（Main 刪附件）
+  'profiles.purge': async (args) => {
+    const resourceId = need((args as WithResource)?.resourceId, 'resourceId');
+    await chat.stopWhere((a) => a.resourceId === resourceId);
+    const threads = await svc.listThreads(resourceId);
+    for (const t of threads) await svc.deleteThread(t.id, resourceId);
+    await svc.updateMemory(resourceId, '');
+    return { threadIds: threads.map((t) => t.id) };
+  },
   // 長期記憶（07 §6.2）
   'memory.get': (args) => svc.getMemory(need((args as WithResource)?.resourceId, 'resourceId')),
   'memory.update': (args) => {

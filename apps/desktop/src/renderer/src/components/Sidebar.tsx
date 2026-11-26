@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ThreadSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { IcGear, IcPencil, IcSearch, IcTrash } from './icons';
+import { colorOf, ProfileMenu } from './Profiles';
 
 const DAY = 864e5;
 function groupOf(iso: string, now = new Date()): string {
@@ -36,10 +37,14 @@ export function Sidebar({ s }: { s: AppState }) {
   const [ctx, setCtx] = useState<{ t: ThreadSummary; x: number; y: number } | null>(null);
   const [ren, setRen] = useState<{ t: ThreadSummary; v: string } | null>(null);
   const [del, setDel] = useState<ThreadSummary | null>(null);
+  const [pm, setPm] = useState(false);
   const renRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const close = () => setCtx(null);
+    const close = (e: MouseEvent) => {
+      setCtx(null);
+      if (!(e.target as Element | null)?.closest?.('.acct')) setPm(false);
+    };
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, []);
@@ -76,14 +81,33 @@ export function Sidebar({ s }: { s: AppState }) {
 
   return (
     <aside className="side">
-      {/* 個人檔案列：第 2 階段只有「我的」，切換選單在第 4 階段 */}
-      <div className="pull acct">
-        <button aria-label="目前的個人檔案" tabIndex={-1}>
-          <span className="av" style={{ background: 'var(--accent)' }}>
+      {/* 個人檔案列（UI-04）：點開切換、新增、管理 */}
+      <div className="pull acct" onKeyDown={(e) => e.key === 'Escape' && setPm(false)}>
+        <button
+          className={pm ? 'open' : ''}
+          aria-haspopup="menu"
+          aria-expanded={pm}
+          aria-label="切換個人檔案"
+          onClick={() => setPm((v) => !v)}
+        >
+          <span className="av" style={{ background: colorOf(s.profile?.color).fill }}>
             {(s.profile?.name ?? '我').slice(0, 1)}
           </span>
           <span className="nm">{s.profile?.name ?? ''}</span>
+          <svg
+            className="chev"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M7 10l5 5 5-5" />
+          </svg>
         </button>
+        <ProfileMenu s={s} open={pm} onClose={() => setPm(false)} />
       </div>
       <label className={'search' + (query ? ' has' : '')}>
         <IcSearch />

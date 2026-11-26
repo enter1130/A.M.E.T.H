@@ -1,0 +1,34 @@
+{
+  "name": "projecta-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "開源的桌面個人助理（Mastra + Electron）",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @projecta/desktop",
+    "build": "npm run build -w @projecta/desktop",
+    "dist": "npm run dist -w @projecta/desktop",
+    "selftest": "npm run selftest -w @projecta/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.15.0",
+    "prettier": "^3.10.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

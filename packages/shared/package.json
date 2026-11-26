@@ -1,0 +1,15 @@
+{
+  "name": "@projecta/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "共用：產品名稱設定、事件格式、訊息格式、window 介面的型別",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts",
+    "./product.json": "./src/product.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

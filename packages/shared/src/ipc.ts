@@ -1,0 +1,62 @@
+// Main 和 Agent 之間的訊息（docs/03 §3）
+// 透過 utilityProcess 內建的訊息通道傳送；分成請求、回覆、事件三種
+import type { ChatEvent } from './events.js';
+
+/** 請求：雙向（Main → Agent，或 Agent → Main） */
+export interface IpcRequest {
+  kind: 'req';
+  id: number;
+  /** 功能名稱，例如 chat.send */
+  fn: string;
+  args?: unknown;
+}
+
+/** 回覆：跟請求相反的方向，帶同一個 id */
+export type IpcReply =
+  | { kind: 'res'; id: number; ok: true; result?: unknown }
+  | { kind: 'res'; id: number; ok: false; error: { code: IpcErrorCode; message: string } };
+
+/** 事件：Agent → Main，Main 轉給所有視窗 */
+export interface IpcEvent {
+  kind: 'evt';
+  event: ChatEvent;
+}
+
+export type IpcMessage = IpcRequest | IpcReply | IpcEvent;
+
+export type IpcErrorCode =
+  | 'timeout' // Agent 沒有回應（逾時）
+  | 'agentRestarted' // Agent 已重新啟動，請重試
+  | 'agentUnavailable' // Agent 無法啟動或正在重新啟動
+  | 'notAllowed' // 不在白名單的功能
+  | 'unknownFunction' // 沒有這個功能
+  | 'badRequest' // 參數不對
+  | 'failed'; // 處理時出錯
+
+/** 逾時（03 §3.5）：一般 10 秒，providers.test 30 秒 */
+export const REQUEST_TIMEOUT_MS = 10_000;
+export const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = { 'providers.test': 30_000 };
+export const timeoutFor = (fn: string): number => LONG_REQUEST_TIMEOUT_MS[fn] ?? REQUEST_TIMEOUT_MS;
+
+/** 心跳（03 §5.1）：每 10 秒一次，連續 3 次沒回應就判定卡住 */
+export const HEARTBEAT_FN = 'sys.ping';
+export const HEARTBEAT_INTERVAL_MS = 10_000;
+export const HEARTBEAT_MAX_MISSES = 3;
+
+/** 重新啟動（03 §5.3）：1 分鐘內當掉 3 次就停止自動重啟 */
+export const CRASH_WINDOW_MS = 60_000;
+export const CRASH_MAX_IN_WINDOW = 3;
+
+/** Agent 可以向 Main 發的請求（03 §3.7 白名單）；第 1 階段還沒有，一律拒絕 */
+export const AGENT_TO_MAIN_ALLOWED: readonly string[] = [];
+
+/** 錯誤碼給使用者看的訊息 */
+export const IPC_ERROR_MESSAGES: Readonly<Record<IpcErrorCode, string>> = {
+  timeout: 'Agent 沒有回應',
+  agentRestarted: 'Agent 已重新啟動，請重試',
+  agentUnavailable: 'Agent 目前無法使用',
+  notAllowed: '不允許的功能',
+  unknownFunction: '沒有這個功能',
+  badRequest: '參數不正確',
+  failed: '處理時發生錯誤',
+};

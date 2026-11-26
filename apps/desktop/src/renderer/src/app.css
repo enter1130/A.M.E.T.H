@@ -1,0 +1,84 @@
+/* 測試畫面的簡單樣式（正式畫面在第 2 階段照 docs/mockups/apple.css 做） */
+:root {
+  color-scheme: light dark;
+  font:
+    14px -apple-system,
+    'Segoe UI',
+    'Microsoft JhengHei',
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100vh;
+  box-sizing: border-box;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+h1 {
+  font-size: 18px;
+  margin: 0;
+}
+.badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: #e8e8ed;
+}
+.badge.running {
+  background: #e9f7ec;
+  color: #248a3d;
+}
+.badge.restarting {
+  background: #fff4e5;
+  color: #b25000;
+}
+.badge.failed {
+  background: #ffebea;
+  color: #c4231b;
+}
+.note {
+  margin: 0;
+  color: #6e6e73;
+  font-size: 12px;
+}
+.row {
+  display: flex;
+  gap: 6px;
+}
+.row input {
+  flex: 1;
+  height: 30px;
+  padding: 0 8px;
+}
+.err {
+  color: #c4231b;
+  margin: 0;
+}
+.events {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 8px 8px 28px;
+  background: rgba(120, 120, 128, 0.12);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.events li.error {
+  color: #c4231b;
+}
+.events li.finish {
+  font-weight: 600;
+}
+footer {
+  color: #6e6e73;
+  font-size: 12px;
+}

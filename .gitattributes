@@ -1,0 +1,5 @@
+# 統一用 LF 換行，Windows 和 macOS 都一樣
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary

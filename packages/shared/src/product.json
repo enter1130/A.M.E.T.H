@@ -1,0 +1,6 @@
+{
+  "name": "projectA",
+  "appId": "dev.projecta.app",
+  "dataDir": "projectA",
+  "apiName": "projecta"
+}

@@ -1,0 +1,227 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentStatus, ChatEvent, IpcMessage } from '@projecta/shared';
+import type { Logger } from '@projecta/shared/node';
+import { AgentHost, type AgentProcess } from './agent-host.js';
+
+/** 假的 Agent 程序：可以設定要不要回心跳、要不要回覆 */
+class FakeProc extends EventEmitter implements AgentProcess {
+  static n = 0;
+  readonly pid = ++FakeProc.n;
+  alive = true;
+  answerPing = true;
+  sent: IpcMessage[] = [];
+  postMessage(m: IpcMessage): void {
+    this.sent.push(m);
+    if (m.kind === 'req' && m.fn === 'sys.ping' && this.answerPing) queueMicrotask(() => this.reply(m.id, 'pong'));
+  }
+  reply(id: number, result: unknown): void {
+    if (this.alive) this.emit('message', { kind: 'res', id, ok: true, result });
+  }
+  event(e: ChatEvent): void {
+    this.emit('message', { kind: 'evt', event: e });
+  }
+  kill(): boolean {
+    if (!this.alive) return false;
+    this.alive = false;
+    queueMicrotask(() => this.emit('exit', 1));
+    return true;
+  }
+  crash(code = 3): void {
+    this.alive = false;
+    this.emit('exit', code);
+  }
+  lastReq(fn: string) {
+    return this.sent.filter((m) => m.kind === 'req' && m.fn === fn).at(-1) as Extract<IpcMessage, { kind: 'req' }>;
+  }
+}
+
+const log: Logger = { file: '', info: () => {}, warn: () => {}, error: () => {} };
+let procs: FakeProc[];
+let statuses: AgentStatus[];
+let events: ChatEvent[];
+let now: number;
+const make = () => {
+  const h = new AgentHost({
+    fork: () => {
+      const p = new FakeProc();
+      procs.push(p);
+      return p;
+    },
+    log,
+    now: () => now,
+  });
+  h.on('status', (s) => statuses.push(s));
+  h.on('event', (e) => events.push(e));
+  return h;
+};
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  procs = [];
+  statuses = [];
+  events = [];
+  now = 0;
+});
+afterEach(() => vi.useRealTimers());
+
+describe('AgentHost', () => {
+  it('啟動後收到心跳回覆才算運作中', async () => {
+    const h = make();
+    h.start();
+    expect(h.status).toBe('restarting');
+    await flush();
+    expect(h.status).toBe('running');
+  });
+
+  it('手動重新啟動：舊的 Agent 結束前就是「重新啟動中」，請求不會送給它', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    h.restart();
+    expect(h.status).toBe('restarting');
+    await expect(h.request('chat.send', { text: 'x' })).rejects.toMatchObject({ code: 'agentUnavailable' });
+    await flush();
+    expect(procs).toHaveLength(2);
+    expect(h.status).toBe('running');
+  });
+
+  it('請求和回覆用 id 對應', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    const p = h.request('chat.send', { text: 'hi' });
+    const req = procs[0]!.lastReq('chat.send');
+    procs[0]!.reply(req.id, { runId: 'r1', threadId: 't1' });
+    await expect(p).resolves.toEqual({ runId: 'r1', threadId: 't1' });
+  });
+
+  it('沒回覆時 10 秒逾時：「Agent 沒有回應」', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    const p = h.request('chat.send', { text: 'hi' });
+    const assertion = expect(p).rejects.toMatchObject({ code: 'timeout', message: 'Agent 沒有回應' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await assertion;
+  });
+
+  it('providers.test 逾時是 30 秒', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    let done = false;
+    h.request('providers.test').catch(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(done).toBe(true);
+  });
+
+  it('當掉：等回覆的請求收到「已重新啟動」、進行中的回答由 Main 收尾、自動重啟', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    const send = h.request('chat.send', { text: 'hi' });
+    procs[0]!.reply(procs[0]!.lastReq('chat.send').id, { runId: 'r1', threadId: 't1' });
+    await send;
+    procs[0]!.event({ runId: 'r1', threadId: 't1', seq: 1, type: 'start', provider: 'fake', model: 'm' });
+    procs[0]!.event({ runId: 'r1', threadId: 't1', seq: 2, type: 'state', state: 'thinking' });
+    const waiting = h.request('chat.stop', { runId: 'r1' });
+    const assertion = expect(waiting).rejects.toMatchObject({ code: 'agentRestarted' });
+    procs[0]!.crash();
+    await assertion;
+    const tail = events.filter((e) => e.runId === 'r1').slice(-3);
+    expect(tail.map((e) => e.type)).toEqual(['error', 'state', 'finish']);
+    expect(tail.map((e) => e.seq)).toEqual([3, 4, 5]);
+    expect(tail[0]).toMatchObject({ category: 'internal', retryable: true });
+    expect(tail[1]).toMatchObject({ state: 'failed' });
+    expect(tail[2]).toMatchObject({ reason: 'error' });
+    expect(h.status).toBe('restarting');
+    await vi.advanceTimersByTimeAsync(300);
+    await flush();
+    expect(procs).toHaveLength(2);
+    expect(h.status).toBe('running');
+  });
+
+  it('已經結束的回答不會被重複收尾', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    procs[0]!.event({ runId: 'r1', threadId: 't1', seq: 1, type: 'start', provider: 'fake', model: 'm' });
+    procs[0]!.event({ runId: 'r1', threadId: 't1', seq: 2, type: 'finish', reason: 'complete' });
+    procs[0]!.crash();
+    expect(events.filter((e) => e.runId === 'r1')).toHaveLength(2);
+  });
+
+  it('心跳連續 3 次沒回應：判定卡住，強制結束並重啟', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    procs[0]!.answerPing = false;
+    await vi.advanceTimersByTimeAsync(10_000); // 送出沒回的心跳
+    await vi.advanceTimersByTimeAsync(30_000); // 連續 3 次沒回
+    await flush();
+    expect(procs[0]!.alive).toBe(false);
+    await vi.advanceTimersByTimeAsync(300);
+    await flush();
+    expect(procs).toHaveLength(2);
+    expect(h.status).toBe('running');
+  });
+
+  it('1 分鐘內當掉 3 次：停止自動重啟，顯示無法啟動；手動重新啟動後恢復', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    for (let i = 0; i < 3; i++) {
+      now += 5_000;
+      procs.at(-1)!.crash();
+      await vi.advanceTimersByTimeAsync(300);
+      await flush();
+    }
+    expect(h.status).toBe('failed');
+    expect(procs).toHaveLength(3);
+    await expect(h.request('chat.send', { text: 'x' })).rejects.toMatchObject({ code: 'agentUnavailable' });
+    h.restart();
+    await flush();
+    expect(procs).toHaveLength(4);
+    expect(h.status).toBe('running');
+  });
+
+  it('隔超過 1 分鐘的當掉不算在一起', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    for (let i = 0; i < 4; i++) {
+      now += 40_000;
+      procs.at(-1)!.crash();
+      await vi.advanceTimersByTimeAsync(300);
+      await flush();
+    }
+    expect(h.status).toBe('running');
+  });
+
+  it('Agent 發來的請求不在白名單：一律拒絕', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    procs[0]!.emit('message', { kind: 'req', id: 99, fn: 'fs.deleteEverything' });
+    const r = procs[0]!.sent.at(-1);
+    expect(r).toMatchObject({ kind: 'res', id: 99, ok: false, error: { code: 'notAllowed' } });
+  });
+
+  it('App 結束時停止 Agent，不會重啟', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    h.stop();
+    await flush();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(procs).toHaveLength(1);
+  });
+});

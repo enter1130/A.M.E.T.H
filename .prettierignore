@@ -1,0 +1,5 @@
+docs/
+spikes/
+**/out/
+**/release/
+package-lock.json

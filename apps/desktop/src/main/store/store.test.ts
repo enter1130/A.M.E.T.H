@@ -1,0 +1,146 @@
+// 設定和機密的測試（docs/08 §2、§5）：safeStorage 換成假的
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ConfigStore } from './config.js';
+import { SecretStore, type Crypto } from './secrets.js';
+
+/** 假的 safeStorage：用「金鑰」做 XOR；金鑰換掉就解不開 */
+class FakeCrypto implements Crypto {
+  available = true;
+  key = 7;
+  encrypts = 0;
+  isEncryptionAvailable() {
+    return this.available;
+  }
+  encryptString(s: string) {
+    this.encrypts++;
+    return Buffer.concat([Buffer.from([this.key]), Buffer.from(s).map((b) => b ^ this.key)]);
+  }
+  decryptString(b: Buffer) {
+    if (b[0] !== this.key) throw new Error('bad key');
+    return Buffer.from(b.subarray(1).map((x) => x ^ this.key)).toString();
+  }
+}
+
+let dir: string;
+let crypto: FakeCrypto;
+const open = () => {
+  const secrets = new SecretStore(path.join(dir, 'secrets.bin'), crypto);
+  const loaded = secrets.load();
+  return { secrets, loaded, cfg: new ConfigStore(dir, secrets) };
+};
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
+  crypto = new FakeCrypto();
+});
+
+describe('機密（secrets.bin）', () => {
+  it('啟動時先暖機加密一次', () => {
+    open();
+    expect(crypto.encrypts).toBe(1);
+  });
+
+  it('Key 加密存檔，檔案裡沒有明文；重開後解得開', () => {
+    const a = open();
+    const id = a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    a.cfg.setApiKey(id, 'sk-ant-SECRET-1234');
+    expect(fs.readFileSync(path.join(dir, 'secrets.bin'), 'utf8')).not.toContain('SECRET');
+    for (const f of ['providers.json', 'profiles.json', 'settings.json'])
+      if (fs.existsSync(path.join(dir, f))) expect(fs.readFileSync(path.join(dir, f), 'utf8')).not.toContain('SECRET');
+    const b = open();
+    expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: true, keyNeedsReentry: false });
+  });
+
+  it('永久解不開：刪掉那一筆，提供者留著，標「需要重新輸入」；重新輸入後恢復', () => {
+    const a = open();
+    const id = a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    a.cfg.setApiKey(id, 'k1');
+    crypto.key = 9; // 金鑰換了（例如 App 資料夾被重設）
+    const b = open();
+    expect(b.loaded.cleared).toEqual([`provider:${id}:key`]);
+    expect(b.cfg.markClearedSecrets(b.loaded.cleared)).toEqual(['Anthropic']);
+    expect(b.cfg.listProviders()[0]).toMatchObject({ id, hasKey: false, keyNeedsReentry: true });
+    b.cfg.setApiKey(id, 'k2');
+    expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: true, keyNeedsReentry: false });
+  });
+
+  it('暫時讀不到（加密功能不能用）：不刪', () => {
+    const a = open();
+    const id = a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    a.cfg.setApiKey(id, 'k1');
+    crypto.available = false;
+    const b = open();
+    expect(b.loaded).toEqual({ cleared: [], unavailable: true });
+    expect(b.cfg.listProviders()[0]?.hasKey).toBe(true);
+    crypto.available = true;
+    const c = open();
+    expect(c.secrets.get(`provider:${id}:key`)).toBe('k1');
+  });
+});
+
+describe('設定（profiles、providers、settings）', () => {
+  it('第一次啟動自動建立「我的」，重開還是同一個', () => {
+    const a = open().cfg.currentProfile();
+    expect(a).toMatchObject({ name: '我的', nickname: '', model: null });
+    expect(open().cfg.currentProfile().id).toBe(a.id);
+  });
+
+  it('還沒設定 LLM：chat 用的設定會被拒絕', () => {
+    const { cfg } = open();
+    expect(() => cfg.llmForChat()).toThrow('還沒設定 LLM');
+    const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
+    cfg.setModel({ providerId: id, model: 'claude-x', vision: true, reasoning: false });
+    expect(() => cfg.llmForChat()).toThrow('還沒設定 LLM'); // 已知的提供者沒有 Key
+    cfg.setApiKey(id, 'k');
+    expect(cfg.llmForChat()).toMatchObject({ kind: 'anthropic', model: 'claude-x', apiKey: 'k', vision: true });
+  });
+
+  it('自訂網址：要填網址；Key 可以不填；標頭加密、只能寫入', () => {
+    const { cfg } = open();
+    expect(() => cfg.saveProvider({ kind: 'openai-compatible', name: 'X' })).toThrow('請填網址');
+    expect(() => cfg.saveProvider({ kind: 'openai-compatible', name: 'X', url: 'ftp://x' })).toThrow('網址格式');
+    const id = cfg.saveProvider({
+      kind: 'openai-compatible',
+      name: '公司',
+      url: 'http://h:8001/v1',
+      headers: { 'X-Token': 'tok-1' },
+    });
+    cfg.setModel({ providerId: id, model: 'gemma4-26b', vision: false, reasoning: false });
+    expect(cfg.llmForChat()).toMatchObject({ url: 'http://h:8001/v1', headers: { 'X-Token': 'tok-1' } });
+    expect(cfg.llmForChat().apiKey).toBeUndefined();
+    expect(cfg.listProviders()[0]).toMatchObject({ hasHeaders: true });
+    expect(JSON.stringify(cfg.listProviders())).not.toContain('tok-1');
+    expect(fs.readFileSync(path.join(dir, 'providers.json'), 'utf8')).not.toContain('tok-1');
+  });
+
+  it('有個人檔案正在使用的提供者不能刪除', () => {
+    const { cfg } = open();
+    const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
+    cfg.setModel({ providerId: id, model: 'm', vision: false, reasoning: false });
+    expect(() => cfg.deleteProvider(id)).toThrow('正在使用');
+  });
+
+  it('換提供者種類時 Key 清空', () => {
+    const { cfg } = open();
+    const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
+    cfg.setApiKey(id, 'k');
+    cfg.saveProvider({ id, kind: 'openai', name: 'A' });
+    expect(cfg.listProviders()[0]?.hasKey).toBe(false);
+  });
+
+  it('稱呼、目前的對話、設定精靈完成、步數上限都會存檔', () => {
+    const a = open().cfg;
+    a.updateProfile({ id: a.currentProfile().id, nickname: '  小明 ' });
+    a.setCurrentThread('thread-1');
+    a.finishOnboarding();
+    expect(() => a.setMaxSteps(51)).toThrow('超出範圍');
+    a.setMaxSteps(30);
+    const b = open().cfg;
+    expect(b.currentProfile().nickname).toBe('小明');
+    expect(b.currentThread).toBe('thread-1');
+    expect(b.getSettings()).toEqual({ maxSteps: 30, onboarded: true });
+  });
+});

@@ -1,6 +1,18 @@
 // 畫面用的介面 window.<PRODUCT.apiName>（docs/03 §2）
-// 第 1 階段只開放這些功能；之後的階段照 03 §2 逐步加上
+// 照 03 §2 逐步開放：第 1 階段 chat、app；第 2 階段加 threads、providers、profiles、一般設定
 import type { ChatEvent } from './events.js';
+import type {
+  AppSettings,
+  CatalogProvider,
+  ModelChoice,
+  Profile,
+  ProfileUpdate,
+  ProviderInfo,
+  ProviderInput,
+  ProviderTestResult,
+  ThreadMessage,
+  ThreadSummary,
+} from './models.js';
 import { PRODUCT } from './product.js';
 
 /** Agent 的狀態（03 §5）：運作中、重新啟動中、無法啟動 */
@@ -33,11 +45,36 @@ export interface AppApi {
     stop(runId: string): Promise<void>;
     onEvent(handler: (event: ChatEvent) => void): Unsubscribe;
   };
+  threads: {
+    list(): Promise<ThreadSummary[]>;
+    get(threadId: string): Promise<ThreadMessage[]>;
+    delete(threadId: string): Promise<void>;
+    rename(threadId: string, title: string): Promise<void>;
+    /** 目前的對話；新對話時是 null（03 §7） */
+    getCurrent(): Promise<string | null>;
+    setCurrent(threadId: string | null): Promise<void>;
+    onCurrentChanged(handler: (threadId: string | null) => void): Unsubscribe;
+  };
+  providers: {
+    list(): Promise<ProviderInfo[]>;
+    save(input: ProviderInput): Promise<string>;
+    delete(providerId: string): Promise<void>;
+    setApiKey(providerId: string, key: string): Promise<void>;
+    setModel(choice: ModelChoice): Promise<void>;
+    test(providerId: string): Promise<ProviderTestResult>;
+    catalog(): Promise<CatalogProvider[]>;
+  };
+  profiles: {
+    getCurrent(): Promise<Profile>;
+    update(update: ProfileUpdate): Promise<void>;
+  };
   app: {
     info(): Promise<AppInfo>;
     onAgentStatus(handler: (status: AgentStatus) => void): Unsubscribe;
     restartAgent(): Promise<void>;
     openLogsFolder(): Promise<void>;
+    getSettings(): Promise<AppSettings>;
+    finishOnboarding(): Promise<void>;
   };
 }
 
@@ -45,9 +82,26 @@ export interface AppApi {
 export const RENDERER_FUNCTIONS = [
   'chat.send',
   'chat.stop',
+  'threads.list',
+  'threads.get',
+  'threads.delete',
+  'threads.rename',
+  'threads.getCurrent',
+  'threads.setCurrent',
+  'providers.list',
+  'providers.save',
+  'providers.delete',
+  'providers.setApiKey',
+  'providers.setModel',
+  'providers.test',
+  'providers.catalog',
+  'profiles.getCurrent',
+  'profiles.update',
   'app.info',
   'app.restartAgent',
   'app.openLogsFolder',
+  'app.getSettings',
+  'app.finishOnboarding',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
 
@@ -56,6 +110,7 @@ export const CHANNELS = {
   invoke: 'app:invoke',
   chatEvent: 'chat:event',
   agentStatus: 'app:agentStatus',
+  currentThread: 'threads:currentChanged',
 } as const;
 
 /** 畫面取得介面：不寫死名稱，從產品設定讀 */

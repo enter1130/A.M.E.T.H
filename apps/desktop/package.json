@@ -25,5 +25,12 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "@mastra/core": "1.86.0",
+    "@mastra/libsql": "1.32.0",
+    "@mastra/memory": "1.41.3",
+    "ai": "5.0.293",
+    "zod": "4.6.7"
   }
 }

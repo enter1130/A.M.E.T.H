@@ -1,0 +1,114 @@
+// 測試用的假 LLM 伺服器（OpenAI 相容）：自動測試走「真的」路徑（提供者設定 → Key → Agent → Mastra → HTTP），但不連外部
+// 只在本機 127.0.0.1；只給單元測試和 --selftest 用
+import http from 'node:http';
+
+export interface FakeLlm {
+  url: string;
+  /** 收到的請求（用來檢查：Key 有帶、時間和稱呼有附上） */
+  requests: { path: string; auth: string; headers: Record<string, string>; body: Record<string, unknown> }[];
+  close(): Promise<void>;
+}
+
+export const FAKE_REPLY = '你好，這是假模型的回答。';
+export const FAKE_TITLE = '測試標題';
+
+/**
+ * 依模型名稱和最後一則訊息決定回覆：
+ * - 模型 err-401 / err-404 / err-429 / err-500：回那個錯誤
+ * - 訊息有「慢」：慢慢吐很長的字（測停止）
+ * - 訊息有 TOOLLOOP：一直要求呼叫 ping 工具（測步數上限）
+ * - 其他：FAKE_REPLY；不是串流的請求（產生標題）回 FAKE_TITLE
+ * - 有設定 key 時，Authorization 不對就回 401
+ */
+export async function startFakeLlm(opts: { key?: string; models?: string[] } = {}): Promise<FakeLlm> {
+  const requests: FakeLlm['requests'] = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const raw = Buffer.concat(chunks).toString('utf8');
+    const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    const auth = String(req.headers.authorization ?? '');
+    const path = (req.url ?? '').replace(/\?.*$/, '');
+    requests.push({
+      path,
+      auth,
+      headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])),
+      body,
+    });
+    const json = (code: number, obj: unknown) => {
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(obj));
+    };
+    // 401 時像真的提供者一樣，把收到的 Key 放進錯誤訊息（測試 Key 不會被存進資料庫或事件）
+    const fail = (code: number) =>
+      code === 401
+        ? json(401, {
+            error: {
+              message: `Incorrect API key provided: ${auth.replace(/^Bearer /, '')}`,
+              type: 'invalid_request_error',
+              code: 'invalid_api_key',
+            },
+          })
+        : json(code, { error: { message: `fake ${code} error`, type: 'fake', code: String(code) } });
+    if (opts.key && auth !== `Bearer ${opts.key}`) return fail(401);
+    if (req.method === 'GET' && path.endsWith('/v1/models'))
+      return json(200, {
+        object: 'list',
+        data: (opts.models ?? ['fake-model']).map((id) => ({ id, object: 'model' })),
+      });
+    if (req.method !== 'POST' || !path.endsWith('/v1/chat/completions')) return fail(404);
+    const model = String(body.model ?? '');
+    const m = /^err-(\d{3})$/.exec(model);
+    if (m) return fail(Number(m[1]));
+    const messages = (body.messages ?? []) as { role: string; content: unknown }[];
+    const lastUser = [...messages].reverse().find((x) => x.role === 'user');
+    const lastText = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+    if (!body.stream)
+      return json(200, {
+        id: 'x',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: FAKE_TITLE }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      });
+
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+    const send = (delta: Record<string, unknown>, finish: string | null = null, usage?: unknown) =>
+      res.write(
+        `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', model, choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`,
+      );
+    const usage = { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 };
+    if (lastText.includes('TOOLLOOP') && Array.isArray(body.tools)) {
+      send({
+        role: 'assistant',
+        tool_calls: [
+          { index: 0, id: 'call_' + requests.length, type: 'function', function: { name: 'ping', arguments: '{}' } },
+        ],
+      });
+      send({}, 'tool_calls', usage);
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    const slow = lastText.includes('慢');
+    const text = slow ? '這是一段很長的回答。'.repeat(60) : FAKE_REPLY;
+    const parts = text.match(/.{1,4}/gsu) ?? [];
+    send({ role: 'assistant', content: '' });
+    for (const p of parts) {
+      if (res.destroyed) return;
+      send({ content: p });
+      if (slow) await new Promise((r) => setTimeout(r, 50));
+    }
+    send({}, 'stop', usage);
+    res.end('data: [DONE]\n\n');
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const addr = server.address() as { port: number };
+  return {
+    url: `http://127.0.0.1:${addr.port}/v1`,
+    requests,
+    close: () =>
+      new Promise((r) => {
+        server.closeAllConnections();
+        server.close(() => r());
+      }),
+  };
+}

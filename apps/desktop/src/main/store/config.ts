@@ -1,0 +1,252 @@
+// Main 保管的設定（docs/08 §2）：profiles.json、providers.json、settings.json，機密在 SecretStore
+// 第 2 階段只有一個預設個人檔案「我的」；多個個人檔案在第 4 階段
+import path from 'node:path';
+import {
+  isCustomKind,
+  MAX_STEPS_DEFAULT,
+  MAX_STEPS_RANGE,
+  type AppSettings,
+  type LlmConfig,
+  type ModelChoice,
+  type Profile,
+  type ProfileUpdate,
+  type ProviderInfo,
+  type ProviderInput,
+} from '@projecta/shared';
+import { readJson, writeJson } from './json-file.js';
+import type { SecretStore } from './secrets.js';
+
+interface StoredProfile extends Profile {
+  /** 目前的對話（03 §7）；null ＝ 新對話 */
+  currentThread: string | null;
+}
+interface ProfilesFile {
+  currentId: string;
+  profiles: StoredProfile[];
+}
+interface StoredProvider {
+  id: string;
+  kind: string;
+  name: string;
+  url?: string;
+  /** Key 解不開，已清除，要重新輸入（08 §5） */
+  keyNeedsReentry?: boolean;
+}
+
+/** 使用者看得懂的錯誤（例如「還沒設定 LLM」），畫面直接顯示 message */
+export class UserError extends Error {}
+
+const keyName = (id: string) => `provider:${id}:key`;
+const headersName = (id: string) => `provider:${id}:headers`;
+const newId = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
+
+export class ConfigStore {
+  private profiles: ProfilesFile;
+  private providers: StoredProvider[];
+  private settings: AppSettings;
+  private readonly f: { profiles: string; providers: string; settings: string };
+
+  constructor(
+    dir: string,
+    private readonly secrets: SecretStore,
+  ) {
+    this.f = {
+      profiles: path.join(dir, 'profiles.json'),
+      providers: path.join(dir, 'providers.json'),
+      settings: path.join(dir, 'settings.json'),
+    };
+    this.profiles = readJson<ProfilesFile>(this.f.profiles, { currentId: '', profiles: [] });
+    // 第一次啟動：自動建立「我的」（10 §5.3）
+    if (!this.profiles.profiles.length) {
+      const id = newId('profile');
+      this.profiles = {
+        currentId: id,
+        profiles: [{ id, name: '我的', nickname: '', model: null, currentThread: null }],
+      };
+      writeJson(this.f.profiles, this.profiles);
+    }
+    this.providers = readJson<{ providers: StoredProvider[] }>(this.f.providers, { providers: [] }).providers;
+    const s = readJson<Partial<AppSettings>>(this.f.settings, {});
+    this.settings = { maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT, onboarded: s.onboarded ?? false };
+  }
+
+  /** 啟動時：解不開的 Key 已被 SecretStore 刪掉，把那些提供者標成「需要重新輸入」 */
+  markClearedSecrets(cleared: string[]): string[] {
+    const names: string[] = [];
+    for (const p of this.providers)
+      if (cleared.includes(keyName(p.id))) {
+        p.keyNeedsReentry = true;
+        names.push(p.name);
+      }
+    if (names.length) this.saveProviders();
+    return names;
+  }
+
+  // ---- 個人檔案 ----
+
+  private current(): StoredProfile {
+    return this.profiles.profiles.find((p) => p.id === this.profiles.currentId) ?? this.profiles.profiles[0]!;
+  }
+
+  currentProfile(): Profile {
+    const { currentThread: _ignored, ...p } = this.current();
+    return p;
+  }
+
+  updateProfile(u: ProfileUpdate): void {
+    const p = this.profiles.profiles.find((x) => x.id === u.id);
+    if (!p) throw new UserError('找不到這個個人檔案');
+    if (u.nickname !== undefined) p.nickname = String(u.nickname).trim().slice(0, 30);
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  get currentThread(): string | null {
+    return this.current().currentThread;
+  }
+
+  setCurrentThread(threadId: string | null): void {
+    this.current().currentThread = threadId;
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  // ---- LLM 提供者（06） ----
+
+  listProviders(): ProviderInfo[] {
+    return this.providers.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      name: p.name,
+      ...(p.url ? { url: p.url } : {}),
+      hasKey: this.secrets.has(keyName(p.id)),
+      keyNeedsReentry: !!p.keyNeedsReentry,
+      hasHeaders: this.secrets.has(headersName(p.id)),
+    }));
+  }
+
+  saveProvider(input: ProviderInput): string {
+    const name = String(input?.name ?? '').trim();
+    const kind = String(input?.kind ?? '').trim();
+    if (!kind) throw new UserError('請選擇提供者');
+    if (!name) throw new UserError('名稱不能空白');
+    const custom = isCustomKind(kind);
+    const url = custom ? String(input.url ?? '').trim() : undefined;
+    if (custom && kind === 'openai-compatible' && !url) throw new UserError('請填網址');
+    if (url && !/^https?:\/\/\S+$/i.test(url)) throw new UserError('網址格式不正確，例如 http://localhost:11434/v1');
+    let p = input.id ? this.providers.find((x) => x.id === input.id) : undefined;
+    if (input.id && !p) throw new UserError('找不到這個提供者');
+    if (p) {
+      // 換提供者種類時 Key 清空（06 §3）
+      if (p.kind !== kind) this.secrets.delete(keyName(p.id));
+      Object.assign(p, { kind, name, url });
+      if (!url) delete p.url;
+    } else {
+      p = { id: newId('provider'), kind, name, ...(url ? { url } : {}) };
+      this.providers.push(p);
+    }
+    // 額外 HTTP 標頭：只有自訂網址；只能寫入（給了就整組取代）
+    if (input.headers !== undefined) {
+      const h = custom ? sanitizeHeaders(input.headers) : {};
+      if (Object.keys(h).length) this.secrets.set(headersName(p.id), JSON.stringify(h));
+      else this.secrets.delete(headersName(p.id));
+    } else if (!custom) this.secrets.delete(headersName(p.id));
+    this.saveProviders();
+    return p.id;
+  }
+
+  deleteProvider(id: string): void {
+    if (this.profiles.profiles.some((p) => p.model?.providerId === id))
+      throw new UserError('有個人檔案正在使用這個提供者，請先換成別的模型');
+    this.providers = this.providers.filter((p) => p.id !== id);
+    this.secrets.deletePrefix(`provider:${id}:`);
+    this.saveProviders();
+  }
+
+  setApiKey(id: string, key: string): void {
+    const p = this.providers.find((x) => x.id === id);
+    if (!p) throw new UserError('找不到這個提供者');
+    const k = String(key ?? '').trim();
+    if (k) this.secrets.set(keyName(id), k);
+    else this.secrets.delete(keyName(id));
+    if (p.keyNeedsReentry) {
+      delete p.keyNeedsReentry;
+      this.saveProviders();
+    }
+  }
+
+  setModel(choice: ModelChoice): void {
+    if (!this.providers.some((p) => p.id === choice?.providerId)) throw new UserError('找不到這個提供者');
+    const model = String(choice.model ?? '').trim();
+    if (!model) throw new UserError('請選擇模型');
+    this.current().model = {
+      providerId: choice.providerId,
+      model,
+      vision: !!choice.vision,
+      reasoning: !!choice.reasoning,
+    };
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  /** providers.test：用這個提供者的設定和 Key；模型用目前個人檔案選的（同一個提供者時），否則空白讓 Agent 自己找 */
+  llmForProvider(id: string): LlmConfig {
+    const p = this.providers.find((x) => x.id === id);
+    if (!p) throw new UserError('找不到這個提供者');
+    const m = this.current().model;
+    return this.llm(p, m?.providerId === id ? m : { providerId: id, model: '', vision: false, reasoning: false });
+  }
+
+  /** chat.send：目前個人檔案選的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
+  llmForChat(): LlmConfig {
+    const m = this.current().model;
+    const p = m && this.providers.find((x) => x.id === m.providerId);
+    if (!m || !p) throw new UserError('還沒設定 LLM');
+    if (this.secrets.unavailable) throw new UserError('目前無法讀取系統的加密功能，請重新啟動 App 再試');
+    if (!isCustomKind(p.kind) && !this.secrets.has(keyName(p.id))) throw new UserError('還沒設定 LLM');
+    return this.llm(p, m);
+  }
+
+  private llm(p: StoredProvider, m: ModelChoice): LlmConfig {
+    const key = this.secrets.get(keyName(p.id));
+    const headers = this.secrets.get(headersName(p.id));
+    return {
+      kind: p.kind,
+      providerName: p.name,
+      model: m.model,
+      ...(p.url ? { url: p.url } : {}),
+      ...(key ? { apiKey: key } : {}),
+      ...(headers ? { headers: JSON.parse(headers) as Record<string, string> } : {}),
+      vision: m.vision,
+      reasoning: m.reasoning,
+    };
+  }
+
+  private saveProviders(): void {
+    writeJson(this.f.providers, { providers: this.providers });
+  }
+
+  // ---- 一般設定（03 §6） ----
+
+  getSettings(): AppSettings {
+    return { ...this.settings };
+  }
+
+  finishOnboarding(): void {
+    this.settings.onboarded = true;
+    writeJson(this.f.settings, this.settings);
+  }
+
+  setMaxSteps(n: number): void {
+    if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1]) throw new UserError('超出範圍');
+    this.settings.maxSteps = n;
+    writeJson(this.f.settings, this.settings);
+  }
+}
+
+function sanitizeHeaders(h: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!h || typeof h !== 'object') return out;
+  for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
+    const name = k.trim();
+    if (/^[A-Za-z0-9-]+$/.test(name) && typeof v === 'string' && v.trim()) out[name] = v.trim();
+  }
+  return out;
+}

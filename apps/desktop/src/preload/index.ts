@@ -36,6 +36,28 @@ const api: AppApi = {
     stop: (runId) => invoke('chat.stop', { runId }),
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
   },
+  threads: {
+    list: () => invoke('threads.list'),
+    get: (threadId) => invoke('threads.get', threadId),
+    delete: (threadId) => invoke('threads.delete', threadId),
+    rename: (threadId, title) => invoke('threads.rename', { threadId, title }),
+    getCurrent: () => invoke('threads.getCurrent'),
+    setCurrent: (threadId) => invoke('threads.setCurrent', threadId),
+    onCurrentChanged: (handler) => subscribe<string | null>(CHANNELS.currentThread, handler),
+  },
+  providers: {
+    list: () => invoke('providers.list'),
+    save: (input) => invoke('providers.save', input),
+    delete: (providerId) => invoke('providers.delete', providerId),
+    setApiKey: (providerId, key) => invoke('providers.setApiKey', { providerId, key }),
+    setModel: (choice) => invoke('providers.setModel', choice),
+    test: (providerId) => invoke('providers.test', providerId),
+    catalog: () => invoke('providers.catalog'),
+  },
+  profiles: {
+    getCurrent: () => invoke('profiles.getCurrent'),
+    update: (update) => invoke('profiles.update', update),
+  },
   app: {
     info: () => invoke('app.info'),
     onAgentStatus: (handler) => {
@@ -44,6 +66,8 @@ const api: AppApi = {
     },
     restartAgent: () => invoke('app.restartAgent'),
     openLogsFolder: () => invoke('app.openLogsFolder'),
+    getSettings: () => invoke('app.getSettings'),
+    finishOnboarding: () => invoke('app.finishOnboarding'),
   },
 };
 

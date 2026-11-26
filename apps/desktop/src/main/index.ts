@@ -1,12 +1,26 @@
 // Main：管理視窗、轉送畫面和 Agent 之間的訊息、啟動和監控 Agent（docs/02 §2.1、03）
+import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, shell, utilityProcess, type IpcMainInvokeEvent } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  safeStorage,
+  shell,
+  utilityProcess,
+  type IpcMainInvokeEvent,
+} from 'electron';
 import { CHANNELS, PRODUCT, RENDERER_FUNCTIONS, type AppInfo, type ChatEvent } from '@projecta/shared';
 import { createLogger } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
+import { createHandlers } from './handlers.js';
 import { runSelftest } from './selftest.js';
+import { ConfigStore, UserError } from './store/config.js';
+import { SecretStore } from './store/secrets.js';
 
-const SELFTEST = process.argv.includes('--selftest');
+// --selftest：自動測試；跑完會自己用 --selftest-restart 再開一次，檢查重開後還在
+const SELFTEST = process.argv.includes('--selftest') || process.argv.includes('--selftest-restart');
 const DEV = !app.isPackaged;
 
 // ---- 產品名稱設定：名稱、App ID、資料夾名稱都從 product.json 讀（09 §5） ----
@@ -15,7 +29,11 @@ app.setName(PRODUCT.name);
 app.setPath('userData', path.join(app.getPath('appData'), PRODUCT.dataDir + (SELFTEST ? '-selftest' : '')));
 if (process.platform === 'win32') app.setAppUserModelId(PRODUCT.appId);
 
-const logsDir = path.join(app.getPath('userData'), 'logs');
+const userData = app.getPath('userData');
+// 自動測試第一次啟動：清空測試資料夾，每次都從「第一次開 App」開始（只動 -selftest 資料夾）
+if (process.argv.includes('--selftest') && userData.endsWith('-selftest'))
+  fs.rmSync(userData, { recursive: true, force: true });
+const logsDir = path.join(userData, 'logs');
 const log = createLogger(logsDir, 'main');
 
 // ---- Agent ----
@@ -25,7 +43,13 @@ const host = new AgentHost({
     const child = utilityProcess.fork(path.join(import.meta.dirname, 'agent.js'), [], {
       serviceName: PRODUCT.name + ' Agent',
       // AGENT_DEBUG：開發和自動測試時才開放「當掉」「卡住」等測試功能
-      env: { ...process.env, AGENT_LOG_DIR: logsDir, AGENT_DEBUG: DEV || SELFTEST ? '1' : '0' },
+      env: {
+        ...process.env,
+        AGENT_LOG_DIR: logsDir,
+        AGENT_DATA_DIR: path.join(userData, 'data'),
+        AGENT_DEBUG: DEV || SELFTEST ? '1' : '0',
+        AGENT_TEST_TOOLS: SELFTEST ? '1' : '0',
+      },
     });
     return child as unknown as AgentProcess;
   },
@@ -55,6 +79,9 @@ function isOwnPage(e: IpcMainInvokeEvent): boolean {
   }
 }
 
+// 設定和機密：app ready 之後才能用 safeStorage，所以在 whenReady 裡建立
+let handlers: Record<string, (args: unknown) => unknown> = {};
+
 const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'app.info': (): AppInfo => ({
     name: PRODUCT.name,
@@ -76,11 +103,13 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
   if (!(RENDERER_FUNCTIONS as readonly string[]).includes(fn))
     return { ok: false, error: { code: 'notAllowed', message: '不允許的功能' } };
   try {
-    const handler = mainHandlers[fn];
-    const result = handler ? await handler(args) : await host.request(fn, args); // chat.* 交給 Agent
-    return { ok: true, result };
+    const handler = mainHandlers[fn] ?? handlers[fn];
+    if (!handler) return { ok: false, error: { code: 'unknownFunction', message: '沒有這個功能' } };
+    return { ok: true, result: await handler(args) };
   } catch (err) {
     const code = err instanceof IpcError ? err.code : 'failed';
+    if (!(err instanceof IpcError) && !(err instanceof UserError))
+      log.error('處理請求時出錯', { fn, name: (err as Error)?.name });
     return { ok: false, error: { code, message: String((err as Error)?.message ?? err) } };
   }
 });
@@ -115,10 +144,21 @@ app.whenReady().then(async () => {
     packaged: app.isPackaged,
     selftest: SELFTEST,
   });
+  // 機密：先暖機再逐筆解密；解不開的刪掉並記下是哪個提供者（08 §5，不記內容）
+  const secrets = new SecretStore(path.join(userData, 'secrets.bin'), safeStorage);
+  const loaded = secrets.load();
+  const cfg = new ConfigStore(userData, secrets);
+  const clearedNames = cfg.markClearedSecrets(loaded.cleared);
+  if (clearedNames.length) log.warn('API Key 解不開，已清除，需要重新輸入', { providers: clearedNames });
+  if (loaded.unavailable) log.warn('目前無法使用系統的加密功能，機密暫時讀不到');
+  handlers = createHandlers({ host, cfg, log, onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id) });
+  // 不用 Electron 預設的選單列（File、Edit…）；macOS 留著系統需要的應用程式選單
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+
   host.start();
   const win = createWindow();
   if (SELFTEST) {
-    const ok = await runSelftest({ host, win, logsDir, debug: (fn) => host.request(fn) });
+    const ok = await runSelftest({ host, win, logsDir, userData, debug: (fn) => host.request(fn) });
     host.stop();
     app.exit(ok ? 0 : 1);
   }

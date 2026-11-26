@@ -1,0 +1,1172 @@
+{
+  "normal": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "text-start"
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "你好，這"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "是測試回"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "答。"
+      }
+    },
+    {
+      "type": "text-end"
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "stop",
+          "isContinued": false
+        },
+        "output": {
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 5,
+            "totalTokens": 8,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "data-thread-title",
+      "payload": {
+        "threadId": "normal-1795657904281",
+        "title": "測試標題"
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "stop",
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 5,
+            "totalTokens": 8,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    }
+  ],
+  "abort": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "text-start"
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "很長的回"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "答。很長"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "的回答。"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "很長的回"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "答。很長"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "的回答。"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "很長的回"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "答。很長"
+      }
+    },
+    {
+      "type": "abort",
+      "payload": {}
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "abort",
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ],
+  "stepLimit": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "tool-call",
+      "payload": {
+        "toolCallId": "c1",
+        "toolName": "ping",
+        "args": {}
+      }
+    },
+    {
+      "type": "tool-result",
+      "payload": {
+        "toolCallId": "c1",
+        "result": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "tool-calls",
+          "isContinued": true
+        },
+        "output": {
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 5,
+            "totalTokens": 8,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "tool-call",
+      "payload": {
+        "toolCallId": "c1",
+        "toolName": "ping",
+        "args": {}
+      }
+    },
+    {
+      "type": "tool-result",
+      "payload": {
+        "toolCallId": "c1",
+        "result": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "tool-calls",
+          "isContinued": false
+        },
+        "output": {
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 5,
+            "totalTokens": 8,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "data-thread-title",
+      "payload": {
+        "threadId": "stepLimit-1795657904772",
+        "title": "測試標題"
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "tool-calls",
+          "isContinued": false
+        },
+        "stopCause": "max_steps",
+        "output": {
+          "usage": {
+            "inputTokens": 6,
+            "outputTokens": 10,
+            "totalTokens": 16,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    }
+  ],
+  "reasoning": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "reasoning-start"
+    },
+    {
+      "type": "reasoning-delta",
+      "payload": {
+        "text": "先想一下"
+      }
+    },
+    {
+      "type": "reasoning-end"
+    },
+    {
+      "type": "text-start"
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "答案"
+      }
+    },
+    {
+      "type": "text-end"
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "stop",
+          "isContinued": false
+        },
+        "output": {
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 5,
+            "totalTokens": 8,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "data-thread-title",
+      "payload": {
+        "threadId": "reasoning-1795657904820",
+        "title": "測試標題"
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "stop",
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {
+            "inputTokens": 3,
+            "outputTokens": 5,
+            "totalTokens": 8,
+            "raw": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8
+            }
+          }
+        }
+      }
+    }
+  ],
+  "http401": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "error",
+      "payload": {
+        "type": "error",
+        "error": {
+          "message": "fake 401 error",
+          "name": "AI_APICallError",
+          "url": "http://127.0.0.1:54372/401/chat/completions",
+          "requestBodyValues": "[略]",
+          "statusCode": 401,
+          "responseBody": "{\"error\":{\"message\":\"fake 401 error\",\"type\":\"fake\",\"code\":\"401\"}}",
+          "isRetryable": false,
+          "data": {
+            "error": {
+              "message": "fake 401 error",
+              "type": "fake",
+              "code": "401"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ],
+  "http404": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "error",
+      "payload": {
+        "type": "error",
+        "error": {
+          "message": "fake 404 error",
+          "name": "AI_APICallError",
+          "url": "http://127.0.0.1:54372/404/chat/completions",
+          "requestBodyValues": "[略]",
+          "statusCode": 404,
+          "responseBody": "{\"error\":{\"message\":\"fake 404 error\",\"type\":\"fake\",\"code\":\"404\"}}",
+          "isRetryable": false,
+          "data": {
+            "error": {
+              "message": "fake 404 error",
+              "type": "fake",
+              "code": "404"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ],
+  "http429": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "error",
+      "payload": {
+        "type": "error",
+        "error": {
+          "message": "fake 429 error",
+          "name": "AI_APICallError",
+          "url": "http://127.0.0.1:54372/429/chat/completions",
+          "requestBodyValues": "[略]",
+          "statusCode": 429,
+          "responseBody": "{\"error\":{\"message\":\"fake 429 error\",\"type\":\"fake\",\"code\":\"429\"}}",
+          "isRetryable": true,
+          "data": {
+            "error": {
+              "message": "fake 429 error",
+              "type": "fake",
+              "code": "429"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ],
+  "http500": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "error",
+      "payload": {
+        "type": "error",
+        "error": {
+          "message": "fake 500 error",
+          "name": "AI_APICallError",
+          "url": "http://127.0.0.1:54372/500/chat/completions",
+          "requestBodyValues": "[略]",
+          "statusCode": 500,
+          "responseBody": "{\"error\":{\"message\":\"fake 500 error\",\"type\":\"fake\",\"code\":\"500\"}}",
+          "isRetryable": true,
+          "data": {
+            "error": {
+              "message": "fake 500 error",
+              "type": "fake",
+              "code": "500"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "error",
+      "payload": {
+        "type": "error",
+        "error": {
+          "message": "Cannot connect to API: bad port",
+          "name": "AI_APICallError",
+          "cause": {
+            "message": "bad port",
+            "name": "Error"
+          },
+          "url": "http://127.0.0.1:1/v1/chat/completions",
+          "requestBodyValues": "[略]",
+          "isRetryable": true
+        }
+      }
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ],
+  "real-normal": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "text-start"
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "台北"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "是一"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "座"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "融合"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "傳統"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "文化"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "與"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "現代"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "活力"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "，"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "集"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "美食"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "、"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "購物"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "與"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "便利"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "交通"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "於"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "一"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "體的"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "國際"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "化"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "都會"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "。"
+      }
+    },
+    {
+      "type": "text-end"
+    },
+    {
+      "type": "step-finish",
+      "payload": {
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        },
+        "output": {
+          "usage": {
+            "raw": {
+              "inputTokens": {},
+              "outputTokens": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "data-thread-title",
+      "payload": {
+        "threadId": "real-normal-1795657935122",
+        "title": "用一句話介紹台北"
+      }
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        },
+        "stopCause": "model_finished",
+        "output": {
+          "usage": {
+            "raw": {
+              "inputTokens": {},
+              "outputTokens": {}
+            }
+          }
+        }
+      }
+    }
+  ],
+  "real-abort": [
+    {
+      "type": "start"
+    },
+    {
+      "type": "step-start"
+    },
+    {
+      "type": "text-start"
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "台灣"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "的"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "夜"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "市"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "不僅"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "是"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "美食"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "的"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "聚集"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "地"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "，"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "更是"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "台灣"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "在地"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "文化的"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "縮"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "影"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "。"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "每"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "當"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "夜"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "幕"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "降"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "臨"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "，"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "燈"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "火"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "通"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "明的"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "夜"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "市"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "便"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "成了"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "城市"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "靈"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "魂"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "的"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "所在"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "，"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "吸引"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "著"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "在地"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "居民"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "與"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "遊"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "客"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "流"
+      }
+    },
+    {
+      "type": "text-delta",
+      "payload": {
+        "text": "連"
+      }
+    },
+    {
+      "type": "abort",
+      "payload": {}
+    },
+    {
+      "type": "finish",
+      "payload": {
+        "stepResult": {
+          "reason": "abort",
+          "isContinued": false
+        },
+        "output": {
+          "usage": {}
+        }
+      }
+    }
+  ]
+}

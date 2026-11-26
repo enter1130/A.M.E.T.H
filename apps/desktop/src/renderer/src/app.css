@@ -1,8 +1,8 @@
-/* 測試畫面的簡單樣式（正式畫面在第 2 階段照 docs/mockups/apple.css 做） */
+/* 測試畫面的簡單樣式（正式畫面在 2b 照 docs/mockups/apple.css 做） */
 :root {
   color-scheme: light dark;
   font:
-    14px -apple-system,
+    13px -apple-system,
     'Segoe UI',
     'Microsoft JhengHei',
     sans-serif;
@@ -11,20 +11,20 @@ body {
   margin: 0;
 }
 main {
-  padding: 20px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   height: 100vh;
   box-sizing: border-box;
 }
 header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 h1 {
-  font-size: 18px;
+  font-size: 17px;
   margin: 0;
 }
 .badge {
@@ -32,6 +32,7 @@ h1 {
   border-radius: 999px;
   font-size: 12px;
   background: #e8e8ed;
+  color: #1d1d1f;
 }
 .badge.running {
   background: #e9f7ec;
@@ -47,30 +48,54 @@ h1 {
 }
 .note {
   margin: 0;
-  color: #6e6e73;
+  color: #8e8e93;
   font-size: 12px;
 }
-.row {
+.box {
+  background: rgba(120, 120, 128, 0.1);
+  border-radius: 8px;
+  padding: 8px;
+}
+.llm {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  align-items: center;
 }
-.row input {
+.sp {
+  flex-basis: 100%;
+  height: 0;
+}
+input,
+select,
+button {
+  font: inherit;
+  height: 26px;
+}
+.cols {
   flex: 1;
-  height: 30px;
-  padding: 0 8px;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
 }
-.err {
-  color: #c4231b;
-  margin: 0;
-}
-.events {
-  flex: 1;
+.col {
   overflow: auto;
   margin: 0;
-  padding: 8px 8px 8px 28px;
-  background: rgba(120, 120, 128, 0.12);
-  border-radius: 8px;
-  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+aside.col {
+  width: 200px;
+}
+.grow {
+  flex: 1;
+}
+.events {
+  width: 300px;
+  padding-left: 26px;
+  font-size: 11.5px;
+  display: block;
 }
 .events li.error {
   color: #c4231b;
@@ -78,7 +103,60 @@ h1 {
 .events li.finish {
   font-weight: 600;
 }
+.th {
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  position: relative;
+}
+.th.cur {
+  background: rgba(0, 113, 227, 0.15);
+}
+.th small {
+  display: block;
+  color: #8e8e93;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.th .x {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  color: #c4231b;
+  font-size: 11px;
+  display: none;
+}
+.th:hover .x {
+  display: block;
+}
+.msgs {
+  flex: 1;
+  overflow: auto;
+}
+.msgs p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.msgs .user {
+  text-align: right;
+  color: #0071e3;
+}
+.msgs .live {
+  opacity: 0.7;
+}
+.row {
+  display: flex;
+  gap: 6px;
+}
+.row input {
+  flex: 1;
+}
+.err {
+  color: #c4231b;
+  margin: 0;
+}
 footer {
-  color: #6e6e73;
-  font-size: 12px;
+  color: #8e8e93;
+  font-size: 11px;
 }

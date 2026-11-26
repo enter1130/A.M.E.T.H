@@ -1,0 +1,5140 @@
+{
+  "normal": {
+    "ms": 173,
+    "sequence": "start step-start text-start text-delta text-delta text-delta text-end step-finish data-thread-title finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 56
+      },
+      {
+        "type": "step-start",
+        "ms": 67
+      },
+      {
+        "type": "text-start",
+        "ms": 76
+      },
+      {
+        "type": "text-delta",
+        "ms": 92,
+        "text": "你好，這"
+      },
+      {
+        "type": "text-delta",
+        "ms": 108,
+        "text": "是測試回"
+      },
+      {
+        "type": "text-delta",
+        "ms": 124,
+        "text": "答。"
+      },
+      {
+        "type": "text-end",
+        "ms": 139
+      },
+      {
+        "type": "step-finish",
+        "ms": 162,
+        "payload": {
+          "messageId": "8034b81e-f05d-4ed6-b3a9-ab3e75d0452c",
+          "stepResult": {
+            "reason": "stop",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "4d827720-b511-46ac-b509-f9ae7c728450",
+            "timestamp": "2026-11-26T01:51:44.340Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "你好，這是測試回答。",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "4d827720-b511-46ac-b509-f9ae7c728450",
+                  "timestamp": "2026-11-26T01:51:44.340Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "你好，這是測試回答。",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904438
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904322
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904322
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "data-thread-title",
+        "ms": 171,
+        "payload": {
+          "threadId": "normal-1795657904281",
+          "title": "測試標題"
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 171,
+        "payload": {
+          "messageId": "8034b81e-f05d-4ed6-b3a9-ab3e75d0452c",
+          "stepResult": {
+            "reason": "stop",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "4d827720-b511-46ac-b509-f9ae7c728450",
+            "timestamp": "2026-11-26T01:51:44.340Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "你好，這是測試回答。",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "4d827720-b511-46ac-b509-f9ae7c728450",
+                  "timestamp": "2026-11-26T01:51:44.340Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "你好，這是測試回答。",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904438
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904322
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904322
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "4d827720-b511-46ac-b509-f9ae7c728450",
+            "timestamp": "2026-11-26T01:51:44.340Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "uiMessages": [
+              {
+                "id": "8034b81e-f05d-4ed6-b3a9-ab3e75d0452c",
+                "role": "assistant",
+                "metadata": {
+                  "modelId": "mock-model-id",
+                  "provider": "mock-provider",
+                  "createdAt": "2026-11-26T01:51:44.438Z",
+                  "threadId": "normal-1795657904281",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "你好，這是測試回答。",
+                    "providerMetadata": {
+                      "mastra": {
+                        "createdAt": 1795657904438
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904322}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好，這是測試回答。\",\"createdAt\":1795657904438}],\"content\":\"你好，這是測試回答。\",\"metadata\":{\"modelId\":\"mock-model-id\",\"provider\":\"moc"
+      }
+    ],
+    "title": "測試標題"
+  },
+  "abort": {
+    "ms": 318,
+    "sequence": "start step-start text-start text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta abort finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 3
+      },
+      {
+        "type": "step-start",
+        "ms": 4
+      },
+      {
+        "type": "text-start",
+        "ms": 44
+      },
+      {
+        "type": "text-delta",
+        "ms": 74,
+        "text": "很長的回"
+      },
+      {
+        "type": "text-delta",
+        "ms": 105,
+        "text": "答。很長"
+      },
+      {
+        "type": "text-delta",
+        "ms": 137,
+        "text": "的回答。"
+      },
+      {
+        "type": "text-delta",
+        "ms": 167,
+        "text": "很長的回"
+      },
+      {
+        "type": "text-delta",
+        "ms": 198,
+        "text": "答。很長"
+      },
+      {
+        "type": "text-delta",
+        "ms": 230,
+        "text": "的回答。"
+      },
+      {
+        "type": "text-delta",
+        "ms": 265,
+        "text": "很長的回"
+      },
+      {
+        "type": "text-delta",
+        "ms": 296,
+        "text": "答。很長"
+      },
+      {
+        "type": "abort",
+        "ms": 314,
+        "payload": {}
+      },
+      {
+        "type": "finish",
+        "ms": 317,
+        "payload": {
+          "messageId": "72974f54-5ea8-4e9e-b6ee-a0809ecf2a71",
+          "stepResult": {
+            "reason": "abort",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "75fd3f4c-d963-47d4-adfb-98ed4b310a57",
+            "timestamp": "2026-11-26T01:51:44.457Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "很長的回答。很長的回答。很長的回答。很長的回答。很長的回答。很長",
+            "toolCalls": [],
+            "usage": {},
+            "steps": []
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904455
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904455
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "response": {
+            "id": "75fd3f4c-d963-47d4-adfb-98ed4b310a57",
+            "timestamp": "2026-11-26T01:51:44.457Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "很長的回答。很長的回答。很長的回答。很長的回答。很長的回答。很長",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904769
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "uiMessages": [
+              {
+                "id": "e5940896-33a8-4c7b-b674-bc148f447b5d",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:51:44.769Z",
+                  "threadId": "abort-1795657904454",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "很長的回答。很長的回答。很長的回答。很長的回答。很長的回答。很長",
+                    "providerMetadata": {
+                      "mastra": {
+                        "createdAt": 1795657904769
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904455}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"很長的回答。很長的回答。很長的回答。很長的回答。很長的回答。很長\",\"createdAt\":1795657904769}],\"content\":\"很長的回答。很長的回答。很長的回答。很長的回答。很長的回答。很長\"}"
+      }
+    ],
+    "title": ""
+  },
+  "stepLimit": {
+    "ms": 48,
+    "sequence": "start step-start tool-call tool-result step-finish step-start tool-call tool-result step-finish data-thread-title finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 4
+      },
+      {
+        "type": "step-start",
+        "ms": 6
+      },
+      {
+        "type": "tool-call",
+        "ms": 10
+      },
+      {
+        "type": "tool-result",
+        "ms": 15
+      },
+      {
+        "type": "step-finish",
+        "ms": 16,
+        "payload": {
+          "messageId": "3f10edcb-461e-4149-b03a-99a3303297d1",
+          "stepResult": {
+            "reason": "tool-calls",
+            "isContinued": true
+          },
+          "metadata": {
+            "id": "74a8aad8-51bf-4f77-9814-d08b4031bb18",
+            "timestamp": "2026-11-26T01:51:44.777Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [
+              {
+                "toolCallId": "chu8r",
+                "toolName": "ping",
+                "args": {}
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {},
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904784
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "74a8aad8-51bf-4f77-9814-d08b4031bb18",
+                  "timestamp": "2026-11-26T01:51:44.777Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "input": {},
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904784
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": []
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904775
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904775
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "step-start",
+        "ms": 17
+      },
+      {
+        "type": "tool-call",
+        "ms": 39
+      },
+      {
+        "type": "tool-result",
+        "ms": 41
+      },
+      {
+        "type": "step-finish",
+        "ms": 42,
+        "payload": {
+          "messageId": "3f10edcb-461e-4149-b03a-99a3303297d1",
+          "stepResult": {
+            "reason": "tool-calls",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "aeeb5d0a-2398-4e83-8889-77abd76835e9",
+            "timestamp": "2026-11-26T01:51:44.789Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [
+              {
+                "toolCallId": "c1cok",
+                "toolName": "ping",
+                "args": {}
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  },
+                  {
+                    "type": "tool-result",
+                    "input": {},
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "toolCallId": "chu8r",
+                    "toolName": "ping"
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "74a8aad8-51bf-4f77-9814-d08b4031bb18",
+                  "timestamp": "2026-11-26T01:51:44.777Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "input": {},
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904784
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": []
+                    }
+                  ]
+                }
+              },
+              {
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {},
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904812
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "aeeb5d0a-2398-4e83-8889-77abd76835e9",
+                  "timestamp": "2026-11-26T01:51:44.789Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "input": {}
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": [
+                        {
+                          "type": "tool-result",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "output": {
+                            "type": "json",
+                            "value": {
+                              "ok": true
+                            }
+                          },
+                          "input": {}
+                        }
+                      ]
+                    },
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "c1cok",
+                          "toolName": "ping",
+                          "input": {},
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904812
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": []
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904775
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904775
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "data-thread-title",
+        "ms": 47,
+        "payload": {
+          "threadId": "stepLimit-1795657904772",
+          "title": "測試標題"
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 47,
+        "payload": {
+          "messageId": "3f10edcb-461e-4149-b03a-99a3303297d1",
+          "stepResult": {
+            "reason": "tool-calls",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "aeeb5d0a-2398-4e83-8889-77abd76835e9",
+            "timestamp": "2026-11-26T01:51:44.789Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [
+              {
+                "toolCallId": "c1cok",
+                "toolName": "ping",
+                "args": {}
+              }
+            ],
+            "usage": {
+              "inputTokens": 6,
+              "outputTokens": 10,
+              "totalTokens": 16,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  },
+                  {
+                    "type": "tool-result",
+                    "input": {},
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "toolCallId": "chu8r",
+                    "toolName": "ping"
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "74a8aad8-51bf-4f77-9814-d08b4031bb18",
+                  "timestamp": "2026-11-26T01:51:44.777Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "input": {},
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904784
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": []
+                    }
+                  ]
+                }
+              },
+              {
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {},
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904812
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "aeeb5d0a-2398-4e83-8889-77abd76835e9",
+                  "timestamp": "2026-11-26T01:51:44.789Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "input": {}
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": [
+                        {
+                          "type": "tool-result",
+                          "toolCallId": "chu8r",
+                          "toolName": "ping",
+                          "output": {
+                            "type": "json",
+                            "value": {
+                              "ok": true
+                            }
+                          },
+                          "input": {}
+                        }
+                      ]
+                    },
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "tool-call",
+                          "toolCallId": "c1cok",
+                          "toolName": "ping",
+                          "input": {},
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904812
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "role": "tool",
+                      "content": []
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904775
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904775
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0,
+          "stopCause": "max_steps",
+          "response": {
+            "id": "aeeb5d0a-2398-4e83-8889-77abd76835e9",
+            "timestamp": "2026-11-26T01:51:44.789Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "chu8r",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "tool-call",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "input": {}
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": [
+                  {
+                    "type": "tool-result",
+                    "toolCallId": "c1cok",
+                    "toolName": "ping",
+                    "output": {
+                      "type": "json",
+                      "value": {
+                        "ok": true
+                      }
+                    },
+                    "input": {}
+                  }
+                ]
+              }
+            ],
+            "uiMessages": [
+              {
+                "id": "3f10edcb-461e-4149-b03a-99a3303297d1",
+                "role": "assistant",
+                "metadata": {
+                  "modelId": "mock-model-id",
+                  "provider": "mock-provider",
+                  "createdAt": "2026-11-26T01:51:44.784Z",
+                  "threadId": "stepLimit-1795657904772",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "tool-ping",
+                    "toolCallId": "chu8r",
+                    "input": {},
+                    "output": {
+                      "ok": true
+                    },
+                    "state": "output-available"
+                  },
+                  {
+                    "type": "step-start",
+                    "createdAt": 1795657904788,
+                    "model": "mock-provider/mock-model-id"
+                  },
+                  {
+                    "type": "tool-ping",
+                    "toolCallId": "c1cok",
+                    "input": {},
+                    "output": {
+                      "ok": true
+                    },
+                    "state": "output-available"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904775}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"tool-invocation\",\"toolInvocation\":{\"state\":\"result\",\"result\":{\"ok\":true},\"toolCallId\":\"chu8r\",\"toolName\":\"ping\",\"args\":{}},\"update"
+      }
+    ],
+    "title": "測試標題"
+  },
+  "reasoning": {
+    "ms": 78,
+    "sequence": "start step-start reasoning-start reasoning-delta reasoning-end text-start text-delta text-end step-finish data-thread-title finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 2
+      },
+      {
+        "type": "step-start",
+        "ms": 3
+      },
+      {
+        "type": "reasoning-start",
+        "ms": 18
+      },
+      {
+        "type": "reasoning-delta",
+        "ms": 33,
+        "text": "先想一下"
+      },
+      {
+        "type": "reasoning-end",
+        "ms": 49
+      },
+      {
+        "type": "text-start",
+        "ms": 49
+      },
+      {
+        "type": "text-delta",
+        "ms": 65,
+        "text": "答案"
+      },
+      {
+        "type": "text-end",
+        "ms": 65
+      },
+      {
+        "type": "step-finish",
+        "ms": 72,
+        "payload": {
+          "messageId": "43d60941-eda5-46dc-bae5-123a5c582a64",
+          "stepResult": {
+            "reason": "stop",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "d249be73-3b38-48d5-8ffe-ce552ba55099",
+            "timestamp": "2026-11-26T01:51:44.822Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "答案",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "d249be73-3b38-48d5-8ffe-ce552ba55099",
+                  "timestamp": "2026-11-26T01:51:44.822Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "reasoning",
+                          "text": "先想一下",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904891
+                            }
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "text": "答案",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904891
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904821
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904821
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "data-thread-title",
+        "ms": 78,
+        "payload": {
+          "threadId": "reasoning-1795657904820",
+          "title": "測試標題"
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 78,
+        "payload": {
+          "messageId": "43d60941-eda5-46dc-bae5-123a5c582a64",
+          "stepResult": {
+            "reason": "stop",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "d249be73-3b38-48d5-8ffe-ce552ba55099",
+            "timestamp": "2026-11-26T01:51:44.822Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "答案",
+            "toolCalls": [],
+            "usage": {
+              "inputTokens": 3,
+              "outputTokens": 5,
+              "totalTokens": 8,
+              "raw": {
+                "inputTokens": 3,
+                "outputTokens": 5,
+                "totalTokens": 8
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "inputTokens": 3,
+                  "outputTokens": 5,
+                  "totalTokens": 8,
+                  "raw": {
+                    "inputTokens": 3,
+                    "outputTokens": 5,
+                    "totalTokens": 8
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "d249be73-3b38-48d5-8ffe-ce552ba55099",
+                  "timestamp": "2026-11-26T01:51:44.822Z",
+                  "modelId": "mock-model-id",
+                  "modelVersion": "v2",
+                  "modelProvider": "mock-provider",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "reasoning",
+                          "text": "先想一下",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904891
+                            }
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "text": "答案",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657904891
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904821
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904821
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "d249be73-3b38-48d5-8ffe-ce552ba55099",
+            "timestamp": "2026-11-26T01:51:44.822Z",
+            "modelId": "mock-model-id",
+            "modelVersion": "v2",
+            "modelProvider": "mock-provider",
+            "modelMetadata": {
+              "modelId": "mock-model-id",
+              "modelVersion": "v2",
+              "modelProvider": "mock-provider"
+            },
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "uiMessages": [
+              {
+                "id": "43d60941-eda5-46dc-bae5-123a5c582a64",
+                "role": "assistant",
+                "metadata": {
+                  "modelId": "mock-model-id",
+                  "provider": "mock-provider",
+                  "createdAt": "2026-11-26T01:51:44.891Z",
+                  "threadId": "reasoning-1795657904820",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "reasoning",
+                    "text": "先想一下",
+                    "state": "done",
+                    "providerMetadata": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "text": "答案",
+                    "providerMetadata": {
+                      "mastra": {
+                        "createdAt": 1795657904891
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904821}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"reasoning\",\"reasoning\":\"先想一下\",\"details\":[{\"type\":\"text\",\"text\":\"先想一下\"}],\"createdAt\":1795657904891},{\"type\":\"text\",\"text\":\"答案\",\"cre"
+      }
+    ],
+    "title": "測試標題"
+  },
+  "http401": {
+    "ms": 35,
+    "sequence": "start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 3
+      },
+      {
+        "type": "step-start",
+        "ms": 27
+      },
+      {
+        "type": "error",
+        "ms": 29,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 401 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/401/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 401,
+            "responseBody": "{\"error\":{\"message\":\"fake 401 error\",\"type\":\"fake\",\"code\":\"401\"}}",
+            "isRetryable": false,
+            "data": {
+              "error": {
+                "message": "fake 401 error",
+                "type": "fake",
+                "code": "401"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 33,
+        "payload": {
+          "messageId": "24fb8c87-b561-4a4c-a8fb-2e38942c009b",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "4d7479de-f379-4c46-be61-b2c735290dcf",
+            "timestamp": "2026-11-26T01:51:44.903Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "4d7479de-f379-4c46-be61-b2c735290dcf",
+                  "timestamp": "2026-11-26T01:51:44.903Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904900
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904900
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 34,
+        "payload": {
+          "messageId": "24fb8c87-b561-4a4c-a8fb-2e38942c009b",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "4d7479de-f379-4c46-be61-b2c735290dcf",
+            "timestamp": "2026-11-26T01:51:44.903Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "4d7479de-f379-4c46-be61-b2c735290dcf",
+                  "timestamp": "2026-11-26T01:51:44.903Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904900
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904900
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "4d7479de-f379-4c46-be61-b2c735290dcf",
+            "timestamp": "2026-11-26T01:51:44.903Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "24fb8c87-b561-4a4c-a8fb-2e38942c009b",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:51:44.928Z",
+                  "threadId": "http401-1795657904899",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 401 error",
+                      "statusCode": 401,
+                      "responseBody": "{\"error\":{\"message\":\"fake 401 error\",\"type\":\"fake\",\"code\":\"401\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "401",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657904928
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904900}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 401 error\",\"statusCode\":401,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "http403": {
+    "ms": 13,
+    "sequence": "start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 4
+      },
+      {
+        "type": "step-start",
+        "ms": 9
+      },
+      {
+        "type": "error",
+        "ms": 9,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 403 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/403/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 403,
+            "responseBody": "{\"error\":{\"message\":\"fake 403 error\",\"type\":\"fake\",\"code\":\"403\"}}",
+            "isRetryable": false,
+            "data": {
+              "error": {
+                "message": "fake 403 error",
+                "type": "fake",
+                "code": "403"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 10,
+        "payload": {
+          "messageId": "7f715580-3683-4cff-aac0-a8157a4fbddb",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "5e310250-2cf1-40f2-82b5-698b7f44ed1a",
+            "timestamp": "2026-11-26T01:51:44.938Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "5e310250-2cf1-40f2-82b5-698b7f44ed1a",
+                  "timestamp": "2026-11-26T01:51:44.938Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904936
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904936
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 12,
+        "payload": {
+          "messageId": "7f715580-3683-4cff-aac0-a8157a4fbddb",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "5e310250-2cf1-40f2-82b5-698b7f44ed1a",
+            "timestamp": "2026-11-26T01:51:44.938Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "5e310250-2cf1-40f2-82b5-698b7f44ed1a",
+                  "timestamp": "2026-11-26T01:51:44.938Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904936
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904936
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "5e310250-2cf1-40f2-82b5-698b7f44ed1a",
+            "timestamp": "2026-11-26T01:51:44.938Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "7f715580-3683-4cff-aac0-a8157a4fbddb",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:51:44.943Z",
+                  "threadId": "http403-1795657904934",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 403 error",
+                      "statusCode": 403,
+                      "responseBody": "{\"error\":{\"message\":\"fake 403 error\",\"type\":\"fake\",\"code\":\"403\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "403",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657904943
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904936}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 403 error\",\"statusCode\":403,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "http404": {
+    "ms": 10,
+    "sequence": "start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 3
+      },
+      {
+        "type": "step-start",
+        "ms": 6
+      },
+      {
+        "type": "error",
+        "ms": 6,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 404 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/404/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 404,
+            "responseBody": "{\"error\":{\"message\":\"fake 404 error\",\"type\":\"fake\",\"code\":\"404\"}}",
+            "isRetryable": false,
+            "data": {
+              "error": {
+                "message": "fake 404 error",
+                "type": "fake",
+                "code": "404"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 8,
+        "payload": {
+          "messageId": "f7434998-2a1a-47eb-b2bb-ce407f97c5dc",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "8835a956-6a06-4c8c-afe4-8c695c91e0b9",
+            "timestamp": "2026-11-26T01:51:44.950Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "8835a956-6a06-4c8c-afe4-8c695c91e0b9",
+                  "timestamp": "2026-11-26T01:51:44.950Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904948
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904948
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 9,
+        "payload": {
+          "messageId": "f7434998-2a1a-47eb-b2bb-ce407f97c5dc",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "8835a956-6a06-4c8c-afe4-8c695c91e0b9",
+            "timestamp": "2026-11-26T01:51:44.950Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "8835a956-6a06-4c8c-afe4-8c695c91e0b9",
+                  "timestamp": "2026-11-26T01:51:44.950Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904948
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904948
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "8835a956-6a06-4c8c-afe4-8c695c91e0b9",
+            "timestamp": "2026-11-26T01:51:44.950Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "f7434998-2a1a-47eb-b2bb-ce407f97c5dc",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:51:44.953Z",
+                  "threadId": "http404-1795657904947",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 404 error",
+                      "statusCode": 404,
+                      "responseBody": "{\"error\":{\"message\":\"fake 404 error\",\"type\":\"fake\",\"code\":\"404\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "404",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657904953
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904948}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 404 error\",\"statusCode\":404,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "http429": {
+    "ms": 6039,
+    "sequence": "start step-start step-start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 2
+      },
+      {
+        "type": "step-start",
+        "ms": 5
+      },
+      {
+        "type": "step-start",
+        "ms": 3024
+      },
+      {
+        "type": "step-start",
+        "ms": 6036
+      },
+      {
+        "type": "error",
+        "ms": 6037,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 429 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/429/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 429,
+            "responseBody": "{\"error\":{\"message\":\"fake 429 error\",\"type\":\"fake\",\"code\":\"429\"}}",
+            "isRetryable": true,
+            "data": {
+              "error": {
+                "message": "fake 429 error",
+                "type": "fake",
+                "code": "429"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 6037,
+        "payload": {
+          "messageId": "88937ad3-b2a4-4de0-88bc-5d609c1a7f66",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "fd44073f-d987-4e60-8b35-cbb23a37d8c7",
+            "timestamp": "2026-11-26T01:51:50.989Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "fd44073f-d987-4e60-8b35-cbb23a37d8c7",
+                  "timestamp": "2026-11-26T01:51:50.989Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904958
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904958
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 6039,
+        "payload": {
+          "messageId": "88937ad3-b2a4-4de0-88bc-5d609c1a7f66",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "fd44073f-d987-4e60-8b35-cbb23a37d8c7",
+            "timestamp": "2026-11-26T01:51:50.989Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "fd44073f-d987-4e60-8b35-cbb23a37d8c7",
+                  "timestamp": "2026-11-26T01:51:50.989Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904958
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657904958
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "fd44073f-d987-4e60-8b35-cbb23a37d8c7",
+            "timestamp": "2026-11-26T01:51:50.989Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "88937ad3-b2a4-4de0-88bc-5d609c1a7f66",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:51:50.993Z",
+                  "threadId": "http429-1795657904957",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 429 error",
+                      "statusCode": 429,
+                      "responseBody": "{\"error\":{\"message\":\"fake 429 error\",\"type\":\"fake\",\"code\":\"429\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "429",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657910993
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657904958}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 429 error\",\"statusCode\":429,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "http500": {
+    "ms": 6046,
+    "sequence": "start step-start step-start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 2
+      },
+      {
+        "type": "step-start",
+        "ms": 5
+      },
+      {
+        "type": "step-start",
+        "ms": 3028
+      },
+      {
+        "type": "step-start",
+        "ms": 6043
+      },
+      {
+        "type": "error",
+        "ms": 6044,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 500 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/500/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 500,
+            "responseBody": "{\"error\":{\"message\":\"fake 500 error\",\"type\":\"fake\",\"code\":\"500\"}}",
+            "isRetryable": true,
+            "data": {
+              "error": {
+                "message": "fake 500 error",
+                "type": "fake",
+                "code": "500"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 6045,
+        "payload": {
+          "messageId": "d5d7fd7e-956f-4d3f-b7ca-4a3dfae51674",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "359bc222-c8b0-40a0-a359-6cef9a12fe68",
+            "timestamp": "2026-11-26T01:51:57.036Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "359bc222-c8b0-40a0-a359-6cef9a12fe68",
+                  "timestamp": "2026-11-26T01:51:57.036Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657910997
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657910997
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 6046,
+        "payload": {
+          "messageId": "d5d7fd7e-956f-4d3f-b7ca-4a3dfae51674",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "359bc222-c8b0-40a0-a359-6cef9a12fe68",
+            "timestamp": "2026-11-26T01:51:57.036Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "359bc222-c8b0-40a0-a359-6cef9a12fe68",
+                  "timestamp": "2026-11-26T01:51:57.036Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657910997
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657910997
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "359bc222-c8b0-40a0-a359-6cef9a12fe68",
+            "timestamp": "2026-11-26T01:51:57.036Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "d5d7fd7e-956f-4d3f-b7ca-4a3dfae51674",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:51:57.039Z",
+                  "threadId": "http500-1795657910996",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 500 error",
+                      "statusCode": 500,
+                      "responseBody": "{\"error\":{\"message\":\"fake 500 error\",\"type\":\"fake\",\"code\":\"500\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "500",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657917039
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657910997}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 500 error\",\"statusCode\":500,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "http503": {
+    "ms": 6026,
+    "sequence": "start step-start step-start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 3
+      },
+      {
+        "type": "step-start",
+        "ms": 6
+      },
+      {
+        "type": "step-start",
+        "ms": 3014
+      },
+      {
+        "type": "step-start",
+        "ms": 6024
+      },
+      {
+        "type": "error",
+        "ms": 6024,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 503 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/503/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 503,
+            "responseBody": "{\"error\":{\"message\":\"fake 503 error\",\"type\":\"fake\",\"code\":\"503\"}}",
+            "isRetryable": true,
+            "data": {
+              "error": {
+                "message": "fake 503 error",
+                "type": "fake",
+                "code": "503"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 6025,
+        "payload": {
+          "messageId": "1dc4bde7-4006-4ebd-b478-f2abe0ba14a6",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "9ad6ba90-9166-4c96-81d8-34ad346ad15a",
+            "timestamp": "2026-11-26T01:52:03.062Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "9ad6ba90-9166-4c96-81d8-34ad346ad15a",
+                  "timestamp": "2026-11-26T01:52:03.062Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657917043
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657917043
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 6026,
+        "payload": {
+          "messageId": "1dc4bde7-4006-4ebd-b478-f2abe0ba14a6",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "9ad6ba90-9166-4c96-81d8-34ad346ad15a",
+            "timestamp": "2026-11-26T01:52:03.062Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "9ad6ba90-9166-4c96-81d8-34ad346ad15a",
+                  "timestamp": "2026-11-26T01:52:03.062Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657917043
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657917043
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "9ad6ba90-9166-4c96-81d8-34ad346ad15a",
+            "timestamp": "2026-11-26T01:52:03.062Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "1dc4bde7-4006-4ebd-b478-f2abe0ba14a6",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:52:03.066Z",
+                  "threadId": "http503-1795657917042",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 503 error",
+                      "statusCode": 503,
+                      "responseBody": "{\"error\":{\"message\":\"fake 503 error\",\"type\":\"fake\",\"code\":\"503\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "503",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657923066
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657917043}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 503 error\",\"statusCode\":503,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "http500-retry-default": {
+    "ms": 6026,
+    "sequence": "start step-start step-start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 2
+      },
+      {
+        "type": "step-start",
+        "ms": 7
+      },
+      {
+        "type": "step-start",
+        "ms": 3011
+      },
+      {
+        "type": "step-start",
+        "ms": 6023
+      },
+      {
+        "type": "error",
+        "ms": 6023,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "fake 500 error",
+            "name": "AI_APICallError",
+            "url": "http://127.0.0.1:54372/500/chat/completions",
+            "requestBodyValues": "[略]",
+            "statusCode": 500,
+            "responseBody": "{\"error\":{\"message\":\"fake 500 error\",\"type\":\"fake\",\"code\":\"500\"}}",
+            "isRetryable": true,
+            "data": {
+              "error": {
+                "message": "fake 500 error",
+                "type": "fake",
+                "code": "500"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 6024,
+        "payload": {
+          "messageId": "3fbb06a7-1266-4bf8-b962-aa5681c391d8",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "46c98124-b795-45e6-833a-0673b00c6d76",
+            "timestamp": "2026-11-26T01:52:09.088Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "46c98124-b795-45e6-833a-0673b00c6d76",
+                  "timestamp": "2026-11-26T01:52:09.088Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657923069
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657923069
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 6026,
+        "payload": {
+          "messageId": "3fbb06a7-1266-4bf8-b962-aa5681c391d8",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "46c98124-b795-45e6-833a-0673b00c6d76",
+            "timestamp": "2026-11-26T01:52:09.088Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "46c98124-b795-45e6-833a-0673b00c6d76",
+                  "timestamp": "2026-11-26T01:52:09.088Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657923069
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657923069
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "46c98124-b795-45e6-833a-0673b00c6d76",
+            "timestamp": "2026-11-26T01:52:09.088Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "3fbb06a7-1266-4bf8-b962-aa5681c391d8",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:52:09.091Z",
+                  "threadId": "http500-retry-default-1795657923068",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "fake 500 error",
+                      "statusCode": 500,
+                      "responseBody": "{\"error\":{\"message\":\"fake 500 error\",\"type\":\"fake\",\"code\":\"500\"}}",
+                      "modelId": "x",
+                      "codes": [
+                        "500",
+                        "fake"
+                      ]
+                    },
+                    "createdAt": 1795657929091
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657923069}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"fake 500 error\",\"statusCode\":500,\"responseBody\":\"{\\\"error\\\":{\\\"message\\\":\\\"fak"
+      }
+    ],
+    "title": ""
+  },
+  "refused": {
+    "ms": 6027,
+    "sequence": "start step-start step-start step-start error step-finish finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 2
+      },
+      {
+        "type": "step-start",
+        "ms": 3
+      },
+      {
+        "type": "step-start",
+        "ms": 3010
+      },
+      {
+        "type": "step-start",
+        "ms": 6024
+      },
+      {
+        "type": "error",
+        "ms": 6024,
+        "payload": {
+          "type": "error",
+          "error": {
+            "message": "Cannot connect to API: bad port",
+            "name": "AI_APICallError",
+            "cause": {
+              "message": "bad port",
+              "name": "Error"
+            },
+            "url": "http://127.0.0.1:1/v1/chat/completions",
+            "requestBodyValues": "[略]",
+            "isRetryable": true
+          }
+        }
+      },
+      {
+        "type": "step-finish",
+        "ms": 6025,
+        "payload": {
+          "messageId": "c2c1bb0c-327f-4a60-bec9-71cf0f1f0bd4",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "350b22df-226f-496c-bb9d-5f973ddf9b3e",
+            "timestamp": "2026-11-26T01:52:15.116Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "350b22df-226f-496c-bb9d-5f973ddf9b3e",
+                  "timestamp": "2026-11-26T01:52:15.116Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657929095
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657929095
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 6026,
+        "payload": {
+          "messageId": "c2c1bb0c-327f-4a60-bec9-71cf0f1f0bd4",
+          "stepResult": {
+            "reason": "error",
+            "warnings": [],
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "350b22df-226f-496c-bb9d-5f973ddf9b3e",
+            "timestamp": "2026-11-26T01:52:15.116Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "",
+            "toolCalls": [],
+            "usage": {},
+            "steps": [
+              {
+                "content": [],
+                "finishReason": "error",
+                "usage": {},
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "350b22df-226f-496c-bb9d-5f973ddf9b3e",
+                  "timestamp": "2026-11-26T01:52:15.116Z",
+                  "modelId": "x",
+                  "modelVersion": "v2",
+                  "modelProvider": "custom",
+                  "messages": []
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657929095
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "你好",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657929095
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "350b22df-226f-496c-bb9d-5f973ddf9b3e",
+            "timestamp": "2026-11-26T01:52:15.116Z",
+            "modelId": "x",
+            "modelVersion": "v2",
+            "modelProvider": "custom",
+            "modelMetadata": {
+              "modelId": "x",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [],
+            "uiMessages": [
+              {
+                "id": "c2c1bb0c-327f-4a60-bec9-71cf0f1f0bd4",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:52:15.118Z",
+                  "threadId": "refused-1795657929094",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "error",
+                    "error": {
+                      "name": "AI_APICallError",
+                      "message": "Cannot connect to API: bad port",
+                      "modelId": "x"
+                    },
+                    "createdAt": 1795657935118
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"你好\",\"createdAt\":1795657929095}],\"content\":\"你好\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"error\",\"error\":{\"name\":\"AI_APICallError\",\"message\":\"Cannot connect to API: bad port\",\"modelId\":\"x\"},\"createdAt\":1795657935118}]}"
+      }
+    ],
+    "title": ""
+  },
+  "real-normal": {
+    "ms": 1195,
+    "sequence": "start step-start text-start text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-end step-finish data-thread-title finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 2
+      },
+      {
+        "type": "step-start",
+        "ms": 78
+      },
+      {
+        "type": "text-start",
+        "ms": 79
+      },
+      {
+        "type": "text-delta",
+        "ms": 79,
+        "text": "台北"
+      },
+      {
+        "type": "text-delta",
+        "ms": 99,
+        "text": "是一"
+      },
+      {
+        "type": "text-delta",
+        "ms": 130,
+        "text": "座"
+      },
+      {
+        "type": "text-delta",
+        "ms": 149,
+        "text": "融合"
+      },
+      {
+        "type": "text-delta",
+        "ms": 174,
+        "text": "傳統"
+      },
+      {
+        "type": "text-delta",
+        "ms": 222,
+        "text": "文化"
+      },
+      {
+        "type": "text-delta",
+        "ms": 347,
+        "text": "與"
+      },
+      {
+        "type": "text-delta",
+        "ms": 378,
+        "text": "現代"
+      },
+      {
+        "type": "text-delta",
+        "ms": 408,
+        "text": "活力"
+      },
+      {
+        "type": "text-delta",
+        "ms": 438,
+        "text": "，"
+      },
+      {
+        "type": "text-delta",
+        "ms": 469,
+        "text": "集"
+      },
+      {
+        "type": "text-delta",
+        "ms": 499,
+        "text": "美食"
+      },
+      {
+        "type": "text-delta",
+        "ms": 530,
+        "text": "、"
+      },
+      {
+        "type": "text-delta",
+        "ms": 561,
+        "text": "購物"
+      },
+      {
+        "type": "text-delta",
+        "ms": 594,
+        "text": "與"
+      },
+      {
+        "type": "text-delta",
+        "ms": 620,
+        "text": "便利"
+      },
+      {
+        "type": "text-delta",
+        "ms": 649,
+        "text": "交通"
+      },
+      {
+        "type": "text-delta",
+        "ms": 681,
+        "text": "於"
+      },
+      {
+        "type": "text-delta",
+        "ms": 710,
+        "text": "一"
+      },
+      {
+        "type": "text-delta",
+        "ms": 740,
+        "text": "體的"
+      },
+      {
+        "type": "text-delta",
+        "ms": 769,
+        "text": "國際"
+      },
+      {
+        "type": "text-delta",
+        "ms": 798,
+        "text": "化"
+      },
+      {
+        "type": "text-delta",
+        "ms": 829,
+        "text": "都會"
+      },
+      {
+        "type": "text-delta",
+        "ms": 854,
+        "text": "。"
+      },
+      {
+        "type": "text-end",
+        "ms": 885
+      },
+      {
+        "type": "step-finish",
+        "ms": 887,
+        "payload": {
+          "messageId": "cd845077-6ed4-435f-a0c6-16b418320456",
+          "stepResult": {
+            "reason": "stop",
+            "rawReason": "stop",
+            "isContinued": false
+          },
+          "metadata": {
+            "providerMetadata": {
+              "custom": {}
+            },
+            "id": "5e0a3a0e6dbb4abbb0359a1571ca77a1",
+            "timestamp": "2026-11-26T01:52:32.000Z",
+            "modelId": "gemma4-26b",
+            "modelMetadata": {
+              "modelId": "gemma4-26b",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+            "toolCalls": [],
+            "usage": {
+              "raw": {
+                "inputTokens": {},
+                "outputTokens": {}
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "raw": {
+                    "inputTokens": {},
+                    "outputTokens": {}
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "5e0a3a0e6dbb4abbb0359a1571ca77a1",
+                  "timestamp": "2026-11-26T01:52:32.000Z",
+                  "modelId": "gemma4-26b",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657936008
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "providerMetadata": {
+                  "custom": {}
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "用一句話介紹台北",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657935123
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "用一句話介紹台北",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657935123
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0
+        }
+      },
+      {
+        "type": "data-thread-title",
+        "ms": 1194,
+        "payload": {
+          "threadId": "real-normal-1795657935122",
+          "title": "用一句話介紹台北"
+        }
+      },
+      {
+        "type": "finish",
+        "ms": 1194,
+        "payload": {
+          "messageId": "cd845077-6ed4-435f-a0c6-16b418320456",
+          "stepResult": {
+            "reason": "stop",
+            "rawReason": "stop",
+            "isContinued": false
+          },
+          "metadata": {
+            "providerMetadata": {
+              "custom": {}
+            },
+            "id": "5e0a3a0e6dbb4abbb0359a1571ca77a1",
+            "timestamp": "2026-11-26T01:52:32.000Z",
+            "modelId": "gemma4-26b",
+            "modelMetadata": {
+              "modelId": "gemma4-26b",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+            "toolCalls": [],
+            "usage": {
+              "raw": {
+                "inputTokens": {},
+                "outputTokens": {}
+              }
+            },
+            "steps": [
+              {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ],
+                "usage": {
+                  "raw": {
+                    "inputTokens": {},
+                    "outputTokens": {}
+                  }
+                },
+                "warnings": [],
+                "request": "[略]",
+                "response": {
+                  "id": "5e0a3a0e6dbb4abbb0359a1571ca77a1",
+                  "timestamp": "2026-11-26T01:52:32.000Z",
+                  "modelId": "gemma4-26b",
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                          "providerOptions": {
+                            "mastra": {
+                              "createdAt": 1795657936008
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "providerMetadata": {
+                  "custom": {}
+                }
+              }
+            ]
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "用一句話介紹台北",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657935123
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "用一句話介紹台北",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657935123
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "processorRetryCount": 0,
+          "stopCause": "model_finished",
+          "response": {
+            "id": "5e0a3a0e6dbb4abbb0359a1571ca77a1",
+            "timestamp": "2026-11-26T01:52:32.000Z",
+            "modelId": "gemma4-26b",
+            "modelMetadata": {
+              "modelId": "gemma4-26b",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "uiMessages": [
+              {
+                "id": "cd845077-6ed4-435f-a0c6-16b418320456",
+                "role": "assistant",
+                "metadata": {
+                  "modelId": "gemma4-26b",
+                  "provider": "custom",
+                  "createdAt": "2026-11-26T01:52:16.008Z",
+                  "threadId": "real-normal-1795657935122",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。",
+                    "providerMetadata": {
+                      "mastra": {
+                        "createdAt": 1795657936008
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"用一句話介紹台北\",\"createdAt\":1795657935123}],\"content\":\"用一句話介紹台北\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會。\",\"createdAt\":1795657936008}],\"content\":\"台北是一座融合傳統文化與現代活力，集美食、購物與便利交通於一體的國際化都會"
+      }
+    ],
+    "title": "用一句話介紹台北"
+  },
+  "real-abort": {
+    "ms": 1508,
+    "sequence": "start step-start text-start text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta text-delta abort finish",
+    "chunks": [
+      {
+        "type": "start",
+        "ms": 4
+      },
+      {
+        "type": "step-start",
+        "ms": 107
+      },
+      {
+        "type": "text-start",
+        "ms": 107
+      },
+      {
+        "type": "text-delta",
+        "ms": 107,
+        "text": "台灣"
+      },
+      {
+        "type": "text-delta",
+        "ms": 132,
+        "text": "的"
+      },
+      {
+        "type": "text-delta",
+        "ms": 164,
+        "text": "夜"
+      },
+      {
+        "type": "text-delta",
+        "ms": 194,
+        "text": "市"
+      },
+      {
+        "type": "text-delta",
+        "ms": 224,
+        "text": "不僅"
+      },
+      {
+        "type": "text-delta",
+        "ms": 254,
+        "text": "是"
+      },
+      {
+        "type": "text-delta",
+        "ms": 285,
+        "text": "美食"
+      },
+      {
+        "type": "text-delta",
+        "ms": 314,
+        "text": "的"
+      },
+      {
+        "type": "text-delta",
+        "ms": 344,
+        "text": "聚集"
+      },
+      {
+        "type": "text-delta",
+        "ms": 371,
+        "text": "地"
+      },
+      {
+        "type": "text-delta",
+        "ms": 400,
+        "text": "，"
+      },
+      {
+        "type": "text-delta",
+        "ms": 429,
+        "text": "更是"
+      },
+      {
+        "type": "text-delta",
+        "ms": 460,
+        "text": "台灣"
+      },
+      {
+        "type": "text-delta",
+        "ms": 488,
+        "text": "在地"
+      },
+      {
+        "type": "text-delta",
+        "ms": 517,
+        "text": "文化的"
+      },
+      {
+        "type": "text-delta",
+        "ms": 548,
+        "text": "縮"
+      },
+      {
+        "type": "text-delta",
+        "ms": 577,
+        "text": "影"
+      },
+      {
+        "type": "text-delta",
+        "ms": 604,
+        "text": "。"
+      },
+      {
+        "type": "text-delta",
+        "ms": 633,
+        "text": "每"
+      },
+      {
+        "type": "text-delta",
+        "ms": 664,
+        "text": "當"
+      },
+      {
+        "type": "text-delta",
+        "ms": 691,
+        "text": "夜"
+      },
+      {
+        "type": "text-delta",
+        "ms": 721,
+        "text": "幕"
+      },
+      {
+        "type": "text-delta",
+        "ms": 747,
+        "text": "降"
+      },
+      {
+        "type": "text-delta",
+        "ms": 776,
+        "text": "臨"
+      },
+      {
+        "type": "text-delta",
+        "ms": 807,
+        "text": "，"
+      },
+      {
+        "type": "text-delta",
+        "ms": 833,
+        "text": "燈"
+      },
+      {
+        "type": "text-delta",
+        "ms": 863,
+        "text": "火"
+      },
+      {
+        "type": "text-delta",
+        "ms": 891,
+        "text": "通"
+      },
+      {
+        "type": "text-delta",
+        "ms": 919,
+        "text": "明的"
+      },
+      {
+        "type": "text-delta",
+        "ms": 946,
+        "text": "夜"
+      },
+      {
+        "type": "text-delta",
+        "ms": 976,
+        "text": "市"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1004,
+        "text": "便"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1033,
+        "text": "成了"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1061,
+        "text": "城市"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1091,
+        "text": "靈"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1120,
+        "text": "魂"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1152,
+        "text": "的"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1181,
+        "text": "所在"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1211,
+        "text": "，"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1242,
+        "text": "吸引"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1273,
+        "text": "著"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1303,
+        "text": "在地"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1333,
+        "text": "居民"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1364,
+        "text": "與"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1395,
+        "text": "遊"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1424,
+        "text": "客"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1454,
+        "text": "流"
+      },
+      {
+        "type": "text-delta",
+        "ms": 1484,
+        "text": "連"
+      },
+      {
+        "type": "abort",
+        "ms": 1506,
+        "payload": {}
+      },
+      {
+        "type": "finish",
+        "ms": 1507,
+        "payload": {
+          "messageId": "3cb327f5-3daf-4000-93a9-9f5268c015b9",
+          "stepResult": {
+            "reason": "abort",
+            "isContinued": false
+          },
+          "metadata": {
+            "id": "483da7442a5247ffb3d9e9a941e87550",
+            "timestamp": "2026-11-26T01:52:33.000Z",
+            "modelId": "gemma4-26b",
+            "modelMetadata": {
+              "modelId": "gemma4-26b",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "request": "[略]"
+          },
+          "output": {
+            "text": "台灣的夜市不僅是美食的聚集地，更是台灣在地文化的縮影。每當夜幕降臨，燈火通明的夜市便成了城市靈魂的所在，吸引著在地居民與遊客流連",
+            "toolCalls": [],
+            "usage": {},
+            "steps": []
+          },
+          "messages": {
+            "all": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "請寫一篇 500 字的文章介紹台灣的夜市",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936318
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "user": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "請寫一篇 500 字的文章介紹台灣的夜市",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657936318
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "nonUser": []
+          },
+          "response": {
+            "id": "483da7442a5247ffb3d9e9a941e87550",
+            "timestamp": "2026-11-26T01:52:33.000Z",
+            "modelId": "gemma4-26b",
+            "modelMetadata": {
+              "modelId": "gemma4-26b",
+              "modelVersion": "v2",
+              "modelProvider": "custom"
+            },
+            "messages": [
+              {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "台灣的夜市不僅是美食的聚集地，更是台灣在地文化的縮影。每當夜幕降臨，燈火通明的夜市便成了城市靈魂的所在，吸引著在地居民與遊客流連",
+                    "providerOptions": {
+                      "mastra": {
+                        "createdAt": 1795657937823
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "uiMessages": [
+              {
+                "id": "2666f054-f1d2-4602-8eeb-bf0721cbb508",
+                "role": "assistant",
+                "metadata": {
+                  "createdAt": "2026-11-26T01:52:17.823Z",
+                  "threadId": "real-abort-1795657936317",
+                  "resourceId": "r"
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "台灣的夜市不僅是美食的聚集地，更是台灣在地文化的縮影。每當夜幕降臨，燈火通明的夜市便成了城市靈魂的所在，吸引著在地居民與遊客流連",
+                    "providerMetadata": {
+                      "mastra": {
+                        "createdAt": 1795657937823
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "thrown": null,
+    "saved": [
+      {
+        "role": "user",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"請寫一篇 500 字的文章介紹台灣的夜市\",\"createdAt\":1795657936318}],\"content\":\"請寫一篇 500 字的文章介紹台灣的夜市\"}"
+      },
+      {
+        "role": "assistant",
+        "text": "{\"format\":2,\"parts\":[{\"type\":\"text\",\"text\":\"台灣的夜市不僅是美食的聚集地，更是台灣在地文化的縮影。每當夜幕降臨，燈火通明的夜市便成了城市靈魂的所在，吸引著在地居民與遊客流連\",\"createdAt\":1795657937823}],\"content\":\"台灣的夜市不僅是美食的"
+      }
+    ],
+    "title": ""
+  }
+}

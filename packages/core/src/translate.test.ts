@@ -1,0 +1,108 @@
+// 事件翻譯的測試：輸入是技術驗證錄下來的真實 chunk 順序（spikes/10-mastra-chunks）
+import { describe, expect, it } from 'vitest';
+import { classifyError, maskSecrets } from './errors.js';
+import { Translator, TOOL_RESULT_MAX } from './translate.js';
+import fixtures from './__fixtures__/mastra-chunks.json' with { type: 'json' };
+
+type Chunk = { type: string; payload?: Record<string, unknown> };
+const F = fixtures as unknown as Record<string, Chunk[]>;
+
+function translate(name: string, ctx = {}) {
+  const t = new Translator(ctx);
+  const events = (F[name] ?? []).flatMap((c) => t.push(c));
+  return { events, outcome: t.outcome(), types: events.map((e) => (e.type === 'state' ? 'state:' + e.state : e.type)) };
+}
+
+describe('Translator（真實 chunk 順序）', () => {
+  it('一般回答：只有文字，結束原因「完成」，有用量', () => {
+    const r = translate('normal');
+    expect(new Set(r.types)).toEqual(new Set(['text']));
+    expect(r.events.map((e) => (e.type === 'text' ? e.text : '')).join('')).toBe('你好，這是測試回答。');
+    expect(r.outcome).toMatchObject({ state: 'done', reason: 'complete', usage: { totalTokens: 8 } });
+  });
+
+  it('真的模型（gemma4-26b）：文字接起來就是回答', () => {
+    const r = translate('real-normal');
+    expect(r.types.every((t) => t === 'text')).toBe(true);
+    expect(r.outcome.reason).toBe('complete');
+  });
+
+  it('深度思考：先思考過程，再文字', () => {
+    const r = translate('reasoning');
+    expect(r.types).toEqual(['reasoning', 'text']);
+  });
+
+  it('停止：結束原因「已停止」', () => {
+    expect(translate('abort').outcome).toMatchObject({ state: 'stopped', reason: 'stopped' });
+    expect(translate('real-abort').outcome).toMatchObject({ state: 'stopped', reason: 'stopped' });
+  });
+
+  it('步數上限：工具 → 結束原因「步數上限」，狀態是完成不是失敗', () => {
+    const r = translate('stepLimit');
+    expect(r.types).toEqual(['state:usingTool', 'toolCall', 'toolResult', 'toolCall', 'toolResult']);
+    expect(r.outcome).toMatchObject({ state: 'done', reason: 'stepLimit' });
+  });
+
+  it.each([
+    ['http401', 'apiKey', false],
+    ['http404', 'modelConfig', false],
+    ['http429', 'rateLimit', true],
+    ['http500', 'providerDown', true],
+    ['refused', 'network', true],
+  ])('%s → 錯誤分類 %s，只報一次，結束原因「錯誤」', (name, category, retryable) => {
+    const r = translate(name);
+    const errs = r.events.filter((e) => e.type === 'error');
+    expect(errs).toHaveLength(1);
+    expect(errs[0]).toMatchObject({ category, retryable });
+    expect(r.outcome).toMatchObject({ state: 'failed', reason: 'error' });
+  });
+
+  it('錯誤的詳細資訊沒有 stack、沒有請求內容', () => {
+    const e = translate('http401').events.find((x) => x.type === 'error');
+    expect(e?.type === 'error' && e.detail).toBe('HTTP 401 · AI_APICallError · fake 401 error');
+  });
+
+  it('工具結果超過 5,000 字會截斷並記下原本長度', () => {
+    const t = new Translator();
+    const [ev] = t.push({ type: 'tool-result', payload: { toolCallId: 'c', result: 'x'.repeat(6000) } });
+    expect(ev).toMatchObject({ type: 'toolResult', truncated: { originalLength: 6000 } });
+    expect(ev?.type === 'toolResult' && String(ev.result).length).toBe(TOOL_RESULT_MAX);
+  });
+
+  it('工具之後又出現文字：狀態回到思考中', () => {
+    const t = new Translator();
+    const out = [
+      { type: 'tool-call', payload: { toolCallId: 'c', toolName: 'x', args: {} } },
+      { type: 'tool-result', payload: { toolCallId: 'c', result: 1 } },
+      { type: 'text-delta', payload: { text: '好' } },
+    ].flatMap((c) => t.push(c));
+    expect(out.map((e) => (e.type === 'state' ? e.state : e.type))).toEqual([
+      'usingTool',
+      'toolCall',
+      'toolResult',
+      'thinking',
+      'text',
+    ]);
+  });
+});
+
+describe('錯誤分類和遮掉 Key', () => {
+  it('Key 依「值」遮掉，不管長什麼樣子', () => {
+    expect(maskSecrets('bad key: test-KEY-123 rejected', ['test-KEY-123'])).toBe('bad key: [已遮掉] rejected');
+  });
+
+  it('錯誤訊息裡的 Key 會被遮掉', () => {
+    const c = classifyError(
+      { statusCode: 401, message: 'invalid key myCompanyKey99' },
+      { secrets: ['myCompanyKey99'] },
+    );
+    expect(c.detail).not.toContain('myCompanyKey99');
+  });
+
+  it('自訂網址沒有 /v1 又回 404：提示加 /v1', () => {
+    expect(classifyError({ statusCode: 404, message: 'x' }, { customUrl: 'http://h:8001' }).message).toContain('/v1');
+    expect(classifyError({ statusCode: 404, message: 'x' }, { customUrl: 'http://h:8001/v1' }).message).not.toContain(
+      '/v1',
+    );
+  });
+});

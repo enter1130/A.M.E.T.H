@@ -1,0 +1,125 @@
+// 事件翻譯（docs/04）：Mastra 的 chunk → 我們自己的事件
+// 開頭（開始、思考中）和結尾（狀態改變、結束）由 ChatQueue 負責；這裡只翻中間的內容，最後回報結束原因
+// chunk 的順序依技術驗證 spikes/10-mastra-chunks/結果.md
+import type { AgentState, ChatEventBody, FinishReason, TokenUsage } from '@projecta/shared';
+import { classifyError } from './errors.js';
+
+/** 工具結果超過 5,000 字就截斷（04 §7 規則 6） */
+export const TOOL_RESULT_MAX = 5_000;
+
+export interface RunOutcome {
+  state: Extract<AgentState, 'done' | 'failed' | 'stopped'>;
+  reason: FinishReason;
+  usage?: TokenUsage;
+}
+
+interface Chunk {
+  type: string;
+  payload?: Record<string, unknown>;
+}
+
+export class Translator {
+  private state: AgentState = 'thinking';
+  private errored = false;
+  private aborted = false;
+  private stepLimit = false;
+  private usage: TokenUsage | undefined;
+
+  constructor(private readonly ctx: { secrets?: readonly (string | undefined)[]; customUrl?: string } = {}) {}
+
+  /** 一個 chunk → 0 到多個事件 */
+  push(chunk: Chunk): ChatEventBody[] {
+    const p = chunk.payload ?? {};
+    const out: ChatEventBody[] = [];
+    const setState = (s: AgentState) => {
+      if (this.state !== s) {
+        this.state = s;
+        out.push({ type: 'state', state: s });
+      }
+    };
+    switch (chunk.type) {
+      case 'text-delta':
+        setState('thinking');
+        if (p.text) out.push({ type: 'text', text: String(p.text) });
+        break;
+      case 'reasoning-delta':
+        if (p.text) out.push({ type: 'reasoning', text: String(p.text) });
+        break;
+      case 'tool-call':
+        setState('usingTool');
+        out.push({
+          type: 'toolCall',
+          toolCallId: String(p.toolCallId),
+          toolName: String(p.toolName),
+          args: p.args ?? {},
+        });
+        break;
+      case 'tool-result':
+      case 'tool-error': {
+        const isError = chunk.type === 'tool-error' || p.isError === true;
+        let result: unknown = isError
+          ? String((p.error as { message?: string })?.message ?? p.error ?? p.result)
+          : p.result;
+        const s = typeof result === 'string' ? result : JSON.stringify(result ?? null);
+        const truncated = s.length > TOOL_RESULT_MAX ? { originalLength: s.length } : undefined;
+        if (truncated) result = s.slice(0, TOOL_RESULT_MAX);
+        out.push({
+          type: 'toolResult',
+          toolCallId: String(p.toolCallId),
+          result,
+          isError,
+          ...(truncated ? { truncated } : {}),
+        });
+        break;
+      }
+      case 'error': {
+        if (this.errored) break; // 一次回答只報一個錯誤
+        this.errored = true;
+        const c = classifyError(p.error ?? p, this.ctx);
+        out.push({
+          type: 'error',
+          category: c.category,
+          message: c.message,
+          retryable: c.retryable,
+          ...(c.detail ? { detail: c.detail } : {}),
+        });
+        break;
+      }
+      case 'abort':
+        this.aborted = true;
+        break;
+      case 'finish': {
+        if (p.stopCause === 'max_steps') this.stepLimit = true;
+        const stepResult = p.stepResult as { reason?: string } | undefined;
+        if (stepResult?.reason === 'abort') this.aborted = true;
+        if (stepResult?.reason === 'error' && !this.errored) {
+          this.errored = true;
+          const c = classifyError({ message: '回答中斷' }, this.ctx);
+          out.push({ type: 'error', category: c.category, message: c.message, retryable: c.retryable });
+        }
+        const u = (p.output as { usage?: Record<string, unknown> } | undefined)?.usage;
+        if (u && typeof u.totalTokens === 'number')
+          this.usage = {
+            inputTokens: Number(u.inputTokens) || 0,
+            outputTokens: Number(u.outputTokens) || 0,
+            totalTokens: u.totalTokens,
+          };
+        break;
+      }
+    }
+    return out;
+  }
+
+  /** 串流結束後：結束原因（04 §5） */
+  outcome(): RunOutcome {
+    const usage = this.usage ? { usage: this.usage } : {};
+    if (this.aborted) return { state: 'stopped', reason: 'stopped', ...usage };
+    if (this.errored) return { state: 'failed', reason: 'error', ...usage };
+    if (this.stepLimit) return { state: 'done', reason: 'stepLimit', ...usage };
+    return { state: 'done', reason: 'complete', ...usage };
+  }
+
+  get hadError(): boolean {
+    return this.errored;
+  }
+}

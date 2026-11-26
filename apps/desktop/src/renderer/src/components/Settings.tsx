@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcBulb, IcChev, IcFolder, IcGear, IcImage, IcMemory, IcModel, IcProviders } from './icons';
+import { IcBack, IcBulb, IcChev, IcFolder, IcGear, IcImage, IcMcp, IcMemory, IcModel, IcProviders } from './icons';
+import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
@@ -10,6 +11,7 @@ import { modelsFor } from './Onboarding';
 const DESC = {
   model: '這個個人檔案對話時用的模型。',
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
+  mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
   providers: 'API Key 和連線，所有個人檔案共用。',
 };
@@ -18,7 +20,7 @@ const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  const go = (cat: 'model' | 'folders' | 'memory' | 'providers', edit?: string | 'new') =>
+  const go = (cat: 'model' | 'folders' | 'mcp' | 'memory' | 'providers', edit?: string | 'new') =>
     s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
@@ -46,6 +48,10 @@ export function Settings({ s }: { s: AppState }) {
         <button className={'item' + (v.cat === 'folders' ? ' on' : '')} onClick={() => go('folders')}>
           <IcFolder />
           授權資料夾
+        </button>
+        <button className={'item' + (v.cat === 'mcp' ? ' on' : '')} onClick={() => go('mcp')}>
+          <IcMcp />
+          MCP 伺服器
         </button>
         <button className={'item' + (v.cat === 'memory' ? ' on' : '')} onClick={() => go('memory')}>
           <IcMemory />
@@ -77,6 +83,18 @@ export function Settings({ s }: { s: AppState }) {
             <p className="hint">{DESC.folders}</p>
             <FolderList />
           </>
+        )}
+        {v.cat === 'mcp' && !v.edit && (
+          <>
+            {back}
+            <h3>MCP 伺服器</h3>
+            <p className="hint">{DESC.mcp}</p>
+            <McpList s={s} onOpen={(id) => go('mcp', id)} />
+          </>
+        )}
+        {v.cat === 'mcp' && v.edit === 'new' && <McpAdd s={s} onBack={() => go('mcp')} />}
+        {v.cat === 'mcp' && v.edit && v.edit !== 'new' && (
+          <McpEditor key={v.edit} s={s} id={v.edit} onBack={() => go('mcp')} />
         )}
         {v.cat === 'memory' && (
           <>

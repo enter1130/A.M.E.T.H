@@ -2,7 +2,7 @@
 // 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
 import { useEffect, useState } from 'react';
 import { IcChev } from './icons';
-import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel } from './toolText';
+import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
 export interface StepView {
   toolCallId: string;
@@ -82,6 +82,7 @@ function Step({
       <span className="ic">{ICON[s.state]}</span>
       <div className="row" onClick={() => res && setShowRes(!showRes)}>
         <span className="nm">{toolLabel(s.toolName)}</span>
+        {toolSource(s.toolName) && <span className="src">{toolSource(s.toolName)}</span>}
         <span className="ds">{stepDesc(s.toolName, s.args, decided === 'deny' ? undefined : s.result)}</span>
         {s.sec !== undefined && <span className="tm">{s.sec.toFixed(1)} 秒</span>}
       </div>

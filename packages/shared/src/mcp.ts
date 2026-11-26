@@ -30,6 +30,8 @@ export interface McpStatus {
   /** 錯誤原因（已遮掉機密） */
   error?: string;
   toolCount?: number;
+  /** 已連線時：模型看到的工具名稱前綴（「前綴_工具」），畫面用來顯示來源「GitHub · MCP」 */
+  prefix?: string;
 }
 
 /** mcp.list：不含機密，只有機密的欄位名稱 */

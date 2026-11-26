@@ -27,8 +27,23 @@ const base = (p: unknown) => {
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
 
+/** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
+let mcpServers: { prefix: string; name: string }[] = [];
+export function setMcpServers(list: { prefix: string; name: string }[]): void {
+  // 長的前綴先比對，避免 mcp1 吃掉 mcp10
+  mcpServers = [...list].sort((a, b) => b.prefix.length - a.prefix.length);
+}
+const mcpOf = (name: string) => mcpServers.find((m) => name.startsWith(m.prefix + '_'));
+
 export function toolLabel(name: string): string {
-  return TOOL_LABELS[name] ?? name;
+  const m = mcpOf(name);
+  return m ? name.slice(m.prefix.length + 1) : (TOOL_LABELS[name] ?? name);
+}
+
+/** MCP 工具的來源標籤；內建工具是 null */
+export function toolSource(name: string): string | null {
+  const m = mcpOf(name);
+  return m ? `${m.name} · MCP` : null;
 }
 
 /** 時間軸上那一步的一行說明 */

@@ -133,6 +133,12 @@ export const IcFile = () => (
     <path d="M14 3v5h5" />
   </S>
 );
+/** MCP 伺服器（UI-03） */
+export const IcMcp = () => (
+  <S>
+    <path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3" />
+  </S>
+);
 /** 長期記憶（UI-03） */
 export const IcMemory = () => (
   <S>

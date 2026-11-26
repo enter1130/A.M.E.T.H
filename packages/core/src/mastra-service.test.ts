@@ -430,3 +430,28 @@ describe('長期記憶（3b-1，07 §6）', () => {
     await expect(svc.updateMemory('mem-c', 'x'.repeat(20_001))).rejects.toThrow('最多');
   });
 });
+
+describe('「更新記憶」重開對話後還在（bug，2026-11-26）', () => {
+  it('Mastra 沒存的記憶工具放回原本的位置；下一輪送給模型的紀錄裡沒有它', async () => {
+    const { send } = makeQueue();
+    const calls = [
+      { name: 'getAuthorizedFolders', args: {} },
+      { name: 'updateWorkingMemory', args: { memory: '- 住台北' } },
+    ];
+    const r = await send(`TOOLCALLS ${JSON.stringify(calls)}`, { resourceId: 'hid' } as Partial<AgentChatSendArgs>);
+    const live = r.ev.filter((e) => e.type === 'toolCall').map((e) => (e.type === 'toolCall' ? e.toolName : ''));
+    const [, answer] = await svc.getThread(r.threadId, 'hid');
+    const stored = (answer?.parts ?? [])
+      .filter((p) => p.type === 'tool')
+      .map((p) => (p.type === 'tool' ? p.toolName : ''));
+    expect(stored).toEqual(live);
+    expect(stored).toEqual(['getAuthorizedFolders', 'updateWorkingMemory']);
+    const step = answer!.parts!.find((p) => p.type === 'tool' && p.toolName === 'updateWorkingMemory');
+    expect(step).toMatchObject({ args: { memory: '- 住台北' }, isError: false });
+
+    await send('下一句', { resourceId: 'hid', threadId: r.threadId } as Partial<AgentChatSendArgs>);
+    const req = JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages);
+    expect(req).toContain('getAuthorizedFolders');
+    expect(req).not.toContain('"updateWorkingMemory"');
+  });
+});

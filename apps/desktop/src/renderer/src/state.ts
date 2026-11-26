@@ -8,6 +8,7 @@ import {
   type AppSettings,
   type AttachmentInfo,
   type CatalogProvider,
+  type McpServerInfo,
   type ChatEvent,
   type ErrorCategory,
   type FinishReason,
@@ -16,6 +17,7 @@ import {
   type ThreadMessage,
   type ThreadSummary,
 } from '@projecta/shared';
+import { setMcpServers } from './components/toolText';
 
 export const api = getApi();
 
@@ -79,7 +81,8 @@ export interface AnswerNote {
 }
 
 export type View =
-  { page: 'chat' } | { page: 'settings'; cat: 'model' | 'folders' | 'memory' | 'providers'; edit?: string | 'new' };
+  | { page: 'chat' }
+  | { page: 'settings'; cat: 'model' | 'folders' | 'mcp' | 'memory' | 'providers'; edit?: string | 'new' };
 
 export function useAppState() {
   const [status, setStatus] = useState<AgentStatus>('restarting');
@@ -96,6 +99,8 @@ export function useAppState() {
   const [view, setView] = useState<View>({ page: 'chat' });
   /** 提供者和模型清單（Agent 從 Mastra 讀）：Agent 運作中才讀得到，讀到一次就留著 */
   const [catalog, setCatalog] = useState<CatalogProvider[]>([]);
+  /** MCP 伺服器（07 §7）：設定頁的清單；步驟時間軸用它顯示「GitHub · MCP」 */
+  const [mcp, setMcp] = useState<McpServerInfo[]>([]);
   const catalogLoaded = useRef(false);
   const currentRef = useRef<string | null>(null);
   currentRef.current = current;
@@ -109,6 +114,17 @@ export function useAppState() {
     if (list && currentRef.current === id) setMessages(list);
     return list;
   }, []);
+  const loadMcp = useCallback(
+    () =>
+      api.mcp.list().then(
+        (list) => {
+          setMcp(list);
+          setMcpServers(list.flatMap((m) => (m.status.prefix ? [{ prefix: m.status.prefix, name: m.name }] : [])));
+        },
+        () => {},
+      ),
+    [],
+  );
   const loadConfig = useCallback(async () => {
     const [s, p, pv] = await Promise.all([api.app.getSettings(), api.profiles.getCurrent(), api.providers.list()]);
     setSettings(s);
@@ -136,6 +152,7 @@ export function useAppState() {
             () => {},
           );
         void loadThreads();
+        void loadMcp();
         const id = currentRef.current;
         void loadMessages(id).then((list) => list && id && settle(id, list));
       }
@@ -147,10 +164,13 @@ export function useAppState() {
       void loadThreads();
     });
     const offEvent = api.chat.onEvent((e) => onEvent(e));
+    // 伺服器狀態改變（連線中 → 已連線／錯誤）：重讀清單（工具數量、前綴）
+    const offMcp = api.mcp.onStatusChanged(() => void loadMcp());
     return () => {
       offStatus();
       offCur();
       offEvent();
+      offMcp();
     };
   }, []);
 
@@ -447,6 +467,8 @@ export function useAppState() {
     newChat,
     openThread,
     refreshConfig,
+    mcp,
+    refreshMcp: loadMcp,
     loadThreads,
     setSettings,
   };

@@ -173,7 +173,12 @@ export class McpManager {
         if (this.conns.get(cfg.id) !== c) return void client.disconnect().catch(() => {});
         if (errors[c.prefix]) throw new Error(errors[c.prefix]);
         c.tools = ((toolsets as Record<string, unknown>)[c.prefix] ?? {}) as Record<string, AnyTool>;
-        c.status = { serverId: cfg.id, state: 'connected', toolCount: Object.keys(c.tools).length };
+        c.status = {
+          serverId: cfg.id,
+          state: 'connected',
+          toolCount: Object.keys(c.tools).length,
+          prefix: c.prefix,
+        };
         this.onStatus(c.status);
       })
       .catch((e: unknown) => {

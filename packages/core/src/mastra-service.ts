@@ -54,6 +54,20 @@ class AssistantMemory extends Memory {
   }
 }
 
+/** Mastra 存進資料庫前會拿掉的工具（工作記憶）：Agent 另外記在回答的 metadata，畫面才顯示得出來 */
+const HIDDEN_BY_MASTRA = new Set(['updateWorkingMemory']);
+/** 記在 metadata 的一步：放回時排在 after 那一步後面；沒有前一步時看前面有沒有文字 */
+interface HiddenTool {
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  result?: unknown;
+  /** 串流裡前一個工具呼叫的 ID（任何工具） */
+  after: string | null;
+  /** 這一步之前已經有回答文字 */
+  afterText: boolean;
+}
+
 /** 常用的提供者放最上面（06 §4） */
 export const POPULAR = ['openai', 'anthropic', 'google', 'openrouter'] as const;
 
@@ -387,10 +401,34 @@ export class MastraService {
     const abortedCalls = new Set<string>();
     // 這一步已經收到的思考（按停止時，Mastra 不會存只有思考、還沒有文字的回答）
     let stepReasoning = '';
+    // Mastra 不會存的工具（記憶）：記下來，回答結束後寫進 metadata
+    const hidden: HiddenTool[] = [];
+    let lastToolCall: string | null = null;
+    let sawText = false;
     for await (const chunk of stream.fullStream) {
-      const c = chunk as { type: string; payload?: { toolCallId?: string; result?: unknown; text?: string } };
+      const c = chunk as {
+        type: string;
+        payload?: { toolCallId?: string; toolName?: string; args?: unknown; result?: unknown; text?: string };
+      };
       if (c.type === 'step-start') stepReasoning = '';
       if (c.type === 'reasoning-delta') stepReasoning += String(c.payload?.text ?? '');
+      if (c.type === 'text-delta' && c.payload?.text) sawText = true;
+      if (c.type === 'tool-call') {
+        const id = String(c.payload?.toolCallId ?? '');
+        if (HIDDEN_BY_MASTRA.has(String(c.payload?.toolName)))
+          hidden.push({
+            toolCallId: id,
+            toolName: String(c.payload?.toolName),
+            args: c.payload?.args ?? {},
+            after: lastToolCall,
+            afterText: sawText,
+          });
+        lastToolCall = id;
+      }
+      if (c.type === 'tool-result') {
+        const h = hidden.find((x) => x.toolCallId === String(c.payload?.toolCallId));
+        if (h) h.result = c.payload?.result;
+      }
       if (
         c.type === 'tool-result' &&
         typeof c.payload?.result === 'string' &&
@@ -413,6 +451,7 @@ export class MastraService {
       realResults,
       abortedCalls,
       stepReasoning,
+      hidden,
     ).catch((err: unknown) => this.onError?.(err));
     return outcome;
   };
@@ -447,6 +486,7 @@ export class MastraService {
     realResults: Map<string, unknown> = new Map(),
     abortedCalls: Set<string> = new Set(),
     stepReasoning = '',
+    hidden: HiddenTool[] = [],
   ): Promise<void> {
     const thread = await this.memory.getThreadById({ threadId });
     if (!thread) return;
@@ -506,16 +546,22 @@ export class MastraService {
       fixes.set(m.id, { ...m.content, parts });
     }
     const last = mine.at(-1);
+    // Mastra 沒存的工具（記憶）：記在這次最後一則回答的 metadata，開啟對話時放回去（模型看不到 metadata）
+    if (hidden.length && last) {
+      const base = fixes.get(last.id) ?? last.content;
+      fixes.set(last.id, { ...base, metadata: { ...base.metadata, hiddenTools: hidden } });
+    }
     if (stopped && last) {
       const parts = [...((fixes.get(last.id) ?? last.content).parts ?? [])];
       const i = parts.map((p) => p.type).lastIndexOf('text');
       if (i >= 0) parts[i] = { ...parts[i]!, text: (parts[i]!.text ?? '') + STOPPED_MARK };
       else parts.push({ type: 'text', text: STOPPED_MARK });
+      const base = fixes.get(last.id) ?? last.content;
       fixes.set(last.id, {
-        ...last.content,
+        ...base,
         parts,
         content: (last.content.content ?? '') + STOPPED_MARK,
-        metadata: { ...last.content.metadata, stopped: true },
+        metadata: { ...base.metadata, stopped: true },
       });
     }
     if (fixes.size)
@@ -605,7 +651,8 @@ export class MastraService {
         if (reasoning) msg.reasoning = reasoning;
         if (stopped) msg.stopped = true;
         // 有工具時，照順序列出文字、思考、工具（10 §2）
-        if (m.role === 'assistant' && parts.some((p) => p.type === 'tool-invocation')) {
+        const hiddenTools = (m.content.metadata?.hiddenTools ?? []) as HiddenTool[];
+        if (m.role === 'assistant' && (parts.some((p) => p.type === 'tool-invocation') || hiddenTools.length)) {
           const ordered: ThreadPart[] = [];
           for (const p of parts) {
             if (p.type === 'text' && p.text)
@@ -628,6 +675,24 @@ export class MastraService {
                 isError,
               });
             }
+          }
+          // Mastra 沒存的工具放回原本的位置：前一個工具後面；沒有前一個時，看它之前有沒有文字
+          for (const h of hiddenTools) {
+            const isError = !!h.result && typeof h.result === 'object' && 'error' in (h.result as object);
+            const part: ThreadPart = {
+              type: 'tool',
+              toolCallId: h.toolCallId,
+              toolName: h.toolName,
+              args: h.args,
+              ...(h.result !== undefined ? { result: h.result } : {}),
+              isError,
+            };
+            const prev = h.after ? ordered.findIndex((x) => x.type === 'tool' && x.toolCallId === h.after) : -1;
+            const firstText = ordered.findIndex((x) => x.type === 'text');
+            const lead = ordered.findIndex((x) => x.type !== 'reasoning');
+            const at =
+              prev >= 0 ? prev + 1 : h.afterText && firstText >= 0 ? firstText + 1 : lead >= 0 ? lead : ordered.length;
+            ordered.splice(at, 0, part);
           }
           msg.parts = ordered.filter((x) => x.type !== 'text' || x.text.trim());
         }

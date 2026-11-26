@@ -15,6 +15,25 @@ export const FAKE_TITLE = '測試標題';
 export const FAKE_MARKDOWN =
   '11 月共有 **6 份報價單**，總金額是 **NT$ 128,400**。\n\n#### 前 3 名客戶\n\n| 客戶 | 報價單 | 金額 |\n|---|---|---|\n| ○○科技 | 2 份 | NT$ 52,000 |\n| △△貿易 | 1 份 | NT$ 31,500 |\n| □□工業 | 2 份 | NT$ 24,900 |\n\n- 第一點：`SUMIF` 可以分組加總\n- 第二點：記得用絕對參照\n\n```excel\n=SUMIF(A:A, "○○科技", C:C)\n```\n';
 
+/** 數學和價格的顯示測試（10 §6.3）：中文粗體、箭頭、公式、各種價格 */
+export const FAKE_MATH =
+  String.raw`請到**設定頁面 $\rightarrow$ 模型 $\rightarrow$ 打開「看圖片」**功能。
+
+面積是 $x^2 + y^2 = r^2$，平均值：
+
+$$
+\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i
+$$
+
+價格：從 $100 到 $200，總共 $1,250.50；台幣 NT$ 128,400、美金 US$30。
+
+| 品項 | 金額 |
+|---|---|
+| 運費 | $60 |
+| 合計 | NT$ 1,000 |
+
+程式碼不動：` + '`echo $HOME`\n';
+
 /**
  * 依模型名稱和最後一則訊息決定回覆：
  * - 模型 err-401 / err-404 / err-429 / err-500：回那個錯誤
@@ -124,7 +143,13 @@ export async function startFakeLlm(opts: { key?: string; models?: string[] } = {
       return;
     }
     const slow = lastText.includes('慢');
-    const text = slow ? '這是一段很長的回答。'.repeat(60) : lastText.includes('MARKDOWN') ? FAKE_MARKDOWN : FAKE_REPLY;
+    const text = slow
+      ? '這是一段很長的回答。'.repeat(60)
+      : lastText.includes('MATHTEST')
+        ? FAKE_MATH
+        : lastText.includes('MARKDOWN')
+          ? FAKE_MARKDOWN
+          : FAKE_REPLY;
     const parts = text.match(/.{1,4}/gsu) ?? [];
     send({ role: 'assistant', content: '' });
     // 訊息有 THINK：先送思考過程（OpenAI 相容的 reasoning_content）

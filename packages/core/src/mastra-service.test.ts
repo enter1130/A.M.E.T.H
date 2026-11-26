@@ -6,7 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
-import { buildUserInput, MastraService, pickTestModel, plainText, splitAttachments } from './mastra-service.js';
+import {
+  buildUserInput,
+  MastraService,
+  pickTestModel,
+  plainText,
+  splitAttachments,
+  withoutMath,
+} from './mastra-service.js';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;
@@ -362,5 +369,30 @@ describe('對話紀錄照最新的設定送出（2026-11-26）', () => {
 
     await send('再看一次', { threadId: r1.threadId, llm: cfg({ vision: true }) });
     expect(lastMessages()).toContain('image_url');
+  });
+});
+
+describe('思考中按停止（2026-11-26，使用者發現思考會消失）', () => {
+  it('已經收到的思考存成一則回答，標「已停止」；重開對話看得到', async () => {
+    const { send } = makeQueue();
+    // 假伺服器的思考分兩段、中間隔 400ms：250ms 時按停止，只收到第一段
+    const r = await send('THINK 想一下', { llm: cfg({ reasoning: true }) }, 250);
+    expect(r.ev.some((e) => e.type === 'reasoning')).toBe(true);
+    const msgs = await svc.getThread(r.threadId, 'me');
+    expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(msgs[1]).toMatchObject({ reasoning: '先看一下問題，', stopped: true, text: '' });
+  });
+});
+
+describe('側欄的回答開頭拿掉數學寫法（2026-11-26）', () => {
+  it('公式拿掉，價格保留', () => {
+    expect(plainText(String.raw`請到**設定頁面 $\rightarrow$ 模型 $\rightarrow$ 打開「看圖片」**功能。`)).toBe(
+      '請到設定頁面 模型 打開「看圖片」功能。',
+    );
+    expect(plainText(String.raw`平均值 $$\bar{x} = \frac{1}{n}$$ 就是這樣`)).toBe('平均值 就是這樣');
+    expect(plainText('總金額是 **NT$ 128,400**，運費 $60，從 $100 到 $200')).toBe(
+      '總金額是 NT$ 128,400，運費 $60，從 $100 到 $200',
+    );
+    expect(withoutMath(String.raw`舊的開頭 $\rightarrow$ 也處理`)).toBe('舊的開頭 也處理');
   });
 });

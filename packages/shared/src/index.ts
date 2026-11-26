@@ -4,3 +4,4 @@ export * from './events.js';
 export * from './ipc.js';
 export * from './api.js';
 export * from './models.js';
+export * from './markdown.js';

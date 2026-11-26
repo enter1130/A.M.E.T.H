@@ -17,6 +17,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { z } from 'zod';
 import {
   attachmentUrl,
+  protectCurrency,
   isCustomKind,
   OLLAMA_DEFAULT_URL,
   type AgentChatSendArgs,
@@ -353,8 +354,12 @@ export class MastraService {
       ...(providerOptions ? { providerOptions } : {}),
     });
     const abortedCalls = new Set<string>();
+    // 這一步已經收到的思考（按停止時，Mastra 不會存只有思考、還沒有文字的回答）
+    let stepReasoning = '';
     for await (const chunk of stream.fullStream) {
-      const c = chunk as { type: string; payload?: { toolCallId?: string; result?: unknown } };
+      const c = chunk as { type: string; payload?: { toolCallId?: string; result?: unknown; text?: string } };
+      if (c.type === 'step-start') stepReasoning = '';
+      if (c.type === 'reasoning-delta') stepReasoning += String(c.payload?.text ?? '');
       if (
         c.type === 'tool-result' &&
         typeof c.payload?.result === 'string' &&
@@ -369,9 +374,15 @@ export class MastraService {
       if (realResults.has(id)) out({ type: 'toolResult', toolCallId: id, result: realResults.get(id), isError: false });
     const outcome = t.outcome();
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
-    await this.afterRun(threadId, args, outcome.reason === 'stopped', before, realResults, abortedCalls).catch(
-      (err: unknown) => this.onError?.(err),
-    );
+    await this.afterRun(
+      threadId,
+      args,
+      outcome.reason === 'stopped',
+      before,
+      realResults,
+      abortedCalls,
+      stepReasoning,
+    ).catch((err: unknown) => this.onError?.(err));
     return outcome;
   };
 
@@ -402,9 +413,33 @@ export class MastraService {
     before: Set<string>,
     realResults: Map<string, unknown> = new Map(),
     abortedCalls: Set<string> = new Set(),
+    stepReasoning = '',
   ): Promise<void> {
     const thread = await this.memory.getThreadById({ threadId });
     if (!thread) return;
+    // 思考中按停止、Mastra 什麼回答都沒存：把已經收到的思考存成一則回答，標「（已停止）」（05：已經顯示的都要保留）
+    if (stopped && stepReasoning.trim()) {
+      const saved = await this.memory.recall({ threadId, resourceId: args.resourceId, perPage: false });
+      if (!saved.messages.some((m) => !before.has(m.id) && m.role === 'assistant'))
+        await this.memory.saveMessages({
+          messages: [
+            {
+              id: crypto.randomUUID(),
+              role: 'assistant',
+              createdAt: new Date(),
+              threadId,
+              resourceId: args.resourceId,
+              content: {
+                format: 2,
+                // 只存思考；「（已停止）」和 stopped 由下面原本的收尾步驟標上（跟一般停止同一套）
+                parts: [
+                  { type: 'reasoning', reasoning: stepReasoning, details: [{ type: 'text', text: stepReasoning }] },
+                ],
+              },
+            },
+          ] as never,
+        });
+    }
     const { messages } = await this.memory.recall({ threadId, resourceId: args.resourceId, perPage: false });
     const all = messages as unknown as DbMessage[];
     const secrets = [args.llm.apiKey, ...Object.values(args.llm.headers ?? {})];
@@ -493,7 +528,8 @@ export class MastraService {
         title: t.title || String(m.firstText ?? ''),
         createdAt: new Date(t.createdAt).toISOString(),
         updatedAt: new Date(t.updatedAt).toISOString(),
-        preview: String(m.preview ?? ''),
+        // 舊的開頭可能還有數學寫法（2026-11-26 之前存的），顯示時一起拿掉
+        preview: withoutMath(String(m.preview ?? '')).trim(),
         ...(m.provider ? { provider: String(m.provider) } : {}),
         ...(m.model ? { model: String(m.model) } : {}),
       };
@@ -666,8 +702,17 @@ export function pickTestModel(llm: LlmConfig, serverModels?: string[]): string {
 }
 
 /** 側欄的回答開頭：拿掉 Markdown 符號（粗體、標題、程式碼、表格），換行變空格 */
+/** 拿掉數學寫法（側欄是純文字，顯示不了公式）；價格的 $ 先保護起來（跟畫面顯示同一套規則） */
+export function withoutMath(text: string): string {
+  return protectCurrency(text)
+    .replace(/(?<!\\)\$\$[\s\S]*?(?<!\\)\$\$/g, ' ')
+    .replace(/(?<!\\)\$[^$\n]+?(?<!\\)\$/g, ' ')
+    .replace(/\\\$/g, '$')
+    .replace(/ {2,}/g, ' ');
+}
+
 export function plainText(md: string): string {
-  return md
+  return withoutMath(md)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/^\s*\|?[-:| ]+\|[-:| ]*$/gm, ' ')
     .replace(/[*_`#>|]+/g, '')

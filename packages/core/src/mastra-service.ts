@@ -9,25 +9,31 @@ import {
   getModelReasoningOptions,
   modelSupportsAttachments,
 } from '@mastra/core/llm';
-import { APICallError, wrapLanguageModel } from 'ai';
+import { APICallError, wrapLanguageModel, type LanguageModelMiddleware } from 'ai';
 import { noopLogger } from '@mastra/core/logger';
 import { createTool } from '@mastra/core/tools';
 import { Memory } from '@mastra/memory';
 import { LibSQLStore } from '@mastra/libsql';
 import { z } from 'zod';
 import {
+  attachmentUrl,
   isCustomKind,
   OLLAMA_DEFAULT_URL,
   type AgentChatSendArgs,
+  type AttachmentInfo,
   type Capability,
   type CatalogProvider,
   type LlmConfig,
   type ProviderTestResult,
   type ThreadMessage,
+  type ThreadPart,
   type ThreadSummary,
 } from '@projecta/shared';
 import type { Runner } from './chat-queue.js';
+import { createFileTools, MAX_CHARS, readText } from '@projecta/tools';
+import { ApprovalGate } from './approval.js';
 import { classifyError, maskSecrets } from './errors.js';
+import type { MainBridge } from './main-bridge.js';
 import { Translator } from './translate.js';
 
 /** 常用的提供者放最上面（06 §4） */
@@ -37,12 +43,80 @@ const INSTRUCTIONS = '你是使用者的個人助理。用繁體中文（台灣�
 const TITLE_INSTRUCTIONS =
   '根據使用者的第一則訊息，用繁體中文產生 4～12 個字的對話標題。只回標題本身，不要標點、引號或說明。';
 const STOPPED_MARK = '（已停止）';
+/** Mastra 按停止時代替工具存的結果開頭（spikes/12） */
+const ABORTED_PREFIX = 'Tool execution was aborted';
 const MODELS_LOOKUP_MS = 5_000;
 
 export interface ServiceOptions {
   dataDir: string;
   /** 只有測試模式：多一個測試用工具（讓自動測試能觸發「步數上限」） */
   debugTools?: boolean;
+}
+
+// ---- 附件（07 §4.2、§4.6）：呼叫 LLM 之前就處理好，跟訊息一起交給 Mastra ----
+
+type UserPart = { type: 'text'; text: string } | { type: 'image'; image: Uint8Array; mediaType: string };
+/** 排進佇列的請求：附件已經讀好（agent-main 在 chat.send 時先讀，讀不到就整則不送） */
+export type QueuedChatArgs = AgentChatSendArgs & { input?: UserPart[] };
+
+const IMAGE_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+};
+const attr = (v: string) => v.replace(/"/g, '＂');
+/** 存在對話紀錄裡的附件標記：開啟舊對話時從這裡還原附件小卡（getThread） */
+const ATTACHMENT_BLOCK =
+  /^<附件 name="([^"]*)" file="([^"]*)" kind="(image|pdf|text)"(?: 說明="[^"]*")?(?:\/>|>[\s\S]*?<\/附件>)\n*/;
+
+/**
+ * 把附件和訊息組成交給 LLM 的內容：附件在前、使用者的話在最後
+ * 圖片直接附上；PDF、文字類讀出文字（最多 30,000 字）；讀不到就丟出原因（07 §4.6：回覆失敗）
+ */
+export async function buildUserInput(
+  text: string,
+  attachments: AgentChatSendArgs['attachments'] = [],
+): Promise<UserPart[]> {
+  const parts: UserPart[] = [];
+  for (const a of attachments) {
+    const head = `<附件 name="${attr(a.name)}" file="${attr(a.file)}" kind="${a.kind}"`;
+    if (a.kind === 'image') {
+      const mediaType = IMAGE_TYPES[path.extname(a.path).toLowerCase()] ?? 'image/png';
+      parts.push({ type: 'text', text: `${head}/>\n` });
+      parts.push({ type: 'image', image: new Uint8Array(await fs.promises.readFile(a.path)), mediaType });
+      continue;
+    }
+    // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
+    const r = await readText(a.path).catch(() => ({ ok: false as const, reason: '檔案損壞或格式不正確' }));
+    if (!r.ok) throw new Error(`「${a.name}」無法讀取：${r.reason}`);
+    const note = r.truncated
+      ? ` 說明="內容已截斷：原本 ${r.truncated.originalLength} 字，只附上前 ${MAX_CHARS} 字"`
+      : '';
+    // 內容裡如果剛好有結尾標記，換掉，避免把附件和訊息混在一起
+    const body = r.text.replace(/<\/附件>/g, '<\\/附件>');
+    parts.push({ type: 'text', text: `${head}${note}>\n${body}\n</附件>\n` });
+  }
+  if (text.trim()) parts.push({ type: 'text', text });
+  return parts;
+}
+
+/** 從存下來的使用者訊息拆出附件標記和使用者真正打的字 */
+export function splitAttachments(threadId: string, text: string): { text: string; attachments: AttachmentInfo[] } {
+  const attachments: AttachmentInfo[] = [];
+  let rest = text;
+  for (let m = ATTACHMENT_BLOCK.exec(rest); m; m = ATTACHMENT_BLOCK.exec(rest)) {
+    const [all, name = '', file = '', kind = 'text'] = m;
+    attachments.push({
+      name,
+      kind: kind as AttachmentInfo['kind'],
+      file,
+      ...(kind === 'image' ? { url: attachmentUrl(threadId, file) } : {}),
+    });
+    rest = rest.slice(all.length);
+  }
+  return { text: rest, attachments };
 }
 
 /** Mastra 的模型設定：每次回答各自產生，Key 只存在這次回答（03 §4） */
@@ -85,6 +159,10 @@ export function createModel(llm: LlmConfig) {
   return wrapLanguageModel({
     model: new ModelRouterLanguageModel(modelConfig(llm)) as never,
     middleware: {
+      // 對話紀錄照「現在」的設定過濾（05「三層」）：看圖片關掉時，舊圖片也不送；資料庫裡的不動
+      // 對話紀錄照「現在」的設定過濾（05「以最新的設定為準」）：看圖片關掉時，舊圖片也不送；資料庫裡的不動
+      transformParams: async ({ params }) =>
+        llm.vision ? params : { ...params, prompt: withoutImages(params.prompt) },
       wrapStream: async ({ doStream }) => {
         try {
           const r = await doStream();
@@ -113,12 +191,33 @@ export function createModel(llm: LlmConfig) {
   });
 }
 
+type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
+/**
+ * 拿掉請求裡所有的圖片（使用者附上的圖片在 AI SDK 裡是 mediaType 為 image/* 的 file）。
+ * 附件標記 <附件 … kind="image"/> 是文字，會留著：模型知道那裡曾經有一張圖，但看不到內容
+ */
+export function withoutImages(prompt: Prompt): Prompt {
+  return prompt.map((m) => {
+    if (m.role !== 'user') return m;
+    const content = m.content.filter((p) => !(p.type === 'file' && p.mediaType.startsWith('image/')));
+    return content.length === m.content.length
+      ? m
+      : { ...m, content: content.length ? content : [{ type: 'text' as const, text: '（圖片）' }] };
+  });
+}
+
 /** Mastra 的 providerOptions 型別（套件沒有直接匯出，從 stream 的參數取） */
 type ProviderOptions = NonNullable<AgentExecutionOptions['providerOptions']>;
 
 /** 深度思考（05、06 §7）：模型支援時用預設程度 */
 export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
-  if (!llm.reasoning || isCustomKind(llm.kind)) return undefined;
+  if (!llm.reasoning) return undefined;
+  // 自訂網址的伺服器：Mastra 把 providerOptions.custom 的欄位原封不動放進請求內容
+  // - OpenAI 相容（SGLang、vLLM 等）：Gemma、Qwen 這類樣板看 chat_template_kwargs.enable_thinking 決定要不要思考
+  // - Ollama：OpenAI 相容介面用 reasoning_effort 打開思考
+  // 開關關的時候不送（伺服器預設），避免不認得這個欄位的伺服器回錯誤
+  if (llm.kind === 'ollama') return { custom: { reasoningEffort: 'medium' } };
+  if (isCustomKind(llm.kind)) return { custom: { chat_template_kwargs: { enable_thinking: true } } };
   const opts = getModelReasoningOptions(`${llm.kind}/${llm.model}`);
   if (!opts?.length) return undefined;
   const effort = opts.find((o) => o.type === 'effort');
@@ -140,12 +239,18 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
   return undefined;
 }
 
-/** 每次呼叫 LLM 附上現在的時間、時區、稱呼（05「附上現在的時間」、10 §6.5）；不存進對話紀錄 */
-export function runInstructions(nickname: string, now = new Date()): string {
+/**
+ * 每次呼叫 LLM 附上的指示（不存進對話紀錄）：只放角色、現在時間、稱呼（05「三層」，2026-11-26）；
+ * 唯一的例外是「看圖片」的設定（開或關都說一句）：模型對自己能不能看圖有既定認知，實測不會去查工具。
+ * 已知限制：同一個對話裡先看過圖、再關掉，gemma 會相信對話紀錄而不是這句（放在問題前面也一樣，實測 2026-11-26）。
+ * 授權資料夾由工具 getAuthorizedFolders 提供；行為的限制在程式和工具裡做，不寫成規則塞進這裡
+ */
+export function runInstructions(nickname: string, now = new Date(), vision = true): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(now);
   const lines = [INSTRUCTIONS, `現在時間：${time}（時區 ${tz}）。`];
   if (nickname.trim()) lines.push(`使用者希望你稱呼他「${nickname.trim()}」。`);
+  lines.push(vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「模型」打開「看圖片」）。');
   return lines.join('\n');
 }
 
@@ -159,6 +264,7 @@ const PING_TOOL = createTool({
 
 type DbPart = {
   type: string;
+  toolInvocation?: { toolCallId?: string; toolName?: string; state?: string; args?: unknown; result?: unknown };
   text?: string;
   reasoning?: string;
   details?: { text?: string }[];
@@ -187,14 +293,14 @@ export class MastraService {
     this.debugTools = !!o.debugTools;
   }
 
-  private agentFor(llm: LlmConfig): Agent {
+  private agentFor(llm: LlmConfig, tools: Record<string, unknown> = {}): Agent {
     const agent = new Agent({
       id: 'assistant',
       name: 'assistant',
       instructions: INSTRUCTIONS,
       model: createModel(llm),
       memory: this.memory,
-      ...(this.debugTools ? { tools: { ping: PING_TOOL } } : {}),
+      tools: { ...tools, ...(this.debugTools ? { ping: PING_TOOL } : {}) } as never,
     });
     // Mastra 自己的日誌會把整個請求（含對話內容）印到主控台，關掉（spikes/10 發現）
     agent.__setLogger(noopLogger);
@@ -202,7 +308,7 @@ export class MastraService {
   }
 
   /** 產生一次回答（交給 ChatQueue） */
-  readonly runner: Runner<AgentChatSendArgs> = async ({ args, threadId, signal, out }) => {
+  readonly runner: Runner<QueuedChatArgs> = async ({ args, threadId, signal, out }) => {
     const { llm } = args;
     const t = new Translator({
       secrets: [llm.apiKey, ...Object.values(llm.headers ?? {})],
@@ -210,21 +316,69 @@ export class MastraService {
     });
     const providerOptions = reasoningOptions(llm);
     const before = await this.messageIds(threadId, args.resourceId);
-    const stream = await this.agentFor(llm).stream(args.text, {
+    // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
+    const inflight = new Set<Promise<unknown>>();
+    const realResults = new Map<string, unknown>();
+    const tools = createFileTools({
+      folders: args.folders ?? [],
+      appDataDir: args.appDataDir,
+      signal,
+      ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+      trash: async (paths) => {
+        if (!this.bridge) throw new Error('無法使用資源回收筒');
+        await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
+      },
+      track: (toolCallId, p) => {
+        const tracked = p.then((r) => {
+          realResults.set(toolCallId, r);
+          return r;
+        });
+        inflight.add(tracked);
+        tracked.then(
+          () => inflight.delete(tracked),
+          () => inflight.delete(tracked),
+        );
+        return tracked;
+      },
+    });
+    // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
+    const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
+    const stream = await this.agentFor(llm, tools).stream(input as never, {
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname),
+      instructions: runInstructions(args.nickname, new Date(), llm.vision),
       maxSteps: args.maxSteps,
       abortSignal: signal,
+      // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12）
+      toolCallConcurrency: 1,
       ...(providerOptions ? { providerOptions } : {}),
     });
-    for await (const chunk of stream.fullStream) for (const body of t.push(chunk as never)) out(body);
+    const abortedCalls = new Set<string>();
+    for await (const chunk of stream.fullStream) {
+      const c = chunk as { type: string; payload?: { toolCallId?: string; result?: unknown } };
+      if (
+        c.type === 'tool-result' &&
+        typeof c.payload?.result === 'string' &&
+        c.payload.result.startsWith(ABORTED_PREFIX)
+      )
+        abortedCalls.add(String(c.payload.toolCallId));
+      for (const body of t.push(chunk as never)) out(body);
+    }
+    // 按停止時：Mastra 不等工具結束就結束串流；等工具真的做完，再把真正做到哪裡送給畫面
+    await Promise.allSettled([...inflight]);
+    for (const id of abortedCalls)
+      if (realResults.has(id)) out({ type: 'toolResult', toolCallId: id, result: realResults.get(id), isError: false });
     const outcome = t.outcome();
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
-    await this.afterRun(threadId, args, outcome.reason === 'stopped', before).catch((err: unknown) =>
-      this.onError?.(err),
+    await this.afterRun(threadId, args, outcome.reason === 'stopped', before, realResults, abortedCalls).catch(
+      (err: unknown) => this.onError?.(err),
     );
     return outcome;
   };
+
+  /** 確認（09 §7 決定 ③）：整個 Agent 一份，「一律允許」記在這裡 */
+  readonly gate = new ApprovalGate();
+  /** 向 Main 發請求（agent-main 設定） */
+  bridge?: MainBridge;
 
   /** 收尾出錯時記日誌（agent-main 設定） */
   onError?: (err: unknown) => void;
@@ -246,6 +400,8 @@ export class MastraService {
     args: AgentChatSendArgs,
     stopped: boolean,
     before: Set<string>,
+    realResults: Map<string, unknown> = new Map(),
+    abortedCalls: Set<string> = new Set(),
   ): Promise<void> {
     const thread = await this.memory.getThreadById({ threadId });
     if (!thread) return;
@@ -254,9 +410,24 @@ export class MastraService {
     const secrets = [args.llm.apiKey, ...Object.values(args.llm.headers ?? {})];
     const mine = all.filter((m) => !before.has(m.id) && m.role === 'assistant');
     const fixes = new Map<string, DbMessage['content']>();
+    // 按停止時被 Mastra 記成「已中斷」的工具：換成工具真正的結果（例如「已搬 2 個，剩 2 個」）
+    for (const m of mine) {
+      const parts = m.content.parts ?? [];
+      if (!parts.some((p) => p.type === 'tool-invocation' && abortedCalls.has(String(p.toolInvocation?.toolCallId))))
+        continue;
+      fixes.set(m.id, {
+        ...m.content,
+        parts: parts.map((p) => {
+          const id = String(p.toolInvocation?.toolCallId);
+          return p.type === 'tool-invocation' && abortedCalls.has(id) && realResults.has(id)
+            ? { ...p, toolInvocation: { ...p.toolInvocation, result: realResults.get(id) } }
+            : p;
+        }),
+      });
+    }
     for (const m of mine) {
       if (!(m.content.parts ?? []).some((p) => p.type === 'error')) continue;
-      const parts = (m.content.parts ?? []).map((p) => {
+      const parts = ((fixes.get(m.id) ?? m.content).parts ?? []).map((p) => {
         if (p.type !== 'error' || !p.error) return p;
         const e = p.error as { name?: string; message?: string; statusCode?: number };
         return {
@@ -292,7 +463,9 @@ export class MastraService {
       metadata: {
         ...meta,
         preview,
-        firstText: meta.firstText ?? args.text.slice(0, 40),
+        firstText:
+          meta.firstText ??
+          (args.text.trim() ? args.text : (args.attachments ?? []).map((a) => a.name).join('、')).slice(0, 40),
         provider: meta.provider ?? args.llm.providerName,
         model: meta.model ?? args.llm.model,
       },
@@ -340,14 +513,43 @@ export class MastraService {
           .filter((p) => p.type === 'reasoning')
           .map((p) => p.reasoning ?? p.details?.map((d) => d.text ?? '').join('') ?? p.text ?? '')
           .join('');
+        const att = m.role === 'user' ? splitAttachments(threadId, textOf(m)) : undefined;
         const msg: ThreadMessage = {
           id: m.id,
           role: m.role as 'user' | 'assistant',
-          text: stopped ? textOf(m).replace(STOPPED_MARK, '') : textOf(m),
+          text: att ? att.text : stopped ? textOf(m).replace(STOPPED_MARK, '') : textOf(m),
           createdAt: new Date(m.createdAt).toISOString(),
         };
+        if (att?.attachments.length) msg.attachments = att.attachments;
         if (reasoning) msg.reasoning = reasoning;
         if (stopped) msg.stopped = true;
+        // 有工具時，照順序列出文字、思考、工具（10 §2）
+        if (m.role === 'assistant' && parts.some((p) => p.type === 'tool-invocation')) {
+          const ordered: ThreadPart[] = [];
+          for (const p of parts) {
+            if (p.type === 'text' && p.text)
+              ordered.push({ type: 'text', text: stopped ? p.text.replace(STOPPED_MARK, '') : p.text });
+            else if (p.type === 'reasoning')
+              ordered.push({
+                type: 'reasoning',
+                text: p.reasoning ?? p.details?.map((d) => d.text ?? '').join('') ?? '',
+              });
+            else if (p.type === 'tool-invocation' && p.toolInvocation) {
+              const ti = p.toolInvocation;
+              const result = ti.result;
+              const isError = !!result && typeof result === 'object' && 'error' in (result as object);
+              ordered.push({
+                type: 'tool',
+                toolCallId: String(ti.toolCallId ?? ''),
+                toolName: String(ti.toolName ?? ''),
+                args: ti.args ?? {},
+                result,
+                isError,
+              });
+            }
+          }
+          msg.parts = ordered.filter((x) => x.type !== 'text' || x.text.trim());
+        }
         if (err) {
           const c = classifyError(err);
           msg.error = { category: c.category, message: c.message };
@@ -357,6 +559,7 @@ export class MastraService {
   }
 
   async deleteThread(threadId: string, resourceId: string): Promise<void> {
+    this.gate.forgetThread(threadId);
     await this.owned(threadId, resourceId);
     await this.memory.deleteThread(threadId);
   }

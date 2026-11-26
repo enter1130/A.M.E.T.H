@@ -2,6 +2,7 @@
 // 照 03 §2 逐步開放：第 1 階段 chat、app；第 2 階段加 threads、providers、profiles、一般設定
 import type { ChatEvent } from './events.js';
 import type {
+  AttachmentInfo,
   AppSettings,
   CatalogProvider,
   ModelChoice,
@@ -21,12 +22,17 @@ export type AgentStatus = 'running' | 'restarting' | 'failed';
 export interface ChatSendArgs {
   /** 對話 ID；新對話可以不填 */
   threadId?: string;
+  /** 只有附件時可以是空字串（10 §6.4） */
   text: string;
+  /** 附件的檔案路徑（07 §4；畫面用 app.pathForFile 取得），最多 5 個 */
+  attachments?: string[];
 }
 
 export interface ChatSendResult {
   runId: string;
   threadId: string;
+  /** 附件（複製好的），畫面顯示在提問氣泡上方 */
+  attachments?: AttachmentInfo[];
 }
 
 export interface AppInfo {
@@ -44,6 +50,15 @@ export interface AppApi {
     send(args: ChatSendArgs): Promise<ChatSendResult>;
     stop(runId: string): Promise<void>;
     onEvent(handler: (event: ChatEvent) => void): Unsubscribe;
+    /** 回覆「需要確認」（04 §5）：允許 / 一律允許（只在這個對話）/ 拒絕 */
+    respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny'): Promise<void>;
+  };
+  /** 授權資料夾（07 §3.3、§7.5）：作用在目前的個人檔案 */
+  folders: {
+    list(): Promise<string[]>;
+    /** 打開系統的選擇資料夾視窗；不能加時回傳原因 */
+    add(): Promise<{ added: string | null; reason?: string }>;
+    remove(folder: string): Promise<void>;
   };
   threads: {
     list(): Promise<ThreadSummary[]>;
@@ -73,7 +88,12 @@ export interface AppApi {
     onAgentStatus(handler: (status: AgentStatus) => void): Unsubscribe;
     restartAgent(): Promise<void>;
     openLogsFolder(): Promise<void>;
+    /** 拖進來或選好的檔案的路徑（Electron webUtils；不經過 Main） */
+    pathForFile(file: File): string;
     getSettings(): Promise<AppSettings>;
+    /** 檔案標籤：用系統預設程式開啟、在資料夾中顯示（只接受白名單內的路徑，03 §2.3） */
+    openPath(path: string): Promise<void>;
+    showInFolder(path: string): Promise<void>;
     finishOnboarding(): Promise<void>;
   };
 }
@@ -82,6 +102,10 @@ export interface AppApi {
 export const RENDERER_FUNCTIONS = [
   'chat.send',
   'chat.stop',
+  'chat.respondApproval',
+  'folders.list',
+  'folders.add',
+  'folders.remove',
   'threads.list',
   'threads.get',
   'threads.delete',
@@ -101,6 +125,8 @@ export const RENDERER_FUNCTIONS = [
   'app.restartAgent',
   'app.openLogsFolder',
   'app.getSettings',
+  'app.openPath',
+  'app.showInFolder',
   'app.finishOnboarding',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];

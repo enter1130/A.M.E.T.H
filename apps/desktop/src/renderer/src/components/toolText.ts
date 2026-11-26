@@ -1,0 +1,98 @@
+// 工具在畫面上怎麼顯示（10 §2）：名稱、一行說明、結果、確認卡的項目清單
+// 工具名稱和等級跟 packages/tools 一致（畫面在沙盒裡，不 import Node 的套件）
+
+export const TOOL_LABELS: Record<string, string> = {
+  getAuthorizedFolders: '查看授權資料夾',
+  listFolder: '列出資料夾',
+  searchFiles: '搜尋檔案',
+  readFile: '讀取檔案',
+  fileInfo: '檔案資訊',
+  createFolder: '建立資料夾',
+  moveFiles: '搬移',
+  copyFiles: '複製',
+  writeTextFile: '寫入文字檔',
+  deleteFiles: '刪除',
+  ping: '測試工具',
+};
+/** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
+export const DANGER_TOOLS = ['deleteFiles'];
+/** 結果超過 5,000 字只顯示前面（04 §7 規則 6） */
+const RESULT_MAX = 5_000;
+
+const base = (p: unknown) => {
+  const s = String(p ?? '');
+  return s.split(/[\\/]/).filter(Boolean).pop() ?? s;
+};
+type Obj = Record<string, unknown>;
+const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
+
+export function toolLabel(name: string): string {
+  return TOOL_LABELS[name] ?? name;
+}
+
+/** 時間軸上那一步的一行說明 */
+export function stepDesc(name: string, args: unknown, result: unknown): string {
+  const a = obj(args);
+  const r = obj(result);
+  if (typeof r.error === 'string') return r.error;
+  if (typeof r.note === 'string' && r.stopped) return r.note;
+  const items = Array.isArray(a.items) ? (a.items as Obj[]) : [];
+  switch (name) {
+    case 'getAuthorizedFolders':
+      return Array.isArray(r.authorizedFolders) ? `${r.authorizedFolders.length} 個資料夾` : '';
+    case 'listFolder':
+      return r.total !== undefined ? `${base(a.path)} · ${String(r.total)} 個項目` : base(a.path);
+    case 'searchFiles':
+      return Array.isArray(r.results) ? `找到 ${r.results.length} 個檔案` : base(a.folder);
+    case 'readFile':
+    case 'fileInfo':
+    case 'createFolder':
+    case 'writeTextFile':
+      return base(a.path);
+    case 'moveFiles':
+    case 'copyFiles':
+      return `${items.length} 個項目 → ${base(items[0]?.to)}`;
+    case 'deleteFiles':
+      return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目`;
+    default:
+      return '';
+  }
+}
+
+/** 點開那一步看到的結果（純文字）；超過 5,000 字截斷 */
+export function stepResult(name: string, result: unknown): { text: string; cut?: string } | null {
+  if (result === undefined || result === null) return null;
+  const r = obj(result);
+  let text: string;
+  if (name === 'listFolder' && Array.isArray(r.items))
+    text = (r.items as Obj[]).map((x) => `${String(x.name)}${x.type === 'folder' ? '/' : ''}`).join('\n');
+  else if (name === 'searchFiles' && Array.isArray(r.results))
+    text = (r.results as Obj[]).map((x) => String(x.path)).join('\n');
+  else if (name === 'readFile' && typeof r.content === 'string') text = r.content;
+  else if (typeof r.error === 'string') text = r.error;
+  else text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  if (text.length > RESULT_MAX)
+    return { text: text.slice(0, RESULT_MAX), cut: `已截斷：只顯示前 5,000 字（共 ${text.length} 字）` };
+  return { text };
+}
+
+/** 確認卡的項目清單：[名稱, 所在的資料夾] */
+export function approvalItems(name: string, args: unknown): [string, string][] {
+  const a = obj(args);
+  const dir = (p: unknown) => {
+    const parts = String(p ?? '')
+      .split(/[\\/]/)
+      .filter(Boolean);
+    return parts.length > 1 ? (parts[parts.length - 2] ?? '') : '';
+  };
+  if (Array.isArray(a.items)) return (a.items as Obj[]).map((x) => [base(x.from), dir(x.from)]);
+  if (Array.isArray(a.paths)) return (a.paths as unknown[]).map((p) => [base(p), dir(p)]);
+  if (a.path) return [[base(a.path), dir(a.path)]];
+  return [];
+}
+
+/** 助理用「寫入文字檔」存好的檔案（回答裡顯示檔案標籤，10 §6.3） */
+export function savedFile(name: string, result: unknown): string | null {
+  const r = obj(result);
+  return name === 'writeTextFile' && typeof r.savedFile === 'string' ? r.savedFile : null;
+}

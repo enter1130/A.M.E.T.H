@@ -4,21 +4,24 @@ import type { AgentChatSendArgs, IpcMessage, LlmConfig } from '@projecta/shared'
 import { HEARTBEAT_FN } from '@projecta/shared';
 import { createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
-import { MastraService } from './mastra-service.js';
+import { createMainBridge } from './main-bridge.js';
+import { buildUserInput, MastraService, type QueuedChatArgs } from './mastra-service.js';
 import { createRouter, NO_REPLY, type Handler } from './router.js';
 
 const port = process.parentPort;
 const log = createLogger(process.env.AGENT_LOG_DIR || '.', 'agent');
 const post = (m: IpcMessage) => port.postMessage(m);
 const DEBUG = process.env.AGENT_DEBUG === '1';
+export const bridge = createMainBridge(post);
 
 // 測試用工具 ping 只在自動測試（--selftest）時有，平常開發時 LLM 看不到
 const svc = new MastraService({
   dataDir: process.env.AGENT_DATA_DIR || '.',
   debugTools: process.env.AGENT_TEST_TOOLS === '1',
 });
+svc.bridge = bridge;
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
-const chat = new ChatQueue<AgentChatSendArgs>((event) => post({ kind: 'evt', event }), {
+const chat = new ChatQueue<QueuedChatArgs>((event) => post({ kind: 'evt', event }), {
   runner: svc.runner,
   describe: (a) => ({ provider: a.llm.providerName, model: a.llm.model }),
   // 只記錯誤種類，不記內容（08 §3）
@@ -33,12 +36,22 @@ const need = (v: unknown, what: string): string => {
 
 const handlers: Record<string, Handler> = {
   [HEARTBEAT_FN]: () => 'pong',
-  'chat.send': (args) => {
+  'chat.send': async (args) => {
     const a = args as AgentChatSendArgs;
+    const files = Array.isArray(a?.attachments) ? a.attachments : [];
+    // 一定要有問題；只有附件不能送（10 §6.4，2026-11-26）
     if (typeof a?.text !== 'string' || !a.text.trim()) throw new Error('訊息不能是空的');
     need(a.resourceId, 'resourceId');
     if (!a.llm?.model) throw new Error('還沒設定 LLM');
-    return chat.send(a);
+    // 附件先讀好（07 §4.6）：讀不到（例如掃描版 PDF）就整則不送，畫面顯示原因
+    if (!files.length) return chat.send(a);
+    return chat.send({ ...a, input: await buildUserInput(a.text, files) });
+  },
+  // 使用者回覆確認（04 §5、09 §7 決定 ③）
+  'chat.respondApproval': (args) => {
+    const a = args as { toolCallId?: string; decision?: string };
+    if (!svc.gate.respond(String(a?.toolCallId ?? ''), a?.decision as never)) throw new Error('這個確認已經結束了');
+    return undefined;
   },
   'chat.stop': (args) => {
     chat.stop(String((args as { runId?: string })?.runId ?? ''));
@@ -72,6 +85,8 @@ if (DEBUG) {
       }
     },
     'debug.ignore': () => NO_REPLY, // 模擬不回覆（測試逾時）
+    // 第 3a 階段技術驗證：PDF、MCP
+    'debug.spike3': async (args: unknown) => (await import('./testing/spike3.js')).spike3(args as never),
   } satisfies Record<string, Handler>);
 }
 
@@ -79,7 +94,9 @@ const handle = createRouter(handlers);
 
 port.on('message', async (e: { data: IpcMessage }) => {
   const m = e.data;
-  if (m?.kind !== 'req') return; // Agent 向 Main 發的請求，回覆還用不到
+  // Agent 向 Main 發的請求，Main 的回覆
+  if (m?.kind === 'res') return bridge.onReply(m);
+  if (m?.kind !== 'req') return;
   const reply = await handle(m);
   if (reply) post(reply);
 });

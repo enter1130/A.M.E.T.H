@@ -127,3 +127,20 @@ export const IcBulb = () => (
     <path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5" />
   </S>
 );
+export const IcFile = () => (
+  <S>
+    <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />
+    <path d="M14 3v5h5" />
+  </S>
+);
+export const IcFolder = () => (
+  <S>
+    <path d="M3 7h6l2 2h10v10H3z" />
+  </S>
+);
+/** 附件球（UI-04） */
+export const IcClip = () => (
+  <S>
+    <path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9" />
+  </S>
+);

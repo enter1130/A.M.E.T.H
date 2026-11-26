@@ -7,10 +7,24 @@ import type {
   ProfileUpdate,
   ProviderInput,
   ProviderTestResult,
+  ThreadMessage,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
+import { checkAccess, checkFolderToAdd, isInside } from '@projecta/shared/node';
+import { attachmentUrl } from '@projecta/shared';
+import {
+  AttachmentError,
+  attachmentsDir,
+  newThreadId,
+  prepareAttachments,
+  removeAttachments,
+  THREAD_ID_RE,
+} from './attachments.js';
+
+import fs from 'node:fs';
+import path from 'node:path';
 
 export interface HandlerDeps {
   host: AgentHost;
@@ -18,6 +32,15 @@ export interface HandlerDeps {
   log: Logger;
   /** 目前的對話改變時通知所有視窗（03 §7） */
   onCurrentThreadChanged: (threadId: string | null) => void;
+  /** App 資料夾（檔案工具一律不能碰，07 §3.3） */
+  userData: string;
+  /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
+  pickFolder: () => Promise<string | null>;
+  /** 開發時：folders.add 可以直接給路徑（畫面測試用，CDP 操作不了系統視窗）；打包後是 false */
+  allowFolderArg: boolean;
+  /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
+  openPath: (p: string) => Promise<string>;
+  showInFolder: (p: string) => void;
 }
 
 type Handler = (args: unknown) => unknown;
@@ -27,7 +50,27 @@ const str = (v: unknown, what: string): string => {
   return v;
 };
 
-export function createHandlers({ host, cfg, log, onCurrentThreadChanged }: HandlerDeps): Record<string, Handler> {
+export function createHandlers(d: HandlerDeps): Record<string, Handler> {
+  const { host, cfg, log, onCurrentThreadChanged } = d;
+  /** 檔案標籤要開的檔案：只接受目前個人檔案白名單內的路徑（03 §2.3） */
+  const allowedFile = async (p: unknown): Promise<string> => {
+    if (typeof p !== 'string') throw new UserError('找不到檔案');
+    // 對話的附件（App 保存的複本）：要在 attachments/<對話ID>/ 裡，而且是目前個人檔案的對話（03 §2.3，2026-11-26）
+    const attRoot = path.join(d.userData, 'attachments');
+    if (isInside(path.resolve(p), attRoot)) {
+      const real = fs.existsSync(p) ? fs.realpathSync.native(p) : '';
+      const rel = real ? path.relative(fs.realpathSync.native(attRoot), real).split(path.sep) : [];
+      const tid = rel[0] ?? '';
+      if (rel.length !== 2 || rel.includes('..') || !THREAD_ID_RE.test(tid)) throw new UserError('找不到檔案');
+      const mine = (await host.request('threads.list', { resourceId: resourceId() })) as { id: string }[];
+      if (!mine.some((t) => t.id === tid)) throw new UserError('找不到檔案');
+      return real;
+    }
+    const r = checkAccess(p, cfg.folders(), d.userData);
+    if (!r.ok) throw new UserError('不在授權資料夾內');
+    if (!fs.existsSync(r.real)) throw new UserError('找不到檔案');
+    return r.real;
+  };
   const resourceId = () => cfg.currentProfile().id;
   const setCurrent = (id: string | null) => {
     if (cfg.currentThread === id) return;
@@ -40,32 +83,110 @@ export function createHandlers({ host, cfg, log, onCurrentThreadChanged }: Handl
     'chat.send': async (args) => {
       const a = args as ChatSendArgs;
       const text = typeof a?.text === 'string' ? a.text : '';
-      if (!text.trim()) throw new UserError('訊息不能是空的');
+      // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
+      if (!text.trim()) throw new UserError('請輸入問題');
       // Main 附上：選的模型和 Key（03 §4）、步數上限（03 §6）、稱呼（10 §6.5）；還沒設定 LLM 就在這裡擋下，不建立對話
       const llm = cfg.llmForChat();
       const profile = cfg.currentProfile();
+      // 對話 ID：畫面送來的先檢查格式（之後拿來當附件資料夾名稱）；新對話由 Main 產生（附件要先複製到這個對話的資料夾）
+      if (a.threadId && !THREAD_ID_RE.test(a.threadId)) throw new UserError('對話 ID 不正確');
+      const threadId = a.threadId || newThreadId();
+      const attachments = (() => {
+        try {
+          return prepareAttachments(a.attachments, threadId, d.userData, llm.vision);
+        } catch (e) {
+          throw e instanceof AttachmentError ? new UserError(e.message) : e;
+        }
+      })();
       const req: AgentChatSendArgs = {
-        ...(a.threadId ? { threadId: a.threadId } : {}),
+        threadId,
         text,
+        ...(attachments.length ? { attachments } : {}),
         resourceId: profile.id,
         llm,
         maxSteps: cfg.getSettings().maxSteps,
         nickname: profile.nickname,
+        folders: cfg.folders(),
+        appDataDir: d.userData,
       };
-      const r = (await host.request('chat.send', req)) as ChatSendResult;
+      let r: ChatSendResult;
+      try {
+        r = (await host.request('chat.send', req)) as ChatSendResult;
+      } catch (e) {
+        // Agent 讀不到附件（例如掃描版 PDF）就整則不送：剛複製的檔案也刪掉
+        for (const x of attachments) fs.rmSync(x.path, { force: true });
+        throw e;
+      }
+      if (attachments.length) log.info('附件', { count: attachments.length }); // 不記檔名（08 §3）
       // 新對話的第一則：Main 把新的對話 ID 設成目前的對話（03 §7）
       if (!a.threadId) setCurrent(r.threadId);
-      return r;
+      return {
+        ...r,
+        ...(attachments.length
+          ? {
+              attachments: attachments.map((x) => ({
+                name: x.name,
+                kind: x.kind,
+                file: x.file,
+                path: x.path,
+                ...(x.kind === 'image' ? { url: attachmentUrl(threadId, x.file) } : {}),
+              })),
+            }
+          : {}),
+      };
     },
     'chat.stop': (args) => host.request('chat.stop', args),
+    'chat.respondApproval': (args) => {
+      const a = args as { toolCallId?: string; decision?: string };
+      if (!['allow', 'allowAlways', 'deny'].includes(String(a?.decision))) throw new UserError('決定不正確');
+      return host.request('chat.respondApproval', { toolCallId: String(a?.toolCallId ?? ''), decision: a.decision });
+    },
+
+    // ---- 授權資料夾（07 §7.5） ----
+    'folders.list': () => cfg.folders(),
+    'folders.add': async (arg) => {
+      const picked = d.allowFolderArg && typeof arg === 'string' ? arg : await d.pickFolder();
+      if (!picked) return { added: null };
+      const r = checkFolderToAdd(picked, cfg.folders(), d.userData);
+      if (!r.ok) return { added: null, reason: r.reason };
+      cfg.addFolder(r.real);
+      log.info('加入授權資料夾'); // 不記路徑（08 §3）
+      return { added: r.real };
+    },
+    'folders.remove': (p) => {
+      cfg.removeFolder(String(p ?? ''));
+      log.info('移除授權資料夾');
+    },
+    'app.openPath': async (p) => {
+      const err = await d.openPath(await allowedFile(p));
+      if (err) throw new UserError('沒有程式可以開啟這個檔案');
+    },
+    'app.showInFolder': async (p) => d.showInFolder(await allowedFile(p)),
 
     // ---- 對話紀錄 ----
     'threads.list': () => host.request('threads.list', { resourceId: resourceId() }),
-    'threads.get': (threadId) =>
-      host.request('threads.get', { resourceId: resourceId(), threadId: str(threadId, '對話') }),
+    'threads.get': async (threadId) => {
+      const id = str(threadId, '對話');
+      const msgs = (await host.request('threads.get', { resourceId: resourceId(), threadId: id })) as ThreadMessage[];
+      // 附件補上複本的完整路徑（點檔案標籤開啟用）
+      if (!THREAD_ID_RE.test(id)) return msgs;
+      const dir = attachmentsDir(d.userData, id);
+      return msgs.map((m) =>
+        m.attachments?.length
+          ? {
+              ...m,
+              attachments: m.attachments.map((x) =>
+                x.file && x.file === path.basename(x.file) ? { ...x, path: path.join(dir, x.file) } : x,
+              ),
+            }
+          : m,
+      );
+    },
     'threads.delete': async (threadId) => {
       const id = str(threadId, '對話');
       await host.request('threads.delete', { resourceId: resourceId(), threadId: id });
+      // 附件一起刪（07 §4.7）
+      removeAttachments(d.userData, id);
       // 刪掉的是目前的對話：變成新對話（03 §7）
       if (cfg.currentThread === id) setCurrent(null);
       log.info('刪除對話');

@@ -1,0 +1,47 @@
+{
+  "A": {
+    "chunks": "start step-start tool-call tool-result abort finish",
+    "streamEndedMs": 876,
+    "toolFinishedMs": 889,
+    "streamEndedBeforeTool": true,
+    "saved": [
+      {
+        "role": "user",
+        "parts": [
+          "text"
+        ]
+      },
+      {
+        "role": "assistant",
+        "parts": [
+          "tool-invocation:result:\"Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying.\""
+        ]
+      }
+    ]
+  },
+  "B": {
+    "storedParts": [
+      {
+        "type": "text",
+        "size": 59
+      },
+      {
+        "type": "file",
+        "size": 192
+      },
+      {
+        "type": "text",
+        "size": 30081
+      }
+    ],
+    "storedUserMessageBytes": 60594,
+    "secondTurnRequestBytes": 30391,
+    "secondTurnHasImage": true,
+    "secondTurnHasLongText": true
+  },
+  "C": {
+    "expected": "台灣夜市報價單",
+    "got": "",
+    "ok": false
+  }
+}

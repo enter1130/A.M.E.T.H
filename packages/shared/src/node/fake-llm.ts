@@ -80,6 +80,38 @@ export async function startFakeLlm(opts: { key?: string; models?: string[] } = {
         `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', model, choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`,
       );
     const usage = { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 };
+    // 訊息有「TOOLCALLS [{"name":…,"args":…}, …]」：每一步呼叫清單裡的下一個工具，都呼叫完再回文字（測試檔案工具用）
+    const scripted = /TOOLCALLS (\[.*\])/s.exec(lastText);
+    if (scripted && Array.isArray(body.tools)) {
+      const calls = JSON.parse(scripted[1]!) as { name: string; args: unknown }[];
+      const userIdx = messages.lastIndexOf(lastUser!);
+      const toolMsgs = messages.slice(userIdx + 1).filter((x) => x.role === 'tool');
+      const next = calls[toolMsgs.length];
+      if (next) {
+        send({
+          role: 'assistant',
+          tool_calls: [
+            {
+              index: 0,
+              id: `call_${requests.length}`,
+              type: 'function',
+              function: { name: next.name, arguments: JSON.stringify(next.args ?? {}) },
+            },
+          ],
+        });
+        send({}, 'tool_calls', usage);
+        res.end('data: [DONE]\n\n');
+        return;
+      }
+      const last = toolMsgs.at(-1);
+      send({
+        role: 'assistant',
+        content: `工具都做完了。最後的結果：${typeof last?.content === 'string' ? last.content.slice(0, 200) : JSON.stringify(last?.content ?? '').slice(0, 200)}`,
+      });
+      send({}, 'stop', usage);
+      res.end('data: [DONE]\n\n');
+      return;
+    }
     if (lastText.includes('TOOLLOOP') && Array.isArray(body.tools)) {
       send({
         role: 'assistant',

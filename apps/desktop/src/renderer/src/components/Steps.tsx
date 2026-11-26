@@ -1,0 +1,136 @@
+// 工具步驟（10 §2、§6.3、UI-02）：一行灰色小字「執行了 N 個步驟 · X 秒 ›」，展開是時間軸
+// 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
+import { useEffect, useState } from 'react';
+import { IcChev } from './icons';
+import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel } from './toolText';
+
+export interface StepView {
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  state: 'run' | 'ok' | 'bad' | 'wait' | 'stop';
+  sec?: number;
+  result?: unknown;
+  approval?: { reason: string; decided?: 'allow' | 'allowAlways' | 'deny' };
+}
+
+const ln = (color: string, inner: React.ReactNode) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="9" />
+    {inner}
+  </svg>
+);
+const ICON: Record<StepView['state'], React.ReactNode> = {
+  ok: ln('var(--ok)', <path d="M8 12.5l2.7 2.7L16 9.8" />),
+  bad: ln('var(--danger)', <path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" />),
+  wait: ln('var(--warn-ink)', <path d="M12 7.5v5.5M12 16.3v.2" />),
+  stop: ln('var(--ink-3)', <rect x="9" y="9" width="6" height="6" rx="1" />),
+  run: <span className="spin" />,
+};
+
+export function Steps(props: {
+  steps: StepView[];
+  /** 回答還在進行：預設展開；結束後自動收合 */
+  live: boolean;
+  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny') => void;
+}) {
+  const waiting = props.steps.find((s) => s.state === 'wait');
+  const running = props.steps.some((s) => s.state === 'run');
+  const [open, setOpen] = useState(props.live);
+  useEffect(() => setOpen(props.live), [props.live]);
+  const show = open || !!waiting;
+  const total = props.steps.reduce((a, s) => a + (s.sec ?? 0), 0);
+  const stopped = props.steps.some((s) => s.state === 'stop');
+  const n = props.steps.length;
+  const title = waiting
+    ? `等待你確認 · 第 ${props.steps.indexOf(waiting) + 1} 步`
+    : props.live && running
+      ? `正在執行 · 第 ${n} 步`
+      : stopped && !props.live
+        ? `已停止 · ${n} 個步驟`
+        : `執行了 ${n} 個步驟${total ? ` · ${total.toFixed(1)} 秒` : ''}`;
+  return (
+    <div className={'think tsteps' + (show ? ' open' : '')}>
+      <div className="th0" onClick={() => !waiting && setOpen(!open)}>
+        <span>{title}</span>
+        {!waiting && <IcChev />}
+      </div>
+      {show && (
+        <div className="sl">
+          {props.steps.map((s) => (
+            <Step key={s.toolCallId} s={s} {...(props.onRespond ? { onRespond: props.onRespond } : {})} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Step({
+  s,
+  onRespond,
+}: {
+  s: StepView;
+  onRespond?: (id: string, d: 'allow' | 'allowAlways' | 'deny') => void;
+}) {
+  const [showRes, setShowRes] = useState(false);
+  const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
+  const items = s.approval ? approvalItems(s.toolName, s.args) : [];
+  const decided = s.approval?.decided;
+  return (
+    <div className={'st' + (showRes ? ' show' : '')}>
+      <span className="ic">{ICON[s.state]}</span>
+      <div className="row" onClick={() => res && setShowRes(!showRes)}>
+        <span className="nm">{toolLabel(s.toolName)}</span>
+        <span className="ds">{stepDesc(s.toolName, s.args, decided === 'deny' ? undefined : s.result)}</span>
+        {s.sec !== undefined && <span className="tm">{s.sec.toFixed(1)} 秒</span>}
+      </div>
+      {res && (
+        <div className="res">
+          {res.text}
+          {res.cut && <span className="cut">{res.cut}</span>}
+        </div>
+      )}
+      {s.state === 'bad' && !decided && <div className="note">已交給助理處理</div>}
+      {/* 回覆後：一行結果小字（10 §2） */}
+      {decided === 'deny' && <span className="result no">你拒絕了這個操作</span>}
+      {decided === 'allow' && <span className="result">已允許這一次</span>}
+      {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
+      {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}
+      {s.state === 'wait' && s.approval && onRespond && (
+        <div className="card">
+          <span className="k">需要確認</span>
+          <b>{s.approval.reason}</b>
+          {items.length > 0 && (
+            <ul className="list">
+              {items.slice(0, 8).map(([name, dir], i) => (
+                <li key={i}>
+                  {name}
+                  <span>{dir}</span>
+                </li>
+              ))}
+              {items.length > 8 && (
+                <li>
+                  還有 {items.length - 8} 個<span />
+                </li>
+              )}
+            </ul>
+          )}
+          <div className="acts">
+            <button className="btn txt" onClick={() => onRespond(s.toolCallId, 'deny')}>
+              拒絕
+            </button>
+            {!DANGER_TOOLS.includes(s.toolName) && (
+              <button className="btn" onClick={() => onRespond(s.toolCallId, 'allowAlways')}>
+                一律允許
+              </button>
+            )}
+            <button className="btn pri" onClick={() => onRespond(s.toolCallId, 'allow')}>
+              允許
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -93,7 +93,7 @@
 .cbtn svg{width:13px;height:13px}
 .mact{display:flex;gap:2px;margin-top:2px;opacity:0;transition:opacity .15s var(--ease)}
 .a:hover .mact,.mact.keep{opacity:1}
-.think{align-self:stretch;max-width:560px;font-size:12px;color:var(--ink-3)}
+.think{align-self:stretch;font-size:12px;color:var(--ink-3)}
 .think .th0{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;transition:color .15s var(--ease)}
 .think .th0:hover{color:var(--ink)}
 .think .th0 .chev{width:12px;height:12px;transition:transform .2s var(--ease)}
@@ -105,7 +105,7 @@
 .think .tb{display:none;margin-top:6px;font-size:12.5px;line-height:1.7;color:var(--ink-3)}
 .think.open .tb{display:block}
 
-.errl{align-self:stretch;max-width:560px;font-size:12.5px;color:var(--ink-2)}
+.errl{align-self:stretch;font-size:12.5px;color:var(--ink-2)}
 .errl .r{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .errl .ic{width:14px;height:14px;flex:none;color:var(--danger)}
 .errl .dot{color:var(--ink-3)}
@@ -115,10 +115,12 @@
 .errl.open .th0 .chev{transform:rotate(90deg)}
 .errl pre{display:none;margin:6px 0 0 20px;font:11.5px/1.6 var(--mono);white-space:pre-wrap;color:var(--ink-3)}
 .errl.open pre{display:block}
-.attach{align-self:flex-end;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:-6px}
 .chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;background:var(--fill);font-size:12px;color:var(--ink-2)}
 .chip svg{width:14px;height:14px}
 .thumb{width:56px;height:42px;border-radius:8px;background:linear-gradient(135deg,#9EC5F8,#3D7BD9)}
+/* 助理那邊「讀了附件」展開後：檔案標籤和圖片縮圖（2026-11-26，照 Skill 的一行灰字） */
+.think .attl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.think .attl .fchip{margin:0}
 .notice{align-self:stretch;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--info-bg);color:var(--info-ink);font-size:13px}
 .notice .sp{flex:1}
 .notice .btn{height:28px}
@@ -135,7 +137,9 @@
 .fchip{border:0;font-family:var(--sans);cursor:pointer;margin:2px 0 8px;transition:background .15s var(--ease)}
 .fchip:hover{background:var(--fill-2);color:var(--ink)}
 /* ---------- 輸入區 ---------- */
-.composer{align-items:flex-end;min-height:44px;padding:5px;border-radius:22px;gap:6px}
+.composer{align-items:flex-end;min-height:44px;padding:5px;border-radius:14px;gap:6px}
+/* 輸入欄裡的附件球和送出鈕：同心圓角 14 − 5 = 9px（2026-11-26） */
+.composer .att,.composer .send{border-radius:9px}
 .composer textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;color:var(--ink);font:14px/20px var(--sans);padding:7px 4px;max-height:174px;overflow-y:auto;outline:0}
 .composer textarea::placeholder{color:var(--ink-3)}
 .att .cnt{display:none;position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--accent-fill,var(--accent));color:#fff;font:600 10px/16px var(--sans);font-style:normal;text-align:center}
@@ -152,12 +156,17 @@
 .attpop .fr small{color:var(--ink-3);font-size:11.5px;font-variant-numeric:tabular-nums}
 .attpop .fr button{width:22px;height:22px;border:0;border-radius:50%;background:transparent;color:var(--ink-3);cursor:pointer;font-size:12px}
 .attpop .fr button:hover{background:var(--fill-2);color:var(--ink)}
-.drop{position:absolute;inset:8px;border-radius:14px;border:1.5px dashed var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));display:none;place-items:center;z-index:6;color:var(--accent);font-size:14px;font-weight:500}
-.drop>div{display:flex;flex-direction:column;align-items:center;gap:8px}
+/* 拖檔案進來：虛線框從迴紋針的位置圓形擴散到整個對話區；放開或拖出去時縮回迴紋針（2026-11-26） */
+.drop{position:absolute;inset:8px 20px 12px;border-radius:14px;border:1.5px dashed var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));display:grid;place-items:center;z-index:6;color:var(--accent);font-size:14px;font-weight:500;
+  pointer-events:none;visibility:hidden;clip-path:circle(0 at var(--ox,24px) var(--oy,100%));transition:clip-path .4s var(--ease),visibility 0s .4s}
+.drop.on{visibility:visible;clip-path:circle(150% at var(--ox,24px) var(--oy,100%));transition:clip-path .5s var(--ease)}
+.drop>div{display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;transition:opacity .1s}
+.drop.on>div{opacity:1;transition:opacity .2s .25s}
 .drop svg{width:28px;height:28px}
-.drop.on{display:grid}
+.att .cnt.pop{animation:cntIn .2s var(--ease)}
+@keyframes cntIn{from{opacity:0;transform:scale(.5)}}
+@media (prefers-reduced-motion:reduce){.drop,.drop.on{clip-path:none;opacity:0;transition:opacity .15s,visibility 0s .15s}.drop.on{opacity:1;transition:opacity .15s}.att .cnt.pop{animation:none}}
 .msgs .u{white-space:pre-wrap}
-.attach.q .chip{background:transparent;box-shadow:inset 0 0 0 1px var(--line);animation:qpulse 1.4s ease-in-out infinite}
 .u.q{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);animation:qpulse 1.4s ease-in-out infinite}
 @keyframes qpulse{50%{box-shadow:inset 0 0 0 1px var(--accent)}}
 /* ---------- 特殊狀態 ---------- */
@@ -234,6 +243,8 @@
     <div class="seg" id="mSeg"><button data-v="off" class="on">關</button><button data-v="on">開</button></div>
     <span class="lab">訊息區情境</span>
     <div class="seg" id="scSeg"><button data-v="full" class="on">完整回答</button><button data-v="think">思考中</button><button data-v="limit">步數上限</button><button data-v="stop">已停止</button><button data-v="err">錯誤</button></div>
+    <span class="lab">附件</span>
+    <div class="seg" id="dropSeg"><button data-v="drop">示範：拖檔案進來再放開</button><button data-v="leave">示範：拖進來又拖出去</button></div>
     <span class="lab">特殊狀態</span>
     <div class="seg" id="spSeg"><button data-v="none" class="on">一般</button><button data-v="first">第一次啟動</button><button data-v="new">新對話</button><button data-v="nonick">新對話（沒填稱呼）</button><button data-v="nollm">還沒設定 LLM</button><button data-v="restart">重新啟動中</button><button data-v="dead">無法啟動</button></div>
     <span class="lab">模式</span>
@@ -262,7 +273,7 @@
           </div>
           <button class="tobot" id="toBot" aria-label="捲到最新訊息" title="捲到最新訊息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
           <div class="attpop" id="attPop" role="menu"><div id="attList"></div><div class="msep"></div><div class="mi" id="attAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>上傳附件</div></div>
-          <div class="drop" id="drop"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7 9l5-5 5 5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>放開以加入附件</div></div>
+          <div class="drop" id="drop"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>放開以加入附件</div></div>
           <div class="agst" id="agst"></div>
           <div class="composer" data-zone="⑤ 輸入區">
             <button class="att" id="attBtn" aria-label="附件"><i class="cnt" id="attCnt"></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
@@ -349,41 +360,49 @@ const IC_SEND=SB.innerHTML,IC_STOP='<svg viewBox="0 0 24 24"><rect x="5" y="5" w
 let busy=false,busyT=null,ATT=[];
 const SAMPLE=[['報價單_11月.pdf','1.2 MB'],['截圖.png','840 KB'],['客戶名單.csv','36 KB'],['會議紀錄.txt','12 KB'],['合約草稿.pdf','2.4 MB'],['發票.png','650 KB']];
 const grow=()=>{MI.style.height='auto';MI.style.height=Math.min(MI.scrollHeight,174)+'px'};
-function syncBtn(){const has=MI.value.trim()||ATT.length;
+function syncBtn(){const has=MI.value.trim();
   if(SP==='restart'||SP==='dead'||SP==='nollm'){SB.className='send';SB.innerHTML=IC_SEND;SB.disabled=true;SB.title=SP==='restart'?'助理重新啟動中，稍後就能送出':SP==='nollm'?'還沒設定 LLM':'助理無法啟動';return}
   if(busy&&!has){SB.className='send stop';SB.innerHTML=IC_STOP;SB.disabled=false;SB.setAttribute('aria-label','停止回答');SB.title='停止回答'}
   else{SB.className='send';SB.innerHTML=IC_SEND;SB.disabled=!has;SB.setAttribute('aria-label',busy?'送出（排隊）':'送出');SB.title=busy?'送出（等目前的回答完成後處理）':'送出'}}
 function renderAtt(){$('attBtn').classList.toggle('has',ATT.length>0);$('attCnt').textContent=ATT.length;
   $('attList').innerHTML=ATT.map((x,i)=>'<div class="fr">'+IC.file+'<span>'+x[0]+'</span><small>'+x[1]+'</small><button data-rm="'+i+'" aria-label="移除">✕</button></div>').join('');
   if(!ATT.length)$('attPop').classList.remove('on');syncBtn()}
-const addFile=()=>{if(ATT.length>=5)return;ATT.push(SAMPLE[ATT.length%SAMPLE.length]);renderAtt()};
+const addFile=()=>{if(ATT.length>=5)return;ATT.push(SAMPLE[ATT.length%SAMPLE.length]);renderAtt();const c=$('attCnt');c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop')};
 $('attBtn').onclick=e=>{e.stopPropagation();if(!ATT.length){addFile();return}$('attPop').style.bottom=(document.querySelector('.composer').offsetHeight+20)+'px';$('attPop').classList.toggle('on')};
 $('attAdd').onclick=e=>{e.stopPropagation();addFile()};
 $('attList').onclick=e=>{e.stopPropagation();const r=e.target.closest('[data-rm]');if(r){ATT.splice(+r.dataset.rm,1);renderAtt()}};
 document.addEventListener('click',e=>{if(!e.target.closest('#attPop'))$('attPop').classList.remove('on')});
-/* 拖檔案進主視窗：整個對話區出現「放開以加入附件」 */
+/* 拖檔案進主視窗：虛線框從迴紋針展開到整個對話區；放開後縮回迴紋針，數量 +1 */
 const CH=document.querySelector('.chat');let dragN=0;
-CH.addEventListener('dragenter',e=>{e.preventDefault();dragN++;$('drop').classList.add('on')});
+const dropOrigin=()=>{const d=$('drop').getBoundingClientRect(),b=$('attBtn').getBoundingClientRect();
+  $('drop').style.setProperty('--ox',(b.left+b.width/2-d.left)+'px');$('drop').style.setProperty('--oy',(b.top+b.height/2-d.top)+'px')};
+const dropOpen=()=>{dropOrigin();$('drop').classList.add('on')};
+const dropClose=()=>$('drop').classList.remove('on');
+CH.addEventListener('dragenter',e=>{e.preventDefault();if(dragN++===0)dropOpen()});
 CH.addEventListener('dragover',e=>e.preventDefault());
-CH.addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;$('drop').classList.remove('on')}});
-CH.addEventListener('drop',e=>{e.preventDefault();dragN=0;$('drop').classList.remove('on');addFile()});
+CH.addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;dropClose()}});
+CH.addEventListener('drop',e=>{e.preventDefault();dragN=0;dropClose();setTimeout(addFile,400)});
+seg('dropSeg',v=>{dropOpen();setTimeout(()=>{dropClose();if(v==='drop')setTimeout(addFile,400)},1600)});
 const MS2=document.querySelector('.msgs');
-const qHTML=v=>'<div class="u q">'+esc(v)+'</div>';
-function startAnswer(){busy=true;syncBtn();MS2.insertAdjacentHTML('beforeend','<div class="typing" id="typ"><i></i><i></i><i></i></div>');MS2.scrollTop=MS2.scrollHeight;
+const qHTML=(v,att)=>'<div class="u q" data-att="'+esc(JSON.stringify(att))+'">'+esc(v)+'</div>';
+/* 助理那邊第一行：「讀了附件：檔名 ›」或「讀了 N 個附件 ›」，點開是檔案標籤和縮圖（跟 Skill、工具步驟一樣） */
+const attLine=att=>!att.length?'':'<div class="think"><div class="th0"><span>'+(att.length===1?'讀了附件：'+esc(att[0][0]):'讀了 '+att.length+' 個附件')+'</span>'+IC.chev+'</div><div class="tb"><div class="attl">'+
+  att.map(x=>/\.(png|jpe?g|webp|gif)$/i.test(x[0])?'<span class="thumb" title="'+esc(x[0])+'"></span>':'<button class="chip fchip" title="'+esc(x[0])+'">'+IC.file+esc(x[0])+'</button>').join('')+'</div></div></div>';
+function startAnswer(att=[]){busy=true;syncBtn();MS2.insertAdjacentHTML('beforeend',attLine(att)+'<div class="typing" id="typ"><i></i><i></i><i></i></div>');MS2.scrollTop=MS2.scrollHeight;
   clearTimeout(busyT);busyT=setTimeout(finishAnswer,5000)}
 function finishAnswer(stopped){const ty=$('typ');if(ty)ty.outerHTML='<div class="a"><p>'+(stopped?'好的，我先':'好的，已經處理完成。')+'</p>'+(stopped?'<div class="endnote">已停止</div>':'')+'</div>';
-  busy=false;const q=MS2.querySelectorAll('.u.q,.attach.q');if(q.length){q.forEach(x=>x.classList.remove('q'));startAnswer()}else syncBtn();MS2.scrollTop=MS2.scrollHeight}
+  busy=false;const q=MS2.querySelectorAll('.u.q');if(q.length){const att=JSON.parse(q[q.length-1].dataset.att||'[]');q.forEach(x=>x.classList.remove('q'));startAnswer(att)}else syncBtn();MS2.scrollTop=MS2.scrollHeight}
 const send=()=>{const v=MI.value.trim();
   if(SB.disabled)return;
   if(SB.classList.contains('stop')){clearTimeout(busyT);finishAnswer(true);return}
-  if(!v&&!ATT.length)return;
-  const att=ATT.length?'<div class="attach'+(busy?' q':'')+'">'+ATT.map(x=>'<span class="chip">'+IC.file+x[0]+'</span>').join('')+'</div>':'';
+  if(!v)return;
+  const att=ATT;
   MI.value='';grow();ATT=[];renderAtt();
   if(curId===null){const x={id:nextId++,t:v.length>14?v.slice(0,14)+'…':v,p:'',at:new Date(TODAY),pending:true,run:true};TH.push(x);curId=x.id;$('ttl').textContent=x.t;renderList();
     setTimeout(()=>{x.pending=false;x.t='明天台北天氣';x.p='明天晴，最高 27 度';x.run=false;if(curId===x.id)$('ttl').textContent=x.t;renderList()},1400)}
   const hl=MS2.querySelector('.hello');if(hl)hl.remove();
-  if(busy){MS2.insertAdjacentHTML('beforeend',att+(v?qHTML(v):''))}
-  else{MS2.insertAdjacentHTML('beforeend',att+(v?'<div class="u">'+esc(v)+'</div>':''));startAnswer()}
+  if(busy){MS2.insertAdjacentHTML('beforeend',qHTML(v,att))}
+  else{MS2.insertAdjacentHTML('beforeend','<div class="u">'+esc(v)+'</div>');startAnswer(att)}
   MS2.scrollTop=MS2.scrollHeight;syncBtn()};
 SB.onclick=send;
 MI.addEventListener('input',()=>{grow();syncBtn()});
@@ -461,7 +480,8 @@ const IC={chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="curren
  copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>',
  retry:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>'};
-const Q='<div class="attach"><span class="chip">'+IC.file+'報價單_11月.pdf</span><span class="thumb" title="截圖.png"></span></div><div class="u">幫我算這個月報價單的總金額，順便列出前 3 名客戶</div>';
+const Q='<div class="u">幫我算這個月報價單的總金額，順便列出前 3 名客戶</div>'+
+ '<div class="think"><div class="th0"><span>讀了 2 個附件</span>'+IC.chev+'</div><div class="tb"><div class="attl"><button class="chip fchip" title="報價單_11月.pdf">'+IC.file+'報價單_11月.pdf</button><span class="thumb" title="截圖.png"></span></div></div></div>';
 const STEPS='<div class="think"><div class="th0"><span>執行了 3 個步驟 · 2.1 秒</span>'+IC.chev+'</div></div>';
 const COPY='<div class="mact"><button class="cbtn">'+IC.copy+'複製</button></div>';
 const ANS='<div class="a"><p>11 月共有 <b>6 份報價單</b>，總金額是 <b>NT$ 128,400</b>。</p><h4>前 3 名客戶</h4>'+

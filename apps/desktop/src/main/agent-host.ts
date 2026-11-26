@@ -2,6 +2,7 @@
 // 不直接依賴 Electron（啟動方式由外面傳入），所以可以單獨寫測試
 import { EventEmitter } from 'node:events';
 import {
+  AGENT_TO_MAIN_ALLOWED,
   CRASH_MAX_IN_WINDOW,
   CRASH_WINDOW_MS,
   ERROR_INFO,
@@ -45,6 +46,8 @@ export interface AgentHostOptions {
   crashMax?: number;
   restartDelayMs?: number;
   now?: () => number;
+  /** Agent 向 Main 發的請求（03 §3.7）：只會收到白名單裡的功能 */
+  onAgentRequest?: (fn: string, args: unknown) => Promise<unknown>;
 }
 
 interface Pending {
@@ -79,7 +82,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
   /** 使用者手動重新啟動：這次結束不算當掉 */
   private manualRestart = false;
   private _status: AgentStatus = 'restarting';
-  private readonly o: Required<AgentHostOptions>;
+  private readonly o: Required<Omit<AgentHostOptions, 'onAgentRequest'>> & Pick<AgentHostOptions, 'onAgentRequest'>;
 
   constructor(opts: AgentHostOptions) {
     super();
@@ -183,14 +186,30 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       else this.runs.set(e.runId, run);
       this.emit('event', e);
     } else if (m.kind === 'req') {
-      // Agent 向 Main 發請求（03 §3.7）：第 1 階段白名單是空的，一律拒絕
-      this.o.log.warn('拒絕 Agent 的請求（不在白名單）', { fn: m.fn });
-      child.postMessage({
-        kind: 'res',
-        id: m.id,
-        ok: false,
-        error: { code: 'notAllowed', message: IPC_ERROR_MESSAGES.notAllowed },
-      });
+      // Agent 向 Main 發請求（03 §3.7）：只接受白名單裡的功能
+      const reply = (r: IpcMessage) => {
+        if (child === this.child) child.postMessage(r);
+      };
+      if (!AGENT_TO_MAIN_ALLOWED.includes(m.fn) || !this.o.onAgentRequest) {
+        this.o.log.warn('拒絕 Agent 的請求（不在白名單）', { fn: m.fn });
+        reply({
+          kind: 'res',
+          id: m.id,
+          ok: false,
+          error: { code: 'notAllowed', message: IPC_ERROR_MESSAGES.notAllowed },
+        });
+        return;
+      }
+      this.o.onAgentRequest(m.fn, m.args).then(
+        (result) => reply({ kind: 'res', id: m.id, ok: true, result }),
+        (err: unknown) =>
+          reply({
+            kind: 'res',
+            id: m.id,
+            ok: false,
+            error: { code: 'failed', message: String((err as Error)?.message ?? err) },
+          }),
+      );
     }
   }
 

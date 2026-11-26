@@ -1,0 +1,24 @@
+// 測試用的 MCP 伺服器（stdio）：只給技術驗證和 --selftest 用
+// 建置成 out/main/fake-mcp.js，用 Electron 的 Node 模式（ELECTRON_RUN_AS_NODE=1）啟動，不需要另外裝 Node
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { z } from 'zod';
+
+const server = new McpServer({ name: 'fake-mcp', version: '1.0.0' });
+
+server.registerTool(
+  'echo',
+  { description: '把收到的文字原樣回傳', inputSchema: z.object({ text: z.string() }) },
+  async ({ text }) => ({
+    content: [{ type: 'text', text: `echo: ${text}` }],
+  }),
+);
+server.registerTool(
+  'add',
+  { description: '兩個數字相加', inputSchema: z.object({ a: z.number(), b: z.number() }) },
+  async ({ a, b }) => ({
+    content: [{ type: 'text', text: String(a + b) }],
+  }),
+);
+
+await server.connect(new StdioServerTransport());

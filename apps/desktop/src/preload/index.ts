@@ -1,6 +1,6 @@
 // preload：畫面和 Main 之間唯一的窗口，只開放 window.<介面名稱> 這組功能（docs/03 §2）
 // 視窗開了 sandbox，這裡只能用 electron 的 contextBridge、ipcRenderer
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import {
   CHANNELS,
   PRODUCT,
@@ -35,6 +35,13 @@ const api: AppApi = {
     send: (args) => invoke('chat.send', args),
     stop: (runId) => invoke('chat.stop', { runId }),
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
+    respondApproval: (toolCallId, decision) => invoke('chat.respondApproval', { toolCallId, decision }),
+  },
+  folders: {
+    list: () => invoke('folders.list'),
+    // 參數只有開發和自動測試時 Main 才接受（畫面測試操作不了系統的選擇資料夾視窗）
+    add: (...a: unknown[]) => invoke('folders.add', a[0]),
+    remove: (folder) => invoke('folders.remove', folder),
   },
   threads: {
     list: () => invoke('threads.list'),
@@ -66,7 +73,11 @@ const api: AppApi = {
     },
     restartAgent: () => invoke('app.restartAgent'),
     openLogsFolder: () => invoke('app.openLogsFolder'),
+    // 附件的路徑：沙盒裡讀不到檔案，只拿路徑交給 Main 檢查和複製（07 §4.5）
+    pathForFile: (file) => webUtils.getPathForFile(file),
     getSettings: () => invoke('app.getSettings'),
+    openPath: (p) => invoke('app.openPath', p),
+    showInFolder: (p) => invoke('app.showInFolder', p),
     finishOnboarding: () => invoke('app.finishOnboarding'),
   },
 };

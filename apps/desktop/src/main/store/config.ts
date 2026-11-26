@@ -19,6 +19,8 @@ import type { SecretStore } from './secrets.js';
 interface StoredProfile extends Profile {
   /** 目前的對話（03 §7）；null ＝ 新對話 */
   currentThread: string | null;
+  /** 授權的資料夾（07 §3.3，每個個人檔案一份；真正的位置） */
+  folders?: string[];
 }
 interface ProfilesFile {
   currentId: string;
@@ -108,6 +110,26 @@ export class ConfigStore {
 
   setCurrentThread(threadId: string | null): void {
     this.current().currentThread = threadId;
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  // ---- 授權資料夾（07 §3.3、§7.5）：檢查由呼叫的人做（checkFolderToAdd），這裡只存 ----
+
+  /** 個人檔案的白名單；沒給 ID 就是目前的個人檔案 */
+  folders(profileId?: string): string[] {
+    const p = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    return [...(p?.folders ?? [])];
+  }
+
+  addFolder(real: string): void {
+    const p = this.current();
+    p.folders = [...(p.folders ?? []), real];
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  removeFolder(folder: string): void {
+    const p = this.current();
+    p.folders = (p.folders ?? []).filter((x) => x !== folder);
     writeJson(this.f.profiles, this.profiles);
   }
 

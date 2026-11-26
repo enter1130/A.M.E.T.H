@@ -1,10 +1,18 @@
 // 對話區（10 §6.1、§6.3、§6.4、§6.5）：對話頭、訊息區、輸入區、送不出時的提示行、新對話的打招呼
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ThreadMessage } from '@projecta/shared';
+import {
+  ATTACHMENT_EXTS,
+  ATTACHMENT_MAX_COUNT,
+  attachmentKind,
+  type AttachmentInfo,
+  type ThreadMessage,
+} from '@projecta/shared';
 import { api, type AnswerNote, type AppState, type LiveRun } from '../state';
 import { Bot } from './Bot';
-import { IcAlert, IcChev, IcDown, IcPlus, IcSend, IcSidebar, IcStop } from './icons';
+import { IcAlert, IcChev, IcClip, IcFile, IcDown, IcPlus, IcSend, IcSidebar, IcStop } from './icons';
 import { CopyButton, Markdown } from './Markdown';
+import { Steps, type StepView } from './Steps';
+import { savedFile } from './toolText';
 
 const CATEGORY_TEXT: Record<string, string> = {
   llmNotConfigured: '未設定 LLM',
@@ -92,59 +100,140 @@ function ErrorLine({
   );
 }
 
+/** 回答裡照順序的一段（10 §2） */
+type ViewPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'reasoning'; text: string; live: boolean; sec?: number }
+  | { kind: 'tools'; steps: StepView[]; live: boolean };
+
+/** 助理存好的檔案：點一下開啟，右鍵「開啟」「在資料夾中顯示」（10 §6.3） */
+function FileChip({ path, name: shown, thumb }: { path: string; name?: string; thumb?: string }) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [menu]);
+  const open = () => api.app.openPath(path).catch((e: Error) => setErr(e.message));
+  const name = shown ?? path.split(/[\\/]/).pop() ?? path;
+  return (
+    <>
+      <button
+        className={thumb ? 'thumbb' : 'chip fchip'}
+        title={err || name}
+        onClick={() => void open()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMenu({ x: e.clientX, y: e.clientY });
+        }}
+      >
+        {thumb ? (
+          <img className="thumb" src={thumb} alt={name} />
+        ) : (
+          <>
+            <IcFile />
+            {name}
+          </>
+        )}
+      </button>
+      <div
+        className={'menu ctx' + (menu ? ' on' : '')}
+        role="menu"
+        style={menu ? { left: menu.x, top: menu.y } : undefined}
+      >
+        <div className="mi" onClick={() => void open()}>
+          開啟
+        </div>
+        <div className="mi" onClick={() => void api.app.showInFolder(path).catch((e: Error) => setErr(e.message))}>
+          在資料夾中顯示
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** 一則回答＋下方的提示（步數上限、已停止、錯誤） */
 function Answer(props: {
   text: string;
+  parts?: ViewPart[];
   reasoning?: string;
   thinkLive?: boolean;
   note?: AnswerNote;
   stopped?: boolean;
   error?: NonNullable<AnswerNote['error']>;
-  toolSteps?: number;
-  toolSec?: number;
   live?: boolean;
   maxSteps?: number;
   onContinue: () => void;
   onRetry?: () => void;
   onSettings: () => void;
+  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny') => void;
 }) {
   const n = props.note;
-  const steps = props.toolSteps ?? n?.toolSteps;
-  const sec = props.toolSec ?? n?.toolSec;
+  // 沒有工具的回答：只有思考和文字
+  const parts: ViewPart[] = props.parts ?? [
+    ...(props.reasoning
+      ? [
+          {
+            kind: 'reasoning' as const,
+            text: props.reasoning,
+            live: !!props.thinkLive,
+            ...(n?.thinkSec ? { sec: n.thinkSec } : {}),
+          },
+        ]
+      : []),
+    ...(props.text ? [{ kind: 'text' as const, text: props.text }] : []),
+  ];
+  const files = parts
+    .flatMap((p) =>
+      p.kind === 'tools' ? p.steps.map((x) => (x.state === 'ok' ? savedFile(x.toolName, x.result) : null)) : [],
+    )
+    .filter((x): x is string => !!x);
+  const lastText = parts.map((p) => p.kind).lastIndexOf('text');
+  const tail =
+    n?.reason === 'stepLimit' || props.stopped || files.length || (!props.live && props.text) ? (
+      <>
+        {files.length > 0 && (
+          <div className="fchips">
+            {files.map((p) => (
+              <FileChip key={p} path={p} />
+            ))}
+          </div>
+        )}
+        {n?.reason === 'stepLimit' && (
+          <div className="endnote">
+            已達步數上限{props.maxSteps ? `（${props.maxSteps} 步）` : ''}
+            <span className="dot">·</span>
+            <button className="lnk2" onClick={props.onContinue}>
+              繼續
+            </button>
+          </div>
+        )}
+        {props.stopped && <div className="endnote">已停止</div>}
+        {!props.live && props.text && (
+          <div className="mact">
+            <CopyButton text={props.text} />
+          </div>
+        )}
+      </>
+    ) : null;
   return (
     <>
-      {props.reasoning ? (
-        <Think text={props.reasoning} live={!!props.thinkLive} {...(n?.thinkSec ? { sec: n.thinkSec } : {})} />
-      ) : null}
-      {steps ? (
-        <div className="think">
-          <div className="th0">
-            <span>
-              執行了 {steps} 個步驟{sec ? ` · ${sec.toFixed(1)} 秒` : ''}
-            </span>
+      {parts.map((p, i) =>
+        p.kind === 'reasoning' ? (
+          <Think key={i} text={p.text} live={p.live} {...(p.sec ? { sec: p.sec } : {})} />
+        ) : p.kind === 'tools' ? (
+          <Steps key={i} steps={p.steps} live={p.live} {...(props.onRespond ? { onRespond: props.onRespond } : {})} />
+        ) : (
+          <div key={i} className="a">
+            <Markdown text={props.live && i === parts.length - 1 ? holdPartialLine(p.text) : p.text} />
+            {i === lastText && tail}
           </div>
-        </div>
-      ) : null}
-      {props.text || n?.reason === 'stepLimit' || props.stopped ? (
-        <div className="a">
-          {props.text && <Markdown text={props.live ? holdPartialLine(props.text) : props.text} />}
-          {n?.reason === 'stepLimit' && (
-            <div className="endnote">
-              已達步數上限{props.maxSteps ? `（${props.maxSteps} 步）` : ''}
-              <span className="dot">·</span>
-              <button className="lnk2" onClick={props.onContinue}>
-                繼續
-              </button>
-            </div>
-          )}
-          {props.stopped && <div className="endnote">已停止</div>}
-          {!props.live && props.text && (
-            <div className="mact">
-              <CopyButton text={props.text} />
-            </div>
-          )}
-        </div>
-      ) : null}
+        ),
+      )}
+      {lastText < 0 && tail && <div className="a">{tail}</div>}
       {props.error && (
         <ErrorLine
           e={props.error}
@@ -156,8 +245,116 @@ function Answer(props: {
   );
 }
 
+/** 存好的紀錄 → 照順序的內容（工具步驟的秒數、確認的決定在這個 App 開著時記在 note 裡） */
+function storedParts(m: ThreadMessage, note?: AnswerNote): ViewPart[] | undefined {
+  if (!m.parts) return undefined;
+  const out: ViewPart[] = [];
+  for (const p of m.parts) {
+    if (p.type === 'text') out.push({ kind: 'text', text: p.text });
+    else if (p.type === 'reasoning') out.push({ kind: 'reasoning', text: p.text, live: false });
+    else {
+      const extra = note?.steps?.[p.toolCallId];
+      const res = p.result as { stopped?: boolean } | undefined;
+      const step: StepView = {
+        toolCallId: p.toolCallId,
+        toolName: p.toolName,
+        args: p.args,
+        result: p.result,
+        state: extra?.stopped || res?.stopped ? 'stop' : p.isError ? 'bad' : 'ok',
+        ...(extra?.sec !== undefined ? { sec: extra.sec } : {}),
+        ...(extra?.decided ? { approval: { reason: '', decided: extra.decided } } : {}),
+      };
+      const last = out.at(-1);
+      if (last?.kind === 'tools') last.steps.push(step);
+      else out.push({ kind: 'tools', steps: [step], live: false });
+    }
+  }
+  return out;
+}
+
+/** 進行中的回答 → 照順序的內容 */
+function liveParts(r: LiveRun): ViewPart[] {
+  return r.parts.map((p): ViewPart => {
+    if (p.kind === 'text') return { kind: 'text', text: p.text };
+    if (p.kind === 'reasoning')
+      return { kind: 'reasoning', text: p.text, live: !!r.thinkFrom && !r.thinkTo && !r.finished };
+    return {
+      kind: 'tools',
+      live: !r.finished,
+      steps: p.steps.map((x) => ({
+        toolCallId: x.toolCallId,
+        toolName: x.toolName,
+        args: x.args,
+        state: x.state,
+        ...(x.to ? { sec: (x.to - x.from) / 1000 } : {}),
+        ...(x.result !== undefined ? { result: x.result } : {}),
+        ...(x.approval ? { approval: x.approval } : {}),
+      })),
+    };
+  });
+}
+
+/**
+ * 附件：照 Skill 的做法放在助理那邊（10 §6.3，2026-11-26）——一行灰字「讀了附件：檔名 ›」，
+ * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」
+ */
+function AttachLine({ items }: { items?: AttachmentInfo[] | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!items?.length) return null;
+  return (
+    <div className={'think' + (open ? ' open' : '')}>
+      <div className="th0" onClick={() => setOpen(!open)}>
+        <span>{items.length === 1 ? `讀了附件：${items[0]!.name}` : `讀了 ${items.length} 個附件`}</span>
+        <IcChev />
+      </div>
+      <div className="tb">
+        <div className="attl">
+          {items.map((a, i) =>
+            a.path ? (
+              <FileChip
+                key={i}
+                path={a.path}
+                name={a.name}
+                {...(a.kind === 'image' && a.url ? { thumb: a.url } : {})}
+              />
+            ) : a.kind === 'image' && a.url ? (
+              <img key={i} className="thumb" src={a.url} alt={a.name} title={a.name} />
+            ) : (
+              <span key={i} className="chip">
+                <IcFile />
+                {a.name}
+              </span>
+            ),
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 選檔視窗接受的副檔名（07 §4.1） */
+const ACCEPT = Object.values(ATTACHMENT_EXTS).flat().join(',');
+const fileSize = (n: number) =>
+  n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+interface Picked {
+  path: string;
+  name: string;
+  size: number;
+}
+
 export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => void }) {
   const [text, setText] = useState('');
+  // 附件球（10 §6.4）：還沒送出的附件、清單有沒有打開、檔案是不是正拖在對話區上面
+  const [files, setFiles] = useState<Picked[]>([]);
+  const [popOpen, setPopOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [origin, setOrigin] = useState({ x: 24, y: 0 });
+  const [popKey, setPopKey] = useState(0);
+  const dragDepth = useRef(0);
+  const dropRef = useRef<HTMLDivElement>(null);
+  const attRef = useRef<HTMLButtonElement>(null);
+  const pickRef = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const [err, setErr] = useState('');
   const [atBottom, setAtBottom] = useState(true);
   const msgsRef = useRef<HTMLDivElement>(null);
@@ -165,6 +362,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
 
   const busyRun = s.currentRuns.find((r) => r.started);
   const busy = s.currentRuns.length > 0;
+  // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
   const has = !!text.trim();
   const blocked = s.status !== 'running' || !s.llmReady;
   const showStop = busy && !has && !!busyRun;
@@ -176,6 +374,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
   });
   useEffect(() => {
     setAtBottom(true);
+    setErr('');
     inRef.current?.focus();
   }, [s.current]);
   const onScroll = () => {
@@ -191,21 +390,78 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
   };
   useEffect(grow, [text]);
 
-  const doSend = async (value: string) => {
+  /** 送出；送不出（例如附件太大）時，把附件放回附件球，不用重新選 */
+  const doSend = async (value: string, picked: Picked[] = []) => {
     if (!value.trim() || blocked) return;
     setErr('');
     try {
-      await s.send(value);
+      await s.send(
+        value,
+        picked.map((f) => f.path),
+      );
     } catch (e) {
       setErr((e as Error).message);
+      if (picked.length && picked.every((p) => p.name)) setFiles((cur) => (cur.length ? cur : picked));
     }
   };
   const submit = () => {
     if (showStop && busyRun) return s.stop(busyRun.runId);
     if (!has) return;
     const v = text;
+    const picked = files;
     setText('');
-    void doSend(v);
+    setFiles([]);
+    setPopOpen(false);
+    void doSend(v, picked);
+  };
+  /** 重試：同一則提問的附件一起再送（只有這次開著的 App 送出的才記得） */
+  const retry = (value: string) =>
+    void doSend(
+      value,
+      s.lastPaths(s.current).map((p) => ({ path: p, name: '', size: 0 })),
+    );
+
+  /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5） */
+  const addFiles = (list: FileList | File[]) => {
+    const add: Picked[] = [];
+    let bad = '';
+    for (const f of Array.from(list)) {
+      if (!attachmentKind(f.name)) {
+        bad = `不支援這種檔案：${f.name}（支援圖片、PDF、txt、md、csv、json、log）`;
+        continue;
+      }
+      const p = api.app.pathForFile(f);
+      if (p) add.push({ path: p, name: f.name, size: f.size });
+    }
+    const next = [...files, ...add.filter((a) => !files.some((c) => c.path === a.path))];
+    if (next.length > ATTACHMENT_MAX_COUNT) bad = `一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`;
+    setErr(bad);
+    setFiles(next.slice(0, ATTACHMENT_MAX_COUNT));
+    if (next.length > files.length) setPopKey((k) => k + 1);
+  };
+  const openPicker = () => {
+    setPopOpen(false);
+    if (files.length >= ATTACHMENT_MAX_COUNT) return setErr(`一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`);
+    pickRef.current?.click();
+  };
+  // 點清單外面就收起；附件都移除了也收起
+  useEffect(() => {
+    if (!popOpen) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.attpop, .att')) setPopOpen(false);
+    };
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, [popOpen]);
+  useEffect(() => {
+    if (!files.length) setPopOpen(false);
+  }, [files.length]);
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  /** 虛線框的圓心放在迴紋針上 */
+  const dropOrigin = () => {
+    const d = dropRef.current?.getBoundingClientRect();
+    const b = attRef.current?.getBoundingClientRect();
+    if (d && b) setOrigin({ x: b.left + b.width / 2 - d.left, y: b.top + b.height / 2 - d.top });
   };
   const goSettings = () => s.setView({ page: 'settings', cat: s.providers.length ? 'model' : 'providers' });
   const goProviders = () => s.setView({ page: 'settings', cat: 'providers' });
@@ -216,8 +472,9 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
   const renderStored = (m: ThreadMessage, i: number) => {
     if (m.role === 'user')
       return (
-        <div key={m.id} className="u">
-          {m.text}
+        <div key={m.id} style={{ display: 'contents' }}>
+          {m.text && <div className="u">{m.text}</div>}
+          <AttachLine items={m.attachments} />
         </div>
       );
     const note = s.notes[m.id];
@@ -236,13 +493,14 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
       <Answer
         key={m.id}
         text={m.text}
+        {...(m.parts ? { parts: storedParts(m, note)! } : {})}
         {...(m.reasoning ? { reasoning: m.reasoning } : {})}
         {...(note ? { note } : {})}
         stopped={!!m.stopped}
         {...(error ? { error } : {})}
         maxSteps={s.settings?.maxSteps ?? 20}
         onContinue={() => void doSend('繼續')}
-        {...(isLast && !busy ? { onRetry: () => void doSend(lastUserText(i)) } : {})}
+        {...(isLast && !busy ? { onRetry: () => retry(lastUserText(i)) } : {})}
         onSettings={goProviders}
       />
     );
@@ -260,6 +518,8 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
           {r.userText}
         </div>
       )}
+      {/* 附件：回答開始時出現（排隊中的輪到它才出現） */}
+      {(r.started || r.finished) && <AttachLine items={r.attachments} />}
       {r.started && !r.answer && !r.reasoning && !r.toolSteps && !r.error && !r.finished && (
         <div className="typing">
           <i />
@@ -270,11 +530,9 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
       {(r.started || r.finished) && (
         <Answer
           text={r.answer}
-          reasoning={r.reasoning}
-          thinkLive={!!r.thinkFrom && !r.thinkTo}
-          toolSteps={r.toolSteps}
-          {...(r.toolFrom ? { toolSec: ((r.toolTo ?? Date.now()) - r.toolFrom) / 1000 } : {})}
+          parts={liveParts(r)}
           live={!r.finished}
+          onRespond={(id, d) => void api.chat.respondApproval(id, d).catch(() => {})}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
           {...(r.finished === 'stepLimit' ? { note: { reason: 'stepLimit' } } : {})}
@@ -328,7 +586,35 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
   const noLlm = s.status === 'running' && !s.llmReady;
 
   return (
-    <section className="chat">
+    <section
+      className="chat"
+      // 拖檔案到對話區：虛線框從迴紋針展開到整個對話區，放開後縮回迴紋針、收進附件球（10 §6.4）
+      onDragEnter={(e) => {
+        if (!hasFiles(e) || noLlm) return;
+        e.preventDefault();
+        if (dragDepth.current++ === 0) dropOrigin();
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (hasFiles(e)) e.preventDefault();
+      }}
+      onDragLeave={() => {
+        if (--dragDepth.current <= 0) {
+          dragDepth.current = 0;
+          setDragging(false);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        if (noLlm || !e.dataTransfer.files.length) return;
+        // 等虛線框縮回迴紋針（約 400ms）再收進去，數字才跳出來
+        const list = Array.from(e.dataTransfer.files);
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        setTimeout(() => addFiles(list), reduce ? 0 : 400);
+      }}
+    >
       <div className="chead">
         <button className="ibtn" aria-label="顯示或隱藏側欄" title="顯示或隱藏側欄" onClick={onToggleSide}>
           <IcSidebar />
@@ -355,13 +641,20 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
             {/* 出錯但紀錄裡沒有那則回答（例如 Agent 當掉）：錯誤接在最後 */}
             {s.tailNote?.error && !busy && (
               <>
-                {s.tailNote.userText &&
-                  !(s.messages.at(-1)?.role === 'user' && s.messages.at(-1)?.text === s.tailNote.userText) && (
-                    <div className="u">{s.tailNote.userText}</div>
+                {(s.tailNote.userText || s.tailNote.attachments?.length) &&
+                  !(
+                    s.messages.at(-1)?.role === 'user' &&
+                    s.messages.at(-1)?.text === s.tailNote.userText &&
+                    (s.messages.at(-1)?.attachments?.length ?? 0) === (s.tailNote.attachments?.length ?? 0)
+                  ) && (
+                    <>
+                      {s.tailNote.userText && <div className="u">{s.tailNote.userText}</div>}
+                      <AttachLine items={s.tailNote.attachments} />
+                    </>
                   )}
                 <ErrorLine
                   e={s.tailNote.error}
-                  onRetry={() => void doSend(s.tailNote?.userText || lastUserText(s.messages.length))}
+                  onRetry={() => retry(s.tailNote?.userText || lastUserText(s.messages.length))}
                   onSettings={goProviders}
                 />
               </>
@@ -377,8 +670,69 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
       >
         <IcDown />
       </button>
+      <div
+        className={'attpop' + (popOpen ? ' on' : '')}
+        role="menu"
+        style={{ bottom: (composerRef.current?.offsetHeight ?? 44) + 20 }}
+      >
+        <div>
+          {files.map((f, i) => (
+            <div key={f.path} className="fr">
+              <IcFile />
+              <span title={f.name}>{f.name}</span>
+              <small>{fileSize(f.size)}</small>
+              <button aria-label={`移除 ${f.name}`} onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="msep" />
+        <div className="mi" role="menuitem" onClick={openPicker}>
+          <IcPlus />
+          上傳附件
+        </div>
+      </div>
+      <div
+        ref={dropRef}
+        className={'drop' + (dragging ? ' on' : '')}
+        style={{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px` } as React.CSSProperties}
+      >
+        <div>
+          <IcClip />
+          放開以加入附件
+        </div>
+      </div>
       <div className={'agst' + (agst ? ' on' : '')}>{agst}</div>
-      <div className={'composer' + (noLlm ? ' off' : '')}>
+      <div className={'composer' + (noLlm ? ' off' : '')} ref={composerRef}>
+        <button
+          ref={attRef}
+          className={'att' + (files.length ? ' has' : '')}
+          aria-label={files.length ? `附件（${files.length} 個）` : '加入附件'}
+          title={files.length ? '附件' : '加入附件'}
+          disabled={noLlm}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!files.length) openPicker();
+            else setPopOpen((o) => !o);
+          }}
+        >
+          <i key={popKey} className={'cnt' + (popKey ? ' pop' : '')}>
+            {files.length || ''}
+          </i>
+          <IcClip />
+        </button>
+        <input
+          ref={pickRef}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          hidden
+          onChange={(e) => {
+            if (e.target.files) addFiles(e.target.files);
+            e.target.value = '';
+          }}
+        />
         <textarea
           ref={inRef}
           rows={1}

@@ -11,6 +11,8 @@ export default defineConfig({
           index: resolve(import.meta.dirname, 'src/main/index.ts'),
           // Agent：Main 用 utilityProcess.fork 啟動 out/main/agent.js
           agent: resolve(import.meta.dirname, '../../packages/core/src/agent-main.ts'),
+          // 測試用的 MCP 伺服器（--selftest 用 Electron 的 Node 模式啟動）
+          'fake-mcp': resolve(import.meta.dirname, '../../packages/core/src/testing/fake-mcp-server.ts'),
         },
       },
     },

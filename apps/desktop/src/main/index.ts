@@ -1,9 +1,13 @@
 // Main：管理視窗、轉送畫面和 Agent 之間的訊息、啟動和監控 Agent（docs/02 §2.1、03）
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
+  dialog,
+  net,
+  protocol,
   ipcMain,
   Menu,
   safeStorage,
@@ -11,9 +15,17 @@ import {
   utilityProcess,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { CHANNELS, PRODUCT, RENDERER_FUNCTIONS, type AppInfo, type ChatEvent } from '@projecta/shared';
-import { createLogger } from '@projecta/shared/node';
+import {
+  ATTACHMENT_SCHEME,
+  CHANNELS,
+  PRODUCT,
+  RENDERER_FUNCTIONS,
+  type AppInfo,
+  type ChatEvent,
+} from '@projecta/shared';
+import { checkAccess, createLogger } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
+import { attachmentsDir, THREAD_ID_RE } from './attachments.js';
 import { createHandlers } from './handlers.js';
 import { runSelftest } from './selftest.js';
 import { ConfigStore, UserError } from './store/config.js';
@@ -43,9 +55,23 @@ if (process.argv.includes('--selftest') && userData.endsWith('-selftest'))
 const logsDir = path.join(userData, 'logs');
 const log = createLogger(logsDir, 'main');
 
+// ---- 附件的圖片縮圖（10 §6.3）：自訂協定，只開放 attachments/<對話ID>/ 裡的檔案（不用 file://，CSP 不用開放整個磁碟） ----
+protocol.registerSchemesAsPrivileged([
+  { scheme: ATTACHMENT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
+
 // ---- Agent ----
+/** pdf.js 的 CMap 檔（字型沒內嵌的中文 PDF，spikes/12）：打包後在 resources/pdf-cmaps，開發時在 node_modules */
+const pdfCmaps = app.isPackaged
+  ? path.join(process.resourcesPath, 'pdf-cmaps')
+  : path.resolve(import.meta.dirname, '../../../../node_modules/pdfjs-dist/cmaps');
+/** Agent 向 Main 發的請求（03 §3.7）；app ready 後才設定 */
+let agentRequests: (fn: string, args: unknown) => Promise<unknown> = async () => {
+  throw new Error('App 還沒準備好');
+};
 const host = new AgentHost({
   log,
+  onAgentRequest: (fn, args) => agentRequests(fn, args),
   fork: () => {
     const child = utilityProcess.fork(path.join(import.meta.dirname, 'agent.js'), [], {
       serviceName: PRODUCT.name + ' Agent',
@@ -54,6 +80,7 @@ const host = new AgentHost({
         ...process.env,
         AGENT_LOG_DIR: logsDir,
         AGENT_DATA_DIR: path.join(userData, 'data'),
+        AGENT_PDF_CMAPS: pdfCmaps,
         AGENT_DEBUG: DEV || SELFTEST ? '1' : '0',
         // 測試用工具：自動測試時有；開發時可以用環境變數 PROJECTA_TEST_TOOLS=1 打開（畫面測試步數上限用）
         AGENT_TEST_TOOLS: SELFTEST || (DEV && process.env.PROJECTA_TEST_TOOLS === '1') ? '1' : '0',
@@ -159,7 +186,42 @@ app.whenReady().then(async () => {
   const clearedNames = cfg.markClearedSecrets(loaded.cleared);
   if (clearedNames.length) log.warn('API Key 解不開，已清除，需要重新輸入', { providers: clearedNames });
   if (loaded.unavailable) log.warn('目前無法使用系統的加密功能，機密暫時讀不到');
-  handlers = createHandlers({ host, cfg, log, onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id) });
+  handlers = createHandlers({
+    host,
+    cfg,
+    log,
+    userData,
+    onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id),
+    pickFolder: async () => {
+      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      const opts = { title: '選擇要授權的資料夾', properties: ['openDirectory' as const] };
+      const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+    allowFolderArg: DEV || SELFTEST,
+    openPath: (p) => shell.openPath(p),
+    showInFolder: (p) => shell.showItemInFolder(p),
+  });
+  protocol.handle(ATTACHMENT_SCHEME, (req) => {
+    const u = new URL(req.url);
+    const threadId = u.hostname;
+    const file = decodeURIComponent(u.pathname.slice(1));
+    if (!THREAD_ID_RE.test(threadId) || !file || file !== path.basename(file)) return new Response('', { status: 404 });
+    return net.fetch(pathToFileURL(path.join(attachmentsDir(userData, threadId), file)).toString());
+  });
+  // Agent 要 Main 代做的事：移到資源回收筒（再檢查一次：送出訊息那個個人檔案的白名單）
+  agentRequests = async (fn, args) => {
+    if (fn !== 'files.trash') throw new Error('不允許的功能');
+    const a = args as { paths?: unknown; resourceId?: string };
+    const paths = Array.isArray(a?.paths) ? a.paths.map(String) : [];
+    for (const p of paths) {
+      const r = checkAccess(p, cfg.folders(String(a?.resourceId ?? '')), userData);
+      if (!r.ok) throw new Error(r.reason);
+      await shell.trashItem(r.real);
+    }
+    log.info('移到資源回收筒', { count: paths.length });
+    return { trashed: paths.length };
+  };
   // 不用 Electron 預設的選單列（File、Edit…）；macOS 留著系統需要的應用程式選單
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 

@@ -10,6 +10,8 @@ export default {
   directories: { output: 'release' },
   files: ['out/**', 'package.json'],
   asar: true,
+  // pdf.js 的 CMap 檔：字型沒內嵌的中文 PDF 要用（spikes/12）；Main 用 process.resourcesPath/pdf-cmaps 交給 Agent
+  extraResources: [{ from: '../../node_modules/pdfjs-dist/cmaps', to: 'pdf-cmaps' }],
   win: { target: ['nsis'] },
   nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true },
   mac: { target: ['dmg'], category: 'public.app-category.productivity' },

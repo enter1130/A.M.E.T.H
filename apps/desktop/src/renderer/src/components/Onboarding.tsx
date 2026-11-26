@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { Bot } from './Bot';
-import { IcCheck, IcKey, IcSpark } from './icons';
+import { FolderList } from './Folders';
+import { IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 
 /** 精靈裡列出的提供者（06 §4 常用的 6 個） */
 const WIZARD_KINDS = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
@@ -82,7 +83,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
     setStep(step + 1);
   };
 
-  if (step === 3)
+  if (step === 4)
     return (
       <div className="ob on">
         <div className="obs c done">
@@ -107,12 +108,15 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
       <small>加密存在這台電腦</small>
     );
   const canNext =
-    step === 0 || (step === 1 && test.st === 'ok') || (step === 2 && (models.length ? true : !!manual.trim()));
+    step === 0 ||
+    step === 3 ||
+    (step === 1 && test.st === 'ok') ||
+    (step === 2 && (models.length ? true : !!manual.trim()));
 
   return (
     <div className="ob on">
       <div className="dots">
-        {[0, 1, 2].map((i) => (
+        {[0, 1, 2, 3].map((i) => (
           <i key={i} className={i === step ? 'on' : ''} />
         ))}
       </div>
@@ -198,7 +202,9 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
               )}
               <button
                 className="btn sm"
-                disabled={test.st === 'run' || (custom && kind === 'openai-compatible' && !url.trim())}
+                disabled={
+                  test.st === 'run' || s.status !== 'running' || (custom && kind === 'openai-compatible' && !url.trim())
+                }
                 onClick={() => void runTest()}
               >
                 測試連線
@@ -239,6 +245,20 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
               </div>
             )}
           </div>
+        </div>
+      )}
+      {step === 3 && (
+        <div className="obs c">
+          <div className="obi">
+            <IcFolder />
+          </div>
+          <h2>授權資料夾</h2>
+          <p>
+            助理只能讀寫你加入的資料夾（包含子資料夾）。
+            <br />
+            可以先略過，之後在設定頁加入。
+          </p>
+          <FolderList />
         </div>
       )}
       <div className="obf">

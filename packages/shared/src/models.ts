@@ -15,6 +15,43 @@ export interface ThreadSummary {
   model?: string;
 }
 
+/** 回答裡照順序的內容（10 §2：文字和工具照實際發生的順序穿插） */
+export type ThreadPart =
+  | { type: 'text'; text: string }
+  | { type: 'reasoning'; text: string }
+  | { type: 'tool'; toolCallId: string; toolName: string; args: unknown; result?: unknown; isError?: boolean };
+
+/** 附件（07 §4）：顯示用的資訊；圖片的 url 是只開放 attachments 資料夾的自訂協定 */
+export interface AttachmentInfo {
+  name: string;
+  kind: 'image' | 'pdf' | 'text';
+  url?: string;
+  /** App 保存的複本在附件資料夾裡的檔名（Agent 從對話紀錄讀出來） */
+  file?: string;
+  /** 複本的完整路徑：Main 補上，點檔案標籤開啟用（10 §6.3） */
+  path?: string;
+}
+
+/** 附件的種類和上限（07 §4.1、§4.3） */
+export const ATTACHMENT_EXTS = {
+  image: ['.png', '.jpg', '.jpeg', '.webp', '.gif'],
+  pdf: ['.pdf'],
+  text: ['.txt', '.md', '.csv', '.json', '.log'],
+} as const;
+export const ATTACHMENT_MAX_COUNT = 5;
+export const ATTACHMENT_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ATTACHMENT_MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const ATTACHMENT_SCHEME = 'app-attachment';
+/** 圖片縮圖的網址：只開放 attachments/<對話ID>/ 的自訂協定（Main 的 index.ts 註冊） */
+export const attachmentUrl = (threadId: string, file: string) =>
+  `${ATTACHMENT_SCHEME}://${threadId}/${encodeURIComponent(file)}`;
+export function attachmentKind(name: string): AttachmentInfo['kind'] | null {
+  const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
+  for (const [k, list] of Object.entries(ATTACHMENT_EXTS))
+    if ((list as readonly string[]).includes(ext)) return k as AttachmentInfo['kind'];
+  return null;
+}
+
 export interface ThreadMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -22,6 +59,10 @@ export interface ThreadMessage {
   /** 深度思考的內容 */
   reasoning?: string;
   createdAt: string;
+  /** 提問的附件 */
+  attachments?: AttachmentInfo[];
+  /** 回答照順序的內容（有工具時才有；只有文字時看 text 就好） */
+  parts?: ThreadPart[];
   /** 回答被停止（05「（已停止）」） */
   stopped?: boolean;
   /** 回答出錯（給畫面顯示錯誤那一行） */
@@ -144,4 +185,10 @@ export interface AgentChatSendArgs {
   llm: LlmConfig;
   maxSteps: number;
   nickname: string;
+  /** 這個個人檔案授權的資料夾（07 §3.4，每次附上） */
+  folders: string[];
+  /** App 自己的資料夾（檔案工具一律不能碰，07 §3.3） */
+  appDataDir: string;
+  /** 附件（Main 檢查、複製好的；07 §4.5） */
+  attachments?: { path: string; name: string; kind: AttachmentInfo['kind']; file: string }[];
 }

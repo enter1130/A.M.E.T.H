@@ -2,11 +2,13 @@
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcBulb, IcChev, IcGear, IcImage, IcModel, IcProviders } from './icons';
+import { IcBack, IcBulb, IcChev, IcFolder, IcGear, IcImage, IcModel, IcProviders } from './icons';
+import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
 
 const DESC = {
   model: '這個個人檔案對話時用的模型。',
+  folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
   providers: 'API Key 和連線，所有個人檔案共用。',
 };
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
@@ -14,7 +16,7 @@ const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  const go = (cat: 'model' | 'providers', edit?: string | 'new') =>
+  const go = (cat: 'model' | 'folders' | 'providers', edit?: string | 'new') =>
     s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
@@ -39,6 +41,10 @@ export function Settings({ s }: { s: AppState }) {
           <IcModel />
           模型
         </button>
+        <button className={'item' + (v.cat === 'folders' ? ' on' : '')} onClick={() => go('folders')}>
+          <IcFolder />
+          授權資料夾
+        </button>
         <div className="sep" />
         <button className={'item' + (v.cat === 'providers' ? ' on' : '')} onClick={() => go('providers')}>
           <IcProviders />
@@ -56,6 +62,14 @@ export function Settings({ s }: { s: AppState }) {
             <h3>模型</h3>
             <p className="hint">{DESC.model}</p>
             <ModelPage s={s} catalog={catalog} onAdd={() => go('providers', 'new')} />
+          </>
+        )}
+        {v.cat === 'folders' && (
+          <>
+            {back}
+            <h3>授權資料夾</h3>
+            <p className="hint">{DESC.folders}</p>
+            <FolderList />
           </>
         )}
         {v.cat === 'providers' && !v.edit && (
@@ -370,7 +384,7 @@ function ProviderEditor({
           )}
           <button
             className="btn sm"
-            disabled={test.st === 'run' || (kind === 'openai-compatible' && !url.trim())}
+            disabled={test.st === 'run' || s.status !== 'running' || (kind === 'openai-compatible' && !url.trim())}
             onClick={() => void runTest()}
           >
             測試連線

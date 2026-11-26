@@ -310,9 +310,9 @@
 .mact.keep {
   opacity: 1;
 }
+/* 思考和錯誤那一行跟回答一樣寬（2026-11-26，原本 560px） */
 .think {
   align-self: stretch;
-  max-width: 560px;
   font-size: 12px;
   color: var(--ink-3);
 }
@@ -367,7 +367,6 @@
 
 .errl {
   align-self: stretch;
-  max-width: 560px;
   font-size: 12.5px;
   color: var(--ink-2);
 }
@@ -415,14 +414,6 @@
 }
 .errl.open pre {
   display: block;
-}
-.attach {
-  align-self: flex-end;
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-bottom: -6px;
 }
 .chip {
   display: inline-flex;
@@ -546,8 +537,13 @@
   align-items: flex-end;
   min-height: 44px;
   padding: 5px;
-  border-radius: 22px;
+  border-radius: 14px;
   gap: 6px;
+}
+/* 輸入欄裡的附件球和送出鈕：同心圓角，輸入欄 14px − 間距 5px = 9px（UI-04，2026-11-26） */
+.composer .att,
+.composer .send {
+  border-radius: 9px;
 }
 .composer textarea {
   flex: 1;
@@ -669,39 +665,76 @@
   background: var(--fill-2);
   color: var(--ink);
 }
+/* 拖檔案進來：虛線框從迴紋針的位置圓形擴散到整個對話區（約 500ms），放開或拖出去時縮回迴紋針（約 400ms）；
+   左右和下緣跟輸入欄對齊（UI-04，2026-11-26） */
 .drop {
   position: absolute;
-  inset: 8px;
+  inset: 8px 20px 12px;
   border-radius: 14px;
   border: 1.5px dashed var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  display: none;
+  display: grid;
   place-items: center;
   z-index: 6;
   color: var(--accent);
   font-size: 14px;
   font-weight: 500;
+  pointer-events: none;
+  visibility: hidden;
+  clip-path: circle(0 at var(--ox, 24px) var(--oy, 100%));
+  transition:
+    clip-path 0.4s var(--ease),
+    visibility 0s 0.4s;
+}
+.drop.on {
+  visibility: visible;
+  clip-path: circle(150% at var(--ox, 24px) var(--oy, 100%));
+  transition: clip-path 0.5s var(--ease);
 }
 .drop > div {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.drop.on > div {
+  opacity: 1;
+  transition: opacity 0.2s 0.25s;
 }
 .drop svg {
   width: 28px;
   height: 28px;
 }
-.drop.on {
-  display: grid;
+.att .cnt.pop {
+  animation: cntIn 0.2s var(--ease);
+}
+@keyframes cntIn {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drop,
+  .drop.on {
+    clip-path: none;
+    opacity: 0;
+    transition:
+      opacity 0.15s,
+      visibility 0s 0.15s;
+  }
+  .drop.on {
+    opacity: 1;
+    transition: opacity 0.15s;
+  }
+  .att .cnt.pop {
+    animation: none;
+  }
 }
 .msgs .u {
   white-space: pre-wrap;
-}
-.attach.q .chip {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-  animation: qpulse 1.4s ease-in-out infinite;
 }
 .u.q {
   background: transparent;
@@ -1158,4 +1191,42 @@ body {
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
+}
+/* 工具步驟（10 §2、§6.3）：標題是一行小字（.think），展開的時間軸直接在下面、不包卡片 */
+.tsteps .sl {
+  padding: 4px 0 0 2px;
+}
+.tsteps .st .card {
+  max-width: 440px;
+}
+.tsteps .st .result {
+  margin-left: 0;
+}
+/* 助理存好的檔案（10 §6.3） */
+.fchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+/* 附件：助理那邊「讀了附件 ›」展開後的檔案標籤和縮圖（UI-04，2026-11-26）；縮圖用真的圖片 */
+.think .attl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.think .attl .fchip {
+  margin: 0;
+}
+img.thumb {
+  display: block;
+  object-fit: cover;
+}
+.thumbb {
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  cursor: pointer;
 }

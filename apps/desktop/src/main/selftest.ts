@@ -4,6 +4,7 @@
 // 最後自己再開一次 App（--selftest-restart），檢查重開後對話、Key、設定都還在
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { PRODUCT, RENDERER_FUNCTIONS, type AgentStatus, type ChatEvent, type ThreadSummary } from '@projecta/shared';
@@ -135,13 +136,40 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   const iso = await t.js<{ require: string; process: string; keys: string[] }>(
     `({ require: typeof require, process: typeof process, keys: Object.entries(${API}).flatMap(([g, o]) => Object.keys(o).map(k => g + '.' + k)).sort() })`,
   );
-  const expectKeys = [...RENDERER_FUNCTIONS, 'chat.onEvent', 'threads.onCurrentChanged', 'app.onAgentStatus'].sort();
+  const expectKeys = [
+    ...RENDERER_FUNCTIONS,
+    'chat.onEvent',
+    'threads.onCurrentChanged',
+    'app.onAgentStatus',
+    'app.pathForFile',
+  ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',
     iso.require === 'undefined' &&
       iso.process === 'undefined' &&
       JSON.stringify(iso.keys) === JSON.stringify(expectKeys),
     { 多的: iso.keys.filter((k) => !expectKeys.includes(k)), 少的: expectKeys.filter((k) => !iso.keys.includes(k)) },
+  );
+
+  // ── 3a 技術驗證：PDF 讀文字、MCP（建置、打包、安裝後都要能用） ──
+  const pdfPath = path.join(ctx.userData, 'spike.pdf');
+  fs.writeFileSync(pdfPath, makePdf('Hello PDF 12345'));
+  const sp = (await debug3(ctx, {
+    pdfPath,
+    mcp: {
+      command: process.execPath,
+      args: [path.join(import.meta.dirname, 'fake-mcp.js')],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+    },
+  })) as {
+    pdf?: { ok: boolean; text?: string };
+    mcp?: { ok: boolean; tools?: string[]; chunks?: { type: string }[]; error?: string };
+  };
+  check('3a. PDF 讀得到文字（unpdf）', !!sp.pdf?.ok && sp.pdf.text === 'Hello PDF 12345', sp.pdf);
+  check(
+    '3a. MCP 連得上、工具能用（@mastra/mcp＋本機假伺服器）',
+    !!sp.mcp?.ok && (sp.mcp.tools?.length ?? 0) === 2 && !!sp.mcp.chunks?.some((c) => c.type === 'tool-result'),
+    sp.mcp,
   );
 
   // ── 2b：第一次開 App 是設定精靈（10 §6.5） ──
@@ -370,6 +398,9 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     送出: sendErr,
   });
 
+  await phase3a(ctx, t, check);
+  await phaseAttach(ctx, t, check, llm);
+
   // ── 日誌：有寫；沒有 Key、沒有對話內容（08 §3） ──
   await wait(1_000);
   const all = ['main.log', 'agent.log'].map((f) => fs.readFileSync(path.join(logsDir, f), 'utf8')).join('');
@@ -414,4 +445,374 @@ async function phaseRestart(t: Tools, check: Check, newUrl: string) {
   check('2a-5. 重開後在同一個對話繼續聊', fin(ev) === 'complete' && s.threadId === cur && msgs.length >= 8, {
     訊息數: msgs.length,
   });
+}
+
+/** 呼叫 Agent 的技術驗證（逾時放寬到 30 秒：要啟動 MCP 伺服器） */
+function debug3(ctx: Ctx, args: unknown): Promise<unknown> {
+  return ctx.host.request('debug.spike3', args, 30_000).catch((e: Error) => ({ error: e.message }));
+}
+
+/** 做一個最小的 PDF（一頁、一行英文字），測試讀 PDF 文字用 */
+function makePdf(text: string): Buffer {
+  const stream = `BT /F1 18 Tf 20 60 Td (${text}) Tj ET`;
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+/**
+ * 3a：本機檔案工具（09 §7）。檔案放在系統暫存資料夾裡自己的一個資料夾（不在 App 資料夾、不碰使用者的檔案）；
+ * 要移到資源回收筒的檔名都有 projectA-selftest，看得出來是測試留下的
+ */
+async function phase3a(ctx: Ctx, t: Tools, check: Check) {
+  const ws = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-files-')));
+  const dl = path.join(ws, '下載');
+  fs.mkdirSync(dl);
+  for (const n of ['發票1.pdf', '發票2.pdf']) fs.writeFileSync(path.join(dl, n), 'x');
+  fs.writeFileSync(path.join(dl, '報價單.pdf'), makeCjkPdf('台灣夜市報價單'));
+  const trashName = `projectA-selftest-刪除測試-${Date.now()}.txt`;
+  fs.writeFileSync(path.join(dl, trashName), '測試用，可以刪掉');
+  const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-outside-')));
+  const slash = (p: string) => p.split(path.sep).join('/');
+  // 跑完把這段建立的對話刪掉、目前的對話設回來（後面的「重開後還在」檢查只看原本那個對話）
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  const created = new Set<string>();
+  const script = (calls: { name: string; args: unknown }[]) => `TOOLCALLS ${JSON.stringify(calls)}`;
+  /** 送出、遇到「需要確認」就照 decide 回覆，直到結束 */
+  const runWith = async (
+    text: string,
+    decide: (e: ChatEvent) => 'allow' | 'allowAlways' | 'deny' | 'stop',
+    threadId?: string,
+  ) => {
+    const s = await t.send(text, threadId);
+    created.add(s.threadId);
+    const answered = new Set<string>();
+    const t0 = Date.now();
+    for (;;) {
+      const ev = await t.eventsOf(s.runId);
+      if (ev.some((e) => e.type === 'finish') || Date.now() - t0 > 30_000) return { ...s, ev };
+      for (const e of ev)
+        if (e.type === 'approvalRequired' && !answered.has(e.toolCallId)) {
+          answered.add(e.toolCallId);
+          const d = decide(e);
+          if (d === 'stop') await t.call(`chat.stop(${JSON.stringify(s.runId)})`);
+          else await t.call(`chat.respondApproval(${JSON.stringify(e.toolCallId)}, ${JSON.stringify(d)})`);
+        }
+      await wait(80);
+    }
+  };
+  const results = (ev: ChatEvent[]) =>
+    ev
+      .filter((e) => e.type === 'toolResult')
+      .map((e) => (e.type === 'toolResult' ? (e.result as Record<string, unknown>) : {}));
+  const approvals = (ev: ChatEvent[]) => ev.filter((e) => e.type === 'approvalRequired');
+
+  // 授權資料夾：一般資料夾可以；App 自己的資料夾、整個磁碟不行
+  const add = await t.call<{ added: string | null }>(`folders.add(${JSON.stringify(ws)})`);
+  const addApp = await t.call<{ added: string | null; reason?: string }>(
+    `folders.add(${JSON.stringify(ctx.userData)})`,
+  );
+  const addRoot = await t.call<{ added: string | null; reason?: string }>(
+    `folders.add(${JSON.stringify(path.parse(ws).root)})`,
+  );
+  check(
+    '3a-2. 授權資料夾：可以加一般資料夾；App 自己的資料夾、整個磁碟不能加',
+    add.added === ws && !addApp.added && !!addApp.reason && !addRoot.added,
+    { App: addApp.reason, 磁碟: addRoot.reason },
+  );
+
+  // 沒授權的資料夾：工具不執行，回報原因；授權的可以列出
+  const r1 = await runWith(
+    script([
+      { name: 'listFolder', args: { path: slash(outside) } },
+      { name: 'listFolder', args: { path: slash(dl) } },
+    ]),
+    () => 'deny',
+  );
+  const [out1, in1] = results(r1.ev);
+  check(
+    '3a-2. 沒授權的資料夾被擋下；授權的資料夾列得出來（路徑用正斜線）',
+    String(out1?.error ?? '').includes('沒有授權') && (in1?.items as unknown[] | undefined)?.length === 4,
+    { 擋下: out1?.error, 列出: (in1?.items as unknown[] | undefined)?.length },
+  );
+
+  // 讀中文 PDF（字型沒內嵌，要 CMap 檔）
+  const r2 = await runWith(
+    script([{ name: 'readFile', args: { path: slash(path.join(dl, '報價單.pdf')) } }]),
+    () => 'deny',
+  );
+  check(
+    '3a-1. 讀中文 PDF（字型沒內嵌）',
+    String(results(r2.ev)[0]?.content ?? '') === '台灣夜市報價單',
+    results(r2.ev)[0],
+  );
+
+  // 搬移：需要確認 → 允許
+  fs.mkdirSync(path.join(ws, '發票'));
+  const r3 = await runWith(
+    script([
+      {
+        name: 'moveFiles',
+        args: {
+          items: [1, 2].map((i) => ({ from: slash(path.join(dl, `發票${i}.pdf`)), to: slash(path.join(ws, '發票')) })),
+        },
+      },
+    ]),
+    () => 'allow',
+  );
+  const ap3 = approvals(r3.ev)[0];
+  const resp3 = r3.ev.find((e) => e.type === 'userResponded');
+  check(
+    '3a-3. 搬移要先確認；允許後才搬',
+    ap3?.type === 'approvalRequired' &&
+      ap3.reason === '搬移 2 個項目' &&
+      resp3?.type === 'userResponded' &&
+      resp3.decision === 'allow' &&
+      fs.readdirSync(path.join(ws, '發票')).length === 2,
+    { 事件: r3.ev.map((e) => (e.type === 'state' ? 'state:' + e.state : e.type)).filter((x) => x !== 'text') },
+  );
+
+  // 拒絕：不執行
+  const r4 = await runWith(
+    script([{ name: 'createFolder', args: { path: slash(path.join(ws, '不該出現')) } }]),
+    () => 'deny',
+  );
+  check(
+    '3a-3. 拒絕：不執行，告訴 LLM 使用者拒絕',
+    !fs.existsSync(path.join(ws, '不該出現')) && String(results(r4.ev)[0]?.error ?? '').includes('拒絕'),
+  );
+
+  // 一律允許：同一個對話不再問；換對話重新問
+  const csv = (n: number) => ({
+    name: 'writeTextFile',
+    args: { path: slash(path.join(ws, `匯出${n}.csv`)), content: '客戶,金額\nA,1' },
+  });
+  const r5 = await runWith(script([csv(1)]), () => 'allowAlways');
+  const r6 = await runWith(script([csv(2)]), () => 'allow', r5.threadId);
+  const r7 = await runWith(script([csv(3)]), () => 'allow');
+  check(
+    '3a-3. 一律允許只在這個對話有效；寫入的檔案回傳路徑（給檔案標籤用）',
+    approvals(r5.ev).length === 1 &&
+      approvals(r6.ev).length === 0 &&
+      approvals(r7.ev).length === 1 &&
+      results(r5.ev)[0]?.savedFile === path.join(ws, '匯出1.csv') &&
+      fs.existsSync(path.join(ws, '匯出2.csv')),
+    { 第一次: approvals(r5.ev).length, 同對話: approvals(r6.ev).length, 新對話: approvals(r7.ev).length },
+  );
+
+  // 刪除：危險，每次都問；按「一律允許」也只算這一次；移到資源回收筒
+  const del = (name: string) => script([{ name: 'deleteFiles', args: { paths: [slash(path.join(dl, name))] } }]);
+  const r8 = await runWith(del(trashName), () => 'allowAlways');
+  const resp8 = r8.ev.find((e) => e.type === 'userResponded');
+  const trashName2 = `projectA-selftest-刪除測試2-${Date.now()}.txt`;
+  fs.writeFileSync(path.join(dl, trashName2), '測試用，可以刪掉');
+  const r9 = await runWith(del(trashName2), () => 'allow', r8.threadId);
+  check(
+    '3a-3. 刪除每次都問（一律允許只算這一次），檔案移到資源回收筒',
+    resp8?.type === 'userResponded' &&
+      resp8.decision === 'allow' &&
+      approvals(r9.ev).length === 1 &&
+      !fs.existsSync(path.join(dl, trashName)) &&
+      !fs.existsSync(path.join(dl, trashName2)),
+    { 第二次有問: approvals(r9.ev).length },
+  );
+
+  // 等確認的時候按停止：不送「使用者已回覆」，直接已停止 → 結束
+  const r10 = await runWith(
+    script([{ name: 'createFolder', args: { path: slash(path.join(ws, '停止測試')) } }]),
+    () => 'stop',
+  );
+  check(
+    '3a-4. 等確認時按停止：沒有「使用者已回覆」，直接停止；沒有執行',
+    !r10.ev.some((e) => e.type === 'userResponded') &&
+      r10.ev.at(-1)?.type === 'finish' &&
+      !fs.existsSync(path.join(ws, '停止測試')),
+    { 結尾: r10.ev.slice(-2).map((e) => (e.type === 'state' ? 'state:' + e.state : e.type)) },
+  );
+
+  // 日誌裡沒有路徑（工具參數不記，08 §3）
+  await wait(500);
+  const logs = ['main.log', 'agent.log'].map((x) => fs.readFileSync(path.join(ctx.logsDir, x), 'utf8')).join('');
+  check('3a. 日誌裡沒有檔案路徑', !logs.includes('projectA-selftest-files') && !logs.includes('報價單.pdf'));
+  fs.rmSync(ws, { recursive: true, force: true });
+  fs.rmSync(outside, { recursive: true, force: true });
+  for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
+  await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+}
+
+/**
+ * 3a：附件（07 §4）。檔案放在系統暫存資料夾裡自己的一個資料夾；LLM 是本機的假伺服器
+ * 檢查：文字和 PDF 讀好交給 LLM、圖片要打開「看圖片」、上限、讀不到就整則不送、縮圖網址只開放附件資料夾、刪對話一起刪
+ */
+async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-attach-')));
+  const f = (name: string, data: string | Buffer) => {
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, data);
+    return p;
+  };
+  const txt = f('筆記.txt', '專案代號 ATTACH-CODE-5521');
+  const pdf = f('報價單.pdf', makeCjkPdf('台灣夜市報價單'));
+  const png = f(
+    '截圖.png',
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
+  const scan = f('掃描.pdf', makePdf(''));
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  const created = new Set<string>();
+  const send = async (text: string, attachments: string[], threadId?: string) => {
+    const r = await t.call<{ runId: string; threadId: string; attachments?: { name: string; url?: string }[] }>(
+      `chat.send(${JSON.stringify({ text, attachments, ...(threadId ? { threadId } : {}) })})`,
+    );
+    created.add(r.threadId);
+    return r;
+  };
+  const sendErr = (text: string, attachments: string[]) =>
+    t.callErr(`chat.send(${JSON.stringify({ text, attachments })})`);
+  const lastReq = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)?.body.messages ?? []);
+  const attDir = (id: string) => path.join(ctx.userData, 'attachments', id);
+
+  // 文字和 PDF：讀好交給 LLM；複製到 App 資料夾；開啟舊對話看得到附件小卡
+  const s1 = await send('總金額是多少？', [txt, pdf]);
+  const ev1 = await t.untilFinish(s1.runId);
+  const sent1 = lastReq();
+  const msgs1 = await t.call<{ role: string; text: string; attachments?: { name: string; path?: string }[] }[]>(
+    `threads.get(${JSON.stringify(s1.threadId)})`,
+  );
+  check(
+    '3a-5. 附件：文字和 PDF 讀好交給 LLM；複製到 App 資料夾；開啟舊對話看得到附件',
+    fin(ev1) === 'complete' &&
+      sent1.includes('ATTACH-CODE-5521') &&
+      sent1.includes('台灣夜市報價單') &&
+      fs.readdirSync(attDir(s1.threadId)).length === 2 &&
+      msgs1[0]?.text === '總金額是多少？' &&
+      JSON.stringify(msgs1[0]?.attachments?.map((a) => a.name)) === '["筆記.txt","報價單.pdf"]' &&
+      !!msgs1[0]?.attachments?.every(
+        (a) => !!a.path && path.dirname(a.path) === attDir(s1.threadId) && fs.existsSync(a.path),
+      ),
+    { 結束: fin(ev1), 附件: msgs1[0]?.attachments?.map((a) => a.name), 提問: msgs1[0]?.text },
+  );
+
+  // 圖片：模型沒打開「看圖片」→ 擋下、不建立對話；打開後可以只送圖片（image_url），縮圖網址載得到
+  const before = (await t.call<ThreadSummary[]>('threads.list()')).length;
+  const noVision = await sendErr('這是什麼？', [png]);
+  const after = (await t.call<ThreadSummary[]>('threads.list()')).length;
+  const prof = await t.call<{ model?: { providerId: string; model: string } }>('profiles.getCurrent()');
+  const pid = prof.model!.providerId;
+  const setVision = (vision: boolean) =>
+    t.call(`providers.setModel(${JSON.stringify({ providerId: pid, model: 'fake-model', vision, reasoning: false })})`);
+  await setVision(true);
+  const s2 = await send('這張圖是什麼？', [png]);
+  const ev2 = await t.untilFinish(s2.runId);
+  const url = s2.attachments?.[0]?.url ?? '';
+  const loadImg = (u: string) =>
+    t.js<number>(
+      `new Promise(r => { const i = new Image(); i.onload = () => r(i.naturalWidth); i.onerror = () => r(0); i.src = ${JSON.stringify(u)}; })`,
+    );
+  const width = await loadImg(url);
+  const escape = await loadImg(`app-attachment://${s2.threadId}/${encodeURIComponent('../../secrets.bin')}`);
+  const list2 = await t.call<ThreadSummary[]>('threads.list()');
+  await setVision(false);
+  check(
+    '3a-5. 圖片：沒打開「看圖片」就擋下；打開後交給 LLM，縮圖載得到，網址出不了附件資料夾',
+    /不看圖片/.test(noVision) &&
+      after === before &&
+      fin(ev2) === 'complete' &&
+      lastReq().includes('data:image/png;base64,') &&
+      width === 1 &&
+      escape === 0 &&
+      list2.find((x) => x.id === s2.threadId)?.title !== '',
+    { 擋下: noVision, 縮圖寬: width, 跳出去: escape },
+  );
+
+  // 上限和讀不到：整則不送，說明原因；讀不到的那份不留在 App 資料夾
+  const six = await sendErr(
+    'x',
+    [1, 2, 3, 4, 5, 6].map((i) => f(`${i}.txt`, 'x')),
+  );
+  const big = await sendErr('x', [f('大.pdf', Buffer.alloc(20 * 1024 * 1024 + 1))]);
+  const exe = await sendErr('x', [f('程式.exe', 'x')]);
+  const scanned = await sendErr('看一下', [scan]);
+  // 一定要輸入問題（10 §6.4，2026-11-26）；別的對話的附件路徑打不開（03 §2.3）
+  const noText = await sendErr('  ', [txt]);
+  const otherAtt = await t.callErr(
+    `app.openPath(${JSON.stringify(path.join(ctx.userData, 'attachments', 'thread-00000000-0000-0000-0000-000000000000', 'x.txt'))})`,
+  );
+  const leftovers = fs.existsSync(path.join(ctx.userData, 'attachments'))
+    ? fs
+        .readdirSync(path.join(ctx.userData, 'attachments'))
+        .flatMap((d) => fs.readdirSync(attDir(d)))
+        .filter((n) => n.includes('掃描'))
+    : [];
+  check(
+    '3a-5. 附件上限（5 個、20 MB、種類）、掃描版 PDF、沒輸入問題：整則不送，說明原因；別的對話的附件打不開',
+    /最多 5 個/.test(six) &&
+      /太大/.test(big) &&
+      /不支援/.test(exe) &&
+      /沒有文字/.test(scanned) &&
+      /請輸入問題/.test(noText) &&
+      /找不到檔案/.test(otherAtt) &&
+      !leftovers.length,
+    { six, big, exe, scanned, noText, otherAtt, 留下的: leftovers },
+  );
+
+  // 刪除對話：附件一起刪；日誌裡沒有附件檔名
+  await t.call(`threads.delete(${JSON.stringify(s1.threadId)})`);
+  await wait(500);
+  const logs = ['main.log', 'agent.log'].map((x) => fs.readFileSync(path.join(ctx.logsDir, x), 'utf8')).join('');
+  check(
+    '3a-5. 刪除對話時附件一起刪；日誌裡沒有附件檔名',
+    !fs.existsSync(attDir(s1.threadId)) && !logs.includes('筆記.txt') && !logs.includes('截圖.png'),
+  );
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
+  await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+}
+
+/** 中文 PDF：字型沒有內嵌、用 Adobe 預先定義的編碼（UniCNS-UCS2-H），要 pdf.js 的 CMap 檔才讀得出來（spikes/12） */
+function makeCjkPdf(text: string): Buffer {
+  const hex = [...text]
+    .map((c) => c.charCodeAt(0).toString(16).padStart(4, '0'))
+    .join('')
+    .toUpperCase();
+  const stream = `BT /F1 18 Tf 20 60 Td <${hex}> Tj ET`;
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type0 /BaseFont /MSung-Light /Encoding /UniCNS-UCS2-H /DescendantFonts [6 0 R] >>',
+    '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSung-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 4 >> /FontDescriptor 7 0 R >>',
+    '<< /Type /FontDescriptor /FontName /MSung-Light /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>',
+  ];
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
 }

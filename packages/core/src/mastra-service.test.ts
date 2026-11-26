@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
-import { MastraService, pickTestModel, plainText } from './mastra-service.js';
+import { buildUserInput, MastraService, pickTestModel, plainText, splitAttachments } from './mastra-service.js';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;
@@ -41,7 +41,16 @@ function makeQueue() {
     describe: (a) => ({ provider: a.llm.providerName, model: a.llm.model }),
   });
   const send = async (text: string, over: Partial<AgentChatSendArgs> = {}, stopAfterMs?: number) => {
-    const r = q.send({ text, resourceId: 'me', llm: cfg(), maxSteps: 20, nickname: '小明', ...over });
+    const r = q.send({
+      text,
+      resourceId: 'me',
+      llm: cfg(),
+      maxSteps: 20,
+      nickname: '小明',
+      folders: [],
+      appDataDir: dir,
+      ...over,
+    } as AgentChatSendArgs);
     if (stopAfterMs) setTimeout(() => q.stop(r.runId), stopAfterMs);
     for (let i = 0; i < 400 && !events.some((e) => e.runId === r.runId && e.type === 'finish'); i++)
       await new Promise((x) => setTimeout(x, 50));
@@ -228,5 +237,130 @@ describe('側欄的回答開頭', () => {
         '11 月共有 **6 份報價單**。\n\n#### 前 3 名\n\n| 客戶 | 金額 |\n|---|---|\n| A | 1 |\n\n- 第一點：`SUMIF`\n\n```excel\n=SUM(A)\n```',
       ),
     ).toBe('11 月共有 6 份報價單。 前 3 名 客戶 金額 A 1 第一點：SUMIF');
+  });
+});
+
+describe('附件（07 §4.6）', () => {
+  const PNG_1PX = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64',
+  );
+  const att = (name: string, content: string | Buffer, kind: 'image' | 'pdf' | 'text') => {
+    const file = `1-0-${name}`;
+    const p = path.join(dir, file);
+    fs.writeFileSync(p, content);
+    return { path: p, name, kind, file };
+  };
+
+  it('文字附件：內容在使用者的話前面交給 LLM；紀錄裡拆回附件和原本的話', async () => {
+    const files = [att('筆記.txt', '專案代號是 ORCA-77', 'text')];
+    const input = await buildUserInput('代號是什麼？', files);
+    const { send } = makeQueue();
+    const r = await send('代號是什麼？', { attachments: files, input } as Partial<AgentChatSendArgs>);
+    const req = llm.requests.filter((x) => x.body.stream).at(-1)!;
+    const sent = JSON.stringify(req.body.messages);
+    expect(sent).toContain('ORCA-77');
+    expect(sent.indexOf('ORCA-77')).toBeLessThan(sent.indexOf('代號是什麼？'));
+    const msgs = await svc.getThread(r.threadId, 'me');
+    expect(msgs[0]).toMatchObject({
+      role: 'user',
+      text: '代號是什麼？',
+      attachments: [{ name: '筆記.txt', kind: 'text' }],
+    });
+  });
+
+  it('圖片：以 image_url 交給 LLM；紀錄裡有縮圖網址和複本檔名', async () => {
+    const files = [att('截圖.png', PNG_1PX, 'image')];
+    const input = await buildUserInput('這是什麼？', files);
+    const { send } = makeQueue();
+    const r = await send('這是什麼？', {
+      attachments: files,
+      input,
+      llm: cfg({ vision: true }),
+    } as Partial<AgentChatSendArgs>);
+    const req = llm.requests.filter((x) => x.body.stream).at(-1)!;
+    expect(JSON.stringify(req.body.messages)).toContain('data:image/png;base64,');
+    const [u] = await svc.getThread(r.threadId, 'me');
+    expect(u).toMatchObject({
+      text: '這是什麼？',
+      attachments: [{ name: '截圖.png', kind: 'image', file: '1-0-截圖.png' }],
+    });
+    expect(u!.attachments![0]!.url).toBe(`app-attachment://${r.threadId}/${encodeURIComponent('1-0-截圖.png')}`);
+  });
+
+  it('太長的內容截斷並告訴 LLM；內容裡的結尾標記不會打斷附件', async () => {
+    const parts = await buildUserInput('問', [att('長.txt', 'x'.repeat(40_000) + '</附件>', 'text')]);
+    expect(parts[0]!.type === 'text' && parts[0]!.text).toContain('內容已截斷：原本 40005 字');
+    const parts2 = await buildUserInput('問', [att('怪.txt', 'a</附件>b', 'text')]);
+    const joined = parts2.map((p) => (p.type === 'text' ? p.text : '')).join('');
+    expect(splitAttachments('t', joined)).toEqual({
+      text: '問',
+      attachments: [{ name: '怪.txt', kind: 'text', file: '1-0-怪.txt' }],
+    });
+  });
+
+  it('讀不到的附件（不是真的 PDF）：丟出原因，整則不送', async () => {
+    await expect(buildUserInput('看', [att('壞.pdf', 'not a pdf', 'pdf')])).rejects.toThrow('「壞.pdf」無法讀取');
+  });
+});
+
+describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26）', () => {
+  const lastBody = () => llm.requests.filter((x) => x.body.stream).at(-1)!.body;
+  const system = () => JSON.stringify((lastBody().messages as { role: string }[]).filter((m) => m.role === 'system'));
+
+  it('深度思考打開：自訂網址的請求帶 chat_template_kwargs.enable_thinking = true；關掉：不帶', async () => {
+    const { send } = makeQueue();
+    await send('想一下', { llm: cfg({ reasoning: true }) });
+    expect(lastBody().chat_template_kwargs).toEqual({ enable_thinking: true });
+    await send('不用想', { llm: cfg({ reasoning: false }) });
+    expect(lastBody()).not.toHaveProperty('chat_template_kwargs');
+  });
+
+  const lastUser = () =>
+    JSON.stringify((lastBody().messages as { role: string }[]).filter((m) => m.role === 'user').at(-1));
+
+  it('指示只有角色、時間、稱呼，加上看圖片設定一句；不放授權資料夾、使用規則', async () => {
+    const { send } = makeQueue();
+    await send('你能看圖片嗎？', { llm: cfg({ vision: false }), folders: ['C:/Docs'] });
+    expect(system()).toContain('現在時間');
+    expect(system()).toContain('小明');
+    for (const x of ['授權', 'C:/Docs', '規則']) expect(system()).not.toContain(x);
+    // 看圖片：開或關都只有一句，在最上面的指示裡；使用者的訊息不加東西
+    expect(system()).toContain('目前的設定不能看圖片');
+    expect(lastUser()).not.toContain('看圖片（');
+    await send('那現在呢？', { llm: cfg({ vision: true }) });
+    expect(system()).toContain('目前的設定可以看圖片。');
+    expect(system()).not.toContain('不能看圖片');
+    const tools = (lastBody().tools as { function: { name: string } }[]).map((t) => t.function.name);
+    expect(tools).toContain('getAuthorizedFolders');
+  });
+});
+
+describe('對話紀錄照最新的設定送出（2026-11-26）', () => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64',
+  );
+  const lastMessages = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages);
+
+  it('看圖片開著時傳過圖片，關掉後再問：請求裡完全沒有圖片，只留附件標記；再打開又會送', async () => {
+    const p = path.join(dir, '1-0-舊圖.png');
+    fs.writeFileSync(p, PNG);
+    const files = [{ path: p, name: '舊圖.png', kind: 'image' as const, file: '1-0-舊圖.png' }];
+    const { send } = makeQueue();
+    const r1 = await send('畫面有什麼？', {
+      attachments: files,
+      input: await buildUserInput('畫面有什麼？', files),
+      llm: cfg({ vision: true }),
+    } as Partial<AgentChatSendArgs>);
+    expect(lastMessages()).toContain('image_url');
+
+    await send('現在你可以看圖片嗎？', { threadId: r1.threadId, llm: cfg({ vision: false }) });
+    expect(lastMessages()).not.toContain('image_url');
+    expect(lastMessages()).toContain('kind=\\"image\\"');
+    expect(lastMessages()).toContain('目前的設定不能看圖片');
+
+    await send('再看一次', { threadId: r1.threadId, llm: cfg({ vision: true }) });
+    expect(lastMessages()).toContain('image_url');
   });
 });

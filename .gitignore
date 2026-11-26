@@ -19,3 +19,9 @@ spikes/**/data/
 # 系統檔
 .DS_Store
 Thumbs.db
+# 樣板分析時記錄的請求、回應和套用後的文字（含測試路徑和對話內容，不進版本控制）
+spikes/13-gemma-template/captured/
+spikes/13-gemma-template/chain-*.json
+spikes/13-gemma-template/chain-*.txt
+spikes/13-gemma-template/user-case-*
+spikes/13-gemma-template/completion-*.json

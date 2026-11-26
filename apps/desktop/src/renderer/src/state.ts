@@ -6,6 +6,7 @@ import {
   isCustomKind,
   type AgentStatus,
   type AppSettings,
+  type AttachmentInfo,
   type CatalogProvider,
   type ChatEvent,
   type ErrorCategory,
@@ -18,11 +19,31 @@ import {
 
 export const api = getApi();
 
+/** 工具的一步（10 §2 的時間軸） */
+export interface LiveStep {
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  state: 'run' | 'ok' | 'bad' | 'wait' | 'stop';
+  from: number;
+  to?: number;
+  result?: unknown;
+  truncated?: { originalLength: number };
+  /** 需要確認：卡片標題；回覆後記下決定 */
+  approval?: { reason: string; decided?: 'allow' | 'allowAlways' | 'deny' };
+}
+
+/** 回答裡照順序的內容：中間沒有文字、連續的工具合成一組（10 §2） */
+export type LivePart =
+  { kind: 'text'; text: string } | { kind: 'reasoning'; text: string } | { kind: 'tools'; steps: LiveStep[] };
+
 /** 一次回答（還在進行、排隊中，或剛結束還沒重新讀紀錄） */
 export interface LiveRun {
   runId: string;
   threadId: string;
   userText: string;
+  /** 這則提問的附件（顯示在提問氣泡上方） */
+  attachments?: AttachmentInfo[];
   /** 送出的時間：用來把存好的訊息和進行中的回答分開 */
   sentAt: number;
   queued: boolean;
@@ -31,6 +52,7 @@ export interface LiveRun {
   startedAt?: number;
   answer: string;
   reasoning: string;
+  parts: LivePart[];
   thinkFrom?: number;
   thinkTo?: number;
   toolSteps: number;
@@ -51,9 +73,13 @@ export interface AnswerNote {
   error?: LiveRun['error'] & { provider: string; model: string };
   /** 接在對話最後的錯誤：那則提問（紀錄裡沒存到時要顯示出來，重試也送它） */
   userText?: string;
+  attachments?: AttachmentInfo[];
+  /** 每一步花的秒數、確認的決定（紀錄裡沒存，重開 App 後就沒有） */
+  steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
 
-export type View = { page: 'chat' } | { page: 'settings'; cat: 'model' | 'providers'; edit?: string | 'new' };
+export type View =
+  { page: 'chat' } | { page: 'settings'; cat: 'model' | 'folders' | 'providers'; edit?: string | 'new' };
 
 export function useAppState() {
   const [status, setStatus] = useState<AgentStatus>('restarting');
@@ -143,13 +169,20 @@ export function useAppState() {
           started: false,
           answer: '',
           reasoning: '',
+          parts: [],
           toolSteps: 0,
           provider: e.provider,
           model: e.model,
         };
         rs = [...rs, r];
       }
-      const u: LiveRun = { ...r };
+      const u: LiveRun = {
+        ...r,
+        parts: r.parts.map((p) => (p.kind === 'tools' ? { ...p, steps: p.steps.map((x) => ({ ...x })) } : { ...p })),
+      };
+      const last = u.parts.at(-1);
+      const step = (id: string) =>
+        u.parts.flatMap((p) => (p.kind === 'tools' ? p.steps : [])).find((x) => x.toolCallId === id);
       switch (e.type) {
         case 'state':
           if (e.state === 'queued') u.queued = true;
@@ -163,15 +196,62 @@ export function useAppState() {
         case 'text':
           if (u.thinkFrom && !u.thinkTo) u.thinkTo = now;
           u.answer += e.text;
+          if (last?.kind === 'text') last.text += e.text;
+          else u.parts.push({ kind: 'text', text: e.text });
           break;
         case 'reasoning':
           u.thinkFrom ??= now;
           u.reasoning += e.text;
+          if (last?.kind === 'reasoning') last.text += e.text;
+          else u.parts.push({ kind: 'reasoning', text: e.text });
           break;
-        case 'toolCall':
+        case 'toolCall': {
           u.toolFrom ??= now;
           u.toolSteps += 1;
+          const st: LiveStep = {
+            toolCallId: e.toolCallId,
+            toolName: e.toolName,
+            args: e.args,
+            state: 'run',
+            from: now,
+          };
+          if (last?.kind === 'tools') last.steps.push(st);
+          else u.parts.push({ kind: 'tools', steps: [st] });
           break;
+        }
+        case 'toolResult': {
+          const st = step(e.toolCallId);
+          if (st) {
+            const res = e.result as { error?: unknown; stopped?: boolean } | null;
+            st.result = e.result;
+            st.to = now;
+            st.state =
+              res && typeof res === 'object' && res.stopped
+                ? 'stop'
+                : e.isError || (res && typeof res === 'object' && 'error' in res)
+                  ? 'bad'
+                  : 'ok';
+            if (st.approval?.decided === 'deny') st.state = 'bad';
+            if (e.truncated) st.truncated = e.truncated;
+          }
+          break;
+        }
+        case 'approvalRequired': {
+          const st = step(e.toolCallId);
+          if (st) {
+            st.state = 'wait';
+            st.approval = { reason: e.reason };
+          }
+          break;
+        }
+        case 'userResponded': {
+          const st = step(e.toolCallId);
+          if (st?.approval && e.decision) {
+            st.approval.decided = e.decision;
+            st.state = e.decision === 'deny' ? 'bad' : 'run';
+          }
+          break;
+        }
         case 'error':
           u.error = {
             category: e.category,
@@ -183,6 +263,10 @@ export function useAppState() {
           break;
         case 'finish':
           u.finished = e.reason;
+          // 還在跑或等確認的步驟：標成已停止
+          for (const p of u.parts)
+            if (p.kind === 'tools')
+              for (const x of p.steps) if (x.state === 'run' || x.state === 'wait') x.state = 'stop';
           if (u.thinkFrom && !u.thinkTo) u.thinkTo = now;
           if (u.toolFrom && !u.toolTo) u.toolTo = now;
           break;
@@ -218,8 +302,22 @@ export function useAppState() {
           if (r.toolFrom && r.toolTo) note.toolSec = (r.toolTo - r.toolFrom) / 1000;
         }
         if (r.error) note.error = { ...r.error, provider: r.provider, model: r.model };
+        const steps: NonNullable<AnswerNote['steps']> = {};
+        for (const p of r.parts)
+          if (p.kind === 'tools')
+            for (const x of p.steps)
+              steps[x.toolCallId] = {
+                ...(x.to ? { sec: (x.to - x.from) / 1000 } : {}),
+                ...(x.approval?.decided ? { decided: x.approval.decided } : {}),
+                ...(x.state === 'stop' ? { stopped: true } : {}),
+              };
+        note.steps = steps;
         if (mine) setNotes((n) => ({ ...n, [mine.id]: note }));
-        else if (note.error) setTailNotes((n) => ({ ...n, [threadId]: { ...note, userText: r.userText } }));
+        else if (note.error)
+          setTailNotes((n) => ({
+            ...n,
+            [threadId]: { ...note, userText: r.userText, ...(r.attachments ? { attachments: r.attachments } : {}) },
+          }));
       }
       return rs.filter((x) => !(x.threadId === threadId && x.finished));
     });
@@ -227,7 +325,9 @@ export function useAppState() {
 
   // ---- 動作 ----
 
-  const send = async (text: string) => {
+  /** 每個對話最後一次送出的附件路徑：重試時一起再送（只記在這次開著的 App） */
+  const lastPaths = useRef<Record<string, string[]>>({});
+  const send = async (text: string, paths: string[] = []) => {
     const threadId = currentRef.current;
     const sentAt = Date.now();
     if (threadId)
@@ -235,8 +335,17 @@ export function useAppState() {
         const { [threadId]: _drop, ...rest } = n;
         return rest;
       });
-    const r = await api.chat.send({ text, ...(threadId ? { threadId } : {}) });
-    if (!threadId) pendingTitles.current[r.threadId] = text.replace(/\s+/g, ' ').slice(0, 30);
+    const r = await api.chat.send({
+      text,
+      ...(threadId ? { threadId } : {}),
+      ...(paths.length ? { attachments: paths } : {}),
+    });
+    lastPaths.current[r.threadId] = paths;
+    const att = r.attachments ?? [];
+    if (!threadId)
+      pendingTitles.current[r.threadId] = (text.trim() ? text : att.map((a) => a.name).join('、'))
+        .replace(/\s+/g, ' ')
+        .slice(0, 30);
     // 「開始」事件可能比回覆早到：補上提問文字
     setRuns((rs) => {
       const has = rs.some((x) => x.runId === r.runId);
@@ -244,16 +353,22 @@ export function useAppState() {
         runId: r.runId,
         threadId: r.threadId,
         userText: text,
+        ...(att.length ? { attachments: att } : {}),
         sentAt,
         queued: false,
         started: false,
         answer: '',
         reasoning: '',
+        parts: [],
         toolSteps: 0,
         provider: '',
         model: '',
       };
-      return has ? rs.map((x) => (x.runId === r.runId ? { ...x, userText: text, sentAt } : x)) : [...rs, base];
+      return has
+        ? rs.map((x) =>
+            x.runId === r.runId ? { ...x, userText: text, ...(att.length ? { attachments: att } : {}), sentAt } : x,
+          )
+        : [...rs, base];
     });
     if (!threadId) {
       setCurrent(r.threadId);
@@ -277,12 +392,17 @@ export function useAppState() {
    * （不能用時間切：Mastra 回答的時間是回答結束時才記，會把剛結束的前一則也藏掉）
    */
   const shownMessages = useMemo(() => {
-    const live = runs.filter((r) => r.threadId === current && r.started && r.userText);
+    const live = runs.filter((r) => r.threadId === current && r.started && (r.userText || r.attachments?.length));
     let cut = messages.length;
     for (const r of live) {
       for (let i = messages.length - 1; i >= 0; i--) {
         const m = messages[i]!;
-        if (m.role === 'user' && m.text === r.userText && new Date(m.createdAt).getTime() >= r.sentAt - 2000) {
+        if (
+          m.role === 'user' &&
+          m.text === r.userText &&
+          (m.attachments?.length ?? 0) === (r.attachments?.length ?? 0) &&
+          new Date(m.createdAt).getTime() >= r.sentAt - 2000
+        ) {
           cut = Math.min(cut, i);
           break;
         }
@@ -322,6 +442,7 @@ export function useAppState() {
     pendingTitles: pendingTitles.current,
     threadTitle,
     send,
+    lastPaths: (threadId: string | null) => (threadId ? (lastPaths.current[threadId] ?? []) : []),
     stop,
     newChat,
     openThread,

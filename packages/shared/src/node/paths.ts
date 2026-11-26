@@ -1,0 +1,110 @@
+// 路徑檢查（docs/07 §3.3）：Main（加入資料夾、移到資源回收筒）和 Agent（每次使用檔案工具）共用同一套
+// 規則：先轉成真正的位置（捷徑、連結、8.3 短檔名都展開），再檢查在不在白名單裡、是不是禁止的地方
+import fs from 'node:fs';
+import path from 'node:path';
+
+const WIN = process.platform === 'win32';
+const CASE_INSENSITIVE = WIN || process.platform === 'darwin';
+
+export type PathCheck = { ok: true; real: string } | { ok: false; reason: string };
+
+/** 使用者或 LLM 給的路徑：接受正斜線；一定要是完整路徑 */
+export function normalizeInput(p: string): string | null {
+  if (typeof p !== 'string' || !p.trim()) return null;
+  let s = p.trim().replace(/^["']|["']$/g, '');
+  if (WIN) s = s.replace(/\//g, '\\');
+  if (!path.isAbsolute(s)) return null;
+  return path.resolve(s);
+}
+
+/**
+ * 轉成真正的位置。路徑還不存在（例如要寫的新檔案）時：找到最深一層存在的上層，展開它，再接上後面的部分。
+ */
+export function realPathDeep(p: string): string {
+  const abs = path.resolve(p);
+  const rest: string[] = [];
+  let cur = abs;
+  for (;;) {
+    try {
+      const real = fs.realpathSync.native(cur);
+      return rest.length ? path.join(real, ...rest.reverse()) : real;
+    } catch {
+      const parent = path.dirname(cur);
+      if (parent === cur) return abs;
+      rest.push(path.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+const norm = (p: string) => {
+  const s = path.resolve(p).replace(/[\\/]+$/, '') || path.parse(p).root;
+  return CASE_INSENSITIVE ? s.toLowerCase() : s;
+};
+
+/** child 是不是 parent 本身或在它裡面（「C:\Docs2」不算在「C:\Docs」裡） */
+export function isInside(child: string, parent: string): boolean {
+  const c = norm(child);
+  const p = norm(parent);
+  if (c === p) return true;
+  const rel = path.relative(p, c);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** 系統資料夾（不能授權、也不能碰） */
+export function systemFolders(): string[] {
+  if (WIN) {
+    const env = process.env;
+    return [
+      env.SystemRoot || 'C:\\Windows',
+      env.ProgramFiles || 'C:\\Program Files',
+      env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+      env.ProgramData || 'C:\\ProgramData',
+    ];
+  }
+  if (process.platform === 'darwin')
+    return ['/System', '/Library', '/usr', '/bin', '/sbin', '/etc', '/private', '/var', '/Applications'];
+  return ['/usr', '/bin', '/sbin', '/etc', '/boot', '/proc', '/sys', '/dev', '/var', '/lib', '/lib64'];
+}
+
+const isDriveRoot = (p: string) => norm(p) === norm(path.parse(path.resolve(p)).root);
+
+/** 禁止的地方：整個磁碟、系統資料夾、App 自己的資料夾（裡面有加密的 Key 和對話紀錄） */
+export function forbiddenReason(real: string, appDataDir: string, name = path.basename(real) || real): string | null {
+  if (isDriveRoot(real)) return `${real} 是整個磁碟，不能授權，請選裡面的資料夾`;
+  for (const s of systemFolders()) if (isInside(real, s)) return `「${name}」是系統資料夾，不能使用`;
+  if (appDataDir && isInside(real, realPathDeep(appDataDir))) return `「${name}」是 App 自己的資料夾，不能使用`;
+  return null;
+}
+
+/** 檔案工具要用某個路徑前的檢查 */
+export function checkAccess(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
+  const p = normalizeInput(input);
+  if (!p) return { ok: false, reason: '路徑要是完整路徑，例如 C:\\Users\\me\\Documents\\報價單.pdf' };
+  const real = realPathDeep(p);
+  const bad = forbiddenReason(real, appDataDir);
+  if (bad) return { ok: false, reason: bad };
+  if (!whitelist.some((w) => isInside(real, realPathDeep(w))))
+    return { ok: false, reason: `這個資料夾沒有授權：${real}。請使用者先到設定頁「授權資料夾」加入` };
+  return { ok: true, real };
+}
+
+/** 設定頁「加入資料夾…」的檢查（07 §7.5） */
+export function checkFolderToAdd(folder: string, whitelist: readonly string[], appDataDir: string): PathCheck {
+  const p = normalizeInput(folder);
+  if (!p) return { ok: false, reason: '請選一個資料夾' };
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(p);
+  } catch {
+    return { ok: false, reason: '找不到這個資料夾' };
+  }
+  if (!st.isDirectory()) return { ok: false, reason: '請選資料夾，不是檔案' };
+  const real = realPathDeep(p);
+  const name = path.basename(real) || real;
+  const bad = forbiddenReason(real, appDataDir, name);
+  if (bad) return { ok: false, reason: bad };
+  const parent = whitelist.find((w) => isInside(real, realPathDeep(w)));
+  if (parent) return { ok: false, reason: `「${name}」已經包含在「${path.basename(parent) || parent}」裡` };
+  return { ok: true, real };
+}

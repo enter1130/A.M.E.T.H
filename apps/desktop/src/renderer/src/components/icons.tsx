@@ -1,0 +1,129 @@
+// 線條圖示（跟 mockup 同一組 SVG；不用 emoji、不用 SF Symbols）
+import type { ReactNode } from 'react';
+
+const S = (props: { children: ReactNode; w?: number; className?: string }) => (
+  <svg
+    className={props.className}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={props.w ?? 2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {props.children}
+  </svg>
+);
+
+export const IcSidebar = () => (
+  <S>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15" />
+  </S>
+);
+export const IcPlus = () => (
+  <S w={2.2}>
+    <path d="M12 5v14M5 12h14" />
+  </S>
+);
+export const IcSearch = () => (
+  <S>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </S>
+);
+export const IcGear = () => (
+  <S>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </S>
+);
+export const IcSend = () => (
+  <S w={2.2}>
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </S>
+);
+export const IcStop = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
+  </svg>
+);
+export const IcDown = () => (
+  <S w={2.2}>
+    <path d="M12 5v14M5 12l7 7 7-7" />
+  </S>
+);
+export const IcChev = () => (
+  <S w={2.4} className="chev">
+    <path d="M9 6l6 6-6 6" />
+  </S>
+);
+export const IcBack = () => (
+  <S>
+    <path d="M15 18l-6-6 6-6" />
+  </S>
+);
+export const IcCopy = () => (
+  <S>
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+  </S>
+);
+export const IcAlert = () => (
+  <S className="ic">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5v5.5M12 16.5v.01" />
+  </S>
+);
+export const IcPencil = () => (
+  <S>
+    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </S>
+);
+export const IcTrash = () => (
+  <S>
+    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+  </S>
+);
+export const IcCheck = () => (
+  <S w={2.6} className="ck">
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </S>
+);
+export const IcKey = () => (
+  <S>
+    <path d="M15 7a4 4 0 1 1-3.9 4.9L4 19v-3h2v-2h2l1.1-1.1A4 4 0 0 1 15 7z" />
+    <circle cx="16" cy="10" r="1" />
+  </S>
+);
+export const IcSpark = () => (
+  <S>
+    <path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z" />
+    <path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" />
+  </S>
+);
+/** 設定頁分類圖示（照 UI-03） */
+export const IcModel = () => (
+  <S>
+    <path d="M4 6h16v10H8l-4 4z" />
+  </S>
+);
+export const IcProviders = () => (
+  <S>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M11 12l9-9M17 6l3 3M15 8l2 2" />
+  </S>
+);
+export const IcImage = () => (
+  <S>
+    <path d="M4 5h16v14H4z" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="M20 16l-5-5-8 8" />
+  </S>
+);
+export const IcBulb = () => (
+  <S>
+    <path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5" />
+  </S>
+);

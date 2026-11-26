@@ -284,7 +284,7 @@ export class MastraService {
         messages: [...fixes].map(([id, content]) => ({ id, content: content as never })),
       });
     const lastAnswer = [...all].reverse().find((m) => m.role === 'assistant');
-    const preview = lastAnswer ? textOf(lastAnswer).replace(STOPPED_MARK, '').slice(0, 80) : '';
+    const preview = lastAnswer ? plainText(textOf(lastAnswer).replace(STOPPED_MARK, '')).slice(0, 80) : '';
     const meta = thread.metadata ?? {};
     await this.memory.updateThread({
       id: threadId,
@@ -460,6 +460,17 @@ export function pickTestModel(llm: LlmConfig, serverModels?: string[]): string {
   const list = (PROVIDER_REGISTRY as unknown as Record<string, { models: string[] }>)[llm.kind]?.models ?? [];
   const preferred = TEST_MODELS[llm.kind];
   return preferred && list.includes(preferred) ? preferred : (list[0] ?? '');
+}
+
+/** 側欄的回答開頭：拿掉 Markdown 符號（粗體、標題、程式碼、表格），換行變空格 */
+export function plainText(md: string): string {
+  return md
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s*\|?[-:| ]+\|[-:| ]*$/gm, ' ')
+    .replace(/[*_`#>|]+/g, '')
+    .replace(/^\s*[-+]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function textOf(m: DbMessage): string {

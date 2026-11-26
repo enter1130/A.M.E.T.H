@@ -46,6 +46,8 @@ export interface ProviderInfo {
   /** Key 解不開，已清除，要重新輸入（08 §5） */
   keyNeedsReentry: boolean;
   hasHeaders: boolean;
+  /** 自訂網址：上次測試連線查到的伺服器模型（模型頁的下拉清單用） */
+  models?: string[];
 }
 
 /** providers.save 的參數：Key 另外用 setApiKey；標頭只能寫入 */

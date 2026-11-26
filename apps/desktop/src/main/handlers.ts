@@ -6,6 +6,7 @@ import type {
   ModelChoice,
   ProfileUpdate,
   ProviderInput,
+  ProviderTestResult,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
@@ -97,7 +98,12 @@ export function createHandlers({ host, cfg, log, onCurrentThreadChanged }: Handl
       log.info('更新 API Key'); // 不記 Key
     },
     'providers.setModel': (choice) => cfg.setModel(choice as ModelChoice),
-    'providers.test': (id) => host.request('providers.test', { llm: cfg.llmForProvider(str(id, '提供者')) }),
+    'providers.test': async (id) => {
+      const pid = str(id, '提供者');
+      const r = (await host.request('providers.test', { llm: cfg.llmForProvider(pid) })) as ProviderTestResult;
+      cfg.setServerModels(pid, r.models);
+      return r;
+    },
     'providers.catalog': () => host.request('providers.catalog'),
 
     // ---- 個人檔案（第 2 階段只有「我的」） ----

@@ -144,6 +144,12 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     { 多的: iso.keys.filter((k) => !expectKeys.includes(k)), 少的: expectKeys.filter((k) => !iso.keys.includes(k)) },
   );
 
+  // ── 2b：第一次開 App 是設定精靈（10 §6.5） ──
+  const wizard = await t.js<boolean>(
+    `new Promise(r => { let n = 0; const f = () => document.querySelector('.ob.on h2') ? r(true) : ++n > 100 ? r(false) : setTimeout(f, 100); f(); })`,
+  );
+  check('2b. 第一次開 App 出現設定精靈', wizard);
+
   // ── 還沒設定 LLM：送不出去、不建立對話（10 §6.5） ──
   const noLlm = await t.callErr(`chat.send({ text: '你好' })`);
   const listEmpty = await t.call<ThreadSummary[]>('threads.list()');

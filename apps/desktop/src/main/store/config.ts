@@ -31,6 +31,8 @@ interface StoredProvider {
   url?: string;
   /** Key 解不開，已清除，要重新輸入（08 §5） */
   keyNeedsReentry?: boolean;
+  /** 自訂網址：上次測試連線查到的伺服器模型 */
+  serverModels?: string[];
 }
 
 /** 使用者看得懂的錯誤（例如「還沒設定 LLM」），畫面直接顯示 message */
@@ -120,7 +122,16 @@ export class ConfigStore {
       hasKey: this.secrets.has(keyName(p.id)),
       keyNeedsReentry: !!p.keyNeedsReentry,
       hasHeaders: this.secrets.has(headersName(p.id)),
+      ...(p.serverModels?.length ? { models: [...p.serverModels] } : {}),
     }));
+  }
+
+  /** 測試連線查到伺服器上的模型時記下來（09 §6 決定 ②） */
+  setServerModels(id: string, models: string[] | undefined): void {
+    const p = this.providers.find((x) => x.id === id);
+    if (!p || !models?.length) return;
+    p.serverModels = models.slice(0, 200);
+    this.saveProviders();
   }
 
   saveProvider(input: ProviderInput): string {
@@ -137,6 +148,8 @@ export class ConfigStore {
     if (p) {
       // 換提供者種類時 Key 清空（06 §3）
       if (p.kind !== kind) this.secrets.delete(keyName(p.id));
+      // 換了種類或網址，伺服器上的模型要重新查
+      if (p.kind !== kind || p.url !== url) delete p.serverModels;
       Object.assign(p, { kind, name, url });
       if (!url) delete p.url;
     } else {

@@ -11,6 +11,9 @@ export interface FakeLlm {
 
 export const FAKE_REPLY = '你好，這是假模型的回答。';
 export const FAKE_TITLE = '測試標題';
+/** 訊息有 MARKDOWN 時的回答：用來看畫面上的 Markdown（表格、清單、程式碼） */
+export const FAKE_MARKDOWN =
+  '11 月共有 **6 份報價單**，總金額是 **NT$ 128,400**。\n\n#### 前 3 名客戶\n\n| 客戶 | 報價單 | 金額 |\n|---|---|---|\n| ○○科技 | 2 份 | NT$ 52,000 |\n| △△貿易 | 1 份 | NT$ 31,500 |\n| □□工業 | 2 份 | NT$ 24,900 |\n\n- 第一點：`SUMIF` 可以分組加總\n- 第二點：記得用絕對參照\n\n```excel\n=SUMIF(A:A, "○○科技", C:C)\n```\n';
 
 /**
  * 依模型名稱和最後一則訊息決定回覆：
@@ -89,9 +92,15 @@ export async function startFakeLlm(opts: { key?: string; models?: string[] } = {
       return;
     }
     const slow = lastText.includes('慢');
-    const text = slow ? '這是一段很長的回答。'.repeat(60) : FAKE_REPLY;
+    const text = slow ? '這是一段很長的回答。'.repeat(60) : lastText.includes('MARKDOWN') ? FAKE_MARKDOWN : FAKE_REPLY;
     const parts = text.match(/.{1,4}/gsu) ?? [];
     send({ role: 'assistant', content: '' });
+    // 訊息有 THINK：先送思考過程（OpenAI 相容的 reasoning_content）
+    if (lastText.includes('THINK'))
+      for (const r of ['先看一下問題，', '再整理成重點。']) {
+        send({ reasoning_content: r });
+        await new Promise((x) => setTimeout(x, 400));
+      }
     for (const p of parts) {
       if (res.destroyed) return;
       send({ content: p });

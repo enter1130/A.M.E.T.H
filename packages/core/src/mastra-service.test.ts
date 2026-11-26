@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
-import { MastraService, pickTestModel } from './mastra-service.js';
+import { MastraService, pickTestModel, plainText } from './mastra-service.js';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;
@@ -218,5 +218,15 @@ describe('測試連線用哪個模型', () => {
   it('自訂網址：伺服器上的第一個；查不到就空白', () => {
     expect(pickTestModel({ ...base, kind: 'openai-compatible' }, ['x', 'y'])).toBe('x');
     expect(pickTestModel({ ...base, kind: 'openai-compatible' })).toBe('');
+  });
+});
+
+describe('側欄的回答開頭', () => {
+  it('拿掉 Markdown 符號', () => {
+    expect(
+      plainText(
+        '11 月共有 **6 份報價單**。\n\n#### 前 3 名\n\n| 客戶 | 金額 |\n|---|---|\n| A | 1 |\n\n- 第一點：`SUMIF`\n\n```excel\n=SUM(A)\n```',
+      ),
+    ).toBe('11 月共有 6 份報價單。 前 3 名 客戶 金額 A 1 第一點：SUMIF');
   });
 });

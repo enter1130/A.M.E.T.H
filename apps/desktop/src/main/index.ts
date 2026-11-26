@@ -26,7 +26,14 @@ const DEV = !app.isPackaged;
 // ---- 產品名稱設定：名稱、App ID、資料夾名稱都從 product.json 讀（09 §5） ----
 app.setName(PRODUCT.name);
 // 資料夾名稱自己指定：之後改顯示名稱，資料也不會搬家
-app.setPath('userData', path.join(app.getPath('appData'), PRODUCT.dataDir + (SELFTEST ? '-selftest' : '')));
+// 開發時可以用 --data-dir=<資料夾> 指定別的資料夾（畫面測試用，不碰使用者真正的資料）；打包後不接受
+const devDataDir = !app.isPackaged
+  ? process.argv.find((a) => a.startsWith('--data-dir='))?.slice('--data-dir='.length)
+  : undefined;
+app.setPath(
+  'userData',
+  devDataDir || path.join(app.getPath('appData'), PRODUCT.dataDir + (SELFTEST ? '-selftest' : '')),
+);
 if (process.platform === 'win32') app.setAppUserModelId(PRODUCT.appId);
 
 const userData = app.getPath('userData');
@@ -48,7 +55,8 @@ const host = new AgentHost({
         AGENT_LOG_DIR: logsDir,
         AGENT_DATA_DIR: path.join(userData, 'data'),
         AGENT_DEBUG: DEV || SELFTEST ? '1' : '0',
-        AGENT_TEST_TOOLS: SELFTEST ? '1' : '0',
+        // 測試用工具：自動測試時有；開發時可以用環境變數 PROJECTA_TEST_TOOLS=1 打開（畫面測試步數上限用）
+        AGENT_TEST_TOOLS: SELFTEST || (DEV && process.env.PROJECTA_TEST_TOOLS === '1') ? '1' : '0',
       },
     });
     return child as unknown as AgentProcess;

@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;font:14px "Segoe UI","Microsoft JhengHei",sans-serif;user-select:none}
+#t{position:fixed;inset:0;background:#e03030;color:#fff;padding:10px}
+#s{position:fixed;inset:0;background:#3060e0;color:#fff;display:grid;place-items:center}
+#f{padding:16px 20px;background:#fff;color:#000;border-radius:8px;cursor:grab}
+</style></head>
+<body>
+<script>
+const { ipcRenderer } = require('electron');
+const role = new URLSearchParams(location.search).get('role');
+if (role === 'target') {
+  // 「後面的視窗」：紅色，記錄有沒有被點到、有沒有收到拖曳
+  document.body.innerHTML = '<div id="t">後面的視窗（紅色）</div>';
+  window.addEventListener('mousedown', (e) => ipcRenderer.send('ev', { t: 'target-click', x: e.screenX, y: e.screenY }));
+  for (const t of ['dragenter', 'drop']) window.addEventListener(t, (e) => { e.preventDefault(); ipcRenderer.send('ev', { t: 'target-' + t }); });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+} else {
+  // 「檔案來源」：藍色，從這裡用系統的拖放把檔案拖出去（跟從檔案總管拖是同一套機制）
+  document.body.innerHTML = '<div id="s"><div id="f" draggable="true">測試檔案.txt</div></div>';
+  document.getElementById('f').addEventListener('dragstart', (e) => { e.preventDefault(); ipcRenderer.send('startdrag'); });
+}
+</script>
+</body></html>

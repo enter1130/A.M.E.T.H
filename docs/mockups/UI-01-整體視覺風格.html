@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-Hant" data-style="apple" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：整體視覺風格</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* ======================================================================
+   整體視覺風格：Apple 風（zh-apple-ui-web）—— 2026-11-25 已確認
+   ====================================================================== */
+:root{--ease:cubic-bezier(.16,1,.3,1)}
+
+/* ---------- A. Apple ---------- */
+[data-style="apple"]{
+  --bg:#F5F5F7;--surface:#FFFFFF;--surface-2:#FAFAFC;--line:#D2D2D7;--line-soft:#E8E8ED;
+  --ink:#1D1D1F;--ink-2:#424245;--ink-3:#6E6E73;
+  --accent:#0071E3;--accent-hover:#0077ED;--accent-ink:#FFFFFF;--accent-soft:rgba(0,113,227,.1);
+  --fill:rgba(120,120,128,.12);--fill-2:rgba(120,120,128,.2);--focus:rgba(0,113,227,.45);
+  --card-shadow:0 0 0 .5px rgba(0,0,0,.06),0 1px 3px rgba(0,0,0,.05);
+  --win-shadow:0 0 0 .5px rgba(0,0,0,.08),0 12px 40px rgba(0,0,0,.12);
+  --warn-bg:#FFF4E5;--warn-ink:#B25000;--danger:#C4231B;--danger-soft:#FFEBEA;
+  --desk:#E3E5EA;
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;
+  --r-win:12px;--r-card:12px;--r-ctl:8px;--r-bubble:18px;--r-tail:6px;
+  --line-w:.5px;
+}
+[data-style="apple"][data-theme="dark"]{
+  --bg:#111113;--surface:#1C1C1E;--surface-2:#232325;--line:#38383A;--line-soft:#2C2C2E;
+  --ink:#F5F5F7;--ink-2:#D1D1D6;--ink-3:#98989D;
+  --accent:#0A84FF;--accent-hover:#409CFF;--accent-soft:rgba(10,132,255,.2);
+  --fill:rgba(120,120,128,.24);--fill-2:rgba(120,120,128,.34);--focus:rgba(10,132,255,.55);
+  --card-shadow:0 0 0 .5px rgba(255,255,255,.1);--win-shadow:0 0 0 .5px rgba(255,255,255,.12),0 12px 40px rgba(0,0,0,.5);
+  --warn-bg:rgba(255,159,10,.16);--warn-ink:#FFB340;--danger:#FF8A82;--danger-soft:rgba(255,69,58,.18);--desk:#0B0B0C;
+}
+
+/* ---------- 頁面 ---------- */
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased;letter-spacing:-.003em;padding:24px clamp(16px,2vw,28px) 56px;transition:background .2s var(--ease),color .2s var(--ease)}
+.page{max-width:1180px;margin:0 auto}
+h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
+.sub{color:var(--ink-3);font-size:13px;margin:0 0 16px;max-width:900px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
+.seg button{height:28px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--ink-2);font:500 13px var(--sans);cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease)}
+.seg button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+[data-theme="dark"][data-style="apple"] .seg button.on{background:var(--fill-2)}
+.bar .lab{font-size:12px;color:var(--ink-3)}
+
+/* ---------- 桌面 ---------- */
+.desk{position:relative;background:var(--desk);border-radius:16px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;align-items:end;transition:background .2s var(--ease)}
+@media (max-width:980px){.desk{grid-template-columns:1fr}}
+
+/* ---------- 主視窗 ---------- */
+.win{background:var(--surface);border-radius:var(--r-win);box-shadow:var(--win-shadow);overflow:hidden;display:flex;flex-direction:column;height:560px}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:var(--line-w) solid var(--line);background:var(--surface)}
+[data-style="apple"] .top{background:color-mix(in srgb,var(--surface) 78%,transparent);backdrop-filter:saturate(180%) blur(20px)}
+.top .ttl{font-size:15px;font-weight:600}
+.top .sp{flex:1}
+.ibtn{width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;transition:background .15s var(--ease)}
+.ibtn:hover{background:var(--fill-2)}
+.ibtn svg{width:18px;height:18px}
+.body{flex:1;display:flex;min-height:0}
+.side{width:230px;flex:none;background:var(--surface-2);border-right:var(--line-w) solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:10px}
+.search{height:32px;border-radius:var(--r-ctl);background:var(--fill);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--ink-3);font-size:13px}
+.search svg{width:15px;height:15px}
+.newbtn{height:32px;border-radius:var(--r-ctl);border:0;background:var(--accent);color:var(--accent-ink);font:600 13px var(--sans);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:background .15s var(--ease),transform .1s}
+.newbtn:hover{background:var(--accent-hover)}.newbtn:active{transform:scale(.98)}
+.newbtn svg{width:15px;height:15px}
+.grp{font-size:11px;font-weight:600;color:var(--ink-3);padding:4px 8px 0}
+.th{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:var(--r-ctl);cursor:pointer;transition:background .15s var(--ease)}
+.th b{font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th small{font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th:hover{background:var(--fill)}
+.th.cur{background:var(--accent-soft)}
+.side .foot{margin-top:auto;display:flex;align-items:center;gap:8px;padding:6px 8px;font-size:13px;color:var(--ink-2);border-radius:var(--r-ctl)}
+.side .foot svg{width:16px;height:16px}
+
+.chat{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--surface)}
+.chead{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:var(--line-w) solid var(--line-soft);font-size:13px;color:var(--ink-3)}
+.chead b{color:var(--ink);font-weight:600;font-size:14px}
+.chead .model{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--fill);color:var(--ink-2)}
+.msgs{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.u{align-self:flex-end;max-width:72%;background:var(--accent);color:var(--accent-ink);padding:8px 13px;border-radius:var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble);font-size:14px}
+.a{align-self:flex-start;max-width:80%;font-size:14px;color:var(--ink);line-height:1.6}
+.a p{margin:0 0 6px}
+.tool{align-self:flex-start;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-2);background:var(--surface-2);border-radius:var(--r-ctl);padding:6px 10px;box-shadow:var(--card-shadow)}
+.tool .dot{width:8px;height:8px;border-radius:50%;background:#30A14E}
+.tool small{color:var(--ink-3)}
+.card{align-self:flex-start;width:min(420px,92%);background:var(--surface);border-radius:var(--r-card);box-shadow:var(--card-shadow);padding:12px 14px}
+[data-style="apple"] .card{box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.06)}
+.card .k{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn-ink);font-size:11px;font-weight:600;margin-bottom:6px}
+.card b{display:block;font-size:14px;font-weight:600;margin-bottom:2px}
+.card p{margin:0 0 10px;font-size:12.5px;color:var(--ink-3)}
+.acts{display:flex;justify-content:flex-end;gap:6px}
+/* 拒絕放在左邊，跟「一律允許」「允許」分開，避免誤按 */
+.acts .btn.txt{margin-right:auto;color:var(--danger)}
+.acts .btn.txt:hover{background:var(--danger-soft)}
+.btn{height:30px;padding:0 12px;border-radius:var(--r-ctl);border:0;background:var(--fill);color:var(--ink);font:500 13px var(--sans);cursor:pointer;transition:background .15s var(--ease),transform .1s}
+.btn:hover{background:var(--fill-2)}.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.pri:hover{background:var(--accent-hover)}
+.btn.txt{background:transparent;color:var(--accent)}
+.qb{align-self:flex-end;max-width:72%;position:relative;padding:8px 13px;border-radius:var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble);font-size:14px;color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+@property --qa{syntax:'<angle>';inherits:false;initial-value:0deg}
+.qb::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:conic-gradient(from var(--qa),transparent 0 62%,color-mix(in srgb,var(--accent) 60%,transparent) 80%,var(--accent) 92%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:qs 1.4s linear infinite}
+@keyframes qs{to{--qa:360deg}}
+.typing{align-self:flex-start;display:flex;gap:4px;padding:4px 0}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--ink-3);animation:td .9s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes td{0%,60%,100%{opacity:.4;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+
+.composer{margin:0 20px 18px;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 8px;border-radius:24px;background:var(--fill);transition:box-shadow .15s var(--ease)}
+.composer:focus-within{box-shadow:0 0 0 3px var(--focus)}
+.composer input{flex:1;min-width:0;height:44px;border:0;background:transparent;color:var(--ink);font:14px var(--sans);outline:0}
+.composer input::placeholder{color:var(--ink-3)}
+.att{position:relative;width:34px;height:34px;flex:none;border-radius:50%;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;transition:background .15s var(--ease)}
+.att:hover{background:var(--fill-2)}
+.att svg{width:18px;height:18px}
+.att.has{background:var(--accent);color:var(--accent-ink);font:600 12px var(--sans)}
+.send{width:34px;height:34px;flex:none;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
+.send svg{width:16px;height:16px}
+
+/* ---------- 懸浮球小面板 ---------- */
+.float{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.float .cap{font-size:12px;color:var(--ink-3);text-align:right}
+.mini{background:var(--surface);border-radius:16px;box-shadow:var(--win-shadow);padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+.mini .mh{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:var(--line-w) solid var(--line-soft);font-size:13px;font-weight:600}
+.mini .mh .sp{flex:1}
+.mini .mh .ibtn{width:24px;height:24px}
+.mini .mh .ibtn svg{width:15px;height:15px}
+.mini .mh .avatar{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#f6f7f9 50%,#d6d8dc 100%);box-shadow:0 0 0 .5px rgba(0,0,0,.15)}
+.mini .u,.mini .a{font-size:13px}
+.mini .card{width:100%;padding:10px 12px}
+.row{display:flex;align-items:flex-end;gap:10px}
+.row .composer{flex:1;margin:0;background:var(--surface);box-shadow:var(--win-shadow)}
+/* 懸浮球：外觀照 animations.html 的 .mb（白色造型、48px），三種風格都一樣 */
+.ball{width:48px;height:48px;flex:none;border-radius:50%;display:grid;place-items:center;--body:#f6f7f9;--feature:#23262f;--hi:21%;--lo:5.6%;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--body),#fff var(--hi)) 0,var(--body) 50%,color-mix(in srgb,var(--body),#000 var(--lo)) 100%);box-shadow:0 0 0 1px rgba(0,0,0,.08),0 6px 8px -4px rgba(0,0,0,.14)}
+.ball .eyes{display:flex;gap:9px}
+.ball .eyes i{display:block;width:7px;height:13px;border-radius:4px;background:var(--feature);position:relative}
+.ball .eyes i::after{content:"";position:absolute;left:1.5px;top:2px;width:2.5px;height:3px;border-radius:50%;background:rgba(255,255,255,.9)}
+
+/* ---------- 說明 ---------- */
+.notes{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.note{background:var(--surface);border-radius:12px;padding:12px 14px;font-size:13px;box-shadow:var(--card-shadow);cursor:pointer;transition:box-shadow .15s var(--ease)}
+.note.on{box-shadow:0 0 0 2px var(--accent)}
+.note b{display:block;font-size:14px;margin-bottom:4px}
+.note ul{margin:0;padding-left:18px;color:var(--ink-2)}
+.note li{margin:2px 0}
+.fine{font-size:12px;color:var(--ink-3);margin-top:12px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>整體視覺風格：Apple 風</h1>
+  <p class="sub">【已確認 2026-11-25：A. Apple 風（zh-apple-ui-web）】左邊是主視窗（對話紀錄、對話、確認卡片、排隊的提問、附件球），右邊是懸浮球的小面板。懸浮球本身照 animations.html，不受風格影響。</p>
+
+  <div class="bar">
+    <span class="lab">模式</span>
+    <div class="seg" id="themeSeg" role="tablist">
+      <button role="tab" data-v="light" class="on" aria-selected="true">淺色</button>
+      <button role="tab" data-v="dark" aria-selected="false">深色</button>
+    </div>
+  </div>
+
+  <div class="desk">
+    <!-- 主視窗 -->
+    <div class="win">
+      <div class="top">
+        <span class="ttl">projectA</span><span class="sp"></span>
+        <button class="ibtn" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      </div>
+      <div class="body">
+        <aside class="side">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>搜尋對話</div>
+          <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新對話</button>
+          <div class="grp">今天</div>
+          <div class="th cur"><b>整理下載資料夾</b><small>已依類型分成文件、圖片、壓縮檔</small></div>
+          <div class="th"><b>明天 9 點提醒開會</b><small>好的，明天 09:00 會提醒你</small></div>
+          <div class="grp">本週</div>
+          <div class="th"><b>報價單總金額</b><small>總金額是 NT$ 128,400</small></div>
+          <div class="th"><b>京都三天行程</b><small>第一天建議先去清水寺</small></div>
+          <div class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>提醒（1）</div>
+        </aside>
+        <section class="chat">
+          <div class="chead"><b>整理下載資料夾</b><span>11/25（二）</span><span class="model">Claude · 我的設定</span></div>
+          <div class="msgs">
+            <div class="u">整理下載資料夾，把發票搬到「發票」資料夾</div>
+            <div class="tool"><span class="dot"></span>列出檔案<small>找到 37 個檔案</small></div>
+            <div class="card">
+              <span class="k">需要確認</span>
+              <b>搬移 4 個檔案到「發票」</b>
+              <p>發票_10月.pdf、發票_11月.pdf 等 4 個檔案</p>
+              <div class="acts"><button class="btn txt">拒絕</button><button class="btn">一律允許</button><button class="btn pri">允許</button></div>
+            </div>
+            <div class="a"><p>已經把 4 個發票檔案搬到「發票」，其他檔案依類型分成文件、圖片、壓縮檔。</p></div>
+            <div class="qb">順便列出最大的 5 個檔案</div>
+          </div>
+          <div class="composer">
+            <button class="att has" aria-label="附件（2 個）">2</button>
+            <input placeholder="輸入訊息…" aria-label="輸入訊息">
+            <button class="send" aria-label="送出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 懸浮球小面板 -->
+    <div class="float">
+      <div class="cap">懸浮球的小面板</div>
+      <div class="mini">
+        <div class="mh"><span class="avatar"></span>助理<span class="sp"></span>
+          <button class="ibtn" aria-label="新對話"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="u">明天早上 9 點提醒我開會</div>
+        <div class="a">好的，明天 09:00 會提醒你。</div>
+        <div class="u">今天台北會下雨嗎？</div>
+        <div class="typing"><i></i><i></i><i></i></div>
+      </div>
+      <div class="row">
+        <div class="composer">
+          <button class="att" aria-label="附件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
+          <input placeholder="輸入訊息…" aria-label="輸入訊息">
+        </div>
+        <div class="ball" aria-hidden="true"><div class="eyes"><i></i><i></i></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note on" data-v="apple"><b>A. Apple 風</b><ul><li>淺灰底、系統藍強調色</li><li>按鈕、輸入框用填色，沒有外框</li><li>卡片、視窗用陰影輪廓取代邊框；頂列毛玻璃</li><li>Mac 顯示蘋方，Windows 顯示微軟正黑體</li></ul></div>
+  </div>
+  <p class="fine">附註：懸浮球的動畫（例如彈跳）是 animations.html 定案的，不受風格影響；規範禁止彈跳動畫，只套用在介面元件上。</p>
+</div>
+<script>
+const root=document.documentElement;
+function bindSeg(id,attr){const seg=document.getElementById(id);seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  root.setAttribute(attr,b.dataset.v);seg.querySelectorAll('button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)});
+  if(attr==='data-style')document.querySelectorAll('.note').forEach(n=>n.classList.toggle('on',n.dataset.v===b.dataset.v))})}
+bindSeg('themeSeg','data-theme');
+if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)document.querySelector('#themeSeg button[data-v="dark"]').click();
+</script>
+</body>
+</html>

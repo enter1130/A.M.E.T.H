@@ -1,0 +1,49 @@
+{
+  "name": "spike-08-mastra-utility",
+  "private": true,
+  "version": "0.0.1",
+  "description": "第 0 階段技術驗證 #8：Mastra 在 Electron utilityProcess 執行",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "dev.projecta.spike08",
+    "productName": "spike08",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "agent.mjs",
+      "index.html",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@mastra/core": "^1.86.0",
+    "@mastra/libsql": "^1.32.0",
+    "@mastra/memory": "^1.41.3",
+    "ai": "^5.0.293",
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  }
+}

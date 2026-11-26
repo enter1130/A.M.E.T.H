@@ -1,0 +1,317 @@
+/* ======================================================================
+   projectA 共用樣式：Apple 風（zh-apple-ui-web）
+   基礎 token 與元件照 UI-01-整體視覺風格.html（2026-11-25 已確認）；
+   後面「補充元件」是 UI-01 沒有、其他 mockup 需要的元件，同樣照 zh-apple-ui-web。
+   ====================================================================== */
+:root{--ease:cubic-bezier(.16,1,.3,1);
+  --bg:#F5F5F7;--surface:#FFFFFF;--surface-2:#FAFAFC;--line:#D2D2D7;--line-soft:#E8E8ED;
+  --ink:#1D1D1F;--ink-2:#424245;--ink-3:#6E6E73;
+  --accent:#0071E3;--accent-hover:#0077ED;--accent-ink:#FFFFFF;--accent-soft:rgba(0,113,227,.1);
+  --fill:rgba(120,120,128,.12);--fill-2:rgba(120,120,128,.2);--focus:rgba(0,113,227,.45);
+  --card-shadow:0 0 0 .5px rgba(0,0,0,.06),0 1px 3px rgba(0,0,0,.05);
+  --win-shadow:0 0 0 .5px rgba(0,0,0,.08),0 12px 40px rgba(0,0,0,.12);
+  --pop-shadow:0 0 0 .5px rgba(0,0,0,.12),0 10px 30px rgba(0,0,0,.16);
+  --warn-bg:#FFF4E5;--warn-ink:#B25000;--info-bg:#E8F2FF;--info-ink:#0058B0;
+  --danger:#C4231B;--danger-soft:#FFEBEA;--ok:#248A3D;--ok-bg:#E9F7EC;
+  --group:rgba(120,120,128,.06);
+  --desk:#E3E5EA;
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif;
+  --mono:'SF Mono',ui-monospace,Menlo,Consolas,monospace;
+  --r-win:12px;--r-card:12px;--r-ctl:8px;--r-bubble:18px;--r-tail:6px}
+[data-theme="dark"]{
+  --bg:#111113;--surface:#1C1C1E;--surface-2:#232325;--line:#38383A;--line-soft:#2C2C2E;
+  --ink:#F5F5F7;--ink-2:#D1D1D6;--ink-3:#98989D;
+  --accent:#0A84FF;--accent-hover:#409CFF;--accent-soft:rgba(10,132,255,.2);
+  --fill:rgba(120,120,128,.24);--fill-2:rgba(120,120,128,.34);--focus:rgba(10,132,255,.55);
+  --card-shadow:0 0 0 .5px rgba(255,255,255,.1);--win-shadow:0 0 0 .5px rgba(255,255,255,.12),0 12px 40px rgba(0,0,0,.5);
+  --pop-shadow:0 0 0 .5px rgba(255,255,255,.14),0 10px 30px rgba(0,0,0,.5);
+  --warn-bg:rgba(255,159,10,.16);--warn-ink:#FFB340;--info-bg:rgba(10,132,255,.18);--info-ink:#64B5FF;
+  --danger:#FF8A82;--danger-soft:rgba(255,69,58,.18);--ok:#30D158;--ok-bg:rgba(48,209,88,.16);
+  --group:rgba(120,120,128,.12);--desk:#0B0B0C}
+
+/* ---------- 頁面（照 UI-01） ---------- */
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--sans);-webkit-font-smoothing:antialiased;letter-spacing:-.003em;padding:24px clamp(16px,2vw,28px) 56px;transition:background .2s var(--ease),color .2s var(--ease)}
+.page{max-width:1180px;margin:0 auto}
+h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0 0 4px}
+h2{font-size:18px;font-weight:600;margin:28px 0 8px}
+.sub{color:var(--ink-3);font-size:13px;margin:0 0 16px;max-width:900px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+.bar .lab{font-size:12px;color:var(--ink-3)}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px;gap:2px}
+.seg button{height:28px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--ink-2);font:500 13px var(--sans);cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease)}
+.seg button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+[data-theme="dark"] .seg button.on{background:var(--fill-2)}
+.desk{position:relative;background:var(--desk);border-radius:16px;padding:22px;transition:background .2s var(--ease)}
+.fine{font-size:12px;color:var(--ink-3);margin-top:12px}
+button{font-family:var(--sans)}
+button:focus{outline:0}
+button:focus-visible{box-shadow:0 0 0 3px var(--focus)}
+
+/* ---------- 主視窗（照 UI-01） ---------- */
+.win{position:relative;background:var(--surface);border-radius:var(--r-win);box-shadow:var(--win-shadow);display:flex;flex-direction:column;height:580px}
+.top{position:relative;z-index:3;height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:.5px solid var(--line);background:color-mix(in srgb,var(--surface) 78%,transparent);backdrop-filter:saturate(180%) blur(20px);border-radius:var(--r-win) var(--r-win) 0 0}
+.top .ttl{font-size:15px;font-weight:600}
+.top .sp{flex:1}
+.ibtn{width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;transition:background .15s var(--ease)}
+.ibtn:hover{background:var(--fill-2)}
+.ibtn svg{width:18px;height:18px}
+.body{flex:1;display:flex;min-height:0}
+.side{width:230px;flex:none;background:var(--surface-2);border-right:.5px solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:10px;border-radius:0 0 0 var(--r-win)}
+.search{height:32px;border-radius:var(--r-ctl);background:var(--fill);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--ink-3);font-size:13px}
+.search svg{width:15px;height:15px}
+.newbtn{height:32px;border-radius:var(--r-ctl);border:0;background:var(--accent-fill,var(--accent));color:var(--accent-ink);font:600 13px var(--sans);display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:background .15s var(--ease),transform .1s}
+.newbtn:hover{background:var(--accent-hover)}.newbtn:active{transform:scale(.98)}
+.newbtn svg{width:15px;height:15px}
+.grp{font-size:11px;font-weight:600;color:var(--ink-3);padding:4px 8px 0}
+.th{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-radius:var(--r-ctl);cursor:pointer;transition:background .15s var(--ease)}
+.th b{font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th small{font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th:hover{background:var(--fill)}
+.th.cur{background:var(--accent-soft)}
+.foot{margin-top:auto;display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;font:13px var(--sans);color:var(--ink-2);border:0;border-radius:var(--r-ctl);background:transparent;cursor:pointer;text-align:left;transition:background .15s var(--ease)}
+.foot:hover,.foot.on{background:var(--fill)}
+.foot svg{width:16px;height:16px}
+.foot + .foot{margin-top:0}
+
+.chat{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--surface);border-radius:0 0 var(--r-win) 0}
+.chead{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:.5px solid var(--line-soft);font-size:13px;color:var(--ink-3)}
+.chead b{color:var(--ink);font-weight:600;font-size:14px}
+.chead .model{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--fill);color:var(--ink-2)}
+.msgs{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.u{align-self:flex-end;max-width:72%;background:var(--accent-fill,var(--accent));color:var(--accent-ink);padding:8px 13px;border-radius:var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble);font-size:14px}
+.a{align-self:flex-start;max-width:80%;font-size:14px;color:var(--ink);line-height:1.6}
+.a p{margin:0 0 6px}
+.card{align-self:flex-start;width:min(440px,92%);background:var(--surface);border-radius:var(--r-card);box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.06);padding:12px 14px}
+[data-theme="dark"] .card{box-shadow:var(--card-shadow)}
+.card .k{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn-ink);font-size:11px;font-weight:600;margin-bottom:6px}
+.card .k.info{background:var(--info-bg);color:var(--info-ink)}
+.card b{display:block;font-size:14px;font-weight:600;margin-bottom:2px}
+.card p{margin:0 0 10px;font-size:12.5px;color:var(--ink-3)}
+.acts{display:flex;justify-content:flex-end;gap:6px}
+.acts .btn.txt{margin-right:auto;color:var(--danger)}
+.acts .btn.txt:hover{background:var(--danger-soft)}
+.btn{height:30px;padding:0 12px;border-radius:var(--r-ctl);border:0;background:var(--fill);color:var(--ink);font:500 13px var(--sans);cursor:pointer;transition:background .15s var(--ease),transform .1s}
+.btn:hover{background:var(--fill-2)}.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--accent-fill,var(--accent));color:var(--accent-ink);font-weight:600}
+.btn.pri:hover{background:var(--accent-hover)}
+.btn.txt{background:transparent;color:var(--accent)}
+.typing{align-self:flex-start;display:flex;gap:4px;padding:4px 0}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--ink-3);animation:td .9s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes td{0%,60%,100%{opacity:.4;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+.composer{margin:0 20px 12px;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 8px;border-radius:24px;background:var(--fill);transition:box-shadow .15s var(--ease)}
+.composer:focus-within{box-shadow:0 0 0 3px var(--focus)}
+.composer input{flex:1;min-width:0;height:44px;border:0;background:transparent;color:var(--ink);font:14px var(--sans);outline:0}
+.composer input::placeholder{color:var(--ink-3)}
+.att{position:relative;width:34px;height:34px;flex:none;border-radius:50%;border:0;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer;transition:background .15s var(--ease)}
+.att:hover{background:var(--fill-2)}
+.att svg{width:18px;height:18px}
+.send{width:34px;height:34px;flex:none;border-radius:50%;border:0;background:var(--accent-fill,var(--accent));color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
+.send svg{width:16px;height:16px}
+
+/* ======================================================================
+   補充元件（UI-01 沒有；照 zh-apple-ui-web 與 macOS 的做法）
+   ====================================================================== */
+
+/* 頂列的下拉按鈕（macOS 工具列的 pull-down）：個人檔案用 */
+.pull{position:relative}
+.pull>button{height:30px;display:flex;align-items:center;gap:7px;padding:0 6px 0 4px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 13px var(--sans);cursor:pointer;transition:background .15s var(--ease)}
+.pull>button:hover,.pull>button.open{background:var(--fill)}
+.pull>button .chev{width:12px;height:12px;color:var(--ink-3)}
+.av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 11px var(--sans);flex:none}
+/* 選單（macOS menu）：滑過時強調色底白字；勾選放在左邊 */
+.menu{position:absolute;top:36px;right:0;min-width:220px;padding:5px;border-radius:10px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(180%) blur(20px);box-shadow:var(--pop-shadow);opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity .15s var(--ease),transform .2s var(--ease);z-index:10}
+.menu.on{opacity:1;transform:none;pointer-events:auto}
+.mi{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px 0 6px;border-radius:6px;font-size:13px;color:var(--ink);cursor:pointer}
+.mi .ck{width:14px;height:14px;flex:none;color:var(--ink)}
+.mi .ck.no{visibility:hidden}
+.mi small{margin-left:auto;color:var(--ink-3);font-size:12px}
+.mi:hover{background:var(--accent-fill,var(--accent));color:#fff}
+.mi:hover small,.mi:hover .ck{color:#fff}
+.menu .msep{height:.5px;background:var(--line);margin:5px 8px}
+
+/* 設定頁（macOS 系統設定）：左邊分類（彩色圖示方塊）、右邊分組清單 */
+.settings{display:none;flex:1;min-height:0}
+.win.set .settings{display:flex}.win.set .body{display:none}
+.scat{width:230px;flex:none;background:var(--surface-2);border-right:.5px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:2px;border-radius:0 0 0 var(--r-win)}
+.scat .hd{font-size:11px;font-weight:600;color:var(--ink-3);padding:8px 8px 4px}
+.scat .item{display:flex;align-items:center;gap:9px;height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:13px var(--sans);text-align:left;cursor:pointer}
+.scat .item:hover{background:var(--fill)}
+.scat .item.on{background:var(--accent-fill,var(--accent));color:#fff}
+/* 分類圖示：單色線條，跟文字同色 */
+.scat .item svg{width:16px;height:16px;flex:none;color:var(--ink-2)}
+.scat .item.on svg{color:#fff}
+.scat .sep{height:.5px;background:var(--line);margin:8px 8px}
+/* 帳號卡：目前的個人檔案（跟右上角按鈕同一個頭像、名稱、類型） */
+.scat .acct{height:auto;padding:8px;gap:10px;margin-bottom:6px}
+.scat .acct .av{width:36px;height:36px;font-size:16px}
+.scat .acct.on .av{box-shadow:0 0 0 2px #fff}
+.scat .acct .who{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.scat .acct .who b{font-weight:600;font-size:13px}
+.scat .acct .who small{font-size:11.5px;color:var(--ink-3)}
+.scat .acct.on .who small{color:rgba(255,255,255,.85)}
+/* 個人檔案頁頂端：頭像靠左，名稱和類型在右邊，放在同一張卡片裡 */
+.gr.phead{gap:12px;padding:12px 14px}
+.phead .av{width:44px;height:44px;font-size:19px}
+.phead b{display:block;font-size:15px;font-weight:600}
+.phead small{font-size:12px;color:var(--ink-3)}
+.scon{flex:1;overflow:auto;padding:14px 28px 28px;border-radius:0 0 var(--r-win) 0}
+.back{display:inline-flex;align-items:center;gap:2px;height:28px;margin:0 0 6px -8px;padding:0 8px 0 2px;border:0;border-radius:7px;background:transparent;color:var(--accent);font:400 14px var(--sans);cursor:pointer}
+.back:hover{background:var(--accent-soft)}.back:active{opacity:.6}
+.back svg{width:18px;height:18px}
+.scon h3{font-size:20px;font-weight:700;margin:0 0 2px;letter-spacing:-.01em}
+.scon .group + .group{margin-top:12px}
+.scon .hint{font-size:12px;color:var(--ink-3);margin:0 0 16px}
+.gtitle{font-size:12px;font-weight:600;color:var(--ink-3);margin:18px 4px 6px}
+.group{background:var(--group);border-radius:10px;overflow:hidden}
+.gr{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 14px;font-size:13px}
+.gr + .gr{border-top:.5px solid var(--line-soft)}
+.gr .lbl{flex:1;min-width:0}
+.gr .lbl small{display:block;color:var(--ink-3);font-size:11.5px}
+.gr .val{color:var(--ink-3)}
+.gr .chev{width:13px;height:13px;color:var(--ink-3)}
+.gr input[type=text]{height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;outline:0;width:180px}
+.gr input[type=text]:focus{box-shadow:0 0 0 3px var(--focus)}
+.gr.link{color:var(--accent);cursor:pointer}
+.gr.danger{color:var(--danger);cursor:pointer}
+/* 單列動作（移除、取消）：放在該列右邊，紅字 */
+.gr .act{border:0;background:transparent;color:var(--danger);font:13px var(--sans);padding:4px 6px;margin-right:-6px;border-radius:6px;cursor:pointer}
+.gr .act:hover{background:var(--fill)}
+/* 開關（Apple 系統綠） */
+.switch{position:relative;width:38px;height:22px;border-radius:999px;background:var(--fill-2);border:0;cursor:pointer;transition:background .2s var(--ease);flex:none}
+.switch::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s var(--ease)}
+.switch.on{background:#34C759}.switch.on::after{transform:translateX(16px)}
+/* 顏色選擇 */
+.swatches{display:flex;gap:9px}
+.swatches button{width:20px;height:20px;border-radius:50%;border:0;cursor:pointer;position:relative}
+.swatches button.on::after{content:"";position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 2px var(--ink-3)}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- 工具步驟卡片（10 §2：照順序穿插、時間軸、可展開、可收合） ---------- */
+.steps{align-self:stretch;max-width:560px;background:var(--surface);border-radius:var(--r-card);box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.05);overflow:hidden}
+[data-theme="dark"] .steps{box-shadow:var(--card-shadow)}
+.steps .sh{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;cursor:pointer;font-size:13px;color:var(--ink-2);user-select:none;transition:background .15s var(--ease)}
+.steps .sh:hover{background:var(--fill)}
+.steps .sh .chev{width:13px;height:13px;color:var(--ink-3);transition:transform .2s var(--ease)}
+.steps.open .sh .chev{transform:rotate(90deg)}
+.steps .sh b{font-weight:600;color:var(--ink)}
+.steps .sh .sp{flex:1}.steps .sh small{color:var(--ink-3);font-size:12px;font-variant-numeric:tabular-nums}
+.steps .sl{display:none;padding:0 12px 10px;border-top:.5px solid var(--line-soft)}
+.steps.open .sl{display:block}
+.st{position:relative;padding:8px 0 4px 28px}
+.st::before{content:"";position:absolute;left:9px;top:27px;bottom:-4px;width:.5px;background:var(--line)}
+.st:last-child::before{display:none}
+.st .ic{position:absolute;left:0;top:8px;width:19px;height:19px;display:grid;place-items:center;background:var(--surface)}
+.st .ic svg{width:19px;height:19px}
+.st .row{display:flex;align-items:baseline;gap:8px;cursor:pointer}
+.st .nm{font-size:13px;font-weight:500;color:var(--ink)}
+.st .ds{font-size:12px;color:var(--ink-3);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .tm{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.st .src{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:5px;background:var(--fill);color:var(--ink-2);font-size:10.5px;font-weight:500}
+.st .res{display:none;margin-top:6px;background:var(--group);border-radius:8px;padding:8px 10px;font:12px/1.6 var(--mono);color:var(--ink-2);white-space:pre-wrap;max-height:120px;overflow:auto}
+.st.show .res{display:block}
+.st .res .cut{display:block;margin-top:6px;font-family:var(--sans);color:var(--ink-3);font-size:11.5px}
+.st .note{font-size:12px;color:var(--ink-3);margin-top:2px}
+.st .card{margin-top:8px;width:100%}
+.spin{width:15px;height:15px;border-radius:50%;border:2px solid var(--fill-2);border-top-color:var(--ink-3);animation:sp .9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* 回覆後的結果：次要小字，寫在那一步下方，不加底色 */
+.result{display:block;margin-top:2px;font-size:12px;color:var(--ink-3)}
+.result.no{color:var(--danger)}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.field label{font-size:12px;color:var(--ink-3)}
+.field input{height:32px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:14px var(--sans);padding:0 10px;outline:0}
+.field input:focus{box-shadow:0 0 0 3px var(--focus)}
+.list{margin:0 0 10px;padding:6px 10px;background:var(--group);border-radius:8px;font-size:12.5px;color:var(--ink-2);list-style:none}
+.list li{padding:2px 0;display:flex;gap:6px}.list li span{margin-left:auto;color:var(--ink-3)}
+.fade-in{animation:fi .2s var(--ease)}
+@keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* 確認對話框（只用在必須中斷的確認，例如刪除） */
+.alert-bg{position:absolute;inset:0;background:rgba(0,0,0,.22);border-radius:var(--r-win);display:none;place-items:center;z-index:30}
+.alert-bg.on{display:grid;animation:fadeIn .15s var(--ease)}
+.alert{width:300px;background:var(--surface);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.25),0 0 0 .5px rgba(0,0,0,.08);padding:18px 18px 14px;text-align:center}
+.alert b{display:block;font-size:15px;font-weight:600;margin-bottom:6px}
+.alert p{font-size:12.5px;color:var(--ink-2);margin:0 0 16px;line-height:1.5}
+.alert .row{display:flex;gap:8px}
+.alert .row button{flex:1;height:30px;border:0;border-radius:8px;font:500 13px var(--sans);cursor:pointer;background:var(--fill);color:var(--ink)}
+.alert .row button:hover{background:var(--fill-2)}
+.alert .row .del{background:#C4231B;color:#fff;font-weight:600}
+.alert .row .del:hover{background:#A81D16}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.gr.danger.off{color:var(--ink-3);cursor:default}
+.gr .lbl small.err{color:var(--danger)}
+[data-theme="dark"] .alert{background:#2C2C2E}
+[data-theme="dark"] .alert-bg{background:rgba(0,0,0,.45)}
+/* 設定頁：清單列、文字按鈕、下拉選單、勾選、測試結果、新增表單按鈕 */
+.gr.row{cursor:pointer}
+.gr.row:hover{background:var(--fill)}
+.gr .ck{width:14px;height:14px;flex:none;color:var(--accent)}
+.gr .ck.no{visibility:hidden}
+.gr .sp{flex:1}
+.lnk{border:0;background:transparent;color:var(--accent);font:13px var(--sans);padding:4px 6px;margin:0 -6px;border-radius:6px;cursor:pointer}
+.lnk:hover{background:var(--fill)}
+.gr select{height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 6px;width:196px;outline:0}
+.gr select:focus,.gr input[type=password]:focus{box-shadow:0 0 0 3px var(--focus)}
+.gr input[type=password]{height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;outline:0;width:180px}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.chk input{accent-color:var(--accent-fill,var(--accent))}
+.okt{color:var(--ok);font-size:13px}
+.badt{color:var(--danger);font-size:13px}
+.frm{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.btn.sm{height:26px;padding:0 10px;font-size:12px;flex:none}
+.gr .lbl small.okt{color:var(--ok)}
+/* 模型能力卡片 */
+.gr.cap svg{width:16px;height:16px;flex:none;color:var(--ink-2)}
+.gr .yes{color:var(--ok);font-size:13px}
+.gr .yes,.gr .no{display:grid;place-items:center}
+.gr .yes{color:var(--ok)}
+.gr .no{color:var(--ink-3)}
+.gr svg.capi{width:16px;height:16px;color:inherit}
+.switch.dis{opacity:.4;cursor:default}
+.gr small.ferr{display:block;color:var(--danger);font-size:11.5px;margin-top:2px}
+/* 模擬系統的「選擇資料夾」視窗（mockup 用） */
+.picker{width:440px;background:var(--surface);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.1);overflow:hidden;font-size:13px}
+[data-theme="dark"] .picker{background:#2C2C2E}
+.pk-hd{display:flex;align-items:baseline;gap:8px;padding:12px 16px 8px}
+.pk-hd b{font-size:14px;font-weight:600}
+.pk-note{font-size:11px;color:var(--ink-3)}
+.pk-addr{display:flex;align-items:center;gap:8px;padding:0 16px 10px}
+.pk-addr span{color:var(--ink-3);flex:none}
+.pk-addr input{flex:1;height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;outline:0}
+.pk-addr input:focus{box-shadow:0 0 0 3px var(--focus)}
+.pk-list{border-top:.5px solid var(--line);border-bottom:.5px solid var(--line);max-height:190px;overflow:auto;padding:4px 0}
+.pk-row{display:flex;align-items:center;gap:8px;height:30px;padding:0 16px;cursor:default}
+.pk-row svg{width:15px;height:15px;color:var(--ink-2);flex:none}
+.pk-row:hover{background:var(--fill)}
+.pk-row.on{background:var(--accent-fill,var(--accent));color:#fff}.pk-row.on svg{color:#fff}
+.pk-ft{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px}
+/* MCP 編輯頁 */
+.gr input.wide{width:320px}
+.gr input.kname{width:120px;margin-right:6px}
+.warn{background:var(--warn-bg,#FFF4E5);color:var(--warn-ink,#B25000);border-radius:10px;padding:10px 14px;font-size:12.5px;margin-bottom:12px}
+[data-theme="dark"] .warn{background:rgba(255,159,10,.16);color:#FFB340}
+/* MCP v2：貼上 JSON、工具權限 */
+.segrow{margin:0 0 12px}
+.seg.sm button{height:24px;font-size:12px;padding:0 10px}
+.gr.col{flex-direction:column;align-items:stretch;gap:6px;padding:10px 14px}
+.gr.col small{color:var(--ink-3);font-size:11.5px}
+.gr textarea{width:100%;box-sizing:border-box;min-height:150px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:12px/1.5 var(--mono);padding:8px 10px;outline:0;resize:vertical}
+.gr textarea:focus{box-shadow:0 0 0 3px var(--focus)}
+.gr.tool .lbl{padding-left:2px}
+.gr.col small.ferr{color:var(--danger)}
+.gnote{font-size:12px;color:var(--ink-3);margin:10px 4px 0}
+/* 長期記憶 */
+.gr.memtxt{white-space:pre-wrap;line-height:1.7;padding:10px 14px;display:block}
+.gr textarea.memta{min-height:170px;font:13px/1.7 var(--sans)}
+.gnote.okt{color:var(--ok)}
+.gr .lbl small .badt{font-size:11.5px}
+/* 一般：步數上限的加減按鈕（Apple stepper） */
+.stepper{display:flex;align-items:center;gap:0;background:var(--fill);border-radius:8px;overflow:hidden}
+.stepper button{width:30px;height:28px;border:0;background:transparent;color:var(--ink);font:500 15px var(--sans);cursor:pointer}
+.stepper button:hover:not(:disabled){background:var(--fill-2)}
+.stepper button:disabled{color:var(--ink-3);opacity:.5;cursor:default}
+.stepper span{min-width:34px;text-align:center;font:600 13px var(--sans);font-variant-numeric:tabular-nums}
+/* 捲軸：用標準 CSS 把原生捲軸變細、變淡（不是自製捲軸）；macOS 本來就是自動隱藏的細捲軸 */
+*{scrollbar-width:thin;scrollbar-color:var(--fill-2) transparent}

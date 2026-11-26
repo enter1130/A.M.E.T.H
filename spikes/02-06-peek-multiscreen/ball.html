@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;overflow:hidden;width:100%;height:100%}
+/* 球：測試時用綠色，方便從螢幕截圖判斷是不是在最上層 */
+#b{position:absolute;left:110px;top:110px;width:80px;height:80px;border-radius:50%;background:#20c060;box-shadow:0 4px 10px rgba(0,0,0,.25)}
+#b.drag{outline:4px solid #ffcc00}
+/* 模擬小面板的輸入欄（展開時才需要打字） */
+#in{position:absolute;left:10px;top:10px;width:200px;height:24px;display:none}
+body.panel #in{display:block}
+</style></head>
+<body>
+<div id="b"></div>
+<input id="in" placeholder="小面板輸入欄">
+<script>
+const { ipcRenderer, webUtils } = require('electron');
+const b = document.getElementById('b'), inp = document.getElementById('in');
+// 只有圓形範圍算「球」，四個角落是透明的
+const inCircle = (x, y) => { const r = b.getBoundingClientRect(); const cx = r.left + 40, cy = r.top + 40; return (x - cx) ** 2 + (y - cy) ** 2 <= 40 * 40; };
+let hov = false;
+window.addEventListener('mousemove', (e) => { const h = inCircle(e.clientX, e.clientY) || document.body.classList.contains('panel'); if (h !== hov) { hov = h; ipcRenderer.send('hover', h); } });
+b.addEventListener('click', () => ipcRenderer.send('ev', { t: 'ball-click' }));
+for (const t of ['dragenter', 'dragover', 'dragleave', 'drop']) {
+  window.addEventListener(t, (e) => {
+    e.preventDefault();
+    const inC = inCircle(e.clientX, e.clientY);
+    // 拖曳經過時也依游標在不在圓形裡切換點穿；離開球（或放開）就恢復點穿，不會把旁邊的拖放攔下來
+    const h = (t === 'dragenter' || t === 'dragover') && inC;
+    if (h !== hov) { hov = h; ipcRenderer.send('hover', h); }
+    b.classList.toggle('drag', (t === 'dragenter' || t === 'dragover') && inC);
+    const files = t === 'drop' ? [...e.dataTransfer.files].map((f) => webUtils.getPathForFile(f)) : undefined;
+    ipcRenderer.send('ev', { t, inC, files });
+  });
+}
+inp.addEventListener('input', () => ipcRenderer.send('ev', { t: 'input', v: inp.value }));
+ipcRenderer.on('panel', (_e, on) => { document.body.classList.toggle('panel', on); if (on) { inp.value = ''; inp.focus(); } });
+</script>
+</body></html>

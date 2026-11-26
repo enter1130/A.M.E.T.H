@@ -1,0 +1,14 @@
+{
+  "name": "spike-07-animation-perf",
+  "private": true,
+  "version": "0.0.1",
+  "description": "第 0 階段技術驗證 #7：懸浮球動畫和排隊氣泡在透明置頂視窗裡的效能和正確性",
+  "main": "main.js",
+  "scripts": {
+    "build": "node build.js",
+    "selftest": "node build.js && electron . --selftest"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}

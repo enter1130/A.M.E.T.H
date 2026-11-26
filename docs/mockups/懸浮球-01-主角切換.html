@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：懸浮球和主視窗的關係（主角切換）</title>
+<style>
+/* 配色、球、膠囊、面板、選單沿用 animations.html */
+:root{
+  --bg:#f3f4f6; --surface:#fff; --line:#e3e5ea; --text:#1b1d22; --muted:#696e7d; --accent:#0f6cbd; --accent-soft:#e5f1fb;
+  --stage:#dfe5ee; --desk:#cfd8e3;
+  --body:#f6f7f9; --feature:#23262f;
+  --depth:.35; --hi:calc(var(--depth)*60%); --lo:calc(var(--depth)*16%);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#0f1115;--surface:#1a1d23;--line:#2e323b;--text:#e8eaef;--muted:#9aa0ad;--accent:#479ef5;--accent-soft:#15314d;--stage:#2a303b;--desk:#232934}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif;padding:24px 16px 64px}
+.page{max-width:1080px;margin:0 auto}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+h2{font-size:15px;margin:28px 0 8px}
+
+/* ---------- 控制列 ---------- */
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ctrl button{height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.ctrl button:hover{border-color:var(--accent)}
+.ctrl button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.ctrl button:disabled{opacity:.4;cursor:default}
+
+/* ---------- 狀態列 ---------- */
+.status{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13px}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.status .what{color:var(--muted)}
+
+/* ---------- 模擬螢幕 ---------- */
+.screen{position:relative;height:460px;border-radius:12px;background:var(--desk);overflow:hidden;border:1px solid var(--line);user-select:none}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:32px;background:var(--surface);border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;color:var(--muted);z-index:1}
+.taskbar .tb-app{height:22px;padding:0 10px;border-radius:6px;border:1px solid var(--line);display:none;align-items:center;gap:6px;color:var(--text);cursor:pointer}
+.taskbar .tb-app.on{display:inline-flex}
+.taskbar .tb-app i,.taskbar .tray i{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,var(--body) 50%,color-mix(in srgb,var(--body),#000 16%) 100%);box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.taskbar .tray{margin-left:auto;display:flex;align-items:center;gap:6px}
+
+/* ---------- 主視窗 ---------- */
+.mainwin{position:absolute;left:5%;top:18px;width:64%;height:370px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;opacity:0;transform:scale(.96);pointer-events:none;transition:opacity .18s,transform .18s;z-index:2}
+.mainwin.on{opacity:1;transform:none;pointer-events:auto}
+.mw-title{height:32px;display:flex;align-items:center;gap:8px;padding:0 6px 0 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:600}
+.mw-title .sp{flex:1}
+.mw-title button{width:28px;height:22px;border:0;border-radius:6px;background:none;color:var(--text);font:inherit;cursor:pointer}
+.mw-title button:hover{background:var(--line)}
+.mw-body{flex:1;display:flex;min-height:0}
+.mw-side{width:150px;border-right:1px solid var(--line);padding:8px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.mw-side b{font-size:11px;color:var(--muted);font-weight:600;margin:4px 6px}
+.mw-side span{padding:5px 8px;border-radius:7px}
+.mw-side span.cur{background:var(--accent-soft)}
+.mw-side .gear{margin-top:auto;color:var(--muted)}
+.mw-chat{flex:1;display:flex;flex-direction:column;padding:10px 14px;gap:8px;font-size:12px}
+.mw-chat .msgs{flex:1;display:flex;flex-direction:column;gap:6px;justify-content:flex-end}
+.mw-chat .inp{height:34px;border-radius:10px;border:1px solid var(--line);display:flex;align-items:center;padding:0 12px;color:var(--muted)}
+
+/* ---------- 懸浮球（.mb 沿用 animations.html） ---------- */
+.ballwrap{position:absolute;width:48px;height:48px;z-index:4;transition:left .45s cubic-bezier(.34,1.56,.64,1),top .45s cubic-bezier(.34,1.56,.64,1),transform .35s ease;cursor:pointer}
+.ballwrap.dragging{transition:none;cursor:grabbing}
+.mb{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--body),#fff var(--hi)) 0,var(--body) 50%,color-mix(in srgb,var(--body),#000 var(--lo)) 100%);box-shadow:0 0 0 1px rgba(0,0,0,.08),0 6px 8px -4px rgba(0,0,0,calc(var(--depth)*.4));transform-origin:50% 100%}
+.eyeset{display:flex;justify-content:center;align-items:center;gap:9px;transition:transform .3s}
+.eyes i{display:block;width:7px;height:13px;border-radius:4px;background:var(--feature);position:relative;animation:blink 5s infinite}
+.eyes i::after{content:"";position:absolute;left:1.5px;top:2px;width:2.5px;height:3px;border-radius:50%;background:rgba(255,255,255,.9)}
+@keyframes blink{0%,44%,47%,88%,91%,100%{transform:scaleY(1)}45.5%,89.5%{transform:scaleY(.08)}}
+@keyframes sq{0%{transform:scale(1)}30%{transform:scale(1.12,.86)}100%{transform:scale(1)}}
+.mb.squash{animation:sq .45s cubic-bezier(.3,1.5,.5,1)}
+/* 偷看：右邊緣，露出約 45%，往內斜 24°；探頭時多露一點、斜 32°（參考 animations.html 定案 A） */
+.ballwrap.peek-r{transform:rotate(-24deg)}
+.ballwrap.peek-l{transform:rotate(24deg)}
+.ballwrap.peek-r .mb{animation:peekR 4s ease-in-out infinite}
+.ballwrap.peek-l .mb{animation:peekL 4s ease-in-out infinite}
+@keyframes peekR{0%,40%,70%,100%{transform:none}50%,60%{transform:translateX(-12px) rotate(-8deg)}}
+@keyframes peekL{0%,40%,70%,100%{transform:none}50%,60%{transform:translateX(12px) rotate(8deg)}}
+.ballwrap.peek-r .eyeset{transform:translateX(-5px) scaleX(.88)}
+.ballwrap.peek-l .eyeset{transform:translateX(5px) scaleX(.88)}
+
+/* ---------- 對話面板＋膠囊（沿用 animations.html 的 dk-b） ---------- */
+.dock{position:absolute;right:24px;bottom:4px;width:280px;display:flex;flex-direction:column;gap:6px;align-items:stretch;pointer-events:none}
+.dock.down{bottom:auto;top:4px;flex-direction:column-reverse}
+.dock.on{pointer-events:auto}
+.pill{height:40px;border-radius:999px;background:var(--surface);border:1.5px solid var(--accent);display:flex;align-items:center;padding:0 32px 0 14px;font-size:12px;color:var(--muted);
+  transform:scaleX(.15);transform-origin:right center;opacity:0;transition:transform .2s ease-in,opacity .12s .08s}
+.dock.on .pill{transform:none;opacity:1;transition:transform .55s cubic-bezier(.34,1.56,.64,1),opacity .08s}
+.pill span{opacity:0;transition:opacity .1s}.dock.on .pill span{opacity:1;transition:opacity .2s .3s}
+.pnl{display:flex;flex-direction:column;gap:6px;margin-right:24px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 20px rgba(0,0,0,.18),0 2px 5px rgba(0,0,0,.1);padding:8px 10px;
+  opacity:0;transform:scale(.9);transform-origin:bottom right;transition:opacity .1s,transform .1s}
+.dock.down .pnl{transform-origin:top right}
+.dock.on .pnl{opacity:1;transform:none;transition:opacity .2s .3s,transform .45s .3s cubic-bezier(.34,1.56,.64,1)}
+.phd{display:flex;align-items:center;gap:6px;padding:0 0 6px;border-bottom:1px solid var(--line);font-size:11px;font-weight:600}
+.phd i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#f6f7f9 50%,#d6d8dc 100%);flex:none}
+.phd .sp{flex:1}.phd small{font-weight:400;color:var(--accent);cursor:pointer}
+.bb{align-self:flex-start;max-width:85%;font-size:12px;padding:3px 2px}
+.bb.me{align-self:flex-end;background:var(--accent);color:#fff;border-radius:14px 14px 6px 14px;padding:5px 10px}
+.mw-chat .bb:not(.me){background:var(--bg);border-radius:14px 14px 14px 6px;padding:5px 10px}
+
+/* ---------- 右鍵選單（沿用 animations.html） ---------- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+.menu{position:absolute;right:30px;bottom:40px;width:150px;padding:4px;transform-origin:100% 100%;opacity:0;transform:scale(.5);pointer-events:none;transition:opacity .12s,transform .12s}
+.menu.down{bottom:auto;top:40px;transform-origin:100% 0}
+.menu.on{opacity:1;transform:none;pointer-events:auto;transition:opacity .15s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+.row-i{padding:5px 8px;border-radius:8px;cursor:pointer}
+.row-i:hover{background:var(--accent-soft)}
+.row-i.dim{color:var(--muted);cursor:default}.row-i.dim:hover{background:none}
+
+/* ---------- 說明 ---------- */
+.steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px}
+.step b{display:block;margin-bottom:2px}
+.step small{color:var(--muted);font-size:12px}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Mockup：懸浮球和主視窗的關係（主角切換）</h1>
+  <p class="sub">【已確認 2026-11-25】對應 提案-懸浮球 已確認 §1。主視窗關著時，懸浮球是主角（小視窗）；打開主視窗時，主視窗是主角，球躲到螢幕邊緣偷看。外觀和動畫參考 animations.html；這裡只示範「切換的流程」，正式實作時動畫參數照 animations.html 定案的數值。</p>
+
+  <div class="ctrl">
+    <button class="pri" id="bAuto">▶ 自動示範</button>
+    <button id="bBall">點懸浮球</button>
+    <button id="bMenu">在球上按右鍵</button>
+    <button id="bOpen">開啟主頁面</button>
+    <button id="bClose">關閉主視窗</button>
+    <button id="bMin">主視窗縮到工作列</button>
+    <button id="bReset">重來</button>
+  </div>
+
+  <div class="status"><span class="tag" id="who">主角：懸浮球（小視窗）</span><span class="what" id="what">平常的樣子：主視窗關著，桌面上只有懸浮球。可以直接點球、在球上按右鍵，或拖曳球。</span></div>
+
+  <div class="screen" id="screen">
+    <!-- 主視窗 -->
+    <div class="mainwin" id="mainwin">
+      <div class="mw-title">projectA<span class="sp"></span><button id="mwMin" title="縮到工作列">－</button><button id="mwClose" title="關閉">✕</button></div>
+      <div class="mw-body">
+        <div class="mw-side">
+          <b>對話紀錄</b>
+          <span class="cur">整理發票</span>
+          <span>旅遊規劃</span>
+          <span>週報草稿</span>
+          <span class="gear">⚙ 設定</span>
+        </div>
+        <div class="mw-chat">
+          <div class="msgs">
+            <div class="bb me">整理上個月的發票</div>
+            <div class="bb">好，找到 4 個檔案，要搬到哪個資料夾？</div>
+          </div>
+          <div class="inp">輸入訊息…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 懸浮球 -->
+    <div class="ballwrap" id="ball">
+      <div class="dock" id="dock">
+        <div class="pnl">
+          <div class="phd"><i></i>助理<span class="sp"></span><small id="toMain">在主視窗開啟</small></div>
+          <div class="bb">嗨，要我幫你做什麼？</div>
+          <div class="bb me">明天早上 9 點提醒我開會</div>
+          <div class="bb">好的，明天 9:00 會提醒你。</div>
+        </div>
+        <div class="pill"><span>輸入訊息…（Esc 收起）</span></div>
+      </div>
+      <div class="card menu" id="menu">
+        <div class="row-i" id="mOpen">開啟主頁面</div>
+        <div class="row-i dim">設定</div>
+        <div class="row-i dim">結束</div>
+      </div>
+      <div class="mb" id="mb"><div class="eyeset eyes"><i></i><i></i></div></div>
+    </div>
+
+    <div class="taskbar">
+      <span class="tb-app" id="tbApp"><i></i>projectA</span>
+      <span class="tray"><i></i>系統匣</span>
+    </div>
+  </div>
+  <p class="note">可以直接操作：點球 = 展開 / 收起小對話面板；在球上按右鍵 = 選單；拖曳球 = 換位置（放開後停在原地）；主視窗右上角 ✕ 關閉、－ 縮到工作列；工作列的 projectA 可以把縮小的主視窗叫回來。選單裡灰色的項目是示意，內容之後再討論。</p>
+
+  <h2>流程</h2>
+  <div class="steps">
+    <div class="step"><b>① 主視窗關著：球是主角</b><small>桌面上只有懸浮球。點球展開小對話面板，可以快速問答；再點一次或按 Esc 收起。</small></div>
+    <div class="step"><b>② 右鍵 →「開啟主頁面」</b><small>主視窗打開，變成主角。球滑到最近的螢幕邊緣，大半藏到螢幕外，身體往內斜、臉轉向畫面，每隔一下探出來一點。</small></div>
+    <div class="step"><b>③ 主視窗打開時點偷看的球</b><small>球彈回原來的位置並展開小面板；收起面板後，球再躲回邊緣。</small></div>
+    <div class="step"><b>④ 主視窗關閉或縮到工作列</b><small>球從邊緣跳回原來的位置、輕壓一下站穩，又變回主角。</small></div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const screen=$('screen'),ball=$('ball'),mb=$('mb'),dock=$('dock'),menu=$('menu'),mainwin=$('mainwin'),tbApp=$('tbApp');
+const S={main:false,min:false,panel:false,menu:false,peek:false,home:null};
+const W=()=>screen.clientWidth, H=()=>screen.clientHeight;
+
+function setHome(x,y){S.home={x,y}}
+function placeHome(){ball.style.left=S.home.x+'px';ball.style.top=S.home.y+'px'}
+function squash(){mb.classList.remove('squash');void mb.offsetWidth;mb.classList.add('squash')}
+function say(who,what){$('who').textContent='主角：'+who;$('what').textContent=what}
+
+function render(){
+  const right=S.home.x+24>W()/2;
+  ball.classList.toggle('peek-r',S.peek&&right);
+  ball.classList.toggle('peek-l',S.peek&&!right);
+  if(S.peek){ball.style.left=(right?W()-22:-26)+'px';ball.style.top=S.home.y+'px'}
+  else placeHome();
+  const down=S.home.y<230;
+  dock.classList.toggle('down',down); menu.classList.toggle('down',down);
+  dock.classList.toggle('on',S.panel);
+  menu.classList.toggle('on',S.menu);
+  mainwin.classList.toggle('on',S.main&&!S.min);
+  tbApp.classList.toggle('on',S.main);
+}
+
+function clickBall(){
+  if(S.menu){S.menu=false;render();return}
+  if(S.peek){ // 偷看中點球：彈回原位並展開面板
+    S.peek=false;S.panel=true;squash();render();
+    say('主視窗（大視窗）','主視窗打開時點了偷看的球：球彈回原位，展開小對話面板。收起面板後，球會再躲回邊緣。');return}
+  S.panel=!S.panel;squash();render();
+  if(S.panel) say(S.main&&!S.min?'主視窗（大視窗）':'懸浮球（小視窗）','小對話面板展開：可以直接快速問答。再點球或按 Esc 收起。');
+  else closePanelAfter();
+}
+function closePanelAfter(){
+  if(S.main&&!S.min){setTimeout(()=>{if(!S.panel&&S.main&&!S.min){S.peek=true;render();
+    say('主視窗（大視窗）','面板收起，主視窗還開著，所以球再躲回螢幕邊緣偷看。')}},350)}
+  else say('懸浮球（小視窗）','面板收起，回到平常的樣子。');
+}
+function rightClick(){if(S.peek)return;S.menu=!S.menu;S.panel=false;squash();render();
+  if(S.menu) say(S.main?'主視窗（大視窗）':'懸浮球（小視窗）','右鍵選單從球的位置長出來。選「開啟主頁面」會打開主視窗。')}
+function openMain(){
+  S.menu=false;S.panel=false;S.main=true;S.min=false;render();
+  setTimeout(()=>{S.peek=true;render()},180);
+  say('主視窗（大視窗）','主視窗打開，變成主角。球滑到最近的螢幕邊緣「偷看」，讓出位置。');
+}
+function closeMain(min){
+  if(!S.main)return;
+  if(min){S.min=true}else{S.main=false;S.min=false}
+  S.peek=false;S.panel=false;render();setTimeout(squash,420);
+  say('懸浮球（小視窗）',min?'主視窗縮到工作列：球跳回原位，又變回主角。按工作列的 projectA 可以把主視窗叫回來。':'主視窗關閉：球從邊緣跳回原位、輕壓一下站穩，又變回主角。App 仍在背景執行。');
+}
+function restoreMain(){if(!S.main||!S.min)return;S.min=false;S.panel=false;render();setTimeout(()=>{S.peek=true;render()},180);
+  say('主視窗（大視窗）','從工作列叫回主視窗：主視窗又是主角，球再躲到邊緣。')}
+function reset(){stopAuto();Object.assign(S,{main:false,min:false,panel:false,menu:false,peek:false});setHome(W()-130,H()-130);render();
+  say('懸浮球（小視窗）','平常的樣子：主視窗關著，桌面上只有懸浮球。可以直接點球、在球上按右鍵，或拖曳球。')}
+
+/* 拖曳：放開後停在原地（不吸邊） */
+let drag=null,moved=false;
+mb.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={sx:e.clientX,sy:e.clientY,x:S.home.x,y:S.home.y,noDrag:S.peek};moved=false;mb.setPointerCapture(e.pointerId)});
+mb.addEventListener('pointermove',e=>{if(!drag||drag.noDrag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!moved&&Math.hypot(dx,dy)<4)return;
+  moved=true;ball.classList.add('dragging');S.panel=false;S.menu=false;dock.classList.remove('on');menu.classList.remove('on');
+  setHome(Math.max(0,Math.min(W()-48,drag.x+dx)),Math.max(0,Math.min(H()-80,drag.y+dy)));placeHome()});
+mb.addEventListener('pointerup',e=>{if(!drag)return;drag=null;ball.classList.remove('dragging');
+  if(moved){squash();render();say(S.main?'主視窗（大視窗）':'懸浮球（小視窗）','拖曳：放開後停在原地（任意位置，不吸邊），輕壓一下站穩。')}else clickBall()});
+mb.addEventListener('contextmenu',e=>{e.preventDefault();rightClick()});
+$('mOpen').onclick=openMain; $('toMain').onclick=openMain;
+$('mwClose').onclick=()=>closeMain(false); $('mwMin').onclick=()=>closeMain(true); tbApp.onclick=restoreMain;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.panel){S.panel=false;render();closePanelAfter()}});
+screen.addEventListener('pointerdown',e=>{if(!ball.contains(e.target)&&S.menu){S.menu=false;render()}});
+
+$('bBall').onclick=()=>{stopAuto();clickBall()};
+$('bMenu').onclick=()=>{stopAuto();rightClick()};
+$('bOpen').onclick=()=>{stopAuto();openMain()};
+$('bClose').onclick=()=>{stopAuto();closeMain(false)};
+$('bMin').onclick=()=>{stopAuto();closeMain(true)};
+$('bReset').onclick=reset;
+
+/* 自動示範 */
+let timers=[];
+function stopAuto(){timers.forEach(clearTimeout);timers=[];$('bAuto').textContent='▶ 自動示範'}
+function auto(){
+  if(timers.length){stopAuto();return}
+  reset();$('bAuto').textContent='■ 停止示範';
+  const seq=[[800,clickBall],[3200,clickBall],[4600,rightClick],[6400,openMain],[10400,clickBall],[13400,clickBall],[16200,()=>closeMain(false)],[19000,()=>{}]];
+  seq.forEach(([t,fn])=>timers.push(setTimeout(fn,t)));
+  timers.push(setTimeout(()=>{timers=[];auto()},20000));
+}
+$('bAuto').onclick=auto;
+
+window.addEventListener('resize',()=>{setHome(Math.min(S.home.x,W()-48),Math.min(S.home.y,H()-80));render()});
+setHome(W()-130,H()-130);render();
+</script>
+</body>
+</html>

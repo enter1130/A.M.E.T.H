@@ -1,0 +1,21 @@
+# 相依套件和建置產物
+node_modules/
+dist/
+out/
+release/
+*.tsbuildinfo
+
+# 機密：API Key 等，一律不進版本控制
+.env
+.env.*
+!.env.example
+
+# 測試時產生的資料（資料庫、加密檔、日誌）
+*.db
+*.db-journal
+*.log
+spikes/**/data/
+
+# 系統檔
+.DS_Store
+Thumbs.db

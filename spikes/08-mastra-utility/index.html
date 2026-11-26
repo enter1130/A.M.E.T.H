@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><title>技術驗證 #8：Mastra 在 utilityProcess</title>
+<style>
+body{font:13px "Segoe UI","Microsoft JhengHei",sans-serif;margin:16px}
+button{margin:0 6px 6px 0}
+#out{white-space:pre-wrap;background:#f4f4f6;border-radius:8px;padding:10px;height:380px;overflow:auto;font:12px Consolas,monospace}
+#text{margin-bottom:8px}
+</style></head>
+<body>
+<h3>技術驗證 #8：Mastra 在 utilityProcess</h3>
+<div id="text"></div>
+<button data-c="ask">送出「現在幾點？」（假模型）</button>
+<button data-c="slow">送出很慢的回答（假模型）</button>
+<button data-c="abort">中止</button>
+<button data-c="real">送出「用一句話說你好」（真的模型）</button>
+<button data-c="recall">查對話紀錄</button>
+<button data-c="crash">讓 Agent 當掉</button>
+<div id="out"></div>
+<script>
+const { ipcRenderer } = require('electron');
+const out = document.getElementById('out'), txt = document.getElementById('text');
+const add = (s) => { out.textContent += s + '\n'; out.scrollTop = 1e9; };
+ipcRenderer.on('log', (_e, s) => add(s));
+ipcRenderer.on('ev', (_e, m) => { if (m.ev === 'text-delta') txt.textContent += '…'; });
+let n = 0, last = null; const thread = 'manual';
+document.body.addEventListener('click', (e) => {
+  const c = e.target.dataset.c; if (!c) return;
+  if (c === 'abort') return ipcRenderer.send('cmd', { cmd: 'abort', id: last });
+  if (c === 'recall') return ipcRenderer.send('cmd', { cmd: 'recall', threadId: thread });
+  if (c === 'crash') return ipcRenderer.send('cmd', { cmd: 'crash' });
+  last = 'm' + (++n); txt.textContent = '';
+  const text = c === 'ask' ? '現在幾點？' : c === 'slow' ? '請慢慢寫一段很長的回答' : '用一句話說你好';
+  ipcRenderer.send('cmd', { cmd: 'send', id: last, text, threadId: c === 'real' ? thread + '-real' : thread, real: c === 'real' });
+});
+</script>
+</body></html>

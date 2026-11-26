@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot 動畫樣本</title>
+<style>
+:root{
+  --bg:#f3f4f6; --surface:#fff; --line:#e3e5ea; --text:#1b1d22; --muted:#696e7d; --accent:#0f6cbd; --accent-soft:#e5f1fb;
+  --stage:#dfe5ee;
+  /* 造型（skins/*.toml） */
+  --body:#f6f7f9; --feature:#23262f; --sweat:#3aa7f0; --star:#f5b301; --gloom:#2b2f39;
+  --depth:.35;   /* 立體感 0–1（skins 的 depth） */
+  --hi:calc(var(--depth)*60%); --lo:calc(var(--depth)*16%);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0f1115;--surface:#1a1d23;--line:#2e323b;--text:#e8eaef;--muted:#9aa0ad;--accent:#479ef5;--accent-soft:#15314d;--stage:#2a303b;--gloom:#c9d0dc}
+}
+:root[data-theme="dark"]{--bg:#0f1115;--surface:#1a1d23;--line:#2e323b;--text:#e8eaef;--muted:#9aa0ad;--accent:#479ef5;--accent-soft:#15314d;--stage:#2a303b;--gloom:#c9d0dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif;padding:24px 16px 64px}
+.page{max-width:1080px;margin:0 auto}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+h2{font-size:15px;margin:32px 0 4px}
+h2 small{font-weight:400;color:var(--muted);font-size:12px;margin-left:8px}
+.skins{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.skins .opts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sw{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 6px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.sw[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.sw i{width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.skins label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.skins input[type=color]{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--surface)}
+.skins pre{margin:0;flex:1 1 300px;font:12px/1.6 Consolas,monospace;background:var(--bg);border-radius:10px;padding:10px 12px;color:var(--muted);overflow:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:10px}
+.cell{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;cursor:pointer}
+.cell:hover{border-color:var(--accent)}
+.stage{height:190px;border-radius:10px;background:var(--stage);display:grid;place-items:center;margin-bottom:8px;overflow:hidden;padding-top:16px}
+.cell b{display:block;font-size:13px}
+.cell small{display:block;color:var(--muted);font-size:12px}
+
+/* =====================================================
+   bot 本體（80px，2.5D）
+   .bot > .shadow（地面影子，不跟著跳）
+        > .unit（位移：跳躍）
+            > .body（擠壓伸展，原點在底部＝麻糬感）
+                > .hl（高光，轉頭時反方向移動）
+                > .face（在球面上移動＋縮窄＝轉頭）
+            > .fx（右上角特效）
+   ===================================================== */
+.bot{position:relative;width:80px;height:80px}
+.shadow{position:absolute;left:12px;right:12px;bottom:-13px;height:10px;border-radius:50%;background:rgba(0,0,0,calc(.08 + var(--depth)*.18));filter:blur(2.5px)}
+.unit{position:absolute;inset:0;transform-origin:50% 100%}
+.body{position:absolute;inset:0;border-radius:50%;overflow:hidden;transform-origin:50% 100%;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--body),#fff var(--hi)) 0,var(--body) 50%,color-mix(in srgb,var(--body),#000 var(--lo)) 100%);
+  box-shadow:inset -4px -6px 10px color-mix(in srgb,var(--body),#000 var(--lo)),0 0 0 1px rgba(0,0,0,.08)}
+.hl{position:absolute;left:13px;top:8px;width:28px;height:18px;border-radius:50%;opacity:var(--depth);background:radial-gradient(closest-side,rgba(255,255,255,.9),rgba(255,255,255,0))}
+.mk{font:900 30px/1 "Segoe UI",sans-serif;text-shadow:0 0 2px var(--stage),0 0 3px var(--stage),0 0 4px var(--stage)}
+.mk.q{color:var(--accent)}.mk.x{color:#e09a00}
+.face{position:absolute;inset:0}
+.eyewrap{position:absolute;left:0;right:0;top:29px;height:22px}
+.eyeset{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;gap:16px}
+.eyes i{position:relative;display:block;width:12px;height:22px;border-radius:7px;background:var(--feature)}
+.eyes i::after{content:"";position:absolute;left:2.5px;top:3px;width:4px;height:5px;border-radius:50%;background:rgba(255,255,255,.9)}
+.cv i{display:block;width:13px;height:14px;background:var(--feature)}
+.cv i:first-child{clip-path:polygon(0 0,100% 50%,0 100%,0 74%,52% 50%,0 26%)}
+.cv i:last-child{clip-path:polygon(100% 0,0 50%,100% 100%,100% 74%,48% 50%,100% 26%)}
+.hp i{display:block;width:13px;height:9px;border:3.5px solid var(--feature);border-bottom:0;border-radius:10px 10px 0 0}
+.cv,.hp{opacity:0}
+.mouth{position:absolute;left:17px;top:32px;width:46px;height:40px;border-radius:50%;transform:scale(0);
+  background:radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--feature),var(--body) 28%) 0 32%,var(--feature) 62%)}
+.xm{position:absolute;left:31px;top:44px;width:18px;height:18px;opacity:0}
+.xm::before,.xm::after{content:"";position:absolute;left:-1px;top:7px;width:20px;height:4px;border-radius:2px;background:var(--feature);transform:rotate(45deg)}
+.xm::after{transform:rotate(-45deg)}
+.fx{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.fx>*{position:absolute;overflow:visible}
+/* 輸入中（你在打字）：3D 紙飛機繞著球飛，臉看向輸入欄；按 Enter 送出時飛機往前上方衝出去
+   結構：.o3（透視＋前後層級＋外框陰影）> .o3s（軌道傾斜）> .o3r（繞 Y 軸轉）> .p3（飛機，往內側傾 20°）> 兩片機翼＋龍骨
+   用真的 3D 轉換，繞到前／側／後時，飛機角度與外形（透視、機翼面積）自然變化 */
+.typ .eyes i{animation:blink 4.8s infinite}
+.bot.typ .unit{isolation:isolate}
+/* 效能：不要在轉動的 3D 物件上加 filter（每幀重繪會卡），明暗改用漸層；轉動層 will-change 交給 GPU 合成 */
+.o3{left:40px;top:58px;width:0;height:0;perspective:260px;
+  animation:plZ 4.8s steps(1) infinite,plFade 4.8s infinite}
+.o3s,.o3r,.p3{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.o3r,.p3{will-change:transform}
+.o3s{transform:rotateZ(-10deg) rotateX(-14.5deg)}
+.o3r{animation:plSpin 4.8s linear infinite}
+.p3{transform:translateZ(52px) translate3d(0,0,0) rotateY(0deg) rotateZ(0deg) rotateX(20deg) scale(1);animation:plL 4.8s infinite}
+.p3 i{position:absolute;left:-19px;top:0;width:38px;transform-origin:50% 0;backface-visibility:visible}
+.p3 .pw1{height:14px;clip-path:polygon(100% 0,0 0,0 100%);background:linear-gradient(#c3cad6,#fff 45%);transform:rotateX(105deg)}
+.p3 .pw2{height:14px;clip-path:polygon(100% 0,0 0,0 100%);background:linear-gradient(#a9b1bf,#e3e7ee 45%);transform:rotateX(-105deg)}
+.p3 .pk{height:7px;clip-path:polygon(100% 0,0 0,0 100%);background:#8d96a6}
+/* 繞 2 圈後在球的左側（θ=270°）停住＝抓住飛機；θ 在 −90°～90°（取 360 餘數）時在球前面 */
+@keyframes plSpin{0%{transform:rotateY(-90deg)}70%,98%{transform:rotateY(630deg)}98.1%,100%{transform:rotateY(-90deg)}}
+@keyframes plZ{0%{z-index:1}17.5%{z-index:-1}35%{z-index:1}52.5%{z-index:-1}70%{z-index:1}}
+/* 射出：在左側停一下 → 機頭轉向右上（偏航 70°、抬頭 35°）→ 沿機頭方向從球前面往右上衝出、縮小 */
+@keyframes plL{0%,72%{transform:translateZ(52px) translate3d(0,0,0) rotateY(0deg) rotateZ(0deg) rotateX(20deg) scale(1)}
+  76%{transform:translateZ(52px) translate3d(2px,-4px,-5px) rotateY(70deg) rotateZ(-35deg) rotateX(10deg) scale(1)}
+  88%,98%{transform:translateZ(52px) translate3d(39px,-80px,-108px) rotateY(70deg) rotateZ(-35deg) rotateX(10deg) scale(.6)}
+  98.1%,100%{transform:translateZ(52px) translate3d(0,0,0) rotateY(0deg) rotateZ(0deg) rotateX(20deg) scale(1)}}
+@keyframes plFade{0%,80%{opacity:1}88%,96%{opacity:0}100%{opacity:1}}
+.bot.typ .face{animation:plF 4.8s ease-in-out infinite}
+@keyframes plF{0%,72%{transform:translate(-6px,0) scale(.9,1)}80%,92%{transform:translate(6px,-6px) scale(.9,.92)}100%{transform:translate(-6px,0) scale(.9,1)}}
+.typ .body{animation:plB 4.8s infinite}
+@keyframes plB{0%,72%,84%,100%{transform:none}76%{transform:scale(1.06,.92)}80%{transform:scale(.96,1.05)}}
+/* 汗（漫符 plewds）：從頭部往外飛的汗，尖端朝頭、圓端朝外，大小不一，描邊畫法 */
+.drop{fill:color-mix(in srgb,var(--sweat),#fff 45%);stroke:color-mix(in srgb,var(--sweat),#000 30%);stroke-width:1.5;stroke-linejoin:round;transform-origin:50% 0;opacity:0}
+/* 星星（漫符 キラキラ）：四角閃光、邊緣內凹，一大兩小 */
+.star{fill:var(--star);stroke:color-mix(in srgb,var(--star),#000 25%);stroke-width:1.2;stroke-linejoin:round;opacity:0}
+.gl line{stroke:var(--gloom);stroke-width:3;stroke-linecap:round}
+.sk{left:0;top:0;width:12px;height:3px;border-radius:2px;background:var(--gloom);offset-anchor:50% 50%;offset-rotate:auto;opacity:0;animation:skf .8s cubic-bezier(.5,0,.9,.5) infinite}
+.doc{left:0;top:0;offset-anchor:50% 50%;offset-rotate:0deg;opacity:0}
+
+@keyframes blink{0%,44%,47%,88%,91%,100%{transform:scaleY(1)}45.5%,89.5%{transform:scaleY(.08)}}
+@keyframes skf{0%{offset-distance:0%;opacity:0;transform:scaleX(.6)}20%{opacity:.75;transform:scaleX(1.25)}100%{offset-distance:100%;opacity:0;transform:scaleX(.3)}}
+
+/* ---------- 待機 ---------- */
+/* A：轉頭張望——臉在球面上移動並縮窄，高光反向移動，每次轉向身體輕微一壓 */
+.idle-a .face{animation:lookF 6s infinite}
+.idle-a .hl{animation:lookH 6s infinite}
+.idle-a .body{animation:lookB 6s infinite}
+.idle-a .eyes i{animation:blink 6s infinite}
+@keyframes lookF{0%,14%{transform:none}17%{transform:translate(-15px,1px) scale(.8,1)}19%,34%{transform:translate(-12px,1px) scale(.85,1)}37%{transform:translate(15px,-1px) scale(.8,1)}39%,55%{transform:translate(12px,-1px) scale(.85,1)}58%{transform:translate(3px,-12px) scale(1,.8)}60%,75%{transform:translate(3px,-9px) scale(1,.86)}78%{transform:translate(0,2px)}80%,100%{transform:none}}
+@keyframes lookH{0%,14%{transform:none}19%,34%{transform:translate(6px,1px)}39%,55%{transform:translate(-6px,0)}60%,75%{transform:translate(-1px,5px)}80%,100%{transform:none}}
+@keyframes lookB{0%,14%,20%,35%,40%,56%,61%,77%,81%,100%{transform:none}17%,37%,58%,78%{transform:scale(1.035,.965)}}
+
+/* ---------- 工作中（思考＋執行合併） ---------- */
+.work .eyes i{height:16px;border-radius:2px 2px 8px 8px}
+/* A：用力＋噴汗——身體一擠一彈，每擠一下噴出三滴拋物線汗 */
+.work-a .face{transform:translateY(5px) scale(1,.92)}
+.work-a .body{animation:effort 1.2s infinite}
+.work-a .shadow{animation:effortS 1.2s infinite}
+.work-a .drop{animation:sweat 1.2s cubic-bezier(.3,1.3,.5,1) infinite}
+/* 汗從頭部「噴」出：從尖端（頭側）長出、往外彈出一點、停住、再往外飄走淡出 */
+@keyframes sweat{0%{opacity:0;transform:rotate(var(--r)) translateY(-2px) scale(.2)}14%{opacity:1;transform:rotate(var(--r)) translateY(1px) scale(1.15)}22%{transform:rotate(var(--r)) translateY(2px) scale(.95)}30%,60%{opacity:1;transform:rotate(var(--r)) translateY(2px) scale(1)}82%,100%{opacity:0;transform:rotate(var(--r)) translateY(8px) scale(.9)}}
+@keyframes effort{0%,100%{transform:none}16%{transform:scale(1.08,.91)}32%{transform:scale(.96,1.05)}46%{transform:scale(1.015,.985)}56%{transform:none}}
+@keyframes effortS{0%,100%,56%{transform:none}16%{transform:scaleX(1.1)}32%{transform:scaleX(.95)}}
+
+/* ---------- 完成 ---------- */
+.done .eyes{opacity:0}.done .hp{opacity:1}
+/* A：星星依序彈出——三顆星 1、2、3 旋轉彈出，接著一起閃兩下再收掉；身體只開心地輕壓一下 */
+.done-a .body{animation:happyB 2.4s infinite}
+.done-a .star{animation:starPop 2.4s cubic-bezier(.3,1.4,.5,1) infinite}
+@keyframes happyB{0%,100%{transform:none}5%{transform:scale(1.06,.94)}11%{transform:scale(.97,1.03)}17%{transform:none}}
+@keyframes starPop{0%{opacity:0;transform:scale(0) rotate(-140deg)}12%{opacity:1;transform:scale(1.3) rotate(12deg)}18%{transform:scale(.9) rotate(-5deg)}24%{transform:scale(1) rotate(0)}40%{transform:scale(1.15)}50%{transform:scale(1)}62%{transform:scale(1.15)}72%{transform:scale(1)}88%,100%{opacity:0;transform:scale(0) rotate(50deg)}}
+/* 完成（定案 2026-11-05）：完成時直接戴著墨鏡（沒有戴上的動畫），鏡片不透明蓋住笑眼；
+   放在 .face 裡，身體輕壓、臉轉動時一起動；原本那三顆星（一大兩小、動畫不變）位置改到墨鏡右邊 */
+.sg{position:absolute;left:13px;top:27px;width:54px;height:20px;pointer-events:none}
+.sg::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;border-radius:2px;background:#15171c}
+.sg i{position:absolute;top:1px;width:23px;height:17px;border-radius:3px 3px 10px 10px;background:linear-gradient(140deg,#4a505d 0 20%,#15171c 21%)}
+.sg i:first-child{left:1px}.sg i:nth-child(2){right:1px}
+/* B：星星輪流閃亮——三顆星常駐，依序放大閃一下（像跑馬燈），身體輕晃 */
+
+/* ---------- 失敗（麻糬洩氣） ---------- */
+.err .eyes i{height:7px;width:14px;border-radius:4px}
+.err .eyes i::after{display:none}
+.err .eyes i:first-child{transform:rotate(-14deg)}
+.err .eyes i:last-child{transform:rotate(14deg)}
+/* A：洩氣——慢慢塌扁、臉往下沉，三條線依序畫下，最後吸口氣回復 */
+.err-a .body{animation:sag 3.2s cubic-bezier(.45,0,.3,1) infinite}
+.err-a .face{animation:sagF 3.2s cubic-bezier(.45,0,.3,1) infinite}
+.err-a .shadow{animation:sagS 3.2s cubic-bezier(.45,0,.3,1) infinite}
+.err-a .fx{animation:sagFx 3.2s cubic-bezier(.45,0,.3,1) infinite}
+.err-a .gl line{stroke-dasharray:1;stroke-dashoffset:1;animation:drawdn 3.2s ease-out infinite}
+@keyframes sag{0%,6%{transform:none}22%{transform:scale(1.13,.85)}28%{transform:scale(1.08,.9)}33%,80%{transform:scale(1.1,.88)}90%{transform:scale(.98,1.03)}96%,100%{transform:none}}
+@keyframes sagF{0%,6%{transform:none}24%,80%{transform:translateY(8px) scale(1.04,.88)}96%,100%{transform:none}}
+@keyframes sagS{0%,6%,96%,100%{transform:none}24%,80%{transform:scaleX(1.14)}}
+@keyframes sagFx{0%,6%,96%,100%{transform:none}24%,80%{transform:translate(3px,8px)}}
+@keyframes drawdn{0%,20%{stroke-dashoffset:1;opacity:1}34%{stroke-dashoffset:0}80%{opacity:1;stroke-dashoffset:0}92%,100%{opacity:0;stroke-dashoffset:0}}
+
+/* ---------- 吸入檔案 → 吞下 ---------- */
+/* 共用：預備下壓 → 嘴巴張到最大、眼睛被擠到最上面變成 > < → 吸氣身體鼓起 → 一口吞下壓扁 → 回彈、笑眼 */
+.drag .body{animation:inhB 3.4s infinite}
+.drag .shadow{animation:inhS 3.4s infinite}
+.drag .eyewrap{animation:inhEW 3.4s infinite}
+.drag .eyes{animation:showN 3.4s infinite}
+.drag .cv{animation:showCV 3.4s infinite}
+.drag .hp{animation:showHP 3.4s infinite}
+.drag .mouth{animation:inhM 3.4s infinite}
+.drag .suck{position:absolute;inset:0;animation:gateS 3.4s infinite}
+@keyframes inhB{0%{transform:none}8%{transform:scale(1.07,.93)}16%{transform:scale(.93,1.09)}22%{transform:scale(1,1.03)}34%{transform:scale(1.04,1.06)}50%{transform:scale(1.08,1.09)}66%{transform:scale(1.12,1.12)}71%{transform:scale(1.22,.86)}77%{transform:scale(.93,1.09)}83%{transform:scale(1.05,.96)}89%{transform:scale(.99,1.01)}94%,100%{transform:none}}
+@keyframes inhS{0%,100%,94%{transform:none}8%{transform:scaleX(1.08)}50%,66%{transform:scaleX(1.12)}71%{transform:scaleX(1.25)}}
+@keyframes inhEW{0%,9%{transform:none}17%,69%{transform:translateY(-19px) scaleX(1.1)}74%,90%{transform:translateY(-1px)}96%,100%{transform:none}}
+@keyframes showN{0%,12%{opacity:1}14%,93%{opacity:0}96%,100%{opacity:1}}
+@keyframes showCV{0%,12%{opacity:0}14%,69%{opacity:1}71%,100%{opacity:0}}
+@keyframes showHP{0%,70%{opacity:0}72%,91%{opacity:1}95%,100%{opacity:0}}
+@keyframes inhM{0%,10%{transform:scale(0)}17%{transform:scale(1.08)}21%{transform:scale(.96)}25%{transform:scale(1)}40%{transform:scale(1.05)}54%{transform:scale(1)}66%{transform:scale(1.06)}70.5%,100%{transform:scale(0)}}
+@keyframes gateS{0%,19%{opacity:0}23%,65%{opacity:1}69%,100%{opacity:0}}
+/* B：頭轉向檔案那一側，檔案旋轉縮小被吸進去 */
+.drag-b .face{animation:yawL 3.4s infinite}
+.drag-b .hl{animation:yawLH 3.4s infinite}
+.drag-b .doc{offset-path:path('M -52 18 Q -12 6 40 52');animation:docIn 3.4s cubic-bezier(.55,0,.85,.45) infinite}
+@keyframes yawL{0%,12%,72%,100%{transform:none}20%,66%{transform:translateX(-6px) scale(.92,1)}}
+@keyframes yawLH{0%,12%,72%,100%{transform:none}20%,66%{transform:translateX(3px)}}
+@keyframes docIn{0%,26%{offset-distance:0%;opacity:0;transform:scale(1) rotate(0)}30%{opacity:1}64%{opacity:1;transform:scale(.3) rotate(-200deg)}68%,100%{offset-distance:100%;opacity:0;transform:scale(.2) rotate(-230deg)}}
+
+/* ---------- 不支援：嘴巴變 ×，2.5D 搖頭（臉在球面上左右轉） ---------- */
+.rej .eyes{opacity:0}.rej .cv{opacity:1}.rej .xm{opacity:1}
+.rej .eyewrap{transform:translateY(-6px)}
+/* A：搖頭——先縮一下，臉左右轉、幅度遞減，高光反向，身體跟著輕扭 */
+.rej-a .face{animation:shakeF 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.rej-a .hl{animation:shakeH 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.rej-a .body{animation:shakeB 2.4s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes shakeF{0%,5%{transform:none}13%{transform:translateX(-15px) scale(.8,1)}25%{transform:translateX(14px) scale(.82,1)}36%{transform:translateX(-10px) scale(.88,1)}46%{transform:translateX(7px) scale(.92,1)}55%{transform:translateX(-3px) scale(.97,1)}62%,100%{transform:none}}
+@keyframes shakeH{0%,5%,62%,100%{transform:none}13%{transform:translateX(6px)}25%{transform:translateX(-6px)}36%{transform:translateX(4px)}46%{transform:translateX(-3px)}55%{transform:translateX(1px)}}
+@keyframes shakeB{0%,100%{transform:none}5%{transform:scale(1.07,.93)}13%{transform:skewX(4deg) scale(1.02,.98)}25%{transform:skewX(-4deg) scale(1.02,.98)}36%{transform:skewX(3deg)}46%{transform:skewX(-2deg)}55%{transform:skewX(1deg)}62%{transform:none}}
+
+/* ===== 對話列展開 ===== */
+.dk{position:relative;height:160px;border-radius:10px;background:var(--stage);margin-bottom:8px;overflow:hidden}
+.mb{position:absolute;right:14px;bottom:16px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;z-index:2;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--body),#fff var(--hi)) 0,var(--body) 50%,color-mix(in srgb,var(--body),#000 var(--lo)) 100%);box-shadow:0 0 0 1px rgba(0,0,0,.08),0 6px 8px -4px rgba(0,0,0,calc(var(--depth)*.4));transform-origin:50% 100%}
+.mb .eyeset{position:static;gap:9px;transition:transform .3s}
+.mb .eyes i{width:7px;height:13px;border-radius:4px}.mb .eyes i::after{left:1.5px;top:2px;width:2.5px;height:3px}
+.dkp{position:absolute;right:38px;bottom:20px;width:calc(100% - 52px);display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pill{height:40px;border-radius:999px;background:var(--surface);border:1.5px solid var(--accent);display:flex;align-items:center;padding:0 32px 0 14px;font-size:12px;color:var(--muted)}
+.bb{align-self:flex-start;max-width:80%;margin-right:24px;background:var(--surface);border:1px solid var(--line);border-radius:14px 14px 14px 6px;padding:5px 10px;font-size:12px}
+.bb.me{align-self:flex-end;background:var(--accent);color:#fff;border-color:transparent;border-radius:14px 14px 6px 14px}
+.dk-b .pill{transform:scaleX(.15);transform-origin:right center;opacity:0;transition:transform .2s ease-in,opacity .12s .08s}
+.dk-b.on .pill{transform:none;opacity:1;transition:transform .55s cubic-bezier(.34,1.56,.64,1),opacity .08s}
+.dk-b .pill span{opacity:0;transition:opacity .1s}.dk-b.on .pill span{opacity:1;transition:opacity .2s .3s}
+/* 對話面板（2026-11-05 選 C）：對話包在面板裡、輸入膠囊獨立；面板裡 bot 不用泡泡；展開動畫由面板負責 */
+.pnl{display:flex;flex-direction:column;gap:6px;margin-right:24px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 20px rgba(0,0,0,.18),0 2px 5px rgba(0,0,0,.1);padding:8px 10px}
+.phd{display:flex;align-items:center;gap:6px;padding:0 0 6px;border-bottom:1px solid var(--line);font-size:11px;font-weight:600}   /* 標題列：頭像＋名字（＋新對話、釘選省略） */
+.phd i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#f6f7f9 50%,#d6d8dc 100%);flex:none}
+.pnl .bb{margin-right:0}.pnl .bb:not(.me){background:none;border:0;padding:3px 2px}
+.dk-b .pnl{opacity:0;transform:scale(.9);transform-origin:bottom right;transition:opacity .1s,transform .1s}
+.dk-b.on .pnl{opacity:1;transform:none;transition:opacity .2s .3s,transform .45s .3s cubic-bezier(.34,1.56,.64,1)}
+.dk-b.on .mb{animation:sq .45s cubic-bezier(.3,1.5,.5,1)}
+@keyframes sq{0%{transform:scale(1)}30%{transform:scale(1.12,.86)}100%{transform:scale(1)}}
+
+/* ---------- 等待確認 ---------- */
+.conf .eyes i{height:25px;width:13px}
+/* A：歪頭看你——身體歪向對話列、臉轉過去，「?」彈出後輕輕浮動 */
+.conf-a .body{animation:cfB 2.6s ease-in-out infinite}
+.conf-a .face{transform:translate(-7px,-2px) scale(.9,1)}
+.conf-a .hl{transform:translateX(3px)}
+.conf-a .eyes i{animation:blink 5.2s infinite}
+.conf-a .mk{animation:qpop 2.6s infinite}
+@keyframes cfB{0%,100%{transform:rotate(-6deg) scale(1.01,.99)}50%{transform:rotate(-6deg) scale(.985,1.02)}}
+@keyframes qpop{0%{opacity:0;transform:scale(0) rotate(-30deg)}10%{opacity:1;transform:scale(1.3) rotate(8deg)}16%{transform:scale(1) rotate(0)}55%{transform:translateY(-3px)}100%{opacity:1;transform:none}}
+/* B：原地小跳等待——一跳一跳，「?」跟著脈動 */
+
+/* ---------- 提醒到點 ---------- */
+.alert .eyes i{height:25px;width:13px}
+/* A：連續跳起來叫你——每跳一次「!」彈一下 */
+.alert-a .unit{animation:ahop .8s infinite}
+.alert-a .body{animation:ahopB .8s infinite}
+.alert-a .shadow{animation:ahopS .8s infinite}
+.alert-a .mk{animation:apop .8s infinite}
+@keyframes ahop{0%,10%{transform:none;animation-timing-function:cubic-bezier(.2,.7,.4,1)}40%{transform:translateY(-16px);animation-timing-function:cubic-bezier(.6,0,.85,.4)}65%,100%{transform:none}}
+@keyframes ahopB{0%,100%{transform:none}8%{transform:scale(1.12,.88)}20%{transform:scale(.92,1.1)}40%{transform:none}62%{transform:scale(.95,1.05)}68%{transform:scale(1.14,.86)}80%{transform:scale(.97,1.03)}90%{transform:none}}
+@keyframes ahopS{0%,10%,65%,100%{transform:none}40%{transform:scale(.65);opacity:.6}}
+@keyframes apop{0%,25%{transform:scale(.9) rotate(0)}40%{transform:scale(1.3) rotate(-12deg)}55%{transform:scale(1) rotate(6deg)}70%,100%{transform:scale(.9) rotate(0)}}
+
+/* ---------- 出現／隱藏（開機、全螢幕後回來） ---------- */
+/* B：從螢幕邊滾進來——臉從球的側面轉到正面，停下時麻糬晃一下 */
+.show-b .unit{animation:rollIn 3.6s infinite}
+.show-b .body{animation:rollB 3.6s infinite}
+.show-b .face{animation:rollF 3.6s infinite}
+.show-b .hl{animation:rollH 3.6s infinite}
+.show-b .shadow{animation:rollIn 3.6s infinite}
+@keyframes rollIn{0%{transform:translateX(130px)}24%{transform:translateX(-6px);animation-timing-function:ease-out}30%{transform:translateX(3px)}36%,70%{transform:none}86%,100%{transform:translateX(130px)}}
+@keyframes rollB{0%,20%{transform:none}25%{transform:skewX(8deg) scale(1.05,.95)}31%{transform:skewX(-4deg)}37%{transform:skewX(2deg)}42%,100%{transform:none}}
+@keyframes rollF{0%{transform:translateX(34px) scale(.4,1)}24%{transform:translateX(-3px) scale(.96,1)}32%,72%{transform:none}86%,100%{transform:translateX(34px) scale(.4,1)}}
+@keyframes rollH{0%{transform:translateX(-10px)}24%,72%{transform:none}86%,100%{transform:translateX(-10px)}}
+
+/* ===== 介面互動 ===== */
+.sc{position:relative;height:200px;border-radius:10px;background:var(--stage);overflow:hidden;margin-bottom:8px}
+.sc .mb{animation:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;font-size:12px}
+.row-i{padding:5px 8px;border-radius:8px;display:flex;gap:6px;align-items:center}
+.row-i small{color:var(--muted);font-size:10px;margin-left:auto}
+/* 右鍵選單：從球的位置長出，選項依序出現，滑過第二項 */
+.sc-menu .mb{animation:press 3.2s infinite}
+@keyframes press{0%,4%,14%,100%{transform:none}7%{transform:scale(1.12,.86)}10%{transform:scale(.96,1.05)}}
+.menu-d{position:absolute;right:22px;bottom:66px;width:150px;padding:4px;transform-origin:100% 100%;animation:mnu 3.2s infinite}
+.menu-d .row-i{padding:3px 8px}
+.menu-d .row-i{animation:mnuI 3.2s infinite}
+.menu-d .hot{animation:mnuI 3.2s infinite,mnuHot 3.2s infinite}
+@keyframes mnu{0%,8%{opacity:0;transform:scale(.5)}16%{opacity:1;transform:scale(1.04)}22%,74%{opacity:1;transform:scale(1)}82%,100%{opacity:0;transform:scale(.92)}}
+@keyframes mnuI{0%,12%{opacity:0;transform:translateY(5px)}22%,74%{opacity:1;transform:none}82%,100%{opacity:0}}
+@keyframes mnuHot{0%,40%,70%,100%{background:transparent}44%,66%{background:var(--accent-soft)}}
+/* / 任務卡清單：打 / 才出現，選取框往下移、按下 */
+.slash .pill b{color:var(--text);animation:typeSl 4s infinite}
+@keyframes typeSl{0%,6%{opacity:0}8%,84%{opacity:1}88%,100%{opacity:0}}
+.sg-d{position:relative;padding:4px;margin-right:24px;animation:sgIn 4s infinite}
+.sg-d .sgh{position:absolute;left:4px;right:4px;top:4px;height:28px;border-radius:8px;background:var(--accent-soft);animation:sgMove 4s infinite}
+.sg-d .row-i{position:relative;height:28px}
+@keyframes sgIn{0%,8%{opacity:0;transform:translateY(10px)}16%{opacity:1;transform:translateY(-2px)}20%,78%{opacity:1;transform:none}86%,100%{opacity:0;transform:translateY(6px)}}
+@keyframes sgMove{0%,32%{transform:none}38%,50%{transform:translateY(28px)}56%,64%{transform:translateY(56px)}67%{transform:translateY(56px) scale(.95)}71%,100%{transform:translateY(56px)}}
+/* 附件：支援的小卡彈入；不支援的先出現再抖動變紅、縮小消失，球搖頭 */
+.chips{position:relative;height:28px;margin-right:24px}
+.chip{position:absolute;top:0;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px;border-radius:9px;background:var(--surface);border:1px solid var(--line);font-size:11px;white-space:nowrap;transform-origin:20% 50%}
+.chip small{color:var(--muted)}
+.chip.c1{left:0;animation:chIn 4.4s infinite}
+.chip.c2{left:112px;animation:chBadN 4.4s infinite}
+.chip.c3{left:112px;background:#fdecec;border-color:transparent;color:#ce292f;animation:chBadR 4.4s infinite}
+.chip.c3 span{text-decoration:line-through}.chip.c3 small{color:#ce292f}
+@keyframes chIn{0%,6%{opacity:0;transform:scale(.5)}12%{opacity:1;transform:scale(1.1)}16%,86%{opacity:1;transform:none}92%,100%{opacity:0;transform:scale(.8)}}
+@keyframes chBadN{0%,28%{opacity:0;transform:scale(.5)}34%{opacity:1;transform:scale(1.1)}38%,44%{opacity:1;transform:none}45%,100%{opacity:0}}
+@keyframes chBadR{0%,44%{opacity:0}45%{opacity:1;transform:translateX(-5px)}48%{transform:translateX(5px)}51%{transform:translateX(-4px)}54%{transform:translateX(2px)}57%,70%{opacity:1;transform:none}78%,100%{opacity:0;transform:scale(.5)}}
+.sc-att .mb .eyeset{animation:mbShake 4.4s infinite}
+@keyframes mbShake{0%,45%,62%,100%{transform:none}48%{transform:translateX(-6px) scaleX(.85)}52%{transform:translateX(6px) scaleX(.85)}56%{transform:translateX(-3px) scaleX(.93)}59%{transform:translateX(2px)}}
+/* 確認卡片：浮上來、按下「允許」、收合成一行結果 */
+.cf-d{padding:8px 10px;margin-right:24px;transform-origin:50% 100%;animation:cfIn 4.6s infinite}
+/* 與定案工具卡（B 步驟時間軸）一致：摘要列＋等待確認的步驟＋靠右的按鈕 */
+.cf-d b{display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:8px}
+.cf-d .wdot{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:#fdf5e1;color:#956400;font:800 10px/1 "Segoe UI";font-style:normal}
+.cf-d p{margin:0 0 6px;color:var(--muted);font-size:11px}
+.cf-d .acts{display:flex;gap:4px;justify-content:flex-end}
+.cf-d .acts span{white-space:nowrap;font-size:11px;height:22px;padding:0 8px;border-radius:6px;border:1px solid var(--line);display:inline-flex;align-items:center}
+.cf-d .acts .g{color:#ce292f}
+.cf-d .acts .p{background:var(--accent);border-color:var(--accent);color:#fff;animation:btnP 4.6s infinite}
+@keyframes cfIn{0%,6%{opacity:0;transform:translateY(14px)}14%{opacity:1;transform:translateY(-3px)}18%,60%{opacity:1;transform:none}66%,100%{opacity:0;transform:scaleY(.4)}}
+@keyframes btnP{0%,52%,58%,100%{transform:none;filter:none}55%{transform:scale(.9);filter:brightness(.85)}}
+.res{position:absolute;left:0;bottom:46px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 10px;animation:resIn 4.6s infinite}
+@keyframes resIn{0%,64%{opacity:0;transform:translateY(6px)}70%,92%{opacity:1;transform:none}98%,100%{opacity:0}}
+.sc-cf .q2{position:absolute;right:8px;bottom:58px;font:800 15px/1 "Segoe UI";color:var(--accent);text-shadow:0 0 3px var(--stage),0 0 3px var(--stage);animation:q2 4.6s infinite}
+@keyframes q2{0%,12%{opacity:0;transform:scale(0)}18%{opacity:1;transform:scale(1.3)}22%,58%{opacity:1;transform:none}62%,100%{opacity:0}}
+/* 新訊息＋輸入中 */
+.msgs-d{display:flex;flex-direction:column;gap:6px;position:relative;height:92px;justify-content:flex-end}
+.msgs-d .bb{margin:0;position:relative}.msgs-d .bb:not(.me){background:none;border:0;padding:3px 2px}
+.msgs-d .u{animation:mU 4.4s infinite}
+.msgs-d .t{animation:mT 4.4s infinite;position:absolute;left:0;bottom:0}
+.msgs-d .r{animation:mR 4.4s infinite}
+@keyframes mU{0%,6%{opacity:0;transform:translateY(10px)}12%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
+@keyframes mT{0%,18%{opacity:0;transform:scale(.7)}22%,52%{opacity:1;transform:none}55%,100%{opacity:0}}
+@keyframes mR{0%,54%{opacity:0;transform:translateY(8px) scale(.95)}60%,90%{opacity:1;transform:none}96%,100%{opacity:0}}
+.td{display:inline-block;width:6px;height:6px;margin:0 1.5px;border-radius:50%;background:var(--muted);animation:tdot .9s infinite}
+.td:nth-child(2){animation-delay:.15s}.td:nth-child(3){animation-delay:.3s}
+@keyframes tdot{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+/* 拖曳（2026-11-05 改：放在任意位置，不吸邊）：抓起（壓一下）→ 移動時往前傾、看向前方 → 放開停在原地，輕壓一下站穩 */
+.edge{position:absolute;top:10px;bottom:10px;right:0;border-right:2px dashed var(--muted);opacity:.5}
+.drg{position:absolute;bottom:50px;right:160px;width:48px;height:48px;animation:drg 3.8s infinite}
+.drg .mb{position:static;animation:drgB 3.8s infinite;transform-origin:100% 50%}
+.drg .mb .eyeset{animation:drgE 3.8s infinite}
+@keyframes drg{0%,12%{right:160px;opacity:1}46%,82%{right:70px;opacity:1}88%{right:70px;opacity:0}94%{right:160px;opacity:0}100%{right:160px;opacity:1}}
+@keyframes drgB{0%,8%{transform:none}11%{transform:scale(1.1,.9)}16%,44%{transform:skewX(-8deg) scale(1.05,.96)}50%{transform:scale(1.06,.94)}56%{transform:scale(.98,1.02)}62%,100%{transform:none}}
+@keyframes drgE{0%,12%{transform:none}16%,46%{transform:translateX(5px) scaleX(.88)}52%,100%{transform:none}}
+
+/* ---------- 主頁面打開時躲起來偷看（定案 A）：.pk＝螢幕，overflow 隱藏＝螢幕外看不到 ---------- */
+.pk{position:relative;height:190px;border-radius:10px;background:var(--stage);overflow:hidden;margin-bottom:8px}
+.pk .mw{position:absolute;left:6%;top:14px;width:60%;height:132px;border-radius:8px;background:var(--surface);border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.16);opacity:0;animation:mwIO 8s infinite}
+.pk .mw i{position:absolute;left:0;right:0;top:0;height:14px;border-radius:8px 8px 0 0;background:var(--line)}
+.pkp{position:absolute;left:40%;top:82px;width:80px;height:80px;z-index:1;animation:pkA 8s infinite}
+.pkp .face{animation:pkF 8s infinite}
+.pkp .hl{animation:pkH 8s infinite}
+.pkp .shadow{animation:pkS 8s infinite}
+.pkp .eyes i{animation:blink 4s infinite}
+@keyframes mwIO{0%,9%{opacity:0;transform:scale(.96)}13%,72%{opacity:1;transform:none}76%,100%{opacity:0;transform:scale(.96)}}
+/* A：右邊緣，露出約 45%，往內斜 24°；探頭時多露一點、斜 32° */
+@keyframes pkA{
+  0%,12%{left:40%;top:82px;transform:none}
+  15%{left:40%;top:82px;transform:scale(1.1,.88);animation-timing-function:cubic-bezier(.3,0,.2,1)}
+  24%{left:calc(100% - 36px);top:82px;transform:rotate(-24deg)}
+  34%{left:calc(100% - 36px);transform:rotate(-24deg)}
+  40%{left:calc(100% - 48px);transform:rotate(-32deg)}
+  46%,56%{left:calc(100% - 36px);transform:rotate(-24deg)}
+  62%{left:calc(100% - 48px);transform:rotate(-32deg)}
+  68%,76%{left:calc(100% - 36px);top:82px;transform:rotate(-24deg)}
+  84%{left:38%;top:58px;transform:scale(.92,1.1)}
+  90%{left:40%;top:82px;transform:scale(1.12,.86)}
+  95%,100%{left:40%;top:82px;transform:none}}
+/* 臉轉向畫面內（看你），高光反向；躲起來時沒有地面影子 */
+@keyframes pkF{0%,18%{transform:none}26%,72%{transform:translateX(-10px) scaleX(.88)}82%,100%{transform:none}}
+@keyframes pkH{0%,18%{transform:none}26%,72%{transform:translateX(8px)}82%,100%{transform:none}}
+.pk-fx .pkp .fx,.pk-fx .pkp .fx .mk{scale:-1 1}   /* 躲在右邊：特效鏡射到左上 */
+@keyframes pkS{0%,15%{opacity:1}21%,82%{opacity:0}90%,100%{opacity:1}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Bot 動畫（定案版）</h1>
+  <p class="sub">已定案的懸浮球狀態與介面互動動畫，參數見 docs/介面規格.md §6。點任一格可重播；上方可切換造型與立體感。工具卡在 toolcards.html（已併進 index.html，2026-11-11 刪除）。</p>
+
+  <div class="skins">
+    <div>
+      <div class="opts" id="skins"></div>
+      <div class="opts" style="margin-top:10px">
+        <label>機身 <input type="color" id="cBody" value="#f6f7f9"></label>
+        <label>五官 <input type="color" id="cFeat" value="#23262f"></label>
+        <label>立體感 <input type="range" id="depth" min="0" max="100" value="35"> <span id="depthV">35</span></label>
+      </div>
+    </div>
+    <pre id="toml"></pre>
+  </div>
+
+  <div id="rows"></div>
+
+  <h2>對話列展開<small>點懸浮球後，膠囊輸入欄與對話出現的方式（自動開關循環）</small></h2>
+  <div class="grid" id="docks"></div>
+
+  <h2>介面互動<small>自動循環</small></h2>
+  <div class="grid" id="ui"></div>
+
+  <h2>主頁面打開時：躲到螢幕邊偷看<small>定案 · 灰底＝螢幕，邊緣外看不到；8 秒循環：開主頁面 → 躲起來偷看 → 關主頁面 → 跳出來回原位</small></h2>
+  <div class="grid" id="peek"></div>
+
+</div>
+
+<script>
+/* 特效座標：80px 球，全部從球緣右上角（-45°）同一個錨點放射 */
+const C=40,R=40,rad=d=>d*Math.PI/180;
+const A=[C+R*Math.cos(rad(-45)), C+R*Math.sin(rad(-45))];
+const dir=deg=>[Math.cos(rad(deg)),Math.sin(rad(deg))];
+const f=n=>n.toFixed(1);
+// 汗（plewds）：三滴大小不一（中間最大），尖端朝頭、圓端朝外，從右上球緣往外噴
+// 三個尖端集中在右上角同一點（O），只沿各自方向錯開 3px，圓端呈扇形張開
+const O=[A[0]-dir(-45)[0]*2, A[1]-dir(-45)[1]*2];   // 稍微壓進球緣
+const drops=()=>[[-83,11],[-45,15],[-7,10]].map(([deg,w],i)=>{const[c,s]=dir(deg);const x=O[0]+c*3,y=O[1]+s*3,h=w*1.6;
+  return `<svg class="drop" viewBox="0 0 12 19" width="${w}" height="${f(h)}" style="left:${f(x-w/2)}px;top:${f(y)}px;--r:${deg-90}deg;animation-delay:${i*.1}s"><path d="M6 1.2C8.4 6.4 11 9.9 11 13a5 5 0 0 1-10 0C1 9.9 3.6 6.4 6 1.2z"/><ellipse cx="4.2" cy="12.6" rx="1.3" ry="2" fill="#fff" stroke="none"/></svg>`}).join('');
+// 星星（キラキラ）：四角閃光、邊緣內凹
+const STAR='M0-10C.9-3 3-.9 10 0C3 .9.9 3 0 10C-.9 3-3 .9-10 0C-3-.9-.9-3 0-10Z';
+// 一大兩小的三角組合：大星在右上角外側，小星一左上、一右下，都壓到球緣
+const BIG=[A[0]+dir(-45)[0]*9, A[1]+dir(-45)[1]*9];   // 舊版完成的星星位置（右上角），保留給 stars() 參考
+const starsAt=(P,dl)=>[[-15,-5,14],[0,0,28],[8,16,12]].map(([ox,oy,s],i)=>{const x=P[0]+ox,y=P[1]+oy;
+  return `<svg class="star" viewBox="-11 -11 22 22" width="${s}" height="${s}" style="left:${f(x-s/2)}px;top:${f(y-s/2)}px;animation-delay:${i*dl}s"><path d="${STAR}"/></svg>`}).join('');
+const stars=dl=>starsAt(BIG,dl);
+// 完成（定案）：同樣三顆星，大星中心放在墨鏡右緣外側（墨鏡右緣 x=67、鏡片中線 y≈36）
+const SGSTAR=[76,30];
+// 失敗線條：頂端對齊、三條不同長短（中間最長），由左到右依序往下畫
+const lines=(len,dl)=>[[0,len*.75],[7,len*1.15],[14,len*.9]].map(([dx,l],i)=>`<svg class="gl" viewBox="0 0 4 ${f(l+2)}" width="4" height="${f(l+2)}" style="left:${f(A[0]-7+dx)}px;top:${f(A[1]-24)}px"><line x1="2" y1="1" x2="2" y2="${f(l+1)}" pathLength="1" style="animation-delay:${i*dl}s"/></svg>`).join('');
+// 吸入氣流：從左側各方向沿弧線匯入嘴巴 (40,52)
+const suck=()=>`<div class="suck">${['M -40 8 Q 0 18 40 52','M -48 44 Q 0 38 40 52','M -38 96 Q 4 80 40 52','M -18 -14 Q 16 14 40 52','M -30 72 Q 10 66 40 52']
+  .map((p,i)=>`<span class="sk" style="offset-path:path('${p}');animation-delay:${(i*.16).toFixed(2)}s"></span>`).join('')}</div>`;
+const mark=(cls,ch)=>`<span class="mk ${cls}" style="left:${f(A[0]-4)}px;top:${f(A[1]-26)}px">${ch}</span>`;
+const doc=()=>`<svg class="doc" viewBox="0 0 14 16" width="14" height="16"><path d="M1 1h8l4 4v10H1z" fill="#fff" stroke="#6b7280" stroke-width="1.3"/><path d="M9 1v4h4M4 9h6M4 12h6" fill="none" stroke="#6b7280" stroke-width="1.3"/></svg>`;
+
+const PLANE='<div class="o3"><div class="o3s"><div class="o3r"><div class="p3"><i class="pw1"></i><i class="pw2"></i><i class="pk"></i></div></div></div></div>';
+// 墨鏡（待選）：右鏡片右上角的閃光沿用 STAR（四角閃光）
+const SG='<b class="sg"><i></i><i></i></b>';
+const ROWS=[
+  {t:'待機',s:'沒有工作時',v:[
+    ['idle-a','轉頭張望','臉在球面上轉向左、右、上（轉過去時會變窄），高光反向移動，每次轉向身體輕輕一壓','']]},
+  {t:'輸入中',s:'你在對話列打字時（對話列沒有送出鈕，按 Enter 送出）',v:[
+    ['typ','E 環繞＋送出時射出','紙飛機貼著球、在眼睛下方的傾斜軌道繞圈，繞到後面被球擋住；按 Enter 的瞬間球壓一下，飛機往右上射出去、眼睛跟著看過去',PLANE]]},
+  {t:'工作中',s:'思考與執行合併為同一狀態',v:[
+    ['work work-a','用力噴汗','眼睛專注往下看，身體一擠一彈，每擠一下三滴汗從右上角噴出',drops()]]},
+  {t:'等待確認',s:'需要你按 允許／一律允許／拒絕',v:[
+    ['conf conf-a','歪頭看你','身體歪向對話列、臉轉過去看你，「?」彈出後輕輕浮動',mark('q','?')]]},
+  {t:'完成',s:'笑眼＋三顆閃光',v:[
+    ['done done-a','戴墨鏡＋三顆星','完成時直接戴著墨鏡；原本的三顆星（一大兩小，依序彈出、閃兩下）移到墨鏡右邊；身體開心地輕壓一下，墨鏡在臉上跟著一起壓',starsAt(SGSTAR,.12),SG]]},
+  {t:'失敗',s:'外眼角下垂＋三條線（麻糬洩氣）',v:[
+    ['err err-a','洩氣','慢慢塌扁、臉往下沉，三條不同長短的線由左到右依序畫下，最後吸口氣恢復',lines(11,.12)]]},
+  {t:'提醒到點',s:'提醒型任務卡觸發',v:[
+    ['alert alert-a','跳起來叫你','連續跳起、落地壓扁，每跳一次「!」彈一下',mark('x','!')]]},
+  {t:'吸入檔案',s:'嘴巴張到最大、眼睛被擠到最上面 → 吸氣鼓起 → 一口吞下',v:[
+    ['drag drag-b','轉頭吸檔案','下壓預備，嘴巴張大（眼睛變 > <），臉轉向檔案，氣流與檔案旋轉縮小被吸進去，身體鼓起，最後吞下回彈成笑眼',suck()+doc()]]},
+  {t:'不支援檔案',s:'嘴巴變成 ×，2.5D 搖頭',v:[
+    ['rej rej-a','搖頭','先縮一下，臉在球面上左右轉（不是整顆旋轉），幅度遞減，高光反向，身體跟著輕扭','']]},
+  {t:'出現',s:'開機啟動、全螢幕結束後回來；隱藏時反向播放',v:[
+    ['show-b','從螢幕邊滾進來','從球所在那一側滾進來（右半從右、左半從左），臉從側面轉到正面，停下時麻糬晃一下；隱藏時往同一側滾出','']]}
+];
+// face：放在臉上、跟著身體與臉一起動的配件（例如完成時的墨鏡）
+const bot=(cls,fx,face='')=>`<div class="bot ${cls}"><div class="shadow"></div><div class="unit"><div class="body"><div class="hl"></div><div class="face"><div class="eyewrap"><div class="eyeset eyes"><i></i><i></i></div><div class="eyeset cv"><i></i><i></i></div><div class="eyeset hp"><i></i><i></i></div></div><b class="mouth"></b><b class="xm"></b>${face}</div></div><div class="fx">${fx}</div></div></div>`;
+document.getElementById('rows').innerHTML=ROWS.map(r=>`<h2>${r.t}<small>${r.s}</small></h2><div class="grid">${
+  r.v.map(([cls,name,desc,fx,face])=>`<div class="cell" tabindex="0"><div class="stage">${bot(cls,fx,face)}</div><b>${name}</b><small>${desc}</small></div>`).join('')}</div>`).join('');
+
+const mini='<div class="mb"><div class="eyeset eyes"><i></i><i></i></div></div>';
+const dkp='<div class="dkp"><div class="pnl"><div class="phd"><i></i>Agent Bot</div><div class="bb">嗨，要我幫你做什麼？</div><div class="bb me">整理發票</div></div><div class="pill"><span>輸入訊息…</span></div></div>';
+document.getElementById('docks').innerHTML=[
+  ['dk-b','彈性伸展','球先被壓一下，膠囊帶回彈拉出，對話泡泡彈出；球靠近螢幕上緣（上方放不下面板）時改成往下展開：膠囊一樣貼著球、面板在膠囊下方']
+].map(([c,n,d])=>`<div class="cell"><div class="dk ${c}">${dkp}${mini}</div><b>${n}</b><small>${d}</small></div>`).join('');
+
+const pillT='<div class="pill"><span>輸入訊息…</span></div>';
+document.getElementById('ui').innerHTML=[
+  ['sc sc-menu',`<div class="card menu-d"><div class="row-i">開啟主頁面</div><div class="row-i hot">執行任務卡…</div><div class="row-i">任務卡</div><div class="row-i">設定</div><div class="row-i">暫停通知 1 小時</div></div>${mini}`,
+    '右鍵選單','按右鍵時球被壓一下，選單從球的位置長出來，選項依序出現'],
+  ['sc slash',`<div class="dkp"><div class="card sg-d"><div class="sgh"></div><div class="row-i">/每月帳單整理<small>每月 1 日</small></div><div class="row-i">/週報草稿<small>每週五</small></div><div class="row-i">/電腦備份<small>手動</small></div></div><div class="pill"><b>/</b></div></div>${mini}`,
+    '/ 任務卡清單','打 / 後清單才浮上來，選取框滑到目標、按下後收起'],
+  ['sc sc-att',`<div class="dkp"><div class="chips"><span class="chip c1"><span>報價單.pdf</span><small>1.2 MB</small></span><span class="chip c2"><span>setup.exe</span><small>5 MB</small></span><span class="chip c3"><span>setup.exe</span><small>不支援</small></span></div>${pillT}</div>${mini}`,
+    '附件上傳','支援的小卡彈入；不支援的抖一下變紅、縮小消失，球同時搖頭'],
+  ['sc sc-cf',`<div class="dkp"><div class="card cf-d"><p>需要你確認 · 第 2 步</p><b><i class="wdot">!</i>搬移 4 個檔案</b><div class="acts"><span class="g">拒絕</span><span>一律允許</span><span class="p">允許</span></div></div>${pillT}<span class="res">✓ 已允許這一次</span></div>${mini}<span class="q2">?</span>`,
+    '確認卡片','卡片帶點回彈浮上來、球冒出「?」；按下「允許」後卡片收合成一行結果'],
+  ['sc',`<div class="dkp"><div class="pnl"><div class="msgs-d"><div class="bb me u">整理上個月的發票</div><div class="bb r">好，找到 4 個檔案，要搬到哪？</div><div class="bb t"><i class="td"></i><i class="td"></i><i class="td"></i></div></div></div>${pillT}</div>${mini}`,
+    '新訊息＋輸入中','你的訊息往上浮入，bot 先顯示跳動的「…」再換成回覆'],
+  ['sc',`<div class="drg">${mini}</div>`,
+    '拖曳','抓起時壓一下，移動時往前傾、看向前方；放開後停在原地（任意位置，不吸邊），輕壓一下站穩']
+].map(([c,inner,n,d])=>`<div class="cell"><div class="${c}">${inner}</div><b>${n}</b><small>${d}</small></div>`).join('');
+
+/* 主頁面打開時躲起來偷看（定案 A） */
+document.getElementById('peek').innerHTML=[
+  ['pk-a','側邊偷看','滑到最近的螢幕左右邊，一半以上藏到螢幕外，身體往內斜、臉轉向你；每隔一下多探出一點再縮回。主頁面關閉或縮到工作列時往上彈出、落回原位壓一下；偷看中點它＝彈回來打開對話列，對話列收起來就再躲回去；被拖走後也會從新位置再躲到最近的邊']
+  ,['pk-a pk-fx','偷看中工作','躲在右邊時，右上角的特效會在螢幕外，所以整層特效鏡射到左上角（汗、星星、?、!、線都一樣；? 和 ! 的字不反過來）；躲在左邊時特效照常在右上角','work work-a',drops()]
+].map(([c,n,d,st='',fx=''])=>`<div class="cell"><div class="pk ${c}"><div class="mw"><i></i></div><div class="pkp">${bot(st,fx)}</div></div><b>${n}</b><small>${d}</small></div>`).join('');
+
+/* 點擊重播 */
+document.addEventListener('click',e=>{const s=e.target.closest('.cell')?.querySelector('.stage');if(s)s.innerHTML=s.innerHTML});
+/* 對話列展開：自動開關循環 */
+const dks=[...document.querySelectorAll('.dk')];
+let open=false;(function loop(){open=!open;dks.forEach(d=>d.classList.toggle('on',open));setTimeout(loop,open?2400:1000)})();
+
+/* 造型（對應 skins/*.toml） */
+const SKINS={'白色':{body:'#f6f7f9',feature:'#23262f'},'天空藍':{body:'#cfe6ff',feature:'#1d3b66'},'薄荷':{body:'#1fae93',feature:'#ffffff'},'橘子':{body:'#ff8a3d',feature:'#ffffff'}};
+const root=document.documentElement;
+function apply(name,s){
+  root.style.setProperty('--body',s.body); root.style.setProperty('--feature',s.feature);
+  document.getElementById('cBody').value=s.body; document.getElementById('cFeat').value=s.feature;
+  document.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===name));
+  document.getElementById('toml').textContent=`# skins/${name}.toml
+name    = "${name}"
+body    = "${s.body}"   # 機身（光影由此自動算出）
+depth   = ${(document.getElementById('depth').value/100).toFixed(2)}   # 立體感 0–1
+feature = "${s.feature}"   # 眼睛、嘴巴
+sweat   = "#3aa7f0"   # 汗滴
+star    = "#f5b301"   # 星星
+gloom   = "#2b2f39"   # 失敗線條、氣流`;
+}
+document.getElementById('skins').innerHTML=Object.entries(SKINS).map(([k,s])=>`<button class="sw" data-k="${k}"><i style="background:${s.body}"></i>${k}</button>`).join('');
+document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>apply(b.dataset.k,SKINS[b.dataset.k]));
+const custom=()=>apply('自訂',{body:document.getElementById('cBody').value,feature:document.getElementById('cFeat').value});
+document.getElementById('cBody').oninput=custom; document.getElementById('cFeat').oninput=custom;
+let cur=['白色',SKINS['白色']];
+const _apply=apply; apply=(n,s)=>{cur=[n,s];_apply(n,s)};
+document.getElementById('depth').oninput=e=>{root.style.setProperty('--depth',e.target.value/100);document.getElementById('depthV').textContent=e.target.value;apply(...cur)};
+apply('白色',SKINS['白色']);
+</script>
+</body>
+</html>

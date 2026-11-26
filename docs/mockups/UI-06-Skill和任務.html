@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：Skill 和任務（第二版）</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 系統原生標題列（mockup 模擬，同 UI-04） */
+.ostitle{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:#F3F3F3;color:#1F1F1F;font:12px "Segoe UI",var(--sans);border-radius:var(--r-win) var(--r-win) 0 0;border-bottom:.5px solid var(--line)}
+[data-theme="dark"] .ostitle{background:#202020;color:#FFFFFF}
+.ostitle .sp{flex:1}
+.osicon{width:16px;height:16px;border-radius:4px;background:var(--accent)}
+.wctl{display:flex;align-self:stretch}
+.wctl span{width:46px;display:grid;place-items:center;font-size:12px}
+.wctl span:last-child{border-radius:0 var(--r-win) 0 0}
+.win{height:640px}
+.win .settings{display:flex}
+/* 這份用到的補充 */
+.gr .lbl small.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.gr input.wide{width:260px}
+.gr input[type=date],.gr input[type=time],.gr select.sm{height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;outline:0}
+.gr textarea.sm{min-height:56px;font:13px/1.5 var(--sans)}
+.gr textarea.md{min-height:120px}
+.days{display:flex;gap:4px}
+.days button{width:30px;height:28px;border:0;border-radius:7px;background:var(--fill);color:var(--ink);font:13px var(--sans);cursor:pointer}
+.days button.on{background:var(--accent-fill,var(--accent));color:#fff}
+.gr .act2{color:var(--ink-3);font-size:12px}
+.tag2{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-left:6px;border-radius:5px;background:var(--fill);color:var(--ink-2);font-size:10.5px;font-weight:500;vertical-align:1px}
+.gr.off .lbl{color:var(--ink-3)}
+.badt{color:var(--danger)}
+.gr.dis{color:var(--ink-3)}
+.gr.dis .chk{cursor:default;color:var(--ink-3)}
+/* ---------- ⑤-2 對話裡 ---------- */
+.win2{height:600px}
+.win2 .body{display:flex}
+.th{position:relative}
+.th.cur{background:var(--accent-soft)}
+.th b .tk{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-1px;color:var(--ink-3)}
+.chat2{position:relative}
+.msgs2{flex:1;min-height:0;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.msgs2>*{flex-shrink:0}
+.ubox{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:72%}
+.ubox .u{align-self:flex-end;max-width:100%}
+.tchip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:500;cursor:pointer}
+.tchip svg{width:12px;height:12px}
+.tdetail{max-width:100%;font-size:12px;color:var(--ink-3);background:var(--group);border-radius:8px;padding:6px 10px}
+.line{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-3);cursor:pointer;align-self:flex-start}
+.line svg{width:12px;height:12px}
+.a{max-width:100%}
+.a p{margin:0 0 6px}
+.fchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;background:var(--fill);font-size:12px;color:var(--ink-2);border:0}
+.fchip svg{width:14px;height:14px}
+.card2{align-self:stretch;max-width:520px}
+.card2 .gr{padding:6px 0;min-height:34px}
+.card2 .gr .lbl{font-size:13px}
+.card2 .gr input[type=text]{width:240px}
+.card2 textarea{width:100%;box-sizing:border-box;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:12.5px/1.5 var(--sans);padding:6px 9px;outline:0;resize:vertical}
+.card2 .fl{font-size:12px;color:var(--ink-3);margin:6px 0 3px}
+.card2 .sumr{display:flex;gap:10px;font-size:13px;padding:5px 0;border-bottom:.5px solid var(--line-soft)}
+.card2 .sumr span{width:84px;flex:none;color:var(--ink-3)}
+.card2 .chks{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 2px}
+.card2 .note2{font-size:11.5px;color:var(--ink-3);margin:2px 0 10px}
+.cmp{position:relative;margin:0 20px 12px}
+.cmp .composer{margin:0;align-items:center}
+.cmp .composer textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;color:var(--ink);font:14px/20px var(--sans);padding:7px 4px;height:34px;outline:0}
+.cmp .composer .tchip{flex:none;cursor:default}
+.cmp .composer .tchip i{font-style:normal;margin-left:2px;opacity:.7;cursor:pointer}
+.slash{position:absolute;left:0;bottom:56px;width:360px;padding:5px;border-radius:12px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:saturate(180%) blur(20px);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 10px 28px rgba(0,0,0,.16);z-index:5}
+[data-theme="dark"] .slash{background:#2C2C2E;box-shadow:0 0 0 .5px rgba(255,255,255,.12),0 10px 28px rgba(0,0,0,.5)}
+.slash .sh2{font-size:11px;font-weight:600;color:var(--ink-3);padding:6px 8px 3px}
+.slash .si{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;border-radius:7px;font-size:13px;cursor:pointer}
+.slash .si svg{width:15px;height:15px;color:var(--ink-3);flex:none}
+.slash .si small{margin-left:auto;font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.slash .si.on{background:var(--accent-fill,var(--accent));color:#fff}
+.slash .si.on svg,.slash .si.on small{color:#fff}
+.slash .none{font-size:12.5px;color:var(--ink-3);padding:8px}
+.toast{position:absolute;right:16px;bottom:16px;width:330px;padding:12px 14px;border-radius:10px;background:#2B2B2B;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:12.5px/1.5 "Segoe UI",var(--sans);z-index:9}
+.toast b{display:block;font-size:13px;margin-bottom:2px}
+.toast small{display:block;color:#bbb;font-size:11.5px;margin-bottom:4px}
+.desk2{position:relative}
+/* 有欄位的 Skill：表單對話框（跟重新命名、刪除確認同一種 .alert） */
+.fmbg{border-radius:16px;z-index:10}
+.alert.fm{width:380px;text-align:left}
+.alert .row .pri{background:var(--accent-fill,var(--accent));color:#fff;font-weight:600}
+.alert .row .pri:hover{background:var(--accent-hover)}
+.alert.fm>p{margin:0 0 12px;font-size:12px;color:var(--ink-3)}
+.ff{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12.5px;color:var(--ink-2)}
+.ff small{font-size:11.5px;color:var(--ink-3)}
+.ff input,.ff textarea{border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:13px/1.5 var(--sans);padding:6px 9px;outline:0;resize:vertical}
+.ff input{height:30px;padding:0 9px}
+.ff input:focus,.ff textarea:focus{box-shadow:0 0 0 3px var(--focus)}
+.msgs2 .u{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Skill 和任務（第二版）</h1>
+  <p class="sub">【提議 2026-11-25】⑤-1 設定頁、⑤-2 對話裡。Skill：所有個人檔案共用、每個個人檔案自己啟用；新增和編輯用表單、匯入選 SKILL.md；任務：單次 / 重複 / 手動，只提醒或讓助理做事，可以預先允許操作。第一版只有「提醒」（UI-03）。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+  </div>
+  <div class="desk">
+    <div class="win set" id="win">
+      <div class="ostitle"><span class="osicon"></span><span class="osname">projectA</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="settings">
+        <nav class="scat" id="scat"></nav>
+        <div class="scon" id="scon"></div>
+      </div>
+    </div>
+  </div>
+  <h2 style="margin-top:32px">⑤-2 對話裡</h2>
+  <div class="bar">
+    <span class="lab">情境</span>
+    <div class="seg" id="cSeg"><button data-v="slash" class="on">打 / 選</button><button data-v="chip">選了 Skill（沒有欄位）</button><button data-v="form">選了 Skill（有欄位：表單）</button><button data-v="used">使用了 Skill</button><button data-v="taskcard">手動執行任務卡</button><button data-v="saveskill">存成 Skill</button><button data-v="mktask">建立任務</button><button data-v="taskrun">任務執行的對話</button><button data-v="wait">任務等你確認</button></div>
+  </div>
+  <div class="desk desk2" id="desk2">
+    <div class="win win2">
+      <div class="ostitle"><span class="osicon"></span><span class="osname">projectA</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="body">
+        <aside class="side">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>搜尋對話</div>
+          <div id="tl2"></div>
+        </aside>
+        <section class="chat chat2">
+          <div class="chead"><b id="ttl2">週報</b></div>
+          <div class="msgs2" id="m2"></div>
+          <div class="cmp">
+            <div class="slash" id="slash" hidden></div>
+            <div class="composer" id="cmp2"><button class="att" aria-label="附件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button><span id="cchip"></span><textarea id="in2" rows="1" placeholder="輸入訊息…"></textarea><button class="send" aria-label="送出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="alert-bg fmbg" id="fmBg"><div class="alert fm" role="dialog" aria-labelledby="fmT"><b id="fmT"></b><p id="fmS"></p><div id="fmB"></div><div class="row"><button id="fmNo">取消</button><button class="pri" id="fmYes">開始</button></div></div></div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const seg=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)});
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+const IC={
+  model:'<path d="M4 6h16v10H8l-4 4z"/>',folders:'<path d="M3 7h6l2 2h10v10H3z"/>',mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  skills:'<path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M9 9h6M9 13h4"/>',
+  memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',tasks:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  providers:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',general:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'};
+const CATS=[['model','模型'],['folders','授權資料夾'],['mcp','MCP 伺服器'],['skills','Skill'],['memory','長期記憶'],['tasks','任務'],['providers','LLM 提供者'],['general','一般']];
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const BACK=(t,id)=>'<button class="back" id="'+id+'">'+SV('<path d="M15 18l-6-6 6-6"/>')+t+'</button>';
+const I_SKILL=SV(IC.skills),I_FILE=SV('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>');
+const I_BELL=SV('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'),I_RUN=SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),I_HAND=SV('<path d="M8 5v14l11-7z"/>');
+
+/* ---------- 資料 ---------- */
+let SK=[
+ {n:'整理週報',when:'使用者要寫週報、整理這週做了什麼時使用。',how:'1. 讀「文件／週報」裡上週的週報，照同樣格式。\n2. 整理這週對話和檔案裡的重點：完成事項、進行中、下週計畫。\n3. 寫成草稿，存成「週報_日期.md」。',refs:[['週報範本.md','2 KB']],on:true,
+  fields:[{n:'週報的週',t:'日期',req:true,hint:'選這週的任一天'},{n:'這週特別要寫的事',t:'多行文字',req:false}]},
+ {n:'報價單彙總',when:'使用者要統計報價單金額、列出客戶排名時使用。',how:'1. 讀指定資料夾裡的報價單 PDF。\n2. 依客戶加總金額。\n3. 用表格列出前幾名，金額靠右。',refs:[],on:true,fields:[]},
+ {n:'會議記錄整理',when:'使用者貼上會議逐字稿或筆記，要整理成會議記錄時使用。',how:'1. 列出出席者、決議、待辦（負責人、期限）。\n2. 待辦用條列。',refs:[],on:false,imported:true,scripts:true,fields:[]}];
+/* Skill 的「使用時要填的欄位」：存在 SKILL.md 的 metadata；類型：一行文字、多行文字、日期、選項、資料夾 */
+const FTYPES=['一行文字','多行文字','日期','選項','資料夾'];
+let TK=[
+ {n:'週報草稿',when:{k:'repeat',r:'week',days:[5],time:'16:00'},what:'agent',cmd:'用「整理週報」，這週多寫一段客戶拜訪。',skill:'整理週報',pre:['寫入文字檔'],notify:true,on:true,runs:[['11/22（五）16:00','完成'],['11/15（五）16:00','完成'],['11/08（五）16:00','失敗：網路連線失敗']]},
+ {n:'整理下載資料夾',when:{k:'manual'},what:'agent',cmd:'把下載資料夾的檔案依類型分到「文件」「圖片」「壓縮檔」。',skill:'',pre:['建立資料夾','搬移 / 改名'],notify:true,on:true,runs:[['11/20（三）10:12','完成']]},
+ {n:'繳電話費',when:{k:'once',date:'2026-11-28',time:'09:00'},what:'remind',cmd:'繳電話費',notify:true,on:true,runs:[]},
+ {n:'每月帳單整理',when:{k:'repeat',r:'month',dom:1,time:'09:00'},what:'agent',cmd:'整理上個月的帳單 PDF，列出各類支出。',skill:'',pre:[],notify:true,on:false,runs:[]}];
+const CONFIRM_TOOLS=['建立資料夾','搬移 / 改名','複製','寫入文字檔','GitHub：建立 issue','Notion：建立頁面'];
+const S={cat:'skills',sk:null,tk:null,draft:null};
+
+const DOW='日一二三四五六';
+const whenText=w=>w.k==='manual'?'手動':w.k==='once'?(+w.date.slice(5,7))+'/'+(+w.date.slice(8))+'（'+DOW[new Date(w.date).getDay()]+'）'+w.time:
+  w.r==='day'?'每天 '+w.time:w.r==='workday'?'工作日 '+w.time:w.r==='week'?'每週'+w.days.map(d=>DOW[d]).join('、')+' '+w.time:'每月 '+w.dom+' 號 '+w.time;
+const taskSub=t=>(t.on?'':'已暫停 · ')+whenText(t.when)+' · '+(t.what==='remind'?'只提醒':(t.skill?'用 Skill「'+t.skill+'」':'讓助理做事'))+(t.what==='agent'&&t.notify?' · 做完通知':'');
+
+/* ---------- Skill ---------- */
+function skillList(){
+  return '<h3>Skill</h3><p class="hint">可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。</p>'+
+  '<div class="group">'+SK.map((s,i)=>'<div class="gr row cap" data-sk="'+i+'">'+I_SKILL+'<span class="lbl">'+esc(s.n)+(s.imported?'<span class="tag2">匯入</span>':'')+'<small class="one">'+esc(s.when)+'</small></span><button class="switch'+(s.on?' on':'')+'" data-skon="'+i+'" aria-label="在這個個人檔案啟用"></button>'+CHEV+'</div>').join('')+
+  '<div class="gr link" id="skNew">新增 Skill…</div><div class="gr link" id="skImport"><span class="lbl">匯入 Skill…<small>選一個 SKILL.md，同資料夾的文字檔會一起當參考檔</small></span></div></div>'+
+  '<p class="gnote">對話中也可以說「把剛才的做法存成 Skill」，助理會整理好讓你確認。</p>';
+}
+function skillEditor(){
+  const isNew=S.sk==='new',s=isNew?S.draft:SK[S.sk];
+  let h=BACK('Skill','skBack')+'<h3>'+(isNew?(s.imported?'匯入 Skill':'新增 Skill'):esc(s.n))+'</h3><p class="hint">'+(isNew&&s.imported?'從 '+esc(s.src)+' 讀入，確認後再匯入。':'所有個人檔案共用。')+'</p>';
+  if(s.scripts)h+='<div class="warn">這個 Skill 附有程式腳本，腳本不會執行，助理只會讀說明和參考檔。</div>';
+  h+='<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" id="skName" class="wide" maxlength="30" placeholder="例如：整理週報" value="'+esc(s.n)+'"></div>'+
+    '<div class="gr col"><span>什麼時候用</span><textarea id="skWhen" class="sm" placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。">'+esc(s.when)+'</textarea><small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small></div>'+
+    '<div class="gr col"><span>做法</span><textarea id="skHow" class="md" placeholder="一步一步寫下怎麼做">'+esc(s.how)+'</textarea><small>可以用 Markdown；最多 20,000 字。</small></div></div>';
+  const F=s.fields||(s.fields=[]);
+  h+='<div class="group"><div class="gr col"><span>使用時要填的欄位</span><small>選填。從 / 選這個 Skill 時，會先跳出表單請你填；助理自己用到時，會在對話裡請你填。</small></div>'+
+    F.map((f,i)=>'<div class="gr"><span class="lbl">'+esc(f.n)+'<small>'+f.t+' · '+(f.req?'必填':'選填')+(f.hint?' · '+esc(f.hint):'')+'</small></span><select class="sm" data-ft="'+i+'">'+FTYPES.map(x=>'<option'+(x===f.t?' selected':'')+'>'+x+'</option>').join('')+'</select><label class="chk"><input type="checkbox" data-freq="'+i+'"'+(f.req?' checked':'')+'>必填</label><button class="act" data-rmf2="'+i+'">移除</button></div>').join('')+
+    '<div class="gr link" id="skField">加入欄位…</div></div>';
+  h+='<div class="group">'+(s.refs.length?s.refs.map((r,i)=>'<div class="gr cap">'+I_FILE+'<span class="lbl">'+esc(r[0])+'<small>'+r[1]+'</small></span><button class="act" data-rmref="'+i+'">移除</button></div>').join(''):'<div class="gr"><span class="lbl val">沒有參考檔</span></div>')+
+    '<div class="gr link" id="skRef"><span class="lbl">加入參考檔…<small>範本、檢查清單等文字檔，助理需要時才讀；每個最多 30,000 字</small></span></div></div>';
+  if(isNew)h+='<div class="frm"><button class="btn" id="skCancel">取消</button><button class="btn pri" id="skSave">'+(s.imported?'匯入':'新增')+'</button></div>';
+  else h+='<div class="group"><div class="gr danger" id="skDel">刪除這個 Skill…</div></div>';
+  return h;
+}
+
+/* ---------- 任務 ---------- */
+function taskList(){
+  const missed='<div class="group"><div class="gr row cap missed">'+I_BELL+'<span class="lbl">交電費<small><span class="badt">錯過了</span> · 提醒 · 11/24（一）09:00</small></span><button class="lnk">知道了</button></div></div>';
+  return '<h3>任務</h3><p class="hint">時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。</p>'+missed+
+  '<div class="group">'+TK.map((t,i)=>'<div class="gr row cap'+(t.on?'':' off')+'" data-tk="'+i+'">'+(t.what==='remind'?I_BELL:t.when.k==='manual'?I_HAND:I_RUN)+'<span class="lbl">'+esc(t.n)+'<small>'+taskSub(t)+'</small></span>'+
+    (t.when.k==='manual'?'':'<button class="switch'+(t.on?' on':'')+'" data-tkon="'+i+'" aria-label="啟用或暫停"></button>')+CHEV+'</div>').join('')+
+  '<div class="gr link" id="tkNew">新增任務…</div></div>'+
+  '<p class="gnote">手動的任務（任務卡）在輸入欄打 / 選；定時的任務也可以從那裡馬上執行一次。</p>';
+}
+function taskEditor(){
+  const isNew=S.tk==='new',t=isNew?S.draft:TK[S.tk],w=t.when;
+  let h=BACK('任務','tkBack')+'<h3>'+(isNew?'新增任務':esc(t.n))+'</h3><p class="hint">屬於目前的個人檔案「工作」，用它的模型、授權資料夾和 MCP 執行。</p>';
+  h+='<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" id="tkName" class="wide" maxlength="30" placeholder="例如：週報草稿" value="'+esc(t.n)+'"></div></div>';
+  // 什麼時候
+  h+='<div class="group"><div class="gr"><span class="lbl">什麼時候</span><div class="seg" id="wk">'+[['once','單次'],['repeat','重複'],['manual','手動']].map(x=>'<button data-v="'+x[0]+'" class="'+(w.k===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div>';
+  if(w.k==='once')h+='<div class="gr"><span class="lbl">日期和時間</span><input type="date" value="'+(w.date||'2026-11-28')+'"><input type="time" value="'+(w.time||'09:00')+'"></div>';
+  if(w.k==='repeat'){
+    h+='<div class="gr"><span class="lbl">重複</span><div class="seg" id="wr">'+[['day','每天'],['workday','工作日'],['week','每週'],['month','每月']].map(x=>'<button data-v="'+x[0]+'" class="'+(w.r===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div>';
+    if(w.r==='week')h+='<div class="gr"><span class="lbl">星期<small>可以多選</small></span><div class="days" id="wd">'+[1,2,3,4,5,6,0].map(d=>'<button data-d="'+d+'" class="'+((w.days||[]).includes(d)?'on':'')+'">'+DOW[d]+'</button>').join('')+'</div></div>';
+    if(w.r==='month')h+='<div class="gr"><span class="lbl">日期<small>那個月沒有這一天時，在最後一天執行</small></span><select class="sm">'+Array.from({length:31},(_,i)=>'<option'+(i+1===(w.dom||1)?' selected':'')+'>'+(i+1)+' 號</option>').join('')+'</select></div>';
+    h+='<div class="gr"><span class="lbl">時間</span><input type="time" value="'+(w.time||'09:00')+'"></div>';
+  }
+  if(w.k==='manual')h+='<div class="gr"><span class="lbl val">在輸入欄打 / 選這個任務來執行，會在目前的對話裡跑</span></div>';
+  h+='</div>';
+  // 做什麼
+  h+='<div class="group"><div class="gr"><span class="lbl">做什麼</span><div class="seg" id="wt">'+(w.k==='manual'?'':'<button data-v="remind" class="'+(t.what==='remind'?'on':'')+'">只提醒</button>')+'<button data-v="agent" class="'+(t.what==='agent'?'on':'')+'">讓助理做事</button></div></div>';
+  if(t.what==='remind')h+='<div class="gr"><span class="lbl">提醒內容</span><input type="text" class="wide" value="'+esc(t.cmd)+'"></div>';
+  else h+='<div class="gr col"><span>指令</span><textarea class="sm" placeholder="例如：把下載資料夾的檔案依類型分類">'+esc(t.cmd)+'</textarea></div>'+
+    '<div class="gr"><span class="lbl">使用 Skill<small>選填</small></span><select class="sm"><option>不使用</option>'+SK.filter(s=>s.on).map(s=>'<option'+(s.n===t.skill?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</select></div>';
+  h+='</div>';
+  /* 用到有欄位的 Skill：建立任務時先填好，每次執行都用這些值，不會停下來問 */
+  const sk=t.what==='agent'&&SK.find(s=>s.n===t.skill);
+  if(sk&&sk.fields.length)h+='<div class="group"><div class="gr col"><span>「'+esc(sk.n)+'」要填的欄位</span><small>每次執行都用這些值，執行時不會停下來問你。</small></div>'+
+    sk.fields.map(f=>'<div class="gr'+(f.t==='多行文字'?' col':'')+'"><span class="lbl">'+esc(f.n)+(f.req?'':'<small>選填</small>')+'</span>'+
+      (f.t==='日期'?'<select class="sm"><option>執行當天</option><option selected>執行當天所在的那週</option><option>上一週</option></select>':f.t==='多行文字'?'<textarea class="sm" placeholder="每次都要特別寫的事（選填）"></textarea>':'<input type="text" class="wide">')+'</div>').join('')+'</div>';
+  if(t.what==='agent'){
+    // 預先允許
+    h+='<div class="group"><div class="gr col"><span>不用問就可以做的操作</span><small>你不在電腦前時，沒勾的操作會暫停等你確認，24 小時沒回應就停止。</small></div>'+
+      CONFIRM_TOOLS.map(n=>'<div class="gr"><label class="chk"><input type="checkbox" data-pre="'+esc(n)+'"'+((t.pre||[]).includes(n)?' checked':'')+'>'+esc(n)+'</label></div>').join('')+
+      '<div class="gr dis"><label class="chk"><input type="checkbox" disabled>刪除（移到資源回收筒）</label><span class="sp" style="flex:1"></span><small class="act2">危險操作一律會問</small></div></div>';
+    // 通知
+    h+='<div class="group"><div class="gr"><span class="lbl">做完通知<small>失敗時一律通知</small></span><button class="switch'+(t.notify?' on':'')+'" id="tkNotify" aria-label="做完通知"></button></div></div>';
+  }
+  if(!isNew&&t.runs&&t.runs.length)h+='<div class="group"><div class="gr col"><span>最近執行</span><small>每次執行都是一個新對話，點一下打開</small></div>'+
+    t.runs.map(r=>'<div class="gr row"><span class="lbl">'+r[0]+'<small'+(r[1].startsWith('失敗')?' class="err"':'')+'>'+r[1]+'</small></span>'+CHEV+'</div>').join('')+'</div>';
+  if(isNew)h+='<div class="frm"><button class="btn" id="tkCancel">取消</button><button class="btn pri" id="tkSave">建立</button></div>';
+  else h+='<div class="group"><div class="gr danger" id="tkDel">刪除這個任務…</div></div>';
+  return h;
+}
+
+/* ---------- 畫面 ---------- */
+function render(){
+  $('scat').innerHTML='<button class="item acct"><span class="av" style="background:#0071E3">工</span><span class="who"><b>工作</b><small>個人檔案</small></span></button>'+
+    CATS.map(c=>(c[0]==='providers'?'<div class="sep"></div>':'')+'<button class="item'+(c[0]===S.cat?' on':'')+'" data-c="'+c[0]+'">'+SV(IC[c[0]])+c[1]+'</button>').join('');
+  let h='';
+  if(S.cat==='skills')h=S.sk!==null?skillEditor():skillList();
+  else if(S.cat==='tasks')h=S.tk!==null?taskEditor():taskList();
+  else h='<h3>'+CATS.find(c=>c[0]===S.cat)[1]+'</h3><p class="hint">（這份 mockup 只做 Skill 和任務，其他頁見 UI-03）</p>';
+  $('scon').innerHTML=h;
+}
+$('scat').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;S.cat=b.dataset.c;S.sk=S.tk=null;S.skNewGo=0;render()});
+$('scon').addEventListener('click',e=>{const x=e.target;
+  const so=x.closest('[data-skon]');if(so){e.stopPropagation();const s=SK[+so.dataset.skon];s.on=!s.on;render();return}
+  const to=x.closest('[data-tkon]');if(to){e.stopPropagation();const t=TK[+to.dataset.tkon];t.on=!t.on;render();return}
+  const sk=x.closest('[data-sk]');if(sk){S.sk=+sk.dataset.sk;render();return}
+  const tk=x.closest('[data-tk]');if(tk){S.tk=+tk.dataset.tk;render();return}
+  if(x.closest('#skBack')||x.closest('#skCancel')||x.closest('#skSave')){S.skNewGo=0;if(x.closest('#skSave')&&S.draft.n.trim())SK.push(Object.assign(S.draft,{on:true}));S.sk=null;render();return}
+  if(x.closest('#tkBack')||x.closest('#tkCancel')||x.closest('#tkSave')){if(x.closest('#tkSave')&&S.draft.n.trim())TK.push(S.draft);S.tk=null;render();return}
+  if(x.closest('#skNew')){S.draft={n:'',when:'',how:'',refs:[]};S.sk='new';render();return}
+  if(x.closest('#skImport')){S.skNewGo=0;S.draft={n:'會議記錄整理',src:'C:\\Users\\me\\Downloads\\meeting-notes\\SKILL.md',when:'使用者貼上會議逐字稿或筆記，要整理成會議記錄時使用。',how:'1. 列出出席者、決議、待辦（負責人、期限）。\n2. 待辦用條列。\n3. 照 references/template.md 的格式輸出。',refs:[['references/template.md','3 KB'],['references/checklist.md','1 KB']],imported:true,scripts:true};S.sk='new';render();return}
+  if(x.closest('#tkNew')){S.draft={n:'',when:{k:'once',date:'2026-11-28',time:'09:00'},what:'remind',cmd:'',skill:'',pre:[],notify:true,on:true,runs:[]};S.tk='new';render();return}
+  const cur=()=>S.tk==='new'?S.draft:TK[S.tk];
+  const wk=x.closest('#wk button');if(wk){const t=cur();t.when.k=wk.dataset.v;if(t.when.k==='repeat'&&!t.when.r){t.when.r='week';t.when.days=[1];t.when.time='09:00'}if(t.when.k==='manual')t.what='agent';render();return}
+  const wr=x.closest('#wr button');if(wr){const t=cur();t.when.r=wr.dataset.v;if(!t.when.days)t.when.days=[1];render();return}
+  const wd=x.closest('#wd button');if(wd){const t=cur(),d=+wd.dataset.d,a=t.when.days;const i=a.indexOf(d);if(i<0)a.push(d);else if(a.length>1)a.splice(i,1);render();return}
+  const wt=x.closest('#wt button');if(wt){cur().what=wt.dataset.v;render();return}
+  if(x.closest('#tkNotify')){const t=cur();t.notify=!t.notify;render();return}
+  const rr=x.closest('[data-rmref]');if(rr){const s=S.sk==='new'?S.draft:SK[S.sk];s.refs.splice(+rr.dataset.rmref,1);render();return}
+  if(x.closest('#skRef')){const s=S.sk==='new'?S.draft:SK[S.sk];s.refs.push(['檢查清單.md','1 KB']);render();return}
+  const cs=()=>S.sk==='new'?S.draft:SK[S.sk];
+  if(x.closest('#skField')){cs().fields.push({n:'新欄位',t:'一行文字',req:false});render();return}
+  const rf=x.closest('[data-rmf2]');if(rf){cs().fields.splice(+rf.dataset.rmf2,1);render();return}
+  const fq=x.closest('[data-freq]');if(fq){cs().fields[+fq.dataset.freq].req=fq.checked;render();return}
+});
+$('scon').addEventListener('input',e=>{const x=e.target;const s=S.sk==='new'?S.draft:null;
+  if(s){if(x.id==='skName')s.n=x.value;if(x.id==='skWhen')s.when=x.value;if(x.id==='skHow')s.how=x.value}
+  if(S.tk==='new'&&x.id==='tkName')S.draft.n=x.value});
+/* ================= ⑤-2 對話裡 ================= */
+const I_CLOCK=SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>').replace('<svg ','<svg class="tk" ');
+const CH2='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+function side2(cur){const rows=[['今天'],['週報',' 好，已經存成「週報_11-29.md」'],['週報草稿（11/29）','任務 · 完成',1],['整理下載資料夾','已依類型分成文件、圖片'],['昨天'],['週報草稿（11/22）','任務 · 完成',1],['報價單總金額','總金額是 NT$ 128,400']];
+  if(cur&&!rows.some(r=>r[0]===cur))rows.splice(1,0,[cur,'任務 · 等待你確認',1]);
+  $('tl2').innerHTML=rows.map(r=>r.length===1?'<div class="grp">'+r[0]+'</div>':'<div class="th'+(r[0]===cur?' cur':'')+'"><b>'+(r[2]?I_CLOCK:'')+r[0]+'</b><small>'+r[1]+'</small></div>').join('')}
+const SL_SK=SK.filter(s=>s.on),SL_TK=TK.filter(t=>t.what==='agent');
+function slashHTML(q,sel){const m=x=>!q||x.n.includes(q);const a=SL_SK.filter(m),b=SL_TK.filter(m);let i=0;
+  const row=(ic,n,sub)=>'<div class="si'+(i++===sel?' on':'')+'">'+ic+n+'<small>'+sub+'</small></div>';
+  if(!a.length&&!b.length)return '<div class="none">沒有符合「'+esc(q)+'」的 Skill 或任務</div>';
+  return (a.length?'<div class="sh2">Skill</div>'+a.map(s=>row(I_SKILL,esc(s.n),esc(s.when))).join(''):'')+
+         (b.length?'<div class="sh2">任務</div>'+b.map(t=>row(t.when.k==='manual'?I_HAND:I_RUN,esc(t.n),whenText(t.when))).join(''):'')}
+const chipHTML=(k,n,x)=>'<span class="tchip">'+(k==='Skill'?I_SKILL:I_HAND)+k+'：'+n+(x?'<i title="移除">✕</i>':'')+'</span>';
+const Q1='<div class="u">幫我寫這週的週報</div>';
+const SC2={
+ slash:{t:'週報',h:Q1+'<div class="a"><p>好，我先看看這週的對話和「文件／週報」資料夾。</p></div>',slash:'',in:'/'},
+ chip:{t:'報價單',h:'',chip:['Skill','報價單彙總'],in:'11 月的，放在「文件／報價」'},
+ form:{t:'週報',h:Q1,modal:1},
+ used:{t:'週報',h:'<div class="u">週報的週：11/25（二）那週\n這週特別要寫的事：拜訪○○科技，確認明年合約</div>'+
+   '<span class="line" data-x>使用了 Skill：整理週報 '+CH2+'</span><div class="tdetail" hidden>Skill「整理週報」：讀上週的週報照同樣格式，整理這週的重點，寫成草稿存成「週報_日期.md」。</div><span class="line">執行了 3 個步驟 · 4.2 秒 '+CH2+'</span>'+
+   '<div class="a"><p>週報草稿寫好了，已經存成：</p><button class="fchip">'+I_FILE+'週報_11-29.md</button><p style="margin-top:8px">這週重點：報價系統上線、拜訪○○科技確認明年合約、處理 6 份報價單。</p></div>'},
+ taskcard:{t:'整理下載資料夾',h:'<div class="u">這次只整理這個月的</div>'+
+   '<span class="line" data-x>執行任務：整理下載資料夾 '+CH2+'</span><div class="tdetail" hidden>任務的指令：把下載資料夾的檔案依類型分到「文件」「圖片」「壓縮檔」。</div>'+
+   '<span class="line">執行了 5 個步驟 · 6.8 秒 '+CH2+'</span><div class="a"><p>已經把這個月的 23 個檔案分好：文件 14 個、圖片 7 個、壓縮檔 2 個。</p></div>'},
+ saveskill:{t:'週報',h:'<div class="u">把剛才寫週報的做法存成 Skill</div>'+
+   '<div class="card card2"><span class="k info">新增 Skill</span><b>確認要存的內容，可以直接改</b>'+
+   '<div class="fl">名稱</div><div class="gr" style="padding:0"><input type="text" value="整理週報" style="height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;width:240px"></div>'+
+   '<div class="fl">什麼時候用</div><textarea rows="2">使用者要寫週報、整理這週做了什麼時使用。</textarea>'+
+   '<div class="fl">做法</div><textarea rows="4">1. 讀「文件／週報」裡上週的週報，照同樣格式。&#10;2. 整理這週對話和檔案裡的重點：完成事項、進行中、下週計畫。&#10;3. 寫成草稿，存成「週報_日期.md」。</textarea>'+
+   '<p class="note2">所有個人檔案共用，會在目前的個人檔案啟用。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">儲存</button></div></div>'},
+ mktask:{t:'週報',h:'<div class="u">每週五下午 4 點幫我整理週報，做完通知我</div>'+
+   '<div class="card card2"><span class="k info">建立任務</span><b>週報草稿</b>'+
+   '<div class="sumr"><span>什麼時候</span>每週五 16:00</div><div class="sumr"><span>做什麼</span>讓助理做事：整理這週的週報</div><div class="sumr"><span>使用 Skill</span>整理週報</div><div class="sumr"><span>做完通知</span>開</div>'+
+   '<div class="fl">不用問就可以做的操作（你不在電腦前時）</div><div class="chks"><label class="chk"><input type="checkbox" checked>寫入文字檔</label><label class="chk"><input type="checkbox">搬移 / 改名</label></div>'+
+   '<p class="note2">沒勾的操作會暫停等你確認；之後可以在設定的「任務」修改。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">建立</button></div></div>'},
+ taskrun:{t:'週報草稿（11/29）',cur:'週報草稿（11/29）',h:'<span class="line" style="cursor:default">'+SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')+'任務「週報草稿」· 11/29（五）16:00 自動執行</span>'+
+   '<span class="line" data-x>執行任務：週報草稿 '+CH2+'</span><div class="tdetail" hidden>任務的指令：用「整理週報」，這週多寫一段客戶拜訪。</div>'+
+   '<span class="line">使用了 Skill：整理週報 '+CH2+'</span><span class="line">執行了 3 個步驟 · 5.1 秒 '+CH2+'</span><div class="a"><p>週報草稿寫好了：</p><button class="fchip">'+I_FILE+'週報_11-29.md</button></div>',
+   toast:'<small>projectA</small><b>任務完成：週報草稿</b>週報草稿寫好了，已存成「週報_11-29.md」。'},
+ wait:{t:'每週整理下載（11/30）',cur:'每週整理下載（11/30）',h:'<span class="line" style="cursor:default">'+SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')+'任務「每週整理下載」· 11/30（六）09:00 自動執行</span>'+
+   '<span class="line" data-x>執行任務：每週整理下載 '+CH2+'</span><div class="tdetail" hidden>任務的指令：把下載資料夾裡的發票搬到「發票」。</div><span class="line">等待你確認 · 第 2 步 '+CH2+'</span>'+
+   '<div class="card card2"><span class="k">需要確認</span><b>搬移 4 個檔案到「發票」</b><ul class="list"><li>發票_2026-10.pdf<span>下載</span></li><li>發票_2026-11.pdf<span>下載</span></li></ul><p class="note2">這個任務沒有預先允許「搬移」。24 小時內沒有回應會停止這次執行。</p><div class="acts"><button class="btn txt">拒絕</button><button class="btn">一律允許</button><button class="btn pri">允許</button></div></div>',
+   toast:'<small>projectA</small><b>任務需要你確認：每週整理下載</b>要搬移 4 個檔案到「發票」，點一下打開。'}
+};
+let c2='slash',slSel=0;
+function show2(v){c2=v;const s=SC2[v];$('ttl2').textContent=s.t;$('m2').innerHTML=s.h;side2(s.cur||'週報');
+  $('cchip').innerHTML=s.chip?chipHTML(s.chip[0],s.chip[1],1):'';$('in2').value=s.in||'';
+  $('in2').placeholder=s.chip?'補充說明（選填）':'輸入訊息…';
+  slSel=0;$('slash').hidden=s.slash===undefined;if(s.slash!==undefined)$('slash').innerHTML=slashHTML('',0);
+  $('toast').hidden=!s.toast;$('toast').innerHTML=s.toast||'';$('fmBg').classList.remove('on');if(s.modal)openForm(SK[0])}
+seg('cSeg',show2);
+$('in2').addEventListener('input',()=>{const v=$('in2').value;if(v.startsWith('/')){slSel=0;$('slash').hidden=false;$('slash').innerHTML=slashHTML(v.slice(1),0)}else $('slash').hidden=true});
+$('in2').addEventListener('keydown',e=>{if($('slash').hidden)return;const n=$('slash').querySelectorAll('.si').length;
+  if(e.key==='ArrowDown'){e.preventDefault();slSel=(slSel+1)%n;$('slash').innerHTML=slashHTML($('in2').value.slice(1),slSel)}
+  if(e.key==='ArrowUp'){e.preventDefault();slSel=(slSel-1+n)%n;$('slash').innerHTML=slashHTML($('in2').value.slice(1),slSel)}
+  if(e.key==='Escape'){$('slash').hidden=true}
+  if(e.key==='Enter'&&n){e.preventDefault();const it=$('slash').querySelectorAll('.si')[slSel];const isSk=!!SL_SK.find(s=>it.textContent.startsWith(s.n));
+    const nm=(isSk?SL_SK:SL_TK).find(x=>it.textContent.startsWith(x.n)).n;$('slash').hidden=true;$('in2').value='';
+    const skf=isSk&&SL_SK.find(s=>s.n===nm);if(skf&&skf.fields.length){openForm(skf);return}
+    $('cchip').innerHTML=chipHTML(isSk?'Skill':'任務',esc(nm),1);$('in2').placeholder='補充說明（選填）'}});
+$('slash').addEventListener('click',e=>{const it=e.target.closest('.si');if(!it)return;const all=[...$('slash').querySelectorAll('.si')];slSel=all.indexOf(it);$('in2').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))});
+$('cchip').addEventListener('click',e=>{if(e.target.tagName==='I'){$('cchip').innerHTML='';$('in2').placeholder='輸入訊息…'}});
+/* 「使用了 Skill」「執行任務」這一行：點一下展開內容（跟工具步驟一樣） */
+$('m2').addEventListener('click',e=>{const l=e.target.closest('.line[data-x]');if(l){const d=l.nextElementSibling;if(d&&d.classList.contains('tdetail'))d.hidden=!d.hidden}});
+/* 有欄位的 Skill：從 / 選了之後跳出表單 */
+function openForm(sk){$('fmT').textContent='使用 Skill：'+sk.n;$('fmS').textContent=sk.when;
+  $('fmB').innerHTML=sk.fields.map(f=>'<label class="ff"><span>'+esc(f.n)+(f.req?'':'<small>（選填）</small>')+'</span>'+
+    (f.t==='日期'?'<input type="date" value="2026-11-25">':f.t==='多行文字'?'<textarea rows="3" placeholder="例如：拜訪○○科技，確認明年合約"></textarea>':'<input type="text">')+(f.hint?'<small>'+esc(f.hint)+'</small>':'')+'</label>').join('');
+  $('fmBg').classList.add('on');const i=$('fmB').querySelector('input,textarea');if(i)i.focus()}
+$('fmNo').onclick=()=>$('fmBg').classList.remove('on');
+$('fmYes').onclick=()=>{$('fmBg').classList.remove('on');document.querySelector('#cSeg [data-v="used"]').click()};
+$('fmBg').addEventListener('keydown',e=>{if(e.key==='Escape')$('fmBg').classList.remove('on')});
+show2('slash');
+
+seg('themeSeg',v=>document.documentElement.dataset.theme=v);
+render();
+if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)$('themeSeg').querySelector('button[data-v="dark"]').click();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "spike-02-06-peek-multiscreen",
+  "private": true,
+  "version": "0.0.1",
+  "description": "第 0 階段技術驗證 #2 偷看（視窗部分移到螢幕外）、#6 多螢幕和縮放",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}

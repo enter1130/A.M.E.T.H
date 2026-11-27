@@ -41,6 +41,7 @@ import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
 import { createTray, trayIcon } from './tray.js';
+import { Ball } from './ball.js';
 
 // --selftest：自動測試；跑完會自己用 --selftest-restart 再開一次，檢查重開後還在
 const SELFTEST = process.argv.includes('--selftest') || process.argv.includes('--selftest-restart');
@@ -141,19 +142,20 @@ host.on('status', (s) => {
 // 只接受自己 App 的頁面：開發時是 electron-vite 的網址，打包後是 out/renderer/index.html
 const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
 const rendererFile = path.join(import.meta.dirname, '../renderer/index.html');
+/** 懸浮球的頁面（09 §10） */
+const ballFile = path.join(import.meta.dirname, '../renderer/ball.html');
 function isOwnPage(e: IpcMainInvokeEvent): boolean {
   const url = e.senderFrame?.url ?? '';
   if (rendererUrl && url.startsWith(rendererUrl)) return true;
   try {
-    return (
-      new URL(url).protocol === 'file:' &&
-      path.normalize(decodeURIComponent(new URL(url).pathname).replace(/^\/(\w:)/, '$1')) ===
-        path.normalize(rendererFile)
-    );
+    const p = path.normalize(decodeURIComponent(new URL(url).pathname).replace(/^\/(\w:)/, '$1'));
+    return new URL(url).protocol === 'file:' && (p === path.normalize(rendererFile) || p === path.normalize(ballFile));
   } catch {
     return false;
   }
 }
+/** 懸浮球（app ready 後建立） */
+let ball: Ball | null = null;
 
 // 設定和機密：app ready 之後才能用 safeStorage，所以在 whenReady 裡建立
 let handlers: Record<string, (args: unknown) => unknown> = {};
@@ -169,6 +171,19 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'app.openLogsFolder': async () => {
     await shell.openPath(logsDir);
   },
+  // 懸浮球右鍵選單（03 §2.3）：打開主視窗並切到指定頁面
+  'app.openMainWindow': (page) => {
+    showMain();
+    navigate(page === 'settings' ? { page: 'settings' } : { page: 'chat' });
+  },
+  // 懸浮球視窗專用（下面再檢查是不是球的視窗送來的）
+  'ball.setInteractive': (on) => ball?.setInteractive(on === true),
+  'ball.setFocusable': (on) => ball?.setFocusable(on === true),
+  'ball.dragStart': () => ball?.dragStart(),
+  'ball.dragEnd': () => ball?.dragEnd() ?? { moved: false },
+  'ball.alertClicked': () => ball?.alertClicked(),
+  'ball.hidden': () => ball?.hiddenDone(),
+  'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false },
 };
 
 // ---- 主視窗：按 ✕ 只是隱藏，App 留在系統匣繼續計時（07 §5.7） ----
@@ -239,6 +254,9 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
   }
   if (!(RENDERER_FUNCTIONS as readonly string[]).includes(fn))
     return { ok: false, error: { code: 'notAllowed', message: '不允許的功能' } };
+  // ball.* 只有懸浮球的視窗能用（主視窗不能移動球、改點穿）
+  if (fn.startsWith('ball.') && e.sender !== ball?.win?.webContents)
+    return { ok: false, error: { code: 'notAllowed', message: '不允許的功能' } };
   try {
     const handler = mainHandlers[fn] ?? handlers[fn];
     if (!handler) return { ok: false, error: { code: 'unknownFunction', message: '沒有這個功能' } };
@@ -273,6 +291,9 @@ function createWindow(show: boolean): BrowserWindow {
     if (pendingNav) win.webContents.send(CHANNELS.navigate, pendingNav);
     pendingNav = null;
   });
+  // 主視窗打開 → 球偷看；關掉 / 縮到工作列 → 球跳回原位（提案-懸浮球 §1）
+  const mainOpen = () => ball?.setMainOpen(!win.isDestroyed() && win.isVisible() && !win.isMinimized());
+  for (const ev of ['show', 'hide', 'minimize', 'restore'] as const) win.on(ev as 'show', mainOpen);
   // 按 ✕：隱藏，不結束（系統匣「結束」才真的結束）
   win.on('close', (ev) => {
     if (quitting) return;
@@ -316,14 +337,19 @@ app.whenReady().then(async () => {
     broadcast(CHANNELS.profilesChanged, null); // 選單的紅點
   };
   /** 點提醒的通知：打開主視窗 → 切到那個個人檔案 → 打開建立提醒的對話（對話刪掉了就不換） */
-  const openTask = async (t: Task) => {
-    showMain();
-    navigate({ page: 'chat' });
+  let lastAlert: Task | null = null;
+  /** 切到提醒的個人檔案和對話（點通知、點正在跳的球都用） */
+  const switchToTask = async (t: Task) => {
     if (t.profileId !== cfg.currentProfileId && cfg.listProfiles().some((p) => p.id === t.profileId))
       await handlers['profiles.setCurrent']?.(t.profileId);
     if (!t.threadId) return;
     const list = (await host.request('threads.list', { resourceId: t.profileId }).catch(() => [])) as { id: string }[];
     if (list.some((x) => x.id === t.threadId)) await handlers['threads.setCurrent']?.(t.threadId);
+  };
+  const openTask = async (t: Task) => {
+    showMain();
+    navigate({ page: 'chat' });
+    await switchToTask(t);
   };
   const scheduler = new TaskScheduler(tasks, {
     notify: (due) => {
@@ -333,6 +359,9 @@ app.whenReady().then(async () => {
         const other = t.profileId !== cfg.currentProfileId ? names.get(t.profileId) : undefined;
         showNote(other ? `提醒（${other}）` : '提醒', t.action.text, () => void openTask(t));
       }
+      // 懸浮球一直跳，直到點球或 1 分鐘（提案-懸浮球 §4）；點球打開最後到點的那個
+      lastAlert = due.at(-1) ?? null;
+      ball?.alert();
       log.info('提醒到點', { count: due.length });
     },
     onChanged: tasksChanged,
@@ -430,8 +459,27 @@ app.whenReady().then(async () => {
   const iconDir = app.isPackaged
     ? path.join(process.resourcesPath, 'tray')
     : path.resolve(import.meta.dirname, '../../resources');
+  // 懸浮球（09 §10）：主視窗開著時去邊緣偷看
+  ball = new Ball({
+    cfg,
+    log,
+    preload: path.join(import.meta.dirname, '../preload/index.cjs'),
+    load: (w) => {
+      if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, '/ball.html'));
+      else void w.loadFile(ballFile);
+    },
+    // 點正在跳的球：切到那個提醒的對話（6b 起會展開小面板顯示）
+    onAlertClicked: () => {
+      if (lastAlert) void switchToTask(lastAlert);
+    },
+  });
+  ball.create();
+  ball.setMainOpen(win.isVisible());
+
   const tray = createTray({
     iconDir,
+    ballHidden: () => ball?.hidden ?? false,
+    setBallHidden: (h) => ball?.setHidden(h),
     openMain: () => void showMain(),
     openSettings: () => {
       showMain();
@@ -467,6 +515,7 @@ app.whenReady().then(async () => {
       notes: selftestNotes,
       scheduler,
       tray,
+      ball,
       trayIconOk: !trayIcon(iconDir).isEmpty(),
     });
     host.stop();

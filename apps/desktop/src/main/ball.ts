@@ -1,0 +1,279 @@
+// 懸浮球的視窗（提案-懸浮球 §1、§5、§6；09 §10）
+// - 透明、無邊框、不在工作列、screen-saver 層級置頂；平常不搶焦點、點穿
+// - 點穿：畫面判斷游標在球上才請 Main 接收滑鼠（spikes/01 驗證過的做法）
+// - 隱藏時整個視窗關掉、顯示時重新建立：同一個視窗藏過再出現，會收得到滑鼠移動、卻收不到按下（拖不動），2026-11-27 用真的滑鼠測出來
+// - 移動一律 setBounds 帶固定寬高（setPosition 每移一次大 1px，spikes/02-06）
+// - 主視窗打開 → 滑到最近的邊緣偷看；關掉 / 縮到工作列 → 跳回原位
+import { BrowserWindow, screen } from 'electron';
+import { CHANNELS } from '@projecta/shared';
+import type { Logger } from '@projecta/shared/node';
+import { homeCenter, peekTarget, rollSide, windowFor, type Display, type Point } from './ball-geometry.js';
+import type { ConfigStore } from './store/config.js';
+
+const SLIDE_MS = 420;
+const ALERT_MS = 60_000;
+
+export interface BallDeps {
+  cfg: ConfigStore;
+  log: Logger;
+  preload: string;
+  /** 載入球的頁面（開發時是 Vite 的網址，打包後是 out/renderer/ball.html） */
+  load: (win: BrowserWindow) => void;
+  /** 點了正在跳的球（提醒到點） */
+  onAlertClicked: () => void;
+}
+
+const displays = (): Display[] =>
+  screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea }));
+const primary = (): Display => {
+  const p = screen.getPrimaryDisplay();
+  return { id: p.id, bounds: p.bounds, workArea: p.workArea };
+};
+
+export class Ball {
+  win: BrowserWindow | null = null;
+  /** 球平常的位置（中心） */
+  private home: Point;
+  /** 現在畫面上的位置（偷看時在邊緣） */
+  private at: Point;
+  private peeking: 'left' | 'right' | null = null;
+  private mainOpen = false;
+  private tween: ReturnType<typeof setInterval> | null = null;
+  private drag: {
+    timer: ReturnType<typeof setInterval>;
+    dx: number;
+    dy: number;
+    from: Point;
+  } | null = null;
+  private alertTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly d: BallDeps) {
+    this.home = homeCenter(d.cfg.getSettings().ballPosition, displays(), primary());
+    this.at = this.home;
+    screen.on('display-removed', () => this.displaysChanged());
+    screen.on('display-metrics-changed', () => this.displaysChanged());
+  }
+
+  get hidden(): boolean {
+    return this.d.cfg.getSettings().ballHidden === true;
+  }
+
+  /** 建立視窗（App 啟動、從系統匣顯示時）；載入好就播「出現」 */
+  create(): void {
+    if (this.win && !this.win.isDestroyed()) return;
+    const win = new BrowserWindow({
+      ...windowFor(this.at),
+      transparent: true,
+      frame: false,
+      resizable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      focusable: false,
+      alwaysOnTop: true,
+      show: false,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        preload: this.d.preload,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+      },
+    });
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setIgnoreMouseEvents(true, { forward: true });
+    win.webContents.on('will-navigate', (ev) => ev.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('did-finish-load', () => {
+      if (!this.hidden) this.reveal();
+    });
+    this.d.load(win);
+    this.win = win;
+  }
+
+  private send(channel: string, payload: unknown): void {
+    if (this.win && !this.win.isDestroyed()) this.win.webContents.send(channel, payload);
+  }
+
+  private place(c: Point): void {
+    this.at = c;
+    if (this.win && !this.win.isDestroyed()) this.win.setBounds(windowFor(c));
+  }
+
+  /** 平滑移動（偷看、回原位） */
+  private slide(to: Point, done?: () => void): void {
+    if (this.tween) clearInterval(this.tween);
+    const from = this.at;
+    const t0 = Date.now();
+    this.tween = setInterval(() => {
+      const t = Math.min(1, (Date.now() - t0) / SLIDE_MS);
+      const e = 1 - Math.pow(1 - t, 3);
+      this.place({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      if (t >= 1) {
+        clearInterval(this.tween!);
+        this.tween = null;
+        done?.();
+      }
+    }, 16);
+  }
+
+  // ---- 出現 / 隱藏（系統匣、之後的全螢幕） ----
+  /** 顯示：視窗不在（隱藏時關掉了）就重新建立，載入好會自己出現 */
+  show(): void {
+    if (!this.win || this.win.isDestroyed()) return this.create();
+    this.reveal();
+  }
+
+  private reveal(): void {
+    if (!this.win || this.win.isDestroyed()) return;
+    this.win.showInactive();
+    this.send(CHANNELS.ballShow, { visible: true, from: rollSide(this.at, displays()) });
+    // 主視窗開著：出現後再去邊緣偷看
+    if (this.mainOpen) setTimeout(() => this.updatePeek(), 1_400);
+  }
+
+  /** 播隱藏動畫；畫面播完呼叫 ball.hidden() 才真的藏起來 */
+  hide(): void {
+    this.send(CHANNELS.ballShow, { visible: false, from: rollSide(this.at, displays()) });
+    // 畫面沒回覆（例如還在載入）也要藏起來
+    setTimeout(() => this.hiddenDone(), 2_000);
+  }
+
+  hiddenDone(): void {
+    // 整個關掉（下次顯示時重新建立）
+    if (this.hidden && this.win && !this.win.isDestroyed()) {
+      this.win.destroy();
+      this.win = null;
+    }
+  }
+
+  setHidden(hidden: boolean): void {
+    this.d.cfg.setBall({ hidden });
+    if (hidden) this.hide();
+    else this.show();
+  }
+
+  // ---- 偷看（§1） ----
+  setMainOpen(open: boolean): void {
+    if (this.mainOpen === open) return;
+    this.mainOpen = open;
+    this.updatePeek();
+  }
+
+  private updatePeek(): void {
+    if (this.drag) return;
+    if (this.mainOpen && !this.peeking) {
+      const p = peekTarget(this.home, displays());
+      this.peeking = p.side;
+      this.send(CHANNELS.ballPeek, p.side);
+      this.slide(p.center);
+    } else if (!this.mainOpen && this.peeking) {
+      this.peeking = null;
+      this.send(CHANNELS.ballPeek, null);
+      this.slide(this.home);
+    }
+  }
+
+  // ---- 點穿、焦點 ----
+  setInteractive(on: boolean): void {
+    if (!this.win || this.win.isDestroyed()) return;
+    if (on) this.win.setIgnoreMouseEvents(false);
+    else this.win.setIgnoreMouseEvents(true, { forward: true });
+  }
+
+  setFocusable(on: boolean): void {
+    if (!this.win || this.win.isDestroyed()) return;
+    this.win.setFocusable(on);
+    if (on) this.win.focus();
+  }
+
+  // ---- 拖曳：Main 跟著游標移動視窗（游標移出視窗也跟得上）；放開停在原地、記住位置 ----
+  dragStart(): void {
+    if (!this.win || this.win.isDestroyed()) return;
+    if (this.tween) clearInterval(this.tween);
+    this.tween = null;
+    const cur = screen.getCursorScreenPoint();
+    const from = { ...this.at };
+    this.drag = {
+      dx: cur.x - this.at.x,
+      dy: cur.y - this.at.y,
+      from,
+      timer: setInterval(() => {
+        const p = screen.getCursorScreenPoint();
+        const d = this.drag!;
+        this.place({ x: p.x - d.dx, y: p.y - d.dy });
+      }, 16),
+    };
+  }
+
+  dragEnd(): { moved: boolean } {
+    if (!this.drag) return { moved: false };
+    clearInterval(this.drag.timer);
+    const moved = Math.hypot(this.at.x - this.drag.from.x, this.at.y - this.drag.from.y) > 3;
+    this.drag = null;
+    if (moved) {
+      // 放開停在原地（不吸邊），記住；主視窗開著就從新位置再躲到最近的邊（animations.html 偷看的說明）
+      this.home = { ...this.at };
+      this.d.cfg.setBall({ position: this.home });
+      if (this.peeking) {
+        this.peeking = null;
+        this.send(CHANNELS.ballPeek, null);
+        setTimeout(() => this.updatePeek(), 300);
+      }
+    }
+    return { moved };
+  }
+
+  // ---- 提醒到點：一直跳，直到點球或 1 分鐘（提案 §4） ----
+  alert(): void {
+    if (this.hidden) return;
+    this.send(CHANNELS.ballAlert, true);
+    if (this.alertTimer) clearTimeout(this.alertTimer);
+    this.alertTimer = setTimeout(() => this.stopAlert(), ALERT_MS);
+  }
+
+  stopAlert(): void {
+    if (this.alertTimer) clearTimeout(this.alertTimer);
+    this.alertTimer = null;
+    this.send(CHANNELS.ballAlert, false);
+  }
+
+  alertClicked(): void {
+    this.stopAlert();
+    this.d.onAlertClicked();
+  }
+
+  // ---- 螢幕變動：球所在的螢幕不在了就回到主螢幕右下角 ----
+  private displaysChanged(): void {
+    const next = homeCenter(this.home, displays(), primary());
+    if (next.x !== this.home.x || next.y !== this.home.y) {
+      this.home = next;
+      this.d.cfg.setBall({ position: null });
+      this.d.log.info('懸浮球所在的螢幕不在了，回到主螢幕');
+    }
+    this.peeking = null;
+    this.place(this.home);
+    this.updatePeek();
+  }
+
+  /** 自動測試用：把球放到指定的位置（不記住） */
+  placeAt(c: Point): void {
+    this.home = c;
+    this.place(c);
+  }
+
+  /** 球的頁面開好時問：偷看哪一邊、是不是在跳 */
+  pageState(): { peek: 'left' | 'right' | null; alert: boolean } {
+    return { peek: this.peeking, alert: this.alertTimer !== null };
+  }
+
+  /** 自動測試用：現在的位置、是否偷看 */
+  state() {
+    return {
+      at: { ...this.at },
+      home: { ...this.home },
+      peeking: this.peeking,
+      visible: !!this.win && !this.win.isDestroyed() && this.win.isVisible(),
+    };
+  }
+}

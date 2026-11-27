@@ -20,6 +20,7 @@ import { FAKE_REPLY, FAKE_TITLE, startFakeLlm } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { attachmentsDir } from './attachments.js';
 import type { TaskScheduler } from './scheduler.js';
+import type { Ball } from './ball.js';
 
 interface Ctx {
   host: AgentHost;
@@ -31,6 +32,7 @@ interface Ctx {
   notes: { title: string; body: string; click: () => void }[];
   scheduler: TaskScheduler;
   tray: Tray;
+  ball: Ball;
   /** 系統匣圖示讀得到（不是空的圖） */
   trayIconOk: boolean;
 }
@@ -163,6 +165,9 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'app.onAppearanceChanged',
     'tasks.onChanged',
     'app.onNavigate',
+    'ball.onPeek',
+    'ball.onAlert',
+    'ball.onShow',
   ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',
@@ -425,6 +430,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   await phaseMcp(ctx, t, check, llm);
   await phaseProfiles(ctx, t, check);
   await phaseTasks(ctx, t, check);
+  await phaseBall(ctx, t, check);
 
   // ── 日誌：有寫；沒有 Key、沒有對話內容（08 §3） ──
   await wait(1_000);
@@ -486,6 +492,16 @@ async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
       ml2.length === 0 &&
       !plist3.some((p) => p.hasMissed),
     { 通知: ctx.notes.map((n) => n.body), 清單: ml, 換頁: nav },
+  );
+  // 6a：系統匣隱藏懸浮球，重開後還是隱藏（09 §10 決定 ⑤）
+  await wait(500);
+  const ballHidden = ctx.ball.hidden && !ctx.ball.state().visible;
+  ctx.ball.setHidden(false);
+  await wait(500);
+  check(
+    '6a-6. 重開後：隱藏的懸浮球還是隱藏；從系統匣顯示會出現',
+    ballHidden && ctx.ball.state().visible,
+    ctx.ball.state(),
   );
   // 假伺服器每次的網址不同：更新網址（Key 不動）後接著聊
   if (p) await t.call(`providers.save(${JSON.stringify({ id: p.id, kind: p.kind, name: p.name, url: newUrl })})`);
@@ -1366,4 +1382,101 @@ async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   void rm;
   await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
   await wait(1_600);
+}
+
+/** 第 6a 階段：懸浮球本身（09 §10、提案-懸浮球 §1、§4、§5） */
+async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
+  const bw = ctx.ball.win!;
+  const bjs = <T>(code: string) => bw.webContents.executeJavaScript(code, true) as Promise<T>;
+  const t0 = Date.now();
+  while (bw.webContents.isLoading() && Date.now() - t0 < 10_000) await wait(100);
+  await wait(500);
+  // 前面的提醒測試讓球在跳：先停下來；最後把目前的對話設回來（重開後的檢查要用）
+  ctx.ball.stopAlert();
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  const stateOf = () => bjs<string>(`document.querySelector('[data-state]')?.dataset.state ?? ''`);
+  const classOf = () => bjs<string>(`document.querySelector('[data-state]')?.className ?? ''`);
+
+  // 前一段最後的回答播的「完成」等它播完
+  for (let i = 0; i < 40 && (await stateOf()) !== 'idle'; i++) await wait(100);
+  // 6a-1. 球的視窗：透明、置頂、不在工作列；主視窗不能呼叫 ball.*
+  const fromMain = await t.callErr('ball.setInteractive(true)');
+  const fromBall = await bjs<string>(`${API}.ball.setInteractive(false).then(() => '', (e) => e.message)`);
+  check(
+    '6a-1. 懸浮球視窗：置頂、不在工作列；主視窗不能呼叫 ball.*，球的視窗可以；出現的動畫播完就拿掉',
+    bw.isAlwaysOnTop() &&
+      /不允許/.test(fromMain) &&
+      fromBall === '' &&
+      (await stateOf()) === 'idle' &&
+      // 出現的動畫播完要拿掉，不然換狀態時又滾一次（使用者錄到的左右橫移）
+      !(await classOf()).includes('appear'),
+    { 主視窗: fromMain, 球: fromBall || '可以', 狀態: await stateOf() },
+  );
+
+  // 6a-2. 跟著回答：工作中 → 完成 → 約 2.4 秒後待機
+  await t.call('threads.setCurrent(null)');
+  const r = await t.send('慢慢回答，球的狀態');
+  await wait(300);
+  const during = await stateOf();
+  await t.untilFinish(r.runId);
+  await wait(150);
+  const after = await stateOf();
+  await wait(2_600);
+  const later = await stateOf();
+  await t.call(`threads.delete(${JSON.stringify(r.threadId)})`).catch(() => {});
+  await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+  check(
+    '6a-2. 球跟著回答：工作中 → 完成 → 約 2.4 秒後待機',
+    during === 'work' && after === 'done' && later === 'idle',
+    {
+      回答中: during,
+      結束: after,
+      之後: later,
+    },
+  );
+
+  // 6a-3. 主視窗打開 → 偷看（滑到最近的邊緣）；關掉 → 回原位
+  const home = ctx.ball.state().at;
+  ctx.ball.setMainOpen(true);
+  await wait(700);
+  const pk = ctx.ball.state();
+  const pkCls = await classOf();
+  ctx.ball.setMainOpen(false);
+  await wait(700);
+  const back = ctx.ball.state();
+  check(
+    '6a-3. 主視窗打開：球滑到最近的螢幕邊緣偷看；關掉：回原位',
+    !!pk.peeking &&
+      Math.abs(pk.at.x - home.x) > 20 &&
+      pkCls.includes('peek-') &&
+      back.peeking === null &&
+      Math.round(back.at.x) === Math.round(home.x) &&
+      Math.round(back.at.y) === Math.round(home.y),
+    { 原位: home, 偷看: pk.at, 邊: pk.peeking, 回來: back.at },
+  );
+
+  // 6a-4. 提醒到點：一直跳；點球停下
+  ctx.ball.alert();
+  await wait(200);
+  const jumping = await stateOf();
+  await bjs(`${API}.ball.alertClicked()`);
+  await wait(200);
+  const stopped = await stateOf();
+  check('6a-4. 提醒到點：球一直跳；點球就停', jumping === 'alert' && stopped === 'idle', {
+    到點: jumping,
+    點了: stopped,
+  });
+
+  // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）
+  ctx.ball.setHidden(true);
+  await wait(1_800);
+  const st = await t.call<{ ballHidden?: boolean }>('app.getSettings()');
+  check(
+    '6a-5. 系統匣「隱藏懸浮球」：播完動畫後視窗藏起來，設定記住',
+    !ctx.ball.state().visible && st.ballHidden === true,
+    {
+      看得到: ctx.ball.state().visible,
+      設定: st.ballHidden,
+    },
+  );
 }

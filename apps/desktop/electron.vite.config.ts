@@ -25,5 +25,14 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react()],
+    // 兩個頁面：主視窗、懸浮球（09 §10）
+    build: {
+      rolldownOptions: {
+        input: {
+          index: resolve(import.meta.dirname, 'src/renderer/index.html'),
+          ball: resolve(import.meta.dirname, 'src/renderer/ball.html'),
+        },
+      },
+    },
   },
 });

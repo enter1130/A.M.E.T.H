@@ -208,6 +208,10 @@ export interface AppSettings {
   appearance: Appearance;
   /** 開機自動啟動（07 §5.7），預設關 */
   launchAtLogin: boolean;
+  /** 懸浮球：系統匣隱藏了（重開後還記得，09 §10 決定 ⑤） */
+  ballHidden?: boolean;
+  /** 懸浮球：拖過的位置（球中心，螢幕座標 DIP；09 §10 決定 ③） */
+  ballPosition?: { x: number; y: number };
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----

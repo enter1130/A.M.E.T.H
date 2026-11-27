@@ -91,6 +91,10 @@ export class ConfigStore {
       onboarded: s.onboarded ?? false,
       appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
       launchAtLogin: s.launchAtLogin === true,
+      ...(s.ballHidden ? { ballHidden: true } : {}),
+      ...(s.ballPosition && Number.isFinite(s.ballPosition.x) && Number.isFinite(s.ballPosition.y)
+        ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
+        : {}),
     };
   }
 
@@ -375,6 +379,19 @@ export class ConfigStore {
   setAppearance(a: Appearance): void {
     if (!APPEARANCES.includes(a)) throw new UserError('外觀不正確');
     this.settings.appearance = a;
+    writeJson(this.f.settings, this.settings);
+  }
+
+  /** 懸浮球的位置、隱藏（Main 自己用，畫面不能改） */
+  setBall(u: { hidden?: boolean; position?: { x: number; y: number } | null }): void {
+    if (u.hidden !== undefined) {
+      if (u.hidden) this.settings.ballHidden = true;
+      else delete this.settings.ballHidden;
+    }
+    if (u.position !== undefined) {
+      if (u.position) this.settings.ballPosition = { x: Math.round(u.position.x), y: Math.round(u.position.y) };
+      else delete this.settings.ballPosition;
+    }
     writeJson(this.f.settings, this.settings);
   }
 

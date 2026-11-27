@@ -1,0 +1,383 @@
+/* 懸浮球的視窗（09 §10）：透明，球在 300×300 視窗的正中間；動畫本身在 anim.css（animations.html 原封不動） */
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+/* 桌面上的球是 60px（2026-11-27 使用者決定：80px 太大、48px 太小）：animations.html 的 80px 球整顆等比例縮成 0.75 倍，動畫數值不變 */
+.stagebox {
+  position: absolute;
+  left: 110px;
+  top: 110px;
+  width: 80px;
+  height: 80px;
+  transform: scale(0.75);
+}
+.bot {
+  cursor: default;
+}
+
+/* ---- 偷看（animations.html「側邊偷看」pkA / pkF / pkH / pkS 的數值）：往內斜 24°，每隔一下多探出 12px、斜 32° ---- */
+.peek-right .bot {
+  animation: peekR 3.6s infinite;
+}
+.peek-left .bot {
+  animation: peekL 3.6s infinite;
+}
+@keyframes peekR {
+  0%,
+  30% {
+    transform: rotate(-24deg);
+  }
+  45% {
+    transform: translateX(-12px) rotate(-32deg);
+  }
+  60%,
+  100% {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes peekL {
+  0%,
+  30% {
+    transform: rotate(24deg);
+  }
+  45% {
+    transform: translateX(12px) rotate(32deg);
+  }
+  60%,
+  100% {
+    transform: rotate(24deg);
+  }
+}
+/* 臉轉向畫面內、高光反向；躲起來時沒有地面影子 */
+/* 蓋過待機、工作中本身的臉部動畫（animations.html「偷看中工作」也是這樣） */
+.peek-right .bot .face {
+  animation: none;
+  transform: translateX(-10px) scaleX(0.88);
+}
+.peek-left .bot .face {
+  animation: none;
+  transform: translateX(10px) scaleX(0.88);
+}
+.peek-right .bot .hl {
+  animation: none;
+  transform: translateX(8px);
+}
+.peek-left .bot .hl {
+  animation: none;
+  transform: translateX(-8px);
+}
+.peek-right .shadow,
+.peek-left .shadow {
+  opacity: 0;
+}
+/* 躲在右邊：右上角的特效在螢幕外，整層鏡射到左上（? 和 ! 的字不反過來） */
+.peek-right .fx,
+.peek-right .fx .mk {
+  scale: -1 1;
+}
+/* 跳回原位：落下壓一下站穩（pkA 84%–100%） */
+.land .bot {
+  animation: land 0.5s;
+}
+@keyframes land {
+  0% {
+    transform: scale(0.92, 1.1);
+  }
+  40% {
+    transform: scale(1.12, 0.86);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* ---- 抓起、放下（照 mockups/懸浮球-06-抓起放下.html 的 C，2026-11-27 使用者選定；數值照那份 mockup，3.2 秒一輪裡的那一段）
+   抓起（按住球就開始，約 0.48 秒，之後一直提著）：壓一下 → 被提起來往上 10px，地上的影子變小變淡；眼睛睜大一下
+   拖動中：沒有動畫（一直提著）
+   放下（放開，約 0.83 秒；class 叫 putdown，不能叫 drop：animations.html 的汗滴 .drop 是透明的）：落地壓扁再回彈兩下，影子恢復；換成笑眼一下 ---- */
+.held .unit {
+  animation: liftU 0.48s forwards;
+}
+.held .shadow {
+  animation: liftS 0.48s forwards;
+}
+.held .eyes i {
+  animation: liftEye 0.48s;
+}
+@keyframes liftU {
+  0% {
+    transform: none;
+  }
+  26.7% {
+    transform: scale(1.12, 0.88);
+  }
+  66.7% {
+    transform: translateY(-12px) scale(0.95, 1.06);
+  }
+  100% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes liftS {
+  0%,
+  26.7% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.7);
+    opacity: 0.5;
+  }
+}
+@keyframes liftEye {
+  0%,
+  13.3% {
+    transform: none;
+  }
+  40%,
+  73.3% {
+    transform: scale(1.15, 1.2);
+  }
+  100% {
+    transform: none;
+  }
+}
+.putdown .unit {
+  animation: dropU 0.83s;
+}
+.putdown .shadow {
+  animation: dropS 0.83s;
+}
+.putdown .eyes {
+  animation: dropEyes 0.83s;
+}
+.putdown .hp {
+  animation: dropHp 0.83s;
+}
+@keyframes dropU {
+  0% {
+    transform: translateY(-10px);
+  }
+  23.1% {
+    transform: translateY(0) scale(1.14, 0.86);
+  }
+  50% {
+    transform: scale(0.95, 1.06);
+  }
+  76.9% {
+    transform: scale(1.03, 0.97);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes dropS {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.5;
+  }
+  23.1%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes dropEyes {
+  0%,
+  23.1% {
+    opacity: 1;
+  }
+  30.8%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes dropHp {
+  0%,
+  23.1% {
+    opacity: 0;
+  }
+  30.8%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---- 右鍵：球被壓一下（press），選單從球的位置長出來、選項依序出現（mnu / mnuI） ---- */
+.press .body {
+  animation: press1 0.36s;
+}
+@keyframes press1 {
+  0% {
+    transform: none;
+  }
+  25% {
+    transform: scale(1.12, 0.86);
+  }
+  55% {
+    transform: scale(0.96, 1.05);
+  }
+  100% {
+    transform: none;
+  }
+}
+/* 位置照 animations.html：選單的下緣在球上方 2px、右緣比球多 8px（球 60px：120～180） */
+.bmenu {
+  position: absolute;
+  top: auto;
+  right: 112px;
+  bottom: 182px;
+  min-width: 150px;
+  transform-origin: 100% 100%;
+  animation: mnuIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.bmenu.down {
+  bottom: auto;
+  top: 182px;
+  transform-origin: 100% 0;
+}
+.bmenu.left {
+  right: auto;
+  left: 112px;
+  transform-origin: 0 100%;
+}
+.bmenu.left.down {
+  transform-origin: 0 0;
+}
+@keyframes mnuIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.bmenu .mi {
+  animation: mnuI 0.3s both;
+}
+.bmenu .mi:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.bmenu .mi:nth-child(3) {
+  animation-delay: 0.08s;
+}
+@keyframes mnuI {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---- 吸入檔案：播到張嘴吸氣那一刻停住（放開才接著播完） ---- */
+.hold .bot,
+.hold .bot * {
+  animation-play-state: paused !important;
+}
+
+/* ---- 出現 / 隱藏（animations.html show-b 的 rollIn / rollB / rollF / rollH 前 36%：滾進來、停下晃一下）；隱藏反向播放 ---- */
+.appear .unit,
+.appear .shadow {
+  animation: rollInA 1.3s both;
+}
+.appear .body {
+  animation: rollBA 1.3s both;
+}
+.appear .face {
+  animation: rollFA 1.3s both;
+}
+.appear .hl {
+  animation: rollHA 1.3s both;
+}
+.vanish .unit,
+.vanish .shadow {
+  animation: rollInA 1.3s reverse both;
+}
+.vanish .face {
+  animation: rollFA 1.3s reverse both;
+}
+.vanish .hl {
+  animation: rollHA 1.3s reverse both;
+}
+.from-left {
+  --roll: -1;
+}
+@keyframes rollInA {
+  0% {
+    transform: translateX(calc(130px * var(--roll, 1)));
+  }
+  66.7% {
+    transform: translateX(calc(-6px * var(--roll, 1)));
+    animation-timing-function: ease-out;
+  }
+  83.3% {
+    transform: translateX(calc(3px * var(--roll, 1)));
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes rollBA {
+  0%,
+  55.6% {
+    transform: none;
+  }
+  69.4% {
+    transform: skewX(8deg) scale(1.05, 0.95);
+  }
+  86.1% {
+    transform: skewX(-4deg);
+  }
+  100% {
+    transform: skewX(2deg);
+  }
+}
+@keyframes rollFA {
+  0% {
+    transform: translateX(calc(34px * var(--roll, 1))) scale(0.4, 1);
+  }
+  66.7% {
+    transform: translateX(calc(-3px * var(--roll, 1))) scale(0.96, 1);
+  }
+  88.9%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes rollHA {
+  0% {
+    transform: translateX(calc(-10px * var(--roll, 1)));
+  }
+  66.7%,
+  100% {
+    transform: none;
+  }
+}
+.gone .stagebox {
+  visibility: hidden;
+}
+
+/* 減少動態效果：不播動畫（10 §7） */
+@media (prefers-reduced-motion: reduce) {
+  .bot,
+  .bot * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

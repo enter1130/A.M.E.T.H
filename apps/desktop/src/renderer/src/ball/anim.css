@@ -1,0 +1,1371 @@
+/* 懸浮球的動畫：從 docs/mockups/animations.html 原封不動搬過來（第 42–208、232–266 行；數值不改，提案-懸浮球 §4） */
+:root {
+  --body: #f6f7f9;
+  --feature: #23262f;
+  --sweat: #3aa7f0;
+  --star: #f5b301;
+  --gloom: #2b2f39;
+  --depth: 0.35;
+  --hi: calc(var(--depth) * 60%);
+  --lo: calc(var(--depth) * 16%);
+  --stage: #ffffff;
+}
+/* =====================================================
+   bot 本體（80px，2.5D）
+   .bot > .shadow（地面影子，不跟著跳）
+        > .unit（位移：跳躍）
+            > .body（擠壓伸展，原點在底部＝麻糬感）
+                > .hl（高光，轉頭時反方向移動）
+                > .face（在球面上移動＋縮窄＝轉頭）
+            > .fx（右上角特效）
+   ===================================================== */
+.bot {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+.shadow {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -13px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, calc(0.08 + var(--depth) * 0.18));
+  filter: blur(2.5px);
+}
+.unit {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+.body {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  transform-origin: 50% 100%;
+  background: radial-gradient(
+    circle at 34% 28%,
+    color-mix(in srgb, var(--body), #fff var(--hi)) 0,
+    var(--body) 50%,
+    color-mix(in srgb, var(--body), #000 var(--lo)) 100%
+  );
+  box-shadow:
+    inset -4px -6px 10px color-mix(in srgb, var(--body), #000 var(--lo)),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.hl {
+  position: absolute;
+  left: 13px;
+  top: 8px;
+  width: 28px;
+  height: 18px;
+  border-radius: 50%;
+  opacity: var(--depth);
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+}
+.mk {
+  font:
+    900 30px/1 'Segoe UI',
+    sans-serif;
+  text-shadow:
+    0 0 2px var(--stage),
+    0 0 3px var(--stage),
+    0 0 4px var(--stage);
+}
+.mk.q {
+  color: #0f6cbd;
+}
+.mk.x {
+  color: #e09a00;
+}
+.face {
+  position: absolute;
+  inset: 0;
+}
+.eyewrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 29px;
+  height: 22px;
+}
+.eyeset {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+}
+.eyes i {
+  position: relative;
+  display: block;
+  width: 12px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--feature);
+}
+.eyes i::after {
+  content: '';
+  position: absolute;
+  left: 2.5px;
+  top: 3px;
+  width: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+}
+.cv i {
+  display: block;
+  width: 13px;
+  height: 14px;
+  background: var(--feature);
+}
+.cv i:first-child {
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 0 74%, 52% 50%, 0 26%);
+}
+.cv i:last-child {
+  clip-path: polygon(100% 0, 0 50%, 100% 100%, 100% 74%, 48% 50%, 100% 26%);
+}
+.hp i {
+  display: block;
+  width: 13px;
+  height: 9px;
+  border: 3.5px solid var(--feature);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+}
+.cv,
+.hp {
+  opacity: 0;
+}
+.mouth {
+  position: absolute;
+  left: 17px;
+  top: 32px;
+  width: 46px;
+  height: 40px;
+  border-radius: 50%;
+  transform: scale(0);
+  background: radial-gradient(
+    ellipse at 50% 85%,
+    color-mix(in srgb, var(--feature), var(--body) 28%) 0 32%,
+    var(--feature) 62%
+  );
+}
+.xm {
+  position: absolute;
+  left: 31px;
+  top: 44px;
+  width: 18px;
+  height: 18px;
+  opacity: 0;
+}
+.xm::before,
+.xm::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--feature);
+  transform: rotate(45deg);
+}
+.xm::after {
+  transform: rotate(-45deg);
+}
+.fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.fx > * {
+  position: absolute;
+  overflow: visible;
+}
+/* 輸入中（你在打字）：3D 紙飛機繞著球飛，臉看向輸入欄；按 Enter 送出時飛機往前上方衝出去
+   結構：.o3（透視＋前後層級＋外框陰影）> .o3s（軌道傾斜）> .o3r（繞 Y 軸轉）> .p3（飛機，往內側傾 20°）> 兩片機翼＋龍骨
+   用真的 3D 轉換，繞到前／側／後時，飛機角度與外形（透視、機翼面積）自然變化 */
+.typ .eyes i {
+  animation: blink 4.8s infinite;
+}
+.bot.typ .unit {
+  isolation: isolate;
+}
+/* 效能：不要在轉動的 3D 物件上加 filter（每幀重繪會卡），明暗改用漸層；轉動層 will-change 交給 GPU 合成 */
+.o3 {
+  left: 40px;
+  top: 58px;
+  width: 0;
+  height: 0;
+  perspective: 260px;
+  animation:
+    plZ 4.8s steps(1) infinite,
+    plFade 4.8s infinite;
+}
+.o3s,
+.o3r,
+.p3 {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+}
+.o3r,
+.p3 {
+  will-change: transform;
+}
+.o3s {
+  transform: rotateZ(-10deg) rotateX(-14.5deg);
+}
+.o3r {
+  animation: plSpin 4.8s linear infinite;
+}
+.p3 {
+  transform: translateZ(52px) translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) rotateX(20deg) scale(1);
+  animation: plL 4.8s infinite;
+}
+.p3 i {
+  position: absolute;
+  left: -19px;
+  top: 0;
+  width: 38px;
+  transform-origin: 50% 0;
+  backface-visibility: visible;
+}
+.p3 .pw1 {
+  height: 14px;
+  clip-path: polygon(100% 0, 0 0, 0 100%);
+  background: linear-gradient(#c3cad6, #fff 45%);
+  transform: rotateX(105deg);
+}
+.p3 .pw2 {
+  height: 14px;
+  clip-path: polygon(100% 0, 0 0, 0 100%);
+  background: linear-gradient(#a9b1bf, #e3e7ee 45%);
+  transform: rotateX(-105deg);
+}
+.p3 .pk {
+  height: 7px;
+  clip-path: polygon(100% 0, 0 0, 0 100%);
+  background: #8d96a6;
+}
+/* 繞 2 圈後在球的左側（θ=270°）停住＝抓住飛機；θ 在 −90°～90°（取 360 餘數）時在球前面 */
+@keyframes plSpin {
+  0% {
+    transform: rotateY(-90deg);
+  }
+  70%,
+  98% {
+    transform: rotateY(630deg);
+  }
+  98.1%,
+  100% {
+    transform: rotateY(-90deg);
+  }
+}
+@keyframes plZ {
+  0% {
+    z-index: 1;
+  }
+  17.5% {
+    z-index: -1;
+  }
+  35% {
+    z-index: 1;
+  }
+  52.5% {
+    z-index: -1;
+  }
+  70% {
+    z-index: 1;
+  }
+}
+/* 射出：在左側停一下 → 機頭轉向右上（偏航 70°、抬頭 35°）→ 沿機頭方向從球前面往右上衝出、縮小 */
+@keyframes plL {
+  0%,
+  72% {
+    transform: translateZ(52px) translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) rotateX(20deg) scale(1);
+  }
+  76% {
+    transform: translateZ(52px) translate3d(2px, -4px, -5px) rotateY(70deg) rotateZ(-35deg) rotateX(10deg) scale(1);
+  }
+  88%,
+  98% {
+    transform: translateZ(52px) translate3d(39px, -80px, -108px) rotateY(70deg) rotateZ(-35deg) rotateX(10deg)
+      scale(0.6);
+  }
+  98.1%,
+  100% {
+    transform: translateZ(52px) translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) rotateX(20deg) scale(1);
+  }
+}
+@keyframes plFade {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  88%,
+  96% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.bot.typ .face {
+  animation: plF 4.8s ease-in-out infinite;
+}
+@keyframes plF {
+  0%,
+  72% {
+    transform: translate(-6px, 0) scale(0.9, 1);
+  }
+  80%,
+  92% {
+    transform: translate(6px, -6px) scale(0.9, 0.92);
+  }
+  100% {
+    transform: translate(-6px, 0) scale(0.9, 1);
+  }
+}
+.typ .body {
+  animation: plB 4.8s infinite;
+}
+@keyframes plB {
+  0%,
+  72%,
+  84%,
+  100% {
+    transform: none;
+  }
+  76% {
+    transform: scale(1.06, 0.92);
+  }
+  80% {
+    transform: scale(0.96, 1.05);
+  }
+}
+/* 汗（漫符 plewds）：從頭部往外飛的汗，尖端朝頭、圓端朝外，大小不一，描邊畫法 */
+.drop {
+  fill: color-mix(in srgb, var(--sweat), #fff 45%);
+  stroke: color-mix(in srgb, var(--sweat), #000 30%);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transform-origin: 50% 0;
+  opacity: 0;
+}
+/* 星星（漫符 キラキラ）：四角閃光、邊緣內凹，一大兩小 */
+.star {
+  fill: var(--star);
+  stroke: color-mix(in srgb, var(--star), #000 25%);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.gl line {
+  stroke: var(--gloom);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.sk {
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--gloom);
+  offset-anchor: 50% 50%;
+  offset-rotate: auto;
+  opacity: 0;
+  animation: skf 0.8s cubic-bezier(0.5, 0, 0.9, 0.5) infinite;
+}
+.doc {
+  left: 0;
+  top: 0;
+  offset-anchor: 50% 50%;
+  offset-rotate: 0deg;
+  opacity: 0;
+}
+
+@keyframes blink {
+  0%,
+  44%,
+  47%,
+  88%,
+  91%,
+  100% {
+    transform: scaleY(1);
+  }
+  45.5%,
+  89.5% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes skf {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scaleX(0.6);
+  }
+  20% {
+    opacity: 0.75;
+    transform: scaleX(1.25);
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scaleX(0.3);
+  }
+}
+
+/* ---------- 待機 ---------- */
+/* A：轉頭張望——臉在球面上移動並縮窄，高光反向移動，每次轉向身體輕微一壓 */
+.idle-a .face {
+  animation: lookF 6s infinite;
+}
+.idle-a .hl {
+  animation: lookH 6s infinite;
+}
+.idle-a .body {
+  animation: lookB 6s infinite;
+}
+.idle-a .eyes i {
+  animation: blink 6s infinite;
+}
+@keyframes lookF {
+  0%,
+  14% {
+    transform: none;
+  }
+  17% {
+    transform: translate(-15px, 1px) scale(0.8, 1);
+  }
+  19%,
+  34% {
+    transform: translate(-12px, 1px) scale(0.85, 1);
+  }
+  37% {
+    transform: translate(15px, -1px) scale(0.8, 1);
+  }
+  39%,
+  55% {
+    transform: translate(12px, -1px) scale(0.85, 1);
+  }
+  58% {
+    transform: translate(3px, -12px) scale(1, 0.8);
+  }
+  60%,
+  75% {
+    transform: translate(3px, -9px) scale(1, 0.86);
+  }
+  78% {
+    transform: translate(0, 2px);
+  }
+  80%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes lookH {
+  0%,
+  14% {
+    transform: none;
+  }
+  19%,
+  34% {
+    transform: translate(6px, 1px);
+  }
+  39%,
+  55% {
+    transform: translate(-6px, 0);
+  }
+  60%,
+  75% {
+    transform: translate(-1px, 5px);
+  }
+  80%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes lookB {
+  0%,
+  14%,
+  20%,
+  35%,
+  40%,
+  56%,
+  61%,
+  77%,
+  81%,
+  100% {
+    transform: none;
+  }
+  17%,
+  37%,
+  58%,
+  78% {
+    transform: scale(1.035, 0.965);
+  }
+}
+
+/* ---------- 工作中（思考＋執行合併） ---------- */
+.work .eyes i {
+  height: 16px;
+  border-radius: 2px 2px 8px 8px;
+}
+/* A：用力＋噴汗——身體一擠一彈，每擠一下噴出三滴拋物線汗 */
+.work-a .face {
+  transform: translateY(5px) scale(1, 0.92);
+}
+.work-a .body {
+  animation: effort 1.2s infinite;
+}
+.work-a .shadow {
+  animation: effortS 1.2s infinite;
+}
+.work-a .drop {
+  animation: sweat 1.2s cubic-bezier(0.3, 1.3, 0.5, 1) infinite;
+}
+/* 汗從頭部「噴」出：從尖端（頭側）長出、往外彈出一點、停住、再往外飄走淡出 */
+@keyframes sweat {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--r)) translateY(-2px) scale(0.2);
+  }
+  14% {
+    opacity: 1;
+    transform: rotate(var(--r)) translateY(1px) scale(1.15);
+  }
+  22% {
+    transform: rotate(var(--r)) translateY(2px) scale(0.95);
+  }
+  30%,
+  60% {
+    opacity: 1;
+    transform: rotate(var(--r)) translateY(2px) scale(1);
+  }
+  82%,
+  100% {
+    opacity: 0;
+    transform: rotate(var(--r)) translateY(8px) scale(0.9);
+  }
+}
+@keyframes effort {
+  0%,
+  100% {
+    transform: none;
+  }
+  16% {
+    transform: scale(1.08, 0.91);
+  }
+  32% {
+    transform: scale(0.96, 1.05);
+  }
+  46% {
+    transform: scale(1.015, 0.985);
+  }
+  56% {
+    transform: none;
+  }
+}
+@keyframes effortS {
+  0%,
+  100%,
+  56% {
+    transform: none;
+  }
+  16% {
+    transform: scaleX(1.1);
+  }
+  32% {
+    transform: scaleX(0.95);
+  }
+}
+
+/* ---------- 完成 ---------- */
+.done .eyes {
+  opacity: 0;
+}
+.done .hp {
+  opacity: 1;
+}
+/* A：星星依序彈出——三顆星 1、2、3 旋轉彈出，接著一起閃兩下再收掉；身體只開心地輕壓一下 */
+.done-a .body {
+  animation: happyB 2.4s infinite;
+}
+.done-a .star {
+  animation: starPop 2.4s cubic-bezier(0.3, 1.4, 0.5, 1) infinite;
+}
+@keyframes happyB {
+  0%,
+  100% {
+    transform: none;
+  }
+  5% {
+    transform: scale(1.06, 0.94);
+  }
+  11% {
+    transform: scale(0.97, 1.03);
+  }
+  17% {
+    transform: none;
+  }
+}
+@keyframes starPop {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-140deg);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.3) rotate(12deg);
+  }
+  18% {
+    transform: scale(0.9) rotate(-5deg);
+  }
+  24% {
+    transform: scale(1) rotate(0);
+  }
+  40% {
+    transform: scale(1.15);
+  }
+  50% {
+    transform: scale(1);
+  }
+  62% {
+    transform: scale(1.15);
+  }
+  72% {
+    transform: scale(1);
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: scale(0) rotate(50deg);
+  }
+}
+/* 完成（定案 2026-11-05）：完成時直接戴著墨鏡（沒有戴上的動畫），鏡片不透明蓋住笑眼；
+   放在 .face 裡，身體輕壓、臉轉動時一起動；原本那三顆星（一大兩小、動畫不變）位置改到墨鏡右邊 */
+.sg {
+  position: absolute;
+  left: 13px;
+  top: 27px;
+  width: 54px;
+  height: 20px;
+  pointer-events: none;
+}
+.sg::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: #15171c;
+}
+.sg i {
+  position: absolute;
+  top: 1px;
+  width: 23px;
+  height: 17px;
+  border-radius: 3px 3px 10px 10px;
+  background: linear-gradient(140deg, #4a505d 0 20%, #15171c 21%);
+}
+.sg i:first-child {
+  left: 1px;
+}
+.sg i:nth-child(2) {
+  right: 1px;
+}
+/* B：星星輪流閃亮——三顆星常駐，依序放大閃一下（像跑馬燈），身體輕晃 */
+
+/* ---------- 失敗（麻糬洩氣） ---------- */
+.err .eyes i {
+  height: 7px;
+  width: 14px;
+  border-radius: 4px;
+}
+.err .eyes i::after {
+  display: none;
+}
+.err .eyes i:first-child {
+  transform: rotate(-14deg);
+}
+.err .eyes i:last-child {
+  transform: rotate(14deg);
+}
+/* A：洩氣——慢慢塌扁、臉往下沉，三條線依序畫下，最後吸口氣回復 */
+.err-a .body {
+  animation: sag 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+.err-a .face {
+  animation: sagF 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+.err-a .shadow {
+  animation: sagS 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+.err-a .fx {
+  animation: sagFx 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+.err-a .gl line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: drawdn 3.2s ease-out infinite;
+}
+@keyframes sag {
+  0%,
+  6% {
+    transform: none;
+  }
+  22% {
+    transform: scale(1.13, 0.85);
+  }
+  28% {
+    transform: scale(1.08, 0.9);
+  }
+  33%,
+  80% {
+    transform: scale(1.1, 0.88);
+  }
+  90% {
+    transform: scale(0.98, 1.03);
+  }
+  96%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes sagF {
+  0%,
+  6% {
+    transform: none;
+  }
+  24%,
+  80% {
+    transform: translateY(8px) scale(1.04, 0.88);
+  }
+  96%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes sagS {
+  0%,
+  6%,
+  96%,
+  100% {
+    transform: none;
+  }
+  24%,
+  80% {
+    transform: scaleX(1.14);
+  }
+}
+@keyframes sagFx {
+  0%,
+  6%,
+  96%,
+  100% {
+    transform: none;
+  }
+  24%,
+  80% {
+    transform: translate(3px, 8px);
+  }
+}
+@keyframes drawdn {
+  0%,
+  20% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  34% {
+    stroke-dashoffset: 0;
+  }
+  80% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  92%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- 吸入檔案 → 吞下 ---------- */
+/* 共用：預備下壓 → 嘴巴張到最大、眼睛被擠到最上面變成 > < → 吸氣身體鼓起 → 一口吞下壓扁 → 回彈、笑眼 */
+.drag .body {
+  animation: inhB 3.4s infinite;
+}
+.drag .shadow {
+  animation: inhS 3.4s infinite;
+}
+.drag .eyewrap {
+  animation: inhEW 3.4s infinite;
+}
+.drag .eyes {
+  animation: showN 3.4s infinite;
+}
+.drag .cv {
+  animation: showCV 3.4s infinite;
+}
+.drag .hp {
+  animation: showHP 3.4s infinite;
+}
+.drag .mouth {
+  animation: inhM 3.4s infinite;
+}
+.drag .suck {
+  position: absolute;
+  inset: 0;
+  animation: gateS 3.4s infinite;
+}
+@keyframes inhB {
+  0% {
+    transform: none;
+  }
+  8% {
+    transform: scale(1.07, 0.93);
+  }
+  16% {
+    transform: scale(0.93, 1.09);
+  }
+  22% {
+    transform: scale(1, 1.03);
+  }
+  34% {
+    transform: scale(1.04, 1.06);
+  }
+  50% {
+    transform: scale(1.08, 1.09);
+  }
+  66% {
+    transform: scale(1.12, 1.12);
+  }
+  71% {
+    transform: scale(1.22, 0.86);
+  }
+  77% {
+    transform: scale(0.93, 1.09);
+  }
+  83% {
+    transform: scale(1.05, 0.96);
+  }
+  89% {
+    transform: scale(0.99, 1.01);
+  }
+  94%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes inhS {
+  0%,
+  100%,
+  94% {
+    transform: none;
+  }
+  8% {
+    transform: scaleX(1.08);
+  }
+  50%,
+  66% {
+    transform: scaleX(1.12);
+  }
+  71% {
+    transform: scaleX(1.25);
+  }
+}
+@keyframes inhEW {
+  0%,
+  9% {
+    transform: none;
+  }
+  17%,
+  69% {
+    transform: translateY(-19px) scaleX(1.1);
+  }
+  74%,
+  90% {
+    transform: translateY(-1px);
+  }
+  96%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes showN {
+  0%,
+  12% {
+    opacity: 1;
+  }
+  14%,
+  93% {
+    opacity: 0;
+  }
+  96%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes showCV {
+  0%,
+  12% {
+    opacity: 0;
+  }
+  14%,
+  69% {
+    opacity: 1;
+  }
+  71%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes showHP {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  72%,
+  91% {
+    opacity: 1;
+  }
+  95%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes inhM {
+  0%,
+  10% {
+    transform: scale(0);
+  }
+  17% {
+    transform: scale(1.08);
+  }
+  21% {
+    transform: scale(0.96);
+  }
+  25% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.05);
+  }
+  54% {
+    transform: scale(1);
+  }
+  66% {
+    transform: scale(1.06);
+  }
+  70.5%,
+  100% {
+    transform: scale(0);
+  }
+}
+@keyframes gateS {
+  0%,
+  19% {
+    opacity: 0;
+  }
+  23%,
+  65% {
+    opacity: 1;
+  }
+  69%,
+  100% {
+    opacity: 0;
+  }
+}
+/* B：頭轉向檔案那一側，檔案旋轉縮小被吸進去 */
+.drag-b .face {
+  animation: yawL 3.4s infinite;
+}
+.drag-b .hl {
+  animation: yawLH 3.4s infinite;
+}
+.drag-b .doc {
+  offset-path: path('M -52 18 Q -12 6 40 52');
+  animation: docIn 3.4s cubic-bezier(0.55, 0, 0.85, 0.45) infinite;
+}
+@keyframes yawL {
+  0%,
+  12%,
+  72%,
+  100% {
+    transform: none;
+  }
+  20%,
+  66% {
+    transform: translateX(-6px) scale(0.92, 1);
+  }
+}
+@keyframes yawLH {
+  0%,
+  12%,
+  72%,
+  100% {
+    transform: none;
+  }
+  20%,
+  66% {
+    transform: translateX(3px);
+  }
+}
+@keyframes docIn {
+  0%,
+  26% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(1) rotate(0);
+  }
+  30% {
+    opacity: 1;
+  }
+  64% {
+    opacity: 1;
+    transform: scale(0.3) rotate(-200deg);
+  }
+  68%,
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(0.2) rotate(-230deg);
+  }
+}
+
+/* ---------- 不支援：嘴巴變 ×，2.5D 搖頭（臉在球面上左右轉） ---------- */
+.rej .eyes {
+  opacity: 0;
+}
+.rej .cv {
+  opacity: 1;
+}
+.rej .xm {
+  opacity: 1;
+}
+.rej .eyewrap {
+  transform: translateY(-6px);
+}
+/* A：搖頭——先縮一下，臉左右轉、幅度遞減，高光反向，身體跟著輕扭 */
+.rej-a .face {
+  animation: shakeF 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.rej-a .hl {
+  animation: shakeH 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.rej-a .body {
+  animation: shakeB 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes shakeF {
+  0%,
+  5% {
+    transform: none;
+  }
+  13% {
+    transform: translateX(-15px) scale(0.8, 1);
+  }
+  25% {
+    transform: translateX(14px) scale(0.82, 1);
+  }
+  36% {
+    transform: translateX(-10px) scale(0.88, 1);
+  }
+  46% {
+    transform: translateX(7px) scale(0.92, 1);
+  }
+  55% {
+    transform: translateX(-3px) scale(0.97, 1);
+  }
+  62%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes shakeH {
+  0%,
+  5%,
+  62%,
+  100% {
+    transform: none;
+  }
+  13% {
+    transform: translateX(6px);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  36% {
+    transform: translateX(4px);
+  }
+  46% {
+    transform: translateX(-3px);
+  }
+  55% {
+    transform: translateX(1px);
+  }
+}
+@keyframes shakeB {
+  0%,
+  100% {
+    transform: none;
+  }
+  5% {
+    transform: scale(1.07, 0.93);
+  }
+  13% {
+    transform: skewX(4deg) scale(1.02, 0.98);
+  }
+  25% {
+    transform: skewX(-4deg) scale(1.02, 0.98);
+  }
+  36% {
+    transform: skewX(3deg);
+  }
+  46% {
+    transform: skewX(-2deg);
+  }
+  55% {
+    transform: skewX(1deg);
+  }
+  62% {
+    transform: none;
+  }
+}
+
+/* ---------- 等待確認 ---------- */
+.conf .eyes i {
+  height: 25px;
+  width: 13px;
+}
+/* A：歪頭看你——身體歪向對話列、臉轉過去，「?」彈出後輕輕浮動 */
+.conf-a .body {
+  animation: cfB 2.6s ease-in-out infinite;
+}
+.conf-a .face {
+  transform: translate(-7px, -2px) scale(0.9, 1);
+}
+.conf-a .hl {
+  transform: translateX(3px);
+}
+.conf-a .eyes i {
+  animation: blink 5.2s infinite;
+}
+.conf-a .mk {
+  animation: qpop 2.6s infinite;
+}
+@keyframes cfB {
+  0%,
+  100% {
+    transform: rotate(-6deg) scale(1.01, 0.99);
+  }
+  50% {
+    transform: rotate(-6deg) scale(0.985, 1.02);
+  }
+}
+@keyframes qpop {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-30deg);
+  }
+  10% {
+    opacity: 1;
+    transform: scale(1.3) rotate(8deg);
+  }
+  16% {
+    transform: scale(1) rotate(0);
+  }
+  55% {
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* B：原地小跳等待——一跳一跳，「?」跟著脈動 */
+
+/* ---------- 提醒到點 ---------- */
+.alert .eyes i {
+  height: 25px;
+  width: 13px;
+}
+/* A：連續跳起來叫你——每跳一次「!」彈一下 */
+.alert-a .unit {
+  animation: ahop 0.8s infinite;
+}
+.alert-a .body {
+  animation: ahopB 0.8s infinite;
+}
+.alert-a .shadow {
+  animation: ahopS 0.8s infinite;
+}
+.alert-a .mk {
+  animation: apop 0.8s infinite;
+}
+@keyframes ahop {
+  0%,
+  10% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  40% {
+    transform: translateY(-16px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.4);
+  }
+  65%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes ahopB {
+  0%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: scale(1.12, 0.88);
+  }
+  20% {
+    transform: scale(0.92, 1.1);
+  }
+  40% {
+    transform: none;
+  }
+  62% {
+    transform: scale(0.95, 1.05);
+  }
+  68% {
+    transform: scale(1.14, 0.86);
+  }
+  80% {
+    transform: scale(0.97, 1.03);
+  }
+  90% {
+    transform: none;
+  }
+}
+@keyframes ahopS {
+  0%,
+  10%,
+  65%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: scale(0.65);
+    opacity: 0.6;
+  }
+}
+@keyframes apop {
+  0%,
+  25% {
+    transform: scale(0.9) rotate(0);
+  }
+  40% {
+    transform: scale(1.3) rotate(-12deg);
+  }
+  55% {
+    transform: scale(1) rotate(6deg);
+  }
+  70%,
+  100% {
+    transform: scale(0.9) rotate(0);
+  }
+}
+
+/* ---------- 出現／隱藏（開機、全螢幕後回來） ---------- */
+/* B：從螢幕邊滾進來——臉從球的側面轉到正面，停下時麻糬晃一下 */
+.show-b .unit {
+  animation: rollIn 3.6s infinite;
+}
+.show-b .body {
+  animation: rollB 3.6s infinite;
+}
+.show-b .face {
+  animation: rollF 3.6s infinite;
+}
+.show-b .hl {
+  animation: rollH 3.6s infinite;
+}
+.show-b .shadow {
+  animation: rollIn 3.6s infinite;
+}
+@keyframes rollIn {
+  0% {
+    transform: translateX(130px);
+  }
+  24% {
+    transform: translateX(-6px);
+    animation-timing-function: ease-out;
+  }
+  30% {
+    transform: translateX(3px);
+  }
+  36%,
+  70% {
+    transform: none;
+  }
+  86%,
+  100% {
+    transform: translateX(130px);
+  }
+}
+@keyframes rollB {
+  0%,
+  20% {
+    transform: none;
+  }
+  25% {
+    transform: skewX(8deg) scale(1.05, 0.95);
+  }
+  31% {
+    transform: skewX(-4deg);
+  }
+  37% {
+    transform: skewX(2deg);
+  }
+  42%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes rollF {
+  0% {
+    transform: translateX(34px) scale(0.4, 1);
+  }
+  24% {
+    transform: translateX(-3px) scale(0.96, 1);
+  }
+  32%,
+  72% {
+    transform: none;
+  }
+  86%,
+  100% {
+    transform: translateX(34px) scale(0.4, 1);
+  }
+}
+@keyframes rollH {
+  0% {
+    transform: translateX(-10px);
+  }
+  24%,
+  72% {
+    transform: none;
+  }
+  86%,
+  100% {
+    transform: translateX(-10px);
+  }
+}

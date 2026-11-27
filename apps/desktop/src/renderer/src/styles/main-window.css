@@ -165,6 +165,10 @@
 .th {
   position: relative;
 }
+/* 對話之間留 4px：選中和滑過的兩列才不會黏在一起（2026-11-27 使用者回饋）；每一列外面還包了一層 div，所以加在每一列下面 */
+.tlist .th {
+  margin-bottom: 4px;
+}
 .th .pend {
   color: var(--ink-3);
   font-weight: 400;

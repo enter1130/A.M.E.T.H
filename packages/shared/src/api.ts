@@ -102,6 +102,26 @@ export interface AppApi {
     get(): Promise<string>;
     update(text: string): Promise<void>;
   };
+  /** 懸浮球視窗專用（09 §10）：主視窗的頁面不能呼叫 */
+  ball: {
+    /** 游標在球（或選單、面板）上：接收滑鼠；離開：點穿到後面的視窗 */
+    setInteractive(on: boolean): Promise<void>;
+    /** 右鍵選單、小面板打開時才取得焦點（平常不搶焦點） */
+    setFocusable(on: boolean): Promise<void>;
+    /** 拖曳：開始時記下游標和視窗的距離，之後 Main 跟著游標移動視窗；放開時記住位置 */
+    dragStart(): Promise<void>;
+    dragEnd(): Promise<{ moved: boolean }>;
+    /** 點了正在跳的球（提醒到點）：停下來，切到那個提醒的對話 */
+    alertClicked(): Promise<void>;
+    /** 頁面開好時問一次目前的狀態（Main 在頁面還沒訂閱前送的事件會漏掉） */
+    getState(): Promise<{ peek: 'left' | 'right' | null; alert: boolean }>;
+    /** 隱藏動畫播完：Main 才把視窗藏起來 */
+    hidden(): Promise<void>;
+    /** Main → 球：偷看（左 / 右）或回原位（null）、提醒到點、出現 / 隱藏、右鍵選單的新對話 */
+    onPeek(handler: (side: 'left' | 'right' | null) => void): Unsubscribe;
+    onAlert(handler: (on: boolean) => void): Unsubscribe;
+    onShow(handler: (show: { visible: boolean; from: 'left' | 'right' }) => void): Unsubscribe;
+  };
   /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；只能在對話中建立 */
   tasks: {
     list(): Promise<TaskInfo[]>;
@@ -137,6 +157,8 @@ export interface AppApi {
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
+    /** 打開主視窗（或叫到最前面）並切到指定頁面（懸浮球右鍵選單，03 §2.3） */
+    openMainWindow(page?: 'chat' | 'settings'): Promise<void>;
     /** Main 要畫面換頁（點「你有 N 個錯過的提醒」通知 → 任務頁） */
     onNavigate(handler: (to: NavigateTo) => void): Unsubscribe;
   };
@@ -191,6 +213,14 @@ export const RENDERER_FUNCTIONS = [
   'app.setAppearance',
   'app.setMaxSteps',
   'app.setLaunchAtLogin',
+  'app.openMainWindow',
+  'ball.setInteractive',
+  'ball.setFocusable',
+  'ball.dragStart',
+  'ball.dragEnd',
+  'ball.alertClicked',
+  'ball.hidden',
+  'ball.getState',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
 
@@ -205,6 +235,9 @@ export const CHANNELS = {
   appearance: 'app:appearance',
   tasksChanged: 'tasks:changed',
   navigate: 'app:navigate',
+  ballPeek: 'ball:peek',
+  ballAlert: 'ball:alert',
+  ballShow: 'ball:show',
 } as const;
 
 /** Main 要畫面打開的地方 */

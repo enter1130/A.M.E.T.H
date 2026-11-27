@@ -1,5 +1,5 @@
 // 系統匣（07 §5.7、提案-懸浮球 §5、09 §9 決定 ①④）：圖示是懸浮球角色的臉；左鍵打開主視窗，右鍵選單
-// 第 5 階段的選單：開啟主頁面、暫停通知 1 小時 / 恢復通知（剩 N 分）、設定、結束；「隱藏 / 顯示懸浮球」第 6 階段加
+// 選單：開啟主頁面、隱藏 / 顯示懸浮球、暫停通知 1 小時 / 恢復通知（剩 N 分）、設定、結束
 import path from 'node:path';
 import { Menu, nativeImage, Tray } from 'electron';
 import { PRODUCT } from '@projecta/shared';
@@ -14,6 +14,9 @@ export interface TrayDeps {
   pause: () => void;
   resume: () => void;
   quit: () => void;
+  /** 懸浮球隱藏了嗎；隱藏 / 顯示（提案-懸浮球 §5，重開後還記得） */
+  ballHidden: () => boolean;
+  setBallHidden: (hidden: boolean) => void;
 }
 
 /** 圖示讀不到（打包時漏了檔案）會是空的圖：系統匣上看不到，自動測試要抓得到 */
@@ -28,6 +31,9 @@ export function createTray(d: TrayDeps): Tray {
   const menu = () =>
     Menu.buildFromTemplate([
       { label: '開啟主頁面', click: d.openMain },
+      d.ballHidden()
+        ? { label: '顯示懸浮球', click: () => d.setBallHidden(false) }
+        : { label: '隱藏懸浮球', click: () => d.setBallHidden(true) },
       d.paused()
         ? { label: `恢復通知（剩 ${d.pauseLeftMinutes()} 分）`, click: d.resume }
         : { label: '暫停通知 1 小時', click: d.pause },

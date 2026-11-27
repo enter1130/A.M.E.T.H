@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：懸浮球的抓起、放下</title>
+<style>
+/* 球本體：原封不動取自 animations.html（80px 畫好，縮成桌面上的 60px） */
+:root{--bg:#f3f4f6;--surface:#fff;--line:#e3e5ea;--text:#1b1d22;--muted:#696e7d;--accent:#0f6cbd;--stage:#dfe5ee;
+  --body:#f6f7f9;--feature:#23262f;--depth:.35;--hi:calc(var(--depth)*60%);--lo:calc(var(--depth)*16%)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif;padding:24px 16px 64px}
+.page{max-width:1080px;margin:0 auto}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.cell{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
+.cell b{display:block;font-size:14px;margin:8px 0 2px}
+.cell small{display:block;color:var(--muted);font-size:12px}
+.stage{position:relative;height:220px;border-radius:10px;background:var(--stage);overflow:hidden;cursor:pointer}
+.stage .tip{position:absolute;left:10px;top:8px;font-size:11px;color:var(--muted)}
+.mover{position:absolute;left:40px;top:120px;width:80px;height:80px;transform:scale(.75);transform-origin:50% 50%}
+.bot{position:relative;width:80px;height:80px}
+.shadow{position:absolute;left:12px;right:12px;bottom:-13px;height:10px;border-radius:50%;background:rgba(0,0,0,calc(.08 + var(--depth)*.18));filter:blur(2.5px)}
+.unit{position:absolute;inset:0;transform-origin:50% 100%}
+.body{position:absolute;inset:0;border-radius:50%;overflow:hidden;transform-origin:50% 100%;
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--body),#fff var(--hi)) 0,var(--body) 50%,color-mix(in srgb,var(--body),#000 var(--lo)) 100%);
+  box-shadow:inset -4px -6px 10px color-mix(in srgb,var(--body),#000 var(--lo)),0 0 0 1px rgba(0,0,0,.08)}
+.hl{position:absolute;left:13px;top:8px;width:28px;height:18px;border-radius:50%;opacity:var(--depth);background:radial-gradient(closest-side,rgba(255,255,255,.9),rgba(255,255,255,0))}
+.face{position:absolute;inset:0}
+.eyewrap{position:absolute;left:0;right:0;top:29px;height:22px}
+.eyeset{position:absolute;inset:0;display:flex;justify-content:center;align-items:center;gap:16px}
+.eyes i{position:relative;display:block;width:12px;height:22px;border-radius:7px;background:var(--feature)}
+.eyes i::after{content:"";position:absolute;left:2.5px;top:3px;width:4px;height:5px;border-radius:50%;background:rgba(255,255,255,.9)}
+.hp i{display:block;width:13px;height:9px;border:3.5px solid var(--feature);border-bottom:0;border-radius:10px 10px 0 0}
+.hp{opacity:0}
+.cursor{position:absolute;width:14px;height:20px;pointer-events:none}
+.cursor svg{display:block}
+
+/* 一輪 3.2 秒：抓起（0–20%）→ 移到右邊（20–60%）→ 放下（60–100%） */
+.mover{animation:move 3.2s infinite}
+.cursor{animation:curMove 3.2s infinite}
+@keyframes move{0%,20%{left:40px}60%,100%{left:210px}}
+@keyframes curMove{0%,20%{left:78px;top:150px}60%,100%{left:248px;top:150px}}
+
+/* ===== A：照 animations.html「拖曳」原本的數值（抓起壓一下 1.1/0.9，放下輕壓 1.06/0.94 → 0.98/1.02） ===== */
+.a .unit{animation:aU 3.2s infinite}
+@keyframes aU{0%,4%{transform:none}8%{transform:scale(1.1,.9)}14%,62%{transform:none}70%{transform:scale(1.06,.94)}78%{transform:scale(.98,1.02)}86%,100%{transform:none}}
+
+/* ===== B：抓起時被提起來（往上 10px、影子變小變淡），放下時落下壓扁再回彈 ===== */
+.b .unit{animation:bU 3.2s infinite}
+.b .shadow{animation:bS 3.2s infinite}
+@keyframes bU{0%,3%{transform:none}7%{transform:scale(1.12,.88)}13%{transform:translateY(-12px) scale(.95,1.06)}18%,60%{transform:translateY(-10px)}66%{transform:translateY(0) scale(1.14,.86)}73%{transform:scale(.95,1.06)}80%{transform:scale(1.03,.97)}86%,100%{transform:none}}
+@keyframes bS{0%,7%{transform:none;opacity:1}18%,60%{transform:scale(.7);opacity:.5}66%,100%{transform:none;opacity:1}}
+
+/* ===== C：B ＋ 抓起時嚇一跳（眼睛睜大一下），放下時開心（笑眼一下） ===== */
+.c .unit{animation:bU 3.2s infinite}
+.c .shadow{animation:bS 3.2s infinite}
+.c .eyes i{animation:cEye 3.2s infinite}
+.c .eyes{animation:cEyes 3.2s infinite}
+.c .hp{animation:cHp 3.2s infinite}
+@keyframes cEye{0%,5%{transform:none}9%,14%{transform:scale(1.15,1.2)}18%,100%{transform:none}}
+@keyframes cEyes{0%,66%{opacity:1}68%,86%{opacity:0}88%,100%{opacity:1}}
+@keyframes cHp{0%,66%{opacity:0}68%,86%{opacity:1}88%,100%{opacity:0}}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>懸浮球的抓起、放下</h1>
+  <p class="sub">桌面上的球是 60px。每格自動循環：游標按住球 → 抓起 → 拖到右邊 → 放開 → 放下。拖動中沒有動畫（2026-11-27 決定）。點一格可以從頭重播。</p>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+const bot = `<div class="bot"><div class="shadow"></div><div class="unit"><div class="body"><div class="hl"></div><div class="face"><div class="eyewrap"><div class="eyeset eyes"><i></i><i></i></div><div class="eyeset hp"><i></i><i></i></div></div></div></div></div></div>`;
+const cur = '<div class="cursor"><svg viewBox="0 0 14 20" width="14" height="20"><path d="M1 1v15l4-4 3 7 3-1-3-7h5z" fill="#fff" stroke="#111" stroke-width="1.2"/></svg></div>';
+const V = [
+  ['a', 'A：照 animations.html 原本的數值', '抓起：壓一下（1.1 / 0.9）就回原狀。放下：輕壓一下站穩（1.06 / 0.94 → 0.98 / 1.02）。動作小、很含蓄。'],
+  ['b', 'B：提起來、落下回彈', '抓起：先壓一下，再被提起來（往上 10px，地上的影子變小變淡），拖動中一直提著。放下：落地壓扁再回彈兩下。'],
+  ['c', 'C：B ＋ 表情', '跟 B 一樣，另外抓起時眼睛睜大一下（被嚇到），放下時換成笑眼一下。'],
+];
+document.getElementById('grid').innerHTML = V.map(([c, t, d]) =>
+  `<div class="cell"><div class="stage"><span class="tip">點一下重播</span><div class="mover ${c}">${bot}</div>${cur}</div><b>${t}</b><small>${d}</small></div>`).join('');
+document.addEventListener('click', (e) => { const s = e.target.closest('.stage'); if (s) s.innerHTML = s.innerHTML; });
+</script>
+</body>
+</html>

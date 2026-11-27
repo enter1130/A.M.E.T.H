@@ -55,6 +55,18 @@ const api: AppApi = {
     get: () => invoke('memory.get'),
     update: (text) => invoke('memory.update', text),
   },
+  ball: {
+    setInteractive: (on) => invoke('ball.setInteractive', on),
+    setFocusable: (on) => invoke('ball.setFocusable', on),
+    dragStart: () => invoke('ball.dragStart'),
+    dragEnd: () => invoke('ball.dragEnd'),
+    alertClicked: () => invoke('ball.alertClicked'),
+    hidden: () => invoke('ball.hidden'),
+    getState: () => invoke('ball.getState'),
+    onPeek: (handler) => subscribe<'left' | 'right' | null>(CHANNELS.ballPeek, handler),
+    onAlert: (handler) => subscribe<boolean>(CHANNELS.ballAlert, handler),
+    onShow: (handler) => subscribe<{ visible: boolean; from: 'left' | 'right' }>(CHANNELS.ballShow, handler),
+  },
   tasks: {
     list: () => invoke('tasks.list'),
     cancel: (taskId) => invoke('tasks.cancel', taskId),
@@ -111,6 +123,7 @@ const api: AppApi = {
     onAppearanceChanged: (handler) => subscribe<Appearance>(CHANNELS.appearance, handler),
     setMaxSteps: (n) => invoke('app.setMaxSteps', n),
     setLaunchAtLogin: (on) => invoke('app.setLaunchAtLogin', on),
+    openMainWindow: (page) => invoke('app.openMainWindow', page),
     onNavigate: (handler) => subscribe<NavigateTo>(CHANNELS.navigate, handler),
   },
 };

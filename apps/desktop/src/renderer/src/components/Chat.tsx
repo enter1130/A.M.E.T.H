@@ -23,6 +23,7 @@ const CATEGORY_TEXT: Record<string, string> = {
   providerDown: '提供者服務異常',
   internal: 'App 內部錯誤',
   unknown: '其他',
+  requestRejected: '伺服器拒絕請求',
 };
 const WEEK = '日一二三四五六';
 const fmtTime = (t: number) => {

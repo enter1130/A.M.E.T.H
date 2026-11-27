@@ -59,7 +59,11 @@ describe('Translator（真實 chunk 順序）', () => {
 
   it('錯誤的詳細資訊沒有 stack、沒有請求內容', () => {
     const e = translate('http401').events.find((x) => x.type === 'error');
-    expect(e?.type === 'error' && e.detail).toBe('HTTP 401 · AI_APICallError · fake 401 error');
+    // 2026-11-27 起附上伺服器的回應內容（真正的原因常在這裡）
+    expect(e?.type === 'error' && e.detail).toBe(
+      'HTTP 401 · AI_APICallError · fake 401 error · 伺服器回應：{"error":{"message":"fake 401 error","type":"fake","code":"401"}}',
+    );
+    expect(e?.type === 'error' && e.detail).not.toContain('    at ');
   });
 
   it('工具結果超過 5,000 字會截斷並記下原本長度', () => {
@@ -97,6 +101,47 @@ describe('錯誤分類和遮掉 Key', () => {
       { secrets: ['myCompanyKey99'] },
     );
     expect(c.detail).not.toContain('myCompanyKey99');
+  });
+
+  // 2026-11-27：400 原本一律顯示「模型設定有誤」，真正的原因（伺服器的回應內容）也沒出現在詳細資訊
+  it('400 內容太長：說是內容太長、可以重試，詳細資訊有伺服器的原因', () => {
+    const c = classifyError({
+      statusCode: 400,
+      name: 'AI_APICallError',
+      message: 'Bad Request',
+      responseBody:
+        '{"error":"This model\'s maximum context length is 131072 tokens. However, you requested 300000 tokens."}',
+    });
+    expect(c).toMatchObject({
+      category: 'requestRejected',
+      message: '這個對話的內容超過模型能處理的長度',
+      retryable: true,
+    });
+    expect(c.detail).toContain('伺服器回應：');
+    expect(c.detail).toContain('131072');
+  });
+
+  it('400 其他原因：伺服器拒絕請求，不是模型設定；確定是模型不存在才是模型設定', () => {
+    expect(classifyError({ statusCode: 400, message: 'Bad Request', responseBody: 'something odd' }).category).toBe(
+      'requestRejected',
+    );
+    expect(
+      classifyError({ statusCode: 400, message: 'x', responseBody: 'Image input is not supported' }),
+    ).toMatchObject({
+      category: 'requestRejected',
+      message: '目前的模型不接受圖片',
+    });
+    expect(
+      classifyError({ statusCode: 400, message: 'x', responseBody: 'The model `gemma9` does not exist' }).category,
+    ).toBe('modelConfig');
+  });
+
+  it('伺服器回應裡的 Key 會被遮掉', () => {
+    const c = classifyError(
+      { statusCode: 400, message: 'Bad Request', responseBody: 'bad header secretABC123' },
+      { secrets: ['secretABC123'] },
+    );
+    expect(c.detail).not.toContain('secretABC123');
   });
 
   it('自訂網址沒有 /v1 又回 404：提示加 /v1', () => {

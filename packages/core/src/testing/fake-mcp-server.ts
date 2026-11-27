@@ -34,4 +34,14 @@ server.registerTool(
   },
 );
 
+// 像 windows-mcp 的 Snapshot：一大段文字＋一張截圖（2026-11-27，整包塞進請求讓伺服器回 400）
+// 只有 FAKE_SNAPSHOT=1 時才有，其他測試看到的工具數不變
+if (process.env.FAKE_SNAPSHOT === '1')
+  server.registerTool('snapshot', { description: '讀取畫面（測試用）', inputSchema: z.object({}) }, async () => ({
+    content: [
+      { type: 'text', text: 'UI'.repeat(15_000) },
+      { type: 'image', data: 'iVBORw0KGgo' + 'A'.repeat(900_000), mimeType: 'image/png' },
+    ],
+  }));
+
 await server.connect(new StdioServerTransport());

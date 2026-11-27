@@ -33,7 +33,8 @@ import {
 import type { Runner } from './chat-queue.js';
 import { createFileTools, createTaskTools, MAX_CHARS, readText } from '@projecta/tools';
 import { ApprovalGate } from './approval.js';
-import { classifyError, maskSecrets } from './errors.js';
+import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
+import { shapeToolResults } from './tool-output.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
 import { Translator } from './translate.js';
@@ -169,6 +170,7 @@ export function modelConfig(llm: LlmConfig) {
  * 產生這次回答用的模型。錯誤在進到 Mastra 之前先清掉：
  * Mastra 會把原始錯誤（含提供者的回應內容，例如「Incorrect API key provided: <Key>」）存進資料庫，
  * 事後再改也還留在 SQLite 的 WAL 檔裡，所以要在源頭處理（03 §4「Key 不寫檔」）。保留狀態碼和能不能重試。
+ * 伺服器的回應內容遮掉 Key、限制長度後保留：真正的原因（例如「內容超過 131072 個 token」）在這裡（2026-11-27）
  */
 export function createModel(llm: LlmConfig) {
   const secrets = [llm.apiKey, ...Object.values(llm.headers ?? {})];
@@ -179,6 +181,7 @@ export function createModel(llm: LlmConfig) {
         url: '',
         requestBodyValues: {},
         ...(e.statusCode !== undefined ? { statusCode: e.statusCode } : {}),
+        ...(e.responseBody ? { responseBody: maskSecrets(e.responseBody, secrets).slice(0, RESPONSE_BODY_MAX) } : {}),
         isRetryable: e.isRetryable,
       });
     if (e instanceof Error) {
@@ -191,10 +194,12 @@ export function createModel(llm: LlmConfig) {
   return wrapLanguageModel({
     model: new ModelRouterLanguageModel(modelConfig(llm)) as never,
     middleware: {
-      // 對話紀錄照「現在」的設定過濾（05「三層」）：看圖片關掉時，舊圖片也不送；資料庫裡的不動
       // 對話紀錄照「現在」的設定過濾（05「以最新的設定為準」）：看圖片關掉時，舊圖片也不送；資料庫裡的不動
-      transformParams: async ({ params }) =>
-        llm.vision ? params : { ...params, prompt: withoutImages(params.prompt) },
+      // 工具結果整理（tool-output.ts，2026-11-27）：MCP 的截圖、太長的結果不原封不動塞進請求
+      transformParams: async ({ params }) => {
+        const prompt = shapeToolResults(params.prompt, { vision: !!llm.vision });
+        return { ...params, prompt: llm.vision ? prompt : withoutImages(prompt) };
+      },
       wrapStream: async ({ doStream }) => {
         try {
           const r = await doStream();

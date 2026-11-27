@@ -15,16 +15,17 @@ export type AgentState =
 /** 結束原因（04 §5） */
 export type FinishReason = 'complete' | 'stepLimit' | 'stopped' | 'error';
 
-/** 錯誤分類（04 §6，共 8 種） */
+/** 錯誤分類（04 §6，共 9 種） */
 export type ErrorCategory =
   | 'llmNotConfigured' // 1. 未設定 LLM
   | 'apiKey' // 2. API Key 錯誤
   | 'rateLimit' // 3. 額度或頻率限制
   | 'network' // 4. 網路問題
-  | 'modelConfig' // 5. 模型設定錯誤
+  | 'modelConfig' // 5. 模型設定錯誤（只有確定是模型名稱錯：404，或伺服器說找不到模型）
   | 'providerDown' // 6. 提供者服務異常
   | 'internal' // 7. App 內部錯誤
-  | 'unknown'; // 8. 其他
+  | 'unknown' // 8. 其他
+  | 'requestRejected'; // 9. 伺服器拒絕這次請求（400 等：內容太長、不接受圖片…；2026-11-27 新增，原本都當成模型設定錯誤）
 
 /** 每種錯誤給使用者看的訊息、能不能重試（04 §6） */
 export const ERROR_INFO: Readonly<Record<ErrorCategory, { message: string; retryable: boolean }>> = {
@@ -36,6 +37,7 @@ export const ERROR_INFO: Readonly<Record<ErrorCategory, { message: string; retry
   providerDown: { message: 'LLM 服務暫時異常，請稍後再試', retryable: true },
   internal: { message: '發生內部錯誤', retryable: true },
   unknown: { message: '發生未知錯誤', retryable: true },
+  requestRejected: { message: 'LLM 伺服器拒絕了這次請求', retryable: true },
 };
 
 /** 共同欄位（04 §3） */

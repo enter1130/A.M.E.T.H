@@ -24,12 +24,19 @@ svc.bridge = bridge;
 // MCP 伺服器的狀態改變：送給 Main，Main 轉給設定頁（03 §3.8）；不記錯誤內容
 svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }));
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
-const chat = new ChatQueue<QueuedChatArgs>((event) => post({ kind: 'evt', event }), {
-  runner: svc.runner,
-  describe: (a) => ({ provider: a.llm.providerName, model: a.llm.model }),
-  // 只記錯誤種類，不記內容（08 §3）
-  onRunnerError: (err) => log.error('回答時發生未預期的錯誤', { name: (err as Error)?.name }),
-});
+const chat = new ChatQueue<QueuedChatArgs>(
+  (event) => {
+    // 回答失敗寫進日誌（2026-11-27：之前沒記，事後查不到原因）。只記分類和詳細資訊（狀態碼、伺服器的原因，已遮掉 Key、限制長度），不記對話內容
+    if (event.type === 'error') log.warn('回答失敗', { category: event.category, detail: event.detail });
+    post({ kind: 'evt', event });
+  },
+  {
+    runner: svc.runner,
+    describe: (a) => ({ provider: a.llm.providerName, model: a.llm.model }),
+    // 只記錯誤種類，不記內容（08 §3）
+    onRunnerError: (err) => log.error('回答時發生未預期的錯誤', { name: (err as Error)?.name }),
+  },
+);
 
 type WithResource = { resourceId: string; threadId?: string; title?: string };
 const need = (v: unknown, what: string): string => {

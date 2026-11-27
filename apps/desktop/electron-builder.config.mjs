@@ -1,15 +1,40 @@
 // 打包設定：名稱和 App ID 從產品設定讀，不寫死
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const product = JSON.parse(readFileSync(new URL('../../packages/shared/src/product.json', import.meta.url), 'utf8'));
+
+// 解除安裝時問要不要刪資料（09 §11、08 §2）：資料夾是我們自己指定的（product.json 的 dataDir），
+// 打包工具內建的「刪資料」刪的是另一個名字的資料夾，所以自己寫一段 NSIS。
+// 預設「否」；更新版本（安裝新版時在背景移除舊版）和安靜解除安裝不問、不刪。
+// 資料夾名稱從 product.json 帶進去，所以每次打包時產生（放在 out/，不進版本控制）
+const uninstallNsh = new URL('./out/uninstall.nsh', import.meta.url);
+mkdirSync(new URL('./out/', import.meta.url), { recursive: true });
+writeFileSync(
+  uninstallNsh,
+  '\ufeff' +
+    [
+      '!macro customUnInstall',
+      '  ${ifNot} ${isUpdated}',
+      '  ${AndIfNot} ${Silent}',
+      `    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "要一併刪除對話、設定和 API Key 嗎？$\\r$\\n$\\r$\\n刪除後無法復原。選「否」會保留在：$\\r$\\n$APPDATA\\${product.dataDir}" /SD IDNO IDNO keepUserData`,
+      `      RMDir /r "$APPDATA\\${product.dataDir}"`,
+      '    keepUserData:',
+      '  ${endIf}',
+      '!macroend',
+      '',
+    ].join('\r\n'),
+);
 
 /** @type {import('electron-builder').Configuration} */
 export default {
   appId: product.appId,
   productName: product.name,
   directories: { output: 'release' },
-  files: ['out/**', 'package.json'],
+  files: ['out/**', 'package.json', '!out/uninstall.nsh'],
   asar: true,
+  // 原生檔要放在 asar 外面才載得進來：
+  // libsql 照技術驗證 #8；koffi（全螢幕偵測）的原生檔不在 koffi 套件裡，在選用套件 @koromix/koffi-<平台> 裡（2026-11-27 查到）
+  asarUnpack: ['**/*.node', '**/node_modules/@koromix/**'],
   // pdf.js 的 CMap 檔：字型沒內嵌的中文 PDF 要用（spikes/12）；Main 用 process.resourcesPath/pdf-cmaps 交給 Agent
   // 系統匣圖示（09 §9 決定 ④）：Main 用 process.resourcesPath/tray 讀
   extraResources: [
@@ -17,6 +42,11 @@ export default {
     { from: 'resources', to: 'tray', filter: ['tray*.png'] },
   ],
   win: { target: ['nsis'] },
-  nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true },
+  nsis: {
+    oneClick: false,
+    perMachine: false,
+    allowToChangeInstallationDirectory: true,
+    include: 'out/uninstall.nsh',
+  },
   mac: { target: ['dmg'], category: 'public.app-category.productivity' },
 };

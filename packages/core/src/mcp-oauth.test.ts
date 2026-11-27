@@ -1,0 +1,150 @@
+// MCP 伺服器的登入（OAuth，09 §13）：真的 Mastra（MCPOAuthClientProvider＋authenticate）＋本機假的 OAuth＋MCP 伺服器
+// 瀏覽器用程式模擬；不連外、不呼叫 LLM
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { McpServerConfig, McpStatus } from '@projecta/shared';
+import { McpManager, type McpToolEnv } from './mcp.js';
+import { startFakeOAuthMcp, type FakeOAuthMcp } from './testing/fake-oauth-mcp.js';
+
+let fake: FakeOAuthMcp;
+beforeAll(async () => {
+  fake = await startFakeOAuthMcp({ tokenLifeMs: 2000 });
+});
+afterAll(async () => {
+  await fake.close();
+});
+
+const env: McpToolEnv = {
+  signal: new AbortController().signal,
+  ask: async () => 'allow',
+  track: (_id, p) => p,
+};
+type Exec = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
+const textOf = (r: unknown) => (r as { content?: { text?: string }[] })?.content?.[0]?.text;
+
+function setup() {
+  const statuses: McpStatus[] = [];
+  const saved: { serverId: string; profileId: string; data: Record<string, string> }[] = [];
+  const opened: string[] = [];
+  const mgr = new McpManager((s) => statuses.push(s), {
+    save: async (serverId, profileId, data) => void saved.push({ serverId, profileId, data }),
+    open: async (url) => {
+      opened.push(url);
+      await fake.browse(url);
+    },
+  });
+  const last = (profileId: string) => statuses.filter((s) => s.profileId === profileId).at(-1);
+  const until = async (f: () => boolean, ms = 20_000) => {
+    for (let t = 0; t < ms && !f(); t += 50) await new Promise((r) => setTimeout(r, 50));
+  };
+  return { mgr, statuses, saved, opened, last, until };
+}
+const server = (
+  profiles: Record<string, Record<string, string>>,
+  clientId: string | undefined = 'test-client',
+): McpServerConfig => ({
+  id: 'mcp-o',
+  name: 'Notion',
+  type: 'url',
+  url: fake.url,
+  permissions: { '*': 'allow' },
+  oauth: { ...(clientId ? { clientId } : {}), profiles },
+});
+
+describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
+  const t = setup();
+  let savedWork: Record<string, string> = {};
+
+  it('沒登入：每個個人檔案各自是「需要登入」；一般連線不會開瀏覽器', async () => {
+    t.mgr.configure([server({ work: {}, home: {} })]);
+    await t.until(() => t.last('work')?.state === 'needsLogin' && t.last('home')?.state === 'needsLogin');
+    expect(t.last('work')?.state).toBe('needsLogin');
+    expect(t.last('home')?.state).toBe('needsLogin');
+    expect(t.opened).toEqual([]);
+    expect(Object.keys(t.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
+  });
+
+  it('在「工作」登入：開一次瀏覽器 → 已連線、顯示帳號、登入資料交給 Main；「私人」不受影響', async () => {
+    t.mgr.login('mcp-o', 'work');
+    await t.until(() => t.last('work')?.state === 'connected');
+    expect(t.last('work')).toMatchObject({
+      state: 'connected',
+      toolCount: 1,
+      account: expect.stringMatching(/@example\.com$/),
+    });
+    expect(t.opened).toHaveLength(1);
+    expect(t.last('home')?.state).toBe('needsLogin');
+    await t.until(() => t.saved.some((x) => x.profileId === 'work' && 'tokens' in x.data));
+    savedWork = t.saved.filter((x) => x.profileId === 'work').at(-1)!.data;
+    expect(Object.keys(savedWork)).toContain('tokens');
+    // 「私人」只會存到找登入伺服器的資料（不是機密），不會有 Token
+    expect(t.saved.filter((x) => x.profileId === 'home').some((x) => 'tokens' in x.data)).toBe(false);
+    // 這次回答的工具：「工作」有，「私人」沒有
+    const tools = t.mgr.toolsFor(['mcp-o'], env, 'work');
+    expect(Object.keys(tools)).toEqual(['notion_whoami']);
+    expect(Object.keys(t.mgr.toolsFor(['mcp-o'], env, 'home'))).toEqual([]);
+  });
+
+  it('Token 過期：Mastra 自己更新，工具照常可用，新的登入資料交給 Main', async () => {
+    const before = fake.seen.token.filter((g) => g === 'refresh_token').length;
+    const n = t.saved.length;
+    await new Promise((r) => setTimeout(r, 2500));
+    const tool = t.mgr.toolsFor(['mcp-o'], env, 'work').notion_whoami as Exec;
+    const r = await tool.execute({}, { agent: { toolCallId: 'c1' } });
+    expect(textOf(r)).toMatch(/@example\.com$/);
+    expect(fake.seen.token.filter((g) => g === 'refresh_token').length).toBeGreaterThan(before);
+    await t.until(() => t.saved.length > n);
+    expect(t.saved.length).toBeGreaterThan(n);
+    savedWork = t.saved.filter((x) => x.profileId === 'work').at(-1)!.data;
+  });
+
+  it('Main 重送同樣的設定（例如改了權限）：不用重新連線，還是登入的', async () => {
+    const n = t.statuses.length;
+    t.mgr.configure([server({ work: {}, home: {} })]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(t.statuses.slice(n).filter((s) => s.profileId === 'work')).toEqual([]);
+    expect(t.last('work')?.state).toBe('connected');
+  });
+
+  it('登出：回到「需要登入」，不開瀏覽器', async () => {
+    const opened = t.opened.length;
+    await t.mgr.logout('mcp-o', 'work');
+    await t.until(() => t.last('work')?.state === 'needsLogin');
+    expect(t.last('work')?.state).toBe('needsLogin');
+    expect(t.opened.length).toBe(opened);
+    await t.mgr.closeAll();
+  });
+
+  it('重開 App：用 Main 存的登入資料，不用再登入', async () => {
+    const r = setup();
+    r.mgr.configure([server({ work: savedWork })]);
+    await r.until(() => r.last('work')?.state === 'connected');
+    expect(r.last('work')?.state).toBe('connected');
+    expect(r.opened).toEqual([]);
+    await r.mgr.closeAll();
+  });
+
+  it('取消登入：回到「需要登入」，可以再登入', async () => {
+    const r = setup();
+    // 這次瀏覽器「沒有登入」（使用者關掉了）
+    const mgr = new McpManager((s) => r.statuses.push(s), { save: async () => {}, open: async () => {} });
+    mgr.configure([server({ work: {} })]);
+    await r.until(() => r.last('work')?.state === 'needsLogin');
+    mgr.login('mcp-o', 'work');
+    await r.until(() => !!r.last('work')?.loggingIn);
+    expect(r.last('work')?.loggingIn).toBe(true);
+    await mgr.cancelLogin('mcp-o', 'work');
+    await r.until(() => r.last('work')?.state === 'needsLogin' && !r.last('work')?.loggingIn);
+    expect(r.last('work')).toMatchObject({ state: 'needsLogin' });
+    expect(r.last('work')?.loggingIn).toBeFalsy();
+    await mgr.closeAll();
+  });
+
+  it('沒填用戶端 ID：說要先填，不能登入', async () => {
+    const r = setup();
+    r.mgr.configure([server({ work: {} }, '')]);
+    await r.until(() => r.last('work')?.state === 'error');
+    expect(r.last('work')).toMatchObject({ state: 'error', error: '要先在進階設定填用戶端 ID 才能登入' });
+    expect(() => r.mgr.login('mcp-o', 'work')).toThrow('要先在進階設定填用戶端 ID');
+    await r.mgr.closeAll();
+  });
+});

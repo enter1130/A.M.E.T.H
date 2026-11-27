@@ -22,7 +22,11 @@ const svc = new MastraService({
 });
 svc.bridge = bridge;
 // MCP 伺服器的狀態改變：送給 Main，Main 轉給設定頁（03 §3.8）；不記錯誤內容
-svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }));
+// OAuth（09 §13）：登入資料交給 Main 加密保存、登入網址請 Main 用系統瀏覽器打開
+svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }), {
+  save: (serverId, profileId, data) => bridge.request('mcp.saveAuth', { serverId, profileId, data }),
+  open: (url) => bridge.request('mcp.openAuthUrl', { url }),
+});
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
 const chat = new ChatQueue<QueuedChatArgs>(
   (event) => {
@@ -90,6 +94,22 @@ const handlers: Record<string, Handler> = {
     return svc.mcp!.statuses();
   },
   'mcp.listTools': (args) => svc.mcp!.listTools(need((args as { serverId?: string })?.serverId, 'serverId')),
+  // OAuth（09 §13）：Main 附上目前的個人檔案；登入只是開始，結果用狀態事件通知
+  'mcp.login': (args) => {
+    const a = args as { serverId?: string; profileId?: string };
+    svc.mcp!.login(need(a?.serverId, 'serverId'), need(a?.profileId, 'profileId'));
+    return undefined;
+  },
+  'mcp.cancelLogin': async (args) => {
+    const a = args as { serverId?: string; profileId?: string };
+    await svc.mcp!.cancelLogin(need(a?.serverId, 'serverId'), need(a?.profileId, 'profileId'));
+    return undefined;
+  },
+  'mcp.logout': async (args) => {
+    const a = args as { serverId?: string; profileId?: string };
+    await svc.mcp!.logout(need(a?.serverId, 'serverId'), need(a?.profileId, 'profileId'));
+    return undefined;
+  },
   'mcp.reconnect': (args) => {
     svc.mcp!.reconnect(need((args as { serverId?: string })?.serverId, 'serverId'));
     return undefined;

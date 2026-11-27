@@ -49,6 +49,9 @@ const api: AppApi = {
     setToolPermission: (serverId, tool, permission) => invoke('mcp.setToolPermission', { serverId, tool, permission }),
     listTools: (serverId) => invoke('mcp.listTools', serverId),
     reconnect: (serverId) => invoke('mcp.reconnect', serverId),
+    login: (serverId) => invoke('mcp.login', serverId),
+    cancelLogin: (serverId) => invoke('mcp.cancelLogin', serverId),
+    logout: (serverId) => invoke('mcp.logout', serverId),
     onStatusChanged: (handler) => subscribe<McpStatus>(CHANNELS.mcpStatus, handler),
   },
   memory: {

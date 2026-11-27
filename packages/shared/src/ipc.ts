@@ -55,7 +55,15 @@ export const CRASH_WINDOW_MS = 60_000;
 export const CRASH_MAX_IN_WINDOW = 3;
 
 /** Agent 可以向 Main 發的請求（03 §3.7 白名單）；第 1 階段還沒有，一律拒絕 */
-export const AGENT_TO_MAIN_ALLOWED: readonly string[] = ['files.trash', 'tasks.create', 'tasks.list', 'tasks.cancel'];
+export const AGENT_TO_MAIN_ALLOWED: readonly string[] = [
+  'files.trash',
+  'tasks.create',
+  'tasks.list',
+  'tasks.cancel',
+  // MCP 的 OAuth（09 §13）：保存登入資料（Main 加密）、用系統瀏覽器打開登入網址
+  'mcp.saveAuth',
+  'mcp.openAuthUrl',
+];
 
 /** 錯誤碼給使用者看的訊息 */
 export const IPC_ERROR_MESSAGES: Readonly<Record<IpcErrorCode, string>> = {

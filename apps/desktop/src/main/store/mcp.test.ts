@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ConfigStore } from './config.js';
-import { McpStore } from './mcp.js';
+import { authOf, McpStore } from './mcp.js';
 import { SecretStore, type Crypto } from './secrets.js';
 
 class FakeCrypto implements Crypto {
@@ -91,5 +91,70 @@ describe('MCP 伺服器設定', () => {
     expect([...cfg.mcpEnabledAnywhere()]).toEqual(['mcp-1']);
     cfg.removeMcpEverywhere('mcp-1');
     expect(cfg.mcpEnabled()).toEqual([]);
+  });
+});
+
+describe('MCP 伺服器的登入（OAuth，09 §13）', () => {
+  const oauthServer = {
+    name: 'Notion',
+    type: 'url' as const,
+    url: 'https://mcp.example.com/mcp',
+    auth: 'oauth' as const,
+  };
+
+  it('在瀏覽器登入只適用於網址類型；用戶端 ID 存在 mcp.json（不是機密）', () => {
+    const { mcp } = open();
+    expect(() => mcp.save({ name: 'x', type: 'local', command: 'npx', auth: 'oauth' })).toThrow('網址');
+    const id = mcp.save({ ...oauthServer, oauthClientId: ' client-123 ' });
+    expect(mcp.list()[0]).toMatchObject({ id, auth: 'oauth', oauthClientId: 'client-123', secretNames: [] });
+    expect(mcp.isOAuth(id)).toBe(true);
+  });
+
+  it('登入資料：一個「伺服器 × 個人檔案」一份、加密、交給 Agent 時只有有啟用的個人檔案；登出刪那一份', () => {
+    const { mcp } = open();
+    const id = mcp.save({ ...oauthServer, oauthClientId: 'c' });
+    mcp.saveAuth(id, 'work', { tokens: '{"access_token":"tok-WORK-1"}' });
+    mcp.saveAuth(id, 'home', { tokens: '{"access_token":"tok-HOME-1"}' });
+    expect(fs.readFileSync(path.join(dir, 'secrets.bin')).includes('tok-WORK-1')).toBe(false);
+    expect(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).not.toContain('tok-');
+    const again = open().mcp;
+    expect(again.configs([id], () => ['work'])[0]?.oauth).toEqual({
+      clientId: 'c',
+      profiles: { work: { tokens: '{"access_token":"tok-WORK-1"}' } },
+    });
+    again.deleteAuth(id, 'work');
+    expect(again.configs([id], () => ['work', 'home'])[0]?.oauth?.profiles).toEqual({
+      work: {},
+      home: { tokens: '{"access_token":"tok-HOME-1"}' },
+    });
+  });
+
+  it('刪個人檔案刪它的登入；刪伺服器刪全部；改成 API Key 或不需要時登入資料清掉', () => {
+    const { mcp } = open();
+    const a = mcp.save({ ...oauthServer, oauthClientId: 'c' });
+    const b = mcp.save({ ...oauthServer, name: 'B', oauthClientId: 'c' });
+    for (const id of [a, b]) for (const p of ['work', 'home']) mcp.saveAuth(id, p, { tokens: `${id}-${p}` });
+    mcp.deleteAuthForProfile('home');
+    expect(mcp.configs([a], () => ['work', 'home'])[0]?.oauth?.profiles).toEqual({
+      work: { tokens: `${a}-work` },
+      home: {},
+    });
+    mcp.delete(b);
+    expect(fs.readFileSync(path.join(dir, 'secrets.bin'), 'utf8')).not.toContain(`mcp:${b}:oauth:`);
+    expect(open().mcp.configs([a], () => ['work'])[0]?.oauth?.profiles.work).toEqual({ tokens: `${a}-work` });
+    mcp.save({ id: a, ...oauthServer, auth: 'key', secrets: { Authorization: 'Bearer x' } });
+    expect(authOf(mcp.list()[0]!)).toBe('key');
+    expect(mcp.list()[0]?.secretNames).toEqual(['Authorization']);
+    expect(mcp.configs([a], () => ['work'])[0]?.oauth).toBeUndefined();
+    expect(() => mcp.saveAuth(a, 'work', {})).toThrow();
+  });
+
+  it('沒給驗證方式（舊的呼叫）：照原本的；改名稱不會清掉登入資料', () => {
+    const { mcp } = open();
+    const id = mcp.save({ ...oauthServer, oauthClientId: 'c' });
+    mcp.saveAuth(id, 'work', { tokens: 't' });
+    mcp.save({ id, name: 'Notion 2', type: 'url', url: oauthServer.url });
+    expect(mcp.list()[0]).toMatchObject({ name: 'Notion 2', auth: 'oauth', oauthClientId: 'c' });
+    expect(mcp.configs([id], () => ['work'])[0]?.oauth?.profiles.work).toEqual({ tokens: 't' });
   });
 });

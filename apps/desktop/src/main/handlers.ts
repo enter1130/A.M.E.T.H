@@ -24,7 +24,7 @@ import {
   type McpServerInput,
   type McpStatus,
 } from '@projecta/shared';
-import type { McpStore } from './store/mcp.js';
+import { authOf, type McpStore } from './store/mcp.js';
 import type { TaskStore } from './store/tasks.js';
 import {
   AttachmentError,
@@ -60,7 +60,7 @@ export interface HandlerDeps {
   /** MCP 伺服器設定（07 §7） */
   mcp: McpStore;
   /** Agent 最後回報的伺服器狀態 */
-  mcpStatus: (serverId: string) => McpStatus | undefined;
+  mcpStatus: (serverId: string, profileId?: string) => McpStatus | undefined;
   /** 把所有個人檔案有啟用的伺服器送給 Agent（mcp.configure，03 §3.8） */
   configureMcp: () => Promise<void>;
   /** 任務（07 §5）：保存和計時都在 Main */
@@ -100,6 +100,13 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     return r.real;
   };
   const resourceId = () => cfg.currentProfile().id;
+  /** OAuth 的對象：目前個人檔案、有啟用的 OAuth 伺服器 */
+  const oauthTarget = (serverId: unknown) => {
+    const id = str(serverId, '伺服器');
+    if (!d.mcp.isOAuth(id)) throw new UserError('這個伺服器不是用瀏覽器登入');
+    if (!cfg.mcpEnabled().includes(id)) throw new UserError('這個個人檔案沒有啟用這個伺服器');
+    return { serverId: id, profileId: resourceId() };
+  };
   const setCurrent = (id: string | null) => {
     if (cfg.currentThread === id) return;
     cfg.setCurrentThread(id);
@@ -233,16 +240,20 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'mcp.list': (): McpServerInfo[] => {
       const enabled = new Set(cfg.mcpEnabled());
       const anywhere = cfg.mcpEnabledAnywhere();
+      const pid = resourceId();
       return d.mcp.list().map((s) => ({
         id: s.id,
         name: s.name,
         type: s.type,
+        auth: authOf(s),
+        ...(s.oauthClientId ? { oauthClientId: s.oauthClientId } : {}),
         ...(s.command ? { command: s.command, args: s.args ?? [] } : {}),
         ...(s.url ? { url: s.url } : {}),
         secretNames: s.secretNames,
         enabled: enabled.has(s.id),
+        // OAuth 伺服器看目前個人檔案的那份（登入跟著個人檔案，09 §13）
         status: anywhere.has(s.id)
-          ? (d.mcpStatus(s.id) ?? { serverId: s.id, state: 'connecting' })
+          ? (d.mcpStatus(s.id, s.auth === 'oauth' ? pid : undefined) ?? { serverId: s.id, state: 'connecting' })
           : { serverId: s.id, state: 'off' },
       }));
     },
@@ -276,6 +287,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'mcp.listTools': (serverId) => host.request('mcp.listTools', { serverId: str(serverId, '伺服器') }),
     'mcp.reconnect': (serverId) => host.request('mcp.reconnect', { serverId: str(serverId, '伺服器') }),
+    // OAuth（09 §13）：作用在目前的個人檔案；登入只是開始（打開瀏覽器），結果用狀態事件通知
+    'mcp.login': (serverId) => host.request('mcp.login', oauthTarget(serverId)),
+    'mcp.cancelLogin': (serverId) => host.request('mcp.cancelLogin', oauthTarget(serverId)),
+    'mcp.logout': async (serverId) => {
+      const t = oauthTarget(serverId);
+      d.mcp.deleteAuth(t.serverId, t.profileId);
+      log.info('登出 MCP 伺服器');
+      await host.request('mcp.logout', t);
+    },
     // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
     'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
     'memory.update': (text) => {
@@ -360,6 +380,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError('找不到這個個人檔案');
       // Agent：停止它的回答、刪它的對話、清空記憶（09 §8 決定 ③）；Main：刪附件、移除、切到剩下的第一個
       const r = (await host.request('profiles.purge', { resourceId: pid }, 60_000)) as { threadIds?: string[] };
+      d.mcp.deleteAuthForProfile(pid); // 它在 MCP 伺服器的登入（09 §13）
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
       const wasCurrent = cfg.currentProfileId === pid;
       cfg.removeProfile(pid);

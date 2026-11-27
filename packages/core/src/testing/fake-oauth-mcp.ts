@@ -1,0 +1,154 @@
+// 測試用：本機的 OAuth 登入伺服器＋要登入的 MCP 伺服器（HTTP）（09 §13；照 spikes/14-mcp-oauth）
+// 支援 PKCE、401＋resource_metadata、refresh token；Token 做成 JWT 的樣子（payload 有 preferred_username），測「顯示登入的帳號」
+// 只給單元測試和 --selftest 用；不連外
+import crypto from 'node:crypto';
+import http from 'node:http';
+import { McpServer } from '@modelcontextprotocol/server';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { z } from 'zod';
+
+export interface FakeOAuthMcp {
+  /** MCP 伺服器的網址 */
+  url: string;
+  /** 接受的用戶端 ID */
+  clientId: string;
+  /** 登入次數、換 Token 的方式（authorization_code / refresh_token） */
+  seen: { authorize: string[]; token: string[] };
+  /** 模擬瀏覽器：打開登入網址 → 跟著轉址回到 127.0.0.1 的回呼 */
+  browse(url: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+const b64url = (b: Buffer) => b.toString('base64url');
+const readBody = (r: http.IncomingMessage) =>
+  new Promise<string>((ok) => {
+    let s = '';
+    r.on('data', (c) => (s += c));
+    r.on('end', () => ok(s));
+  });
+
+export async function startFakeOAuthMcp(opts: { tokenLifeMs?: number; clientId?: string } = {}): Promise<FakeOAuthMcp> {
+  const life = opts.tokenLifeMs ?? 60_000;
+  const clientId = opts.clientId ?? 'test-client';
+  const codes = new Map<string, { challenge: string; redirect: string; user: string }>();
+  const tokens = new Map<string, { user: string; exp: number }>();
+  const refreshes = new Map<string, string>();
+  const seen = { authorize: [] as string[], token: [] as string[] };
+  let n = 0;
+  let base = '';
+  /** JWT 的樣子：payload 有 preferred_username（測「顯示登入的帳號」）和亂數（每張都不一樣） */
+  const jwt = (user: string) =>
+    [
+      b64url(Buffer.from('{"alg":"none"}')),
+      b64url(Buffer.from(JSON.stringify({ preferred_username: user, n: b64url(crypto.randomBytes(8)) }))),
+      'sig',
+    ].join('.');
+
+  const srv = http.createServer(async (r, res) => {
+    const u = new URL(r.url ?? '/', base);
+    const json = (code: number, obj: unknown, headers: Record<string, string> = {}) => {
+      res.writeHead(code, { 'content-type': 'application/json', ...headers });
+      res.end(JSON.stringify(obj));
+    };
+    if (u.pathname.startsWith('/.well-known/oauth-protected-resource'))
+      return json(200, { resource: `${base}/mcp`, authorization_servers: [base] });
+    if (u.pathname === '/.well-known/oauth-authorization-server' || u.pathname === '/.well-known/openid-configuration')
+      return json(200, {
+        issuer: base,
+        authorization_endpoint: `${base}/authorize`,
+        token_endpoint: `${base}/token`,
+        response_types_supported: ['code'],
+        grant_types_supported: ['authorization_code', 'refresh_token'],
+        code_challenge_methods_supported: ['S256'],
+        token_endpoint_auth_methods_supported: ['none'],
+        authorization_response_iss_parameter_supported: true,
+      });
+    if (u.pathname === '/authorize') {
+      const p = Object.fromEntries(u.searchParams);
+      seen.authorize.push(p.redirect_uri ?? '');
+      if (p.client_id !== clientId) return json(400, { error: 'invalid_client' });
+      const code = b64url(crypto.randomBytes(16));
+      codes.set(code, {
+        challenge: p.code_challenge ?? '',
+        redirect: p.redirect_uri ?? '',
+        user: `user${++n}@example.com`,
+      });
+      const to = new URL(p.redirect_uri ?? '');
+      to.searchParams.set('code', code);
+      to.searchParams.set('state', p.state ?? '');
+      to.searchParams.set('iss', base);
+      res.writeHead(302, { location: to.href });
+      return res.end();
+    }
+    if (u.pathname === '/token' && r.method === 'POST') {
+      const p = Object.fromEntries(new URLSearchParams(await readBody(r)));
+      seen.token.push(p.grant_type ?? '');
+      let user: string | undefined;
+      if (p.grant_type === 'authorization_code') {
+        const c = codes.get(p.code ?? '');
+        codes.delete(p.code ?? '');
+        const ok =
+          c &&
+          b64url(
+            crypto
+              .createHash('sha256')
+              .update(p.code_verifier ?? '')
+              .digest(),
+          ) === c.challenge;
+        if (!c || !ok || c.redirect !== p.redirect_uri) return json(400, { error: 'invalid_grant' });
+        user = c.user;
+      } else if (p.grant_type === 'refresh_token') {
+        user = refreshes.get(p.refresh_token ?? '');
+        refreshes.delete(p.refresh_token ?? '');
+        if (!user) return json(400, { error: 'invalid_grant' });
+      } else return json(400, { error: 'unsupported_grant_type' });
+      const access = jwt(user);
+      const refresh = b64url(crypto.randomBytes(16));
+      tokens.set(access, { user, exp: Date.now() + life });
+      refreshes.set(refresh, user);
+      return json(200, {
+        access_token: access,
+        token_type: 'Bearer',
+        expires_in: Math.ceil(life / 1000),
+        refresh_token: refresh,
+      });
+    }
+    if (u.pathname === '/mcp') {
+      const auth = String(r.headers.authorization ?? '').replace(/^Bearer /, '');
+      const hit = tokens.get(auth);
+      if (!hit || hit.exp < Date.now()) {
+        res.writeHead(401, {
+          'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
+        });
+        return res.end();
+      }
+      const body = r.method === 'POST' ? (JSON.parse((await readBody(r)) || 'null') as unknown) : undefined;
+      const server = new McpServer({ name: 'fake-oauth-mcp', version: '1.0.0' });
+      server.registerTool('whoami', { description: '回傳登入的使用者', inputSchema: z.object({}) }, async () => ({
+        content: [{ type: 'text', text: hit.user }],
+      }));
+      const tr = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+      await server.connect(tr);
+      res.on('close', () => {
+        void tr.close();
+        void server.close();
+      });
+      return tr.handleRequest(r, res, body);
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+  return {
+    url: `${base}/mcp`,
+    clientId,
+    seen,
+    async browse(url) {
+      const r = await fetch(url, { redirect: 'manual' });
+      const loc = r.headers.get('location');
+      if (loc) await fetch(loc);
+    },
+    close: () => new Promise<void>((ok) => srv.close(() => ok())),
+  };
+}

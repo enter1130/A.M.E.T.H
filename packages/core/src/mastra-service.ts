@@ -396,11 +396,15 @@ export class MastraService {
     const tools = {
       ...fileTools,
       ...taskTools,
-      ...(this.mcp?.toolsFor(args.mcpServers ?? [], {
-        signal,
-        ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
-        track,
-      }) ?? {}),
+      ...(this.mcp?.toolsFor(
+        args.mcpServers ?? [],
+        {
+          signal,
+          ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+          track,
+        },
+        args.resourceId,
+      ) ?? {}),
     };
     // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;

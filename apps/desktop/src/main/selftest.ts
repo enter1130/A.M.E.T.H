@@ -432,6 +432,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   await phaseAttach(ctx, t, check, llm);
   await phaseMemory(ctx, t, check, llm);
   await phaseMcp(ctx, t, check, llm);
+  await phaseMcpOAuth(ctx, t, check, llm);
   await phaseProfiles(ctx, t, check);
   await phaseTasks(ctx, t, check);
   await phaseBall(ctx, t, check);
@@ -1085,6 +1086,92 @@ function makeCjkPdf(text: string): Buffer {
   out += offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('');
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, 'latin1');
+}
+
+/**
+ * MCP 伺服器的登入（OAuth，09 §13）：本機假的 OAuth＋MCP 伺服器；Main 在自動測試時用程式代替瀏覽器（不開真的瀏覽器）。
+ * 整條路：畫面 → Main → Agent（utilityProcess）→ Mastra 的 authenticate → Main 加密保存登入資料 → 對話用工具 → 登出
+ */
+async function phaseMcpOAuth(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
+  const { startFakeOAuthMcp } = await import('../../../../packages/core/src/testing/fake-oauth-mcp.js');
+  const fake = await startFakeOAuthMcp({ clientId: 'selftest-client' });
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  try {
+    const statusOf = (id: string) =>
+      t.js<{ state: string; loggingIn?: boolean; account?: string; error?: string } | undefined>(
+        `window.__mcp.filter(s => s.serverId === ${JSON.stringify(id)}).at(-1)`,
+      );
+    const untilState = async (id: string, states: string[], ms = 30_000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        const s = await statusOf(id);
+        if (s && !s.loggingIn && states.includes(s.state)) return s;
+        await wait(100);
+      }
+      return statusOf(id);
+    };
+    const id = await t.call<string>(
+      `mcp.save(${JSON.stringify({ name: 'OAuthFake', type: 'url', url: fake.url, auth: 'oauth', oauthClientId: fake.clientId })})`,
+    );
+    const before = await untilState(id, ['needsLogin', 'error', 'connected']);
+    await t.call(`mcp.login(${JSON.stringify(id)})`);
+    const after = await untilState(id, ['connected', 'error']);
+    const listed = (await t.call<{ id: string; auth: string; status: { account?: string } }[]>('mcp.list()')).find(
+      (x) => x.id === id,
+    );
+    await wait(300); // 登入資料交給 Main 加密保存
+    const secretsFile = fs.readFileSync(path.join(ctx.userData, 'secrets.bin'), 'utf8');
+    const mcpFile = fs.readFileSync(path.join(ctx.userData, 'mcp.json'), 'utf8');
+    check(
+      '13. MCP 登入（OAuth）：新增後「需要登入」→ 登入（Mastra authenticate）→ 已連線、顯示帳號；登入資料加密保存（secrets.bin 有這筆、mcp.json 沒有 Token）',
+      before?.state === 'needsLogin' &&
+        after?.state === 'connected' &&
+        listed?.auth === 'oauth' &&
+        /@example\.com$/.test(listed?.status.account ?? '') &&
+        secretsFile.includes(`mcp:${id}:oauth:`) &&
+        !secretsFile.includes('access_token') &&
+        !mcpFile.includes('access_token'),
+      { 登入前: before?.state, 登入後: after?.state, 帳號: listed?.status.account, 錯誤: after?.error },
+    );
+
+    // 對話用這個伺服器的工具（允許）
+    await t.call(`mcp.setToolPermission(${JSON.stringify(id)}, '*', 'allow')`);
+    await t.call('threads.setCurrent(null)');
+    const s = await t.send(`TOOLCALLS ${JSON.stringify([{ name: 'oauthfake_whoami', args: {} }])}`);
+    let ev: ChatEvent[] = [];
+    for (let i = 0; i < 300 && !ev.some((e) => e.type === 'finish'); i++) {
+      ev = await t.eventsOf(s.runId);
+      await wait(100);
+    }
+    const result = JSON.stringify(
+      ev.filter((e) => e.type === 'toolResult').map((e) => (e.type === 'toolResult' ? e.result : null)),
+    );
+    const sent = (
+      (llm.requests.filter((x) => x.body.stream).at(-1)?.body.tools as { function: { name: string } }[] | undefined) ??
+      []
+    ).map((x) => x.function.name);
+    await t.call(`threads.delete(${JSON.stringify(s.threadId)})`).catch(() => {});
+
+    // 登出 → 需要登入；刪伺服器 → 登入資料一起刪
+    await t.call(`mcp.logout(${JSON.stringify(id)})`);
+    const out = await untilState(id, ['needsLogin', 'connected', 'error']);
+    await t.call(`mcp.delete(${JSON.stringify(id)})`);
+    await wait(300);
+    const logs = ['main.log', 'agent.log'].map((x) => fs.readFileSync(path.join(ctx.logsDir, x), 'utf8')).join('');
+    check(
+      '13. MCP 登入（OAuth）：對話時用登入的帳號呼叫工具；登出後「需要登入」；刪伺服器後登入資料也刪；日誌沒有 Token 和登入網址',
+      sent.includes('oauthfake_whoami') &&
+        /@example\.com/.test(result) &&
+        out?.state === 'needsLogin' &&
+        !fs.readFileSync(path.join(ctx.userData, 'secrets.bin'), 'utf8').includes(`mcp:${id}:oauth:`) &&
+        !logs.includes('access_token') &&
+        !logs.includes('/authorize'),
+      { 工具結果: result.slice(0, 80), 登出後: out?.state },
+    );
+  } finally {
+    await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`).catch(() => {});
+    await fake.close();
+  }
 }
 
 /**

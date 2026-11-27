@@ -95,6 +95,10 @@ export interface AppApi {
     listTools(serverId: string): Promise<McpToolInfo[]>;
     /** 設定頁的「重新連線」 */
     reconnect(serverId: string): Promise<void>;
+    /** OAuth（09 §13）：在目前的個人檔案登入（打開系統瀏覽器，結果用狀態事件通知）、取消、登出 */
+    login(serverId: string): Promise<void>;
+    cancelLogin(serverId: string): Promise<void>;
+    logout(serverId: string): Promise<void>;
     onStatusChanged(handler: (status: McpStatus) => void): Unsubscribe;
   };
   /** 長期記憶（07 §6.2）：目前個人檔案的記憶，一段文字；清除就是存成空白 */
@@ -195,6 +199,9 @@ export const RENDERER_FUNCTIONS = [
   'mcp.setToolPermission',
   'mcp.listTools',
   'mcp.reconnect',
+  'mcp.login',
+  'mcp.cancelLogin',
+  'mcp.logout',
   'memory.get',
   'memory.update',
   'tasks.list',

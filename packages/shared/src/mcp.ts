@@ -8,6 +8,12 @@ export const MCP_ALL_TOOLS = '*';
 
 export type McpServerType = 'local' | 'url';
 
+/**
+ * 驗證方式（09 §13、10 §4.4、UI-07）：不需要／API Key（環境變數或 HTTP 標頭，機密）／在瀏覽器登入（OAuth，只有網址類型；MCP 標準）
+ * OAuth 的登入跟著個人檔案：伺服器設定共用，Token 一個「伺服器 × 個人檔案」一份
+ */
+export type McpAuth = 'none' | 'key' | 'oauth';
+
 /** 新增或修改（mcp.save）；secrets 只能寫入：沒給＝不改，給了就整組換掉 */
 export interface McpServerInput {
   id?: string;
@@ -20,10 +26,14 @@ export interface McpServerInput {
   url?: string;
   /** 本機程式是環境變數、網址是 HTTP 標頭（名稱 → 值） */
   secrets?: Record<string, string>;
+  /** 沒給：有機密是 key、沒有是 none（舊的呼叫方式照舊） */
+  auth?: McpAuth;
+  /** OAuth：預先註冊的用戶端 ID（不是機密；第一版必填，09 §13 決定 ①） */
+  oauthClientId?: string;
 }
 
 /** 連線狀態（設定頁每一列下方的小字） */
-export type McpState = 'connecting' | 'connected' | 'error' | 'off';
+export type McpState = 'connecting' | 'connected' | 'error' | 'off' | 'needsLogin';
 export interface McpStatus {
   serverId: string;
   state: McpState;
@@ -32,6 +42,12 @@ export interface McpStatus {
   toolCount?: number;
   /** 已連線時：模型看到的工具名稱前綴（「前綴_工具」），畫面用來顯示來源「GitHub · MCP」 */
   prefix?: string;
+  /** OAuth 伺服器：這個狀態屬於哪個個人檔案（登入跟著個人檔案） */
+  profileId?: string;
+  /** OAuth：正在等瀏覽器登入 */
+  loggingIn?: boolean;
+  /** OAuth：登入的帳號（Token 看得出來時才有，例如 Microsoft 的 upn） */
+  account?: string;
 }
 
 /** mcp.list：不含機密，只有機密的欄位名稱 */
@@ -43,6 +59,8 @@ export interface McpServerInfo {
   args?: string[];
   url?: string;
   secretNames: string[];
+  auth: McpAuth;
+  oauthClientId?: string;
   /** 目前的個人檔案有沒有啟用 */
   enabled: boolean;
   status: McpStatus;
@@ -80,6 +98,11 @@ export interface McpServerConfig {
   headers?: Record<string, string>;
   /** 工具名稱（或 MCP_ALL_TOOLS）→ 權限；沒列到的是「詢問」 */
   permissions: Record<string, McpPermission>;
+  /**
+   * OAuth（09 §13）：用戶端 ID，和「有啟用這個伺服器的個人檔案 → Mastra 存的登入資料」（解密後的，只在記憶體裡）。
+   * 每個個人檔案一條連線、一份登入資料
+   */
+  oauth?: { clientId?: string; profiles: Record<string, Record<string, string>> };
 }
 
 /** 某個工具的權限：個別設定 → 「全部工具」→ 預設「詢問」 */

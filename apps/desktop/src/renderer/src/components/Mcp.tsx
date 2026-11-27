@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   MCP_ALL_TOOLS,
   parseMcpConfig,
+  type McpAuth,
   type McpParsedServer,
   type McpPermission,
   type McpServerInfo,
@@ -34,9 +35,62 @@ const joinCommand = (command?: string, args?: string[]) =>
 function StatusText({ m }: { m: McpServerInfo }) {
   if (!m.enabled) return <small>這個個人檔案沒有啟用</small>;
   const st = m.status;
+  if (st.loggingIn) return <small>正在等待瀏覽器登入…</small>;
   if (st.state === 'connected') return <small className="okt">已連線 · {st.toolCount ?? 0} 個工具</small>;
+  if (st.state === 'needsLogin') return <small className="err">需要登入</small>;
   if (st.state === 'error') return <small className="err">錯誤：{st.error}</small>;
   return <small>連線中…</small>;
+}
+
+/** 驗證方式的選項（09 §13、UI-07）：在瀏覽器登入只有「網址」類型才有（MCP 標準只規範遠端伺服器） */
+const authOptions = (type: McpServerType): [McpAuth, string][] => [
+  ['none', '不需要'],
+  ['key', type === 'local' ? '環境變數（API Key、Token）' : 'HTTP 標頭（API Key、Token）'],
+  ...(type === 'url' ? ([['oauth', '在瀏覽器登入（OAuth）']] as [McpAuth, string][]) : []),
+];
+
+function AuthSelect({ type, value, onPick }: { type: McpServerType; value: McpAuth; onPick: (a: McpAuth) => void }) {
+  return (
+    <div className="gr">
+      <span className="lbl">驗證方式</span>
+      <select value={value} onChange={(e) => onPick(e.target.value as McpAuth)}>
+        {authOptions(type).map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** 進階設定：用戶端 ID（預先註冊的；Mastra 不做動態註冊，第一版一定要填，09 §13 決定 ①） */
+function ClientIdRows({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [open, setOpen] = useState(!value);
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <>
+      <div className="gr link" onClick={() => setOpen(!open)}>
+        {open ? '隱藏進階設定' : '進階設定…'}
+      </div>
+      {open && (
+        <div className="gr">
+          <span className="lbl">
+            用戶端 ID
+            <small>在伺服器的登入服務註冊的應用程式 ID（例如 Microsoft Entra）；目前一定要填</small>
+          </span>
+          <input
+            type="text"
+            placeholder="例如：8f3c…"
+            value={v}
+            onChange={(e) => setV(e.target.value)}
+            onBlur={() => v.trim() !== value && onSave(v.trim())}
+          />
+        </div>
+      )}
+    </>
+  );
 }
 
 function PermSeg({ value, onPick }: { value: McpPermission | ''; onPick: (p: McpPermission) => void }) {
@@ -101,6 +155,8 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
   const [url, setUrl] = useState('');
   const [keyName, setKeyName] = useState('');
   const [keyVal, setKeyVal] = useState('');
+  const [auth, setAuth] = useState<McpAuth>('none');
+  const [clientId, setClientId] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -137,7 +193,9 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
         name: name.trim(),
         type,
         ...(type === 'local' ? splitCommand(cmd.trim()) : { url: url.trim() }),
-        ...(keyName.trim() && keyVal ? { secrets: { [keyName.trim()]: keyVal } } : {}),
+        auth: auth === 'key' && !(keyName.trim() && keyVal) ? 'none' : auth,
+        ...(auth === 'key' && keyName.trim() && keyVal ? { secrets: { [keyName.trim()]: keyVal } } : {}),
+        ...(auth === 'oauth' ? { oauthClientId: clientId.trim() } : {}),
       });
       await s.refreshMcp();
       onBack();
@@ -235,28 +293,37 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
               setType(t);
               setKeyName('');
               setKeyVal('');
+              if (t === 'local' && auth === 'oauth') setAuth('none');
             }}
             onCmd={setCmd}
             onUrl={setUrl}
             err={err}
           />
           <div className="group">
-            <div className="gr">
-              <span className="lbl">
-                {type === 'local' ? '環境變數' : 'HTTP 標頭'}
-                <small>機密資料，例如 {type === 'local' ? 'GITHUB_TOKEN' : 'Authorization'}</small>
-              </span>
-              <input
-                type="text"
-                className="kname"
-                placeholder="名稱"
-                value={keyName}
-                onChange={(e) => setKeyName(e.target.value)}
-              />
-              <input type="password" placeholder="值" value={keyVal} onChange={(e) => setKeyVal(e.target.value)} />
-            </div>
+            <AuthSelect type={type} value={auth} onPick={setAuth} />
+            {auth === 'key' && (
+              <div className="gr">
+                <span className="lbl">
+                  {type === 'local' ? '環境變數' : 'HTTP 標頭'}
+                  <small>機密資料，例如 {type === 'local' ? 'GITHUB_TOKEN' : 'Authorization'}</small>
+                </span>
+                <input
+                  type="text"
+                  className="kname"
+                  placeholder="名稱"
+                  value={keyName}
+                  onChange={(e) => setKeyName(e.target.value)}
+                />
+                <input type="password" placeholder="值" value={keyVal} onChange={(e) => setKeyVal(e.target.value)} />
+              </div>
+            )}
+            {auth === 'oauth' && <ClientIdRows value={clientId} onSave={setClientId} />}
           </div>
-          <p className="gnote">新增後會自動連線，連上後可以設定每個工具要允許、詢問或拒絕（預設詢問）。</p>
+          <p className="gnote">
+            {auth === 'oauth'
+              ? '新增後到這個伺服器的頁面登入。登入網址和權限由伺服器決定；伺服器設定所有個人檔案共用，登入跟著個人檔案。'
+              : '新增後會自動連線，連上後可以設定每個工具要允許、詢問或拒絕（預設詢問）。'}
+          </p>
           <div className="frm">
             <button className="btn" onClick={onBack}>
               取消
@@ -337,6 +404,56 @@ function ServerFields(p: {
   );
 }
 
+/** 「在『工作』登入」一列（09 §13、UI-07）：登入跟著目前的個人檔案；登入在系統瀏覽器完成，結果用狀態事件更新 */
+function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
+  const [err, setErr] = useState('');
+  const st = m.status;
+  const who = s.profile?.name ?? '';
+  const run = (p: Promise<void>) => {
+    setErr('');
+    p.catch((e: Error) => setErr(e.message));
+  };
+  const text = !m.enabled ? (
+    <small>這個個人檔案沒有啟用這個伺服器</small>
+  ) : st.loggingIn ? (
+    <small>正在等待瀏覽器登入…登入完成會自動回到這裡</small>
+  ) : st.state === 'connected' ? (
+    <small className="okt">已登入{st.account ? ` · ${st.account}` : ''}</small>
+  ) : st.state === 'needsLogin' ? (
+    <small>還沒登入</small>
+  ) : st.state === 'error' ? (
+    <small className="err">{st.error}</small>
+  ) : (
+    <small>連線中…</small>
+  );
+  return (
+    <div className="gr">
+      <span className="lbl">
+        在「{who}」登入
+        {err ? <small className="err">{err}</small> : text}
+      </span>
+      {st.loggingIn ? (
+        <button className="btn sm" onClick={() => run(api.mcp.cancelLogin(m.id))}>
+          取消
+        </button>
+      ) : st.state === 'connected' ? (
+        <button className="btn sm" onClick={() => run(api.mcp.logout(m.id))}>
+          登出
+        </button>
+      ) : (
+        <button
+          className="btn sm pri"
+          disabled={!m.enabled || s.status !== 'running' || !m.oauthClientId}
+          title={!m.oauthClientId ? '先在進階設定填用戶端 ID' : undefined}
+          onClick={() => run(api.mcp.login(m.id))}
+        >
+          在瀏覽器登入…
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** 編輯（共用）：改了就存；機密只能寫入；狀態和「重新連線」；工具權限；刪除 */
 export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: () => void }) {
   const m = s.mcp.find((x) => x.id === id);
@@ -345,6 +462,8 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
   const [cmd, setCmd] = useState(joinCommand(m?.command, m?.args));
   const [url, setUrl] = useState(m?.url ?? '');
   const [keyEdit, setKeyEdit] = useState(!m?.secretNames.length);
+  const [auth, setAuth] = useState<McpAuth>(m?.auth ?? 'none');
+  useEffect(() => setAuth(m?.auth ?? 'none'), [m?.auth]);
   const [keyName, setKeyName] = useState('');
   const [keyVal, setKeyVal] = useState('');
   const [err, setErr] = useState('');
@@ -359,7 +478,9 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
   }, [id, connected, m?.status.toolCount]);
 
   if (!m) return null;
-  const save = async (over: { type?: McpServerType; secrets?: Record<string, string> } = {}) => {
+  const save = async (
+    over: { type?: McpServerType; secrets?: Record<string, string>; auth?: McpAuth; oauthClientId?: string } = {},
+  ) => {
     const t = over.type ?? type;
     setErr('');
     try {
@@ -369,6 +490,8 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
         type: t,
         ...(t === 'local' ? splitCommand(cmd.trim()) : { url: url.trim() }),
         ...(over.secrets ? { secrets: over.secrets } : {}),
+        ...(over.auth ? { auth: over.auth } : {}),
+        ...(over.oauthClientId !== undefined ? { oauthClientId: over.oauthClientId } : {}),
       });
       await s.refreshMcp();
       return true;
@@ -401,56 +524,81 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
           // 換類型：機密要重新輸入（環境變數 ↔ HTTP 標頭）；填好指令或網址後離開欄位才存
           setType(t);
           setKeyEdit(true);
+          if (t === 'local' && auth === 'oauth') setAuth('none');
         }}
         onCmd={setCmd}
         onUrl={setUrl}
-        onBlur={() => void save()}
+        onBlur={() => void save(type === 'local' && auth === 'oauth' ? { auth: 'none' } : {})}
         err={err}
       />
       <div className="group">
-        <div className="gr">
-          <span className="lbl">
-            {type === 'local' ? '環境變數' : 'HTTP 標頭'}
-            <small>
-              {!keyEdit && m.secretNames.length
-                ? `${m.secretNames.join('、')} · 只能寫入，存檔後看不到`
-                : `機密資料，例如 ${type === 'local' ? 'GITHUB_TOKEN' : 'Authorization'}`}
-            </small>
-          </span>
-          {!keyEdit && m.secretNames.length ? (
-            <>
-              <span className="val">已設定</span>
-              <button className="lnk" onClick={() => setKeyEdit(true)}>
-                更換…
-              </button>
-            </>
-          ) : (
-            <>
-              <input
-                type="text"
-                className="kname"
-                placeholder="名稱"
-                value={keyName}
-                onChange={(e) => setKeyName(e.target.value)}
-              />
-              <input
-                type="password"
-                placeholder="值"
-                value={keyVal}
-                onChange={(e) => setKeyVal(e.target.value)}
-                onBlur={async () => {
-                  if (!keyName.trim() || !keyVal) return;
-                  if (await save({ secrets: { [keyName.trim()]: keyVal } })) {
-                    setKeyVal('');
-                    setKeyName('');
-                    setKeyEdit(false);
-                  }
-                }}
-              />
-            </>
-          )}
-        </div>
+        <AuthSelect
+          type={type}
+          value={auth}
+          onPick={(a) => {
+            // API Key：等輸入了值才存；不需要、在瀏覽器登入：馬上存（機密或登入資料會清掉，09 §13）
+            setAuth(a);
+            if (a === 'key') setKeyEdit(true);
+            else void save({ auth: a });
+          }}
+        />
+        {auth === 'key' && (
+          <div className="gr">
+            <span className="lbl">
+              {type === 'local' ? '環境變數' : 'HTTP 標頭'}
+              <small>
+                {!keyEdit && m.secretNames.length
+                  ? `${m.secretNames.join('、')} · 只能寫入，存檔後看不到`
+                  : `機密資料，例如 ${type === 'local' ? 'GITHUB_TOKEN' : 'Authorization'}`}
+              </small>
+            </span>
+            {!keyEdit && m.secretNames.length ? (
+              <>
+                <span className="val">已設定</span>
+                <button className="lnk" onClick={() => setKeyEdit(true)}>
+                  更換…
+                </button>
+              </>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  className="kname"
+                  placeholder="名稱"
+                  value={keyName}
+                  onChange={(e) => setKeyName(e.target.value)}
+                />
+                <input
+                  type="password"
+                  placeholder="值"
+                  value={keyVal}
+                  onChange={(e) => setKeyVal(e.target.value)}
+                  onBlur={async () => {
+                    if (!keyName.trim() || !keyVal) return;
+                    if (await save({ auth: 'key', secrets: { [keyName.trim()]: keyVal } })) {
+                      setKeyVal('');
+                      setKeyName('');
+                      setKeyEdit(false);
+                    }
+                  }}
+                />
+              </>
+            )}
+          </div>
+        )}
+        {auth === 'oauth' && m.auth === 'oauth' && (
+          <>
+            <LoginRow s={s} m={m} />
+            <ClientIdRows value={m.oauthClientId ?? ''} onSave={(v) => void save({ oauthClientId: v })} />
+          </>
+        )}
       </div>
+      {auth === 'oauth' && (
+        <p className="gnote">
+          登入網址和權限由伺服器決定（MCP
+          標準）。伺服器設定所有個人檔案共用，登入跟著個人檔案：在不同的個人檔案可以登入不同帳號。
+        </p>
+      )}
       <div className="group">
         <div className="gr">
           <span className="lbl">

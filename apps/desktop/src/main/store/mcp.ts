@@ -3,6 +3,7 @@
 import path from 'node:path';
 import {
   MCP_ALL_TOOLS,
+  type McpAuth,
   type McpPermission,
   type McpServerConfig,
   type McpServerInput,
@@ -22,9 +23,18 @@ interface StoredServer {
   /** 機密的欄位名稱（值在 SecretStore） */
   secretNames: string[];
   permissions: Record<string, McpPermission>;
+  /** 在瀏覽器登入（OAuth，09 §13）；沒有這個欄位＝不需要或 API Key（看有沒有機密） */
+  auth?: 'oauth';
+  /** OAuth：預先註冊的用戶端 ID（不是機密） */
+  oauthClientId?: string;
 }
 
 const secretKey = (id: string) => `mcp:${id}:secrets`;
+/** OAuth 的登入資料（Mastra 存的 Token 等）：一個「伺服器 × 個人檔案」一筆，加密保存（09 §13 步驟 2） */
+const authKey = (id: string, profileId: string) => `mcp:${id}:oauth:${profileId}`;
+const authPrefix = (id: string) => `mcp:${id}:oauth:`;
+export const authOf = (s: { auth?: 'oauth'; secretNames: string[] }): McpAuth =>
+  s.auth === 'oauth' ? 'oauth' : s.secretNames.length ? 'key' : 'none';
 const newId = () => `mcp-${crypto.randomUUID().slice(0, 8)}`;
 const PERMISSIONS: McpPermission[] = ['allow', 'ask', 'deny'];
 
@@ -68,9 +78,18 @@ export class McpStore {
     }
     if (input.secrets !== undefined && (typeof input.secrets !== 'object' || input.secrets === null))
       throw new UserError('機密資料的格式不正確');
+    if (input.auth !== undefined && !['none', 'key', 'oauth'].includes(input.auth))
+      throw new UserError('驗證方式不正確');
+    if (input.auth === 'oauth' && input.type !== 'url') throw new UserError('在瀏覽器登入只適用於「網址」類型的伺服器');
     const old = input.id ? this.servers.find((s) => s.id === input.id) : undefined;
     if (input.id && !old) throw new UserError('找不到這個伺服器');
     const id = old?.id ?? newId();
+    // 驗證方式：沒給就照舊（舊的呼叫：有機密是 key）；改成 oauth 或 none 時機密清掉，離開 oauth 時登入資料清掉
+    const auth: McpAuth =
+      input.auth ?? (input.secrets && Object.keys(input.secrets).length ? 'key' : old ? authOf(old) : 'none');
+    if (auth !== 'key') input = { ...input, secrets: {} };
+    if (auth !== 'oauth') this.secrets.deletePrefix(authPrefix(id));
+    const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (old?.oauthClientId ?? '') : '')).trim();
     const secrets = input.secrets
       ? Object.fromEntries(
           Object.entries(input.secrets)
@@ -85,6 +104,7 @@ export class McpStore {
       ...(input.type === 'local' ? { command, args: (input.args ?? []).map(String) } : { url }),
       secretNames: secrets ? Object.keys(secrets) : (old?.secretNames ?? []),
       permissions: old?.permissions ?? {},
+      ...(auth === 'oauth' ? { auth: 'oauth' as const, ...(clientId ? { oauthClientId: clientId } : {}) } : {}),
     };
     if (secrets) {
       if (Object.keys(secrets).length) this.secrets.set(secretKey(id), JSON.stringify(secrets));
@@ -99,6 +119,7 @@ export class McpStore {
     if (!this.has(id)) throw new UserError('找不到這個伺服器');
     this.servers = this.servers.filter((s) => s.id !== id);
     this.secrets.delete(secretKey(id));
+    this.secrets.deletePrefix(authPrefix(id));
     this.write();
   }
 
@@ -113,8 +134,28 @@ export class McpStore {
     this.write();
   }
 
-  /** 交給 Agent 的設定（含解密後的機密，只在記憶體裡） */
-  configs(ids: Iterable<string>): McpServerConfig[] {
+  // ---- OAuth 的登入資料（09 §13）：Agent 交來保存（Mastra 換到、更新 Token 時）；登出、刪伺服器、刪個人檔案時刪掉 ----
+
+  isOAuth(id: string): boolean {
+    return this.servers.some((s) => s.id === id && s.auth === 'oauth');
+  }
+
+  saveAuth(id: string, profileId: string, data: Record<string, string>): void {
+    if (!this.isOAuth(id)) throw new Error('這個伺服器不是用瀏覽器登入');
+    this.secrets.set(authKey(id, profileId), JSON.stringify(data));
+  }
+
+  deleteAuth(id: string, profileId: string): void {
+    this.secrets.delete(authKey(id, profileId));
+  }
+
+  /** 刪除個人檔案時：它在所有伺服器的登入資料 */
+  deleteAuthForProfile(profileId: string): void {
+    for (const s of this.servers) this.secrets.delete(authKey(s.id, profileId));
+  }
+
+  /** 交給 Agent 的設定（含解密後的機密和登入資料，只在記憶體裡）；profilesOf：有啟用這個伺服器的個人檔案 */
+  configs(ids: Iterable<string>, profilesOf: (id: string) => string[] = () => []): McpServerConfig[] {
     const want = new Set(ids);
     return this.servers
       .filter((s) => want.has(s.id))
@@ -129,6 +170,19 @@ export class McpStore {
             ? { command: s.command, args: s.args ?? [], env: secrets }
             : { url: s.url, headers: secrets }),
           permissions: { ...s.permissions },
+          ...(s.auth === 'oauth'
+            ? {
+                oauth: {
+                  ...(s.oauthClientId ? { clientId: s.oauthClientId } : {}),
+                  profiles: Object.fromEntries(
+                    profilesOf(s.id).map((pid) => {
+                      const raw = this.secrets.get(authKey(s.id, pid));
+                      return [pid, raw ? (JSON.parse(raw) as Record<string, string>) : {}];
+                    }),
+                  ),
+                },
+              }
+            : {}),
         };
       });
   }

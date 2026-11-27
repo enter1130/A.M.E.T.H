@@ -126,10 +126,13 @@ host.on('status', (s) => {
 host.on('status', (s) => broadcast(CHANNELS.agentStatus, s));
 
 // ---- MCP（07 §7.3、03 §3.8）：Agent 啟動時、設定改變時，把所有個人檔案有啟用的伺服器送給 Agent ----
+// OAuth 伺服器的狀態一個個人檔案一份（09 §13）：key 是「伺服器ID|個人檔案ID」，其他伺服器是伺服器 ID
 const mcpStatuses = new Map<string, McpStatus>();
+const statusKey = (s: { serverId: string; profileId?: string }) =>
+  s.profileId ? `${s.serverId}|${s.profileId}` : s.serverId;
 let configureMcp: () => Promise<void> = async () => {};
 host.on('mcpStatus', (s: McpStatus) => {
-  mcpStatuses.set(s.serverId, s);
+  mcpStatuses.set(statusKey(s), s);
   broadcast(CHANNELS.mcpStatus, s);
   if (s.state === 'error') log.warn('MCP 伺服器連線失敗'); // 不記名稱和原因（可能含路徑）
 });
@@ -327,8 +330,8 @@ app.whenReady().then(async () => {
   configureMcp = async () => {
     if (host.status !== 'running') return; // Agent 啟動後會再送一次
     const ids = [...cfg.mcpEnabledAnywhere()].filter((id) => mcp.has(id));
-    for (const id of mcpStatuses.keys()) if (!ids.includes(id)) mcpStatuses.delete(id);
-    await host.request('mcp.configure', { servers: mcp.configs(ids) });
+    for (const k of mcpStatuses.keys()) if (!ids.includes(k.split('|')[0]!)) mcpStatuses.delete(k);
+    await host.request('mcp.configure', { servers: mcp.configs(ids, (id) => cfg.mcpProfilesFor(id)) });
   };
   if (host.status === 'running') void configureMcp().catch(() => {});
 
@@ -380,7 +383,8 @@ app.whenReady().then(async () => {
     host,
     cfg,
     mcp,
-    mcpStatus: (id) => mcpStatuses.get(id),
+    mcpStatus: (id, profileId) =>
+      (profileId ? mcpStatuses.get(`${id}|${profileId}`) : undefined) ?? mcpStatuses.get(id),
     configureMcp: () => configureMcp(),
     log,
     userData,
@@ -438,6 +442,32 @@ app.whenReady().then(async () => {
         log.info('取消提醒');
         return { cancelled: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
       }
+    }
+    // MCP 的 OAuth（09 §13）：Agent 交來登入資料（Mastra 換到、更新 Token 時），Main 加密保存；不記內容
+    if (fn === 'mcp.saveAuth') {
+      const a = args as { serverId?: string; profileId?: string; data?: unknown };
+      const sid = String(a?.serverId ?? '');
+      const pid = String(a?.profileId ?? '');
+      if (!mcp.isOAuth(sid) || !cfg.listProfiles().some((p) => p.id === pid))
+        throw new Error('找不到這個伺服器或個人檔案');
+      const data = Object.fromEntries(
+        Object.entries((a.data ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
+      );
+      mcp.saveAuth(sid, pid, data);
+      return null;
+    }
+    // 用系統瀏覽器打開登入網址：只接受 https（本機 127.0.0.1、localhost 可以 http）；自動測試不開真的瀏覽器，用程式代替
+    if (fn === 'mcp.openAuthUrl') {
+      const u = new URL(String((args as { url?: unknown })?.url ?? ''));
+      const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+      if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local))) throw new Error('登入網址不正確');
+      if (SELFTEST) {
+        const r = await fetch(u, { redirect: 'manual' });
+        const loc = r.headers.get('location');
+        if (loc) await fetch(loc);
+      } else await shell.openExternal(u.href);
+      log.info('打開 MCP 登入網址'); // 不記網址
+      return null;
     }
     if (fn !== 'files.trash') throw new Error('不允許的功能');
     const a = args as { paths?: unknown; resourceId?: string };

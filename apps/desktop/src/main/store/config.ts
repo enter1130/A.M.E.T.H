@@ -234,6 +234,11 @@ export class ConfigStore {
     return new Set(this.profiles.profiles.flatMap((p) => p.mcpServers ?? []));
   }
 
+  /** 有啟用這個伺服器的個人檔案（OAuth：一個個人檔案一份登入，09 §13） */
+  mcpProfilesFor(serverId: string): string[] {
+    return this.profiles.profiles.filter((p) => (p.mcpServers ?? []).includes(serverId)).map((p) => p.id);
+  }
+
   /** 刪除伺服器：所有個人檔案一起移除 */
   removeMcpEverywhere(serverId: string): void {
     for (const p of this.profiles.profiles) p.mcpServers = (p.mcpServers ?? []).filter((x) => x !== serverId);

@@ -1,0 +1,321 @@
+/* 懸浮球小面板（10 §7、UI-05；09 §10 6b）：數值照 docs/mockups/UI-05-懸浮球小面板.html
+   視窗大小固定 900×900、球在正中間 (450, 450)（ball.css）；展開、收起只在視窗裡顯示或藏起面板，視窗不改大小（改大小會閃） */
+/* 球一直是 60px，展開時也不縮（2026-11-27 使用者決定） */
+
+/* ---------- 版面：膠囊貼著球，面板在膠囊上方（球在上半部時相反）；UI-05 .stack ---------- */
+/* 面板右緣在球的中心；輸入膠囊（44px，離面板底 8px）的中心對齊球的中心：面板底邊 = 球心 + 22 + 8（2026-11-27 使用者回報沒置中；UI-05 是照 48px 的球排的） */
+.stack {
+  position: absolute;
+  right: 450px;
+  bottom: 420px;
+  width: 360px;
+}
+.fb.up .stack {
+  bottom: auto;
+  top: 420px;
+}
+/* 球在螢幕左半邊：面板往右展開，左右鏡像（UI-05「左半邊」，2026-11-27）；膠囊的左端貼著球，附件球和文字往右讓出球的位置 */
+.fb.lt .stack {
+  right: auto;
+  left: 450px;
+}
+.fb.lt .composer {
+  padding: 5px 5px 5px 34px;
+  transform-origin: left center;
+}
+.fb.lt .pnl {
+  transform-origin: bottom left;
+}
+.fb.lt.up .pnl {
+  transform-origin: top left;
+}
+.fb.lt .attpop {
+  left: auto;
+  right: 8px;
+}
+
+/* ---------- 輸入中：還沒送出時紙飛機一直繞圈（animations.html 0–70% 那段：一圈 = 4.8 秒 × 35% = 1.68 秒）；按 Enter 才播射出 ---------- */
+.bot.typ.loop .o3 {
+  animation: plZl 1.68s steps(1) infinite;
+}
+.bot.typ.loop .o3r {
+  animation: plSpinL 1.68s linear infinite;
+}
+.bot.typ.loop .p3 {
+  animation: none;
+}
+.bot.typ.loop .face {
+  animation: none;
+  transform: translate(-6px, 0) scale(0.9, 1);
+}
+.bot.typ.loop .body {
+  animation: none;
+}
+@keyframes plSpinL {
+  from {
+    transform: rotateY(-90deg);
+  }
+  to {
+    transform: rotateY(270deg);
+  }
+}
+@keyframes plZl {
+  0% {
+    z-index: 1;
+  }
+  50% {
+    z-index: -1;
+  }
+}
+/* 送出：直接跳到 animations.html 輸入中動畫的「射出」那一段（72%），數值不改 */
+.shoot .bot .o3,
+.shoot .bot .o3r,
+.shoot .bot .p3,
+.shoot .bot .face,
+.shoot .bot .body {
+  animation-delay: -3.46s;
+}
+
+/* ---------- 點球展開 / 收起：animations.html「彈性伸展」（dk-b）的數值 ---------- */
+.fb .composer {
+  transform: scaleX(0.15);
+  transform-origin: right center;
+  opacity: 0;
+  transition:
+    transform 0.2s ease-in,
+    opacity 0.12s 0.08s;
+}
+.fb.on .composer {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.08s;
+}
+.fb .composer > * {
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.fb.on .composer > * {
+  opacity: 1;
+  transition: opacity 0.2s 0.3s;
+}
+.fb .pnl {
+  opacity: 0;
+  transform: scale(0.9);
+  transform-origin: bottom right;
+  transition:
+    opacity 0.1s,
+    transform 0.1s;
+}
+.fb.on .pnl {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.2s 0.3s,
+    transform 0.45s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.fb.up .pnl {
+  transform-origin: top right;
+}
+.fb:not(.on) .stack {
+  pointer-events: none;
+}
+.sq .stagebox .bot {
+  animation: sq 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+  transform-origin: 50% 100%;
+}
+@keyframes sq {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.12, 0.86);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb .composer,
+  .fb .pnl,
+  .fb .composer > * {
+    transition: none;
+  }
+}
+
+/* ---------- 小面板 ---------- */
+.pnl {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 452px;
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 12px 32px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+[data-theme='dark'] .pnl {
+  background: #232325;
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.phd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 6px;
+  border-bottom: 0.5px solid var(--line-soft);
+  flex: none;
+}
+.phd b {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phd .ibtn {
+  width: 28px;
+  height: 28px;
+}
+.pmsgs {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px 66px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.pmsgs > * {
+  flex-shrink: 0;
+}
+.pmsgs .u {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 7px 12px;
+  border-radius: 16px 16px 6px 16px;
+  font-size: 13px;
+}
+.pmsgs .a {
+  max-width: 100%;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pmsgs .card {
+  width: 100%;
+  align-self: stretch;
+}
+.hi2 {
+  padding: 22px 4px 18px;
+}
+.hi2 b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.hi2 small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* ---------- 送不出時的提示：面板裡、膠囊正上方（10 §7） ---------- */
+.fb .agst {
+  margin: 0;
+  white-space: nowrap;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 60px;
+  height: 30px;
+  padding: 0 14px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.fb.up .agst {
+  bottom: auto;
+  top: 60px;
+}
+[data-theme='dark'] .fb .agst {
+  background: #232325;
+}
+
+/* ---------- 輸入膠囊：跟主視窗同一個元件，浮在面板前面、貼著面板底部，訊息捲到它後面；沒有送出鈕（10 §7） ---------- */
+.fb .composer {
+  margin: 0;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 34px 5px 5px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.fb.up .composer {
+  bottom: auto;
+  top: 8px;
+}
+.fb.up .pnl {
+  padding-top: 60px;
+}
+.fb.up .pmsgs {
+  padding-bottom: 12px;
+}
+[data-theme='dark'] .fb .composer {
+  background: #2c2c2e;
+  box-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.fb .composer:focus-within {
+  box-shadow:
+    0 0 0 3px var(--focus),
+    0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.fb .composer textarea {
+  font: 13.5px/20px var(--sans);
+  max-height: 120px;
+}
+.fb .composer .att {
+  width: 34px;
+  height: 34px;
+}
+
+/* 附件清單：在膠囊上方（球在上半部時在下方） */
+.fb .attpop {
+  left: 8px;
+  bottom: 62px;
+  min-width: 250px;
+}
+.fb.up .attpop {
+  bottom: auto;
+  top: 62px;
+}
+
+/* 個人檔案選單：跟主視窗同一個 */
+.fb .pmenu {
+  top: 36px;
+  left: 6px;
+  right: auto;
+  min-width: 200px;
+}

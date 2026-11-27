@@ -7,7 +7,7 @@
 import { BrowserWindow, screen } from 'electron';
 import { CHANNELS } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
-import { homeCenter, peekTarget, rollSide, windowFor, type Display, type Point } from './ball-geometry.js';
+import { homeCenter, inUpperHalf, peekTarget, rollSide, windowFor, type Display, type Point } from './ball-geometry.js';
 import type { ConfigStore } from './store/config.js';
 
 const SLIDE_MS = 420;
@@ -67,6 +67,8 @@ export class Ball {
       frame: false,
       resizable: false,
       skipTaskbar: true,
+      // Windows：工具視窗不會出現在 Alt+Tab（展開小面板時要能打字、取得焦點，一般視窗就會被列進 Alt+Tab，看起來像另一個程式，2026-11-27 使用者回報）
+      ...(process.platform === 'win32' ? { type: 'toolbar' } : {}),
       hasShadow: false,
       focusable: false,
       alwaysOnTop: true,
@@ -94,6 +96,9 @@ export class Ball {
   private send(channel: string, payload: unknown): void {
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send(channel, payload);
   }
+
+  /** 小面板開著（up：球在螢幕上半部，面板往下展開） */
+  private panel: { up: boolean; left: boolean } | null = null;
 
   private place(c: Point): void {
     this.at = c;
@@ -160,8 +165,32 @@ export class Ball {
     this.updatePeek();
   }
 
+  // ---- 小面板（09 §10 6b）：視窗大小不變（改大小會閃），只取得焦點；偷看中就先回原位 ----
+  setPanel(open: boolean): { up: boolean; left: boolean } {
+    if (!this.win || this.win.isDestroyed()) return { up: false, left: false };
+    if (open) {
+      if (this.tween) clearInterval(this.tween);
+      this.tween = null;
+      // 偷看中：彈回原位再展開（提案 §1）
+      if (this.peeking) {
+        this.peeking = null;
+        this.send(CHANNELS.ballPeek, null);
+        this.slide(this.home);
+      }
+      // 球在螢幕上半部 → 往下展開；在左半邊 → 往右展開（09 §10 6b，2026-11-27）
+      this.panel = { up: inUpperHalf(this.home, displays()), left: rollSide(this.home, displays()) === 'left' };
+      this.setFocusable(true);
+      return this.panel;
+    }
+    this.panel = null;
+    this.setFocusable(false);
+    // 收起後：主視窗開著就再躲回邊緣
+    this.updatePeek();
+    return { up: false, left: false };
+  }
+
   private updatePeek(): void {
-    if (this.drag) return;
+    if (this.drag || this.panel) return;
     if (this.mainOpen && !this.peeking) {
       const p = peekTarget(this.home, displays());
       this.peeking = p.side;
@@ -192,18 +221,19 @@ export class Ball {
     if (!this.win || this.win.isDestroyed()) return;
     if (this.tween) clearInterval(this.tween);
     this.tween = null;
+    // 已經在拖（dragStart 被叫了兩次）：先停掉舊的計時器，不然它會一直跟著游標、停不掉（2026-11-27 使用者回報球黏著游標、Main 一直出錯）
+    if (this.drag) clearInterval(this.drag.timer);
     const cur = screen.getCursorScreenPoint();
-    const from = { ...this.at };
-    this.drag = {
-      dx: cur.x - this.at.x,
-      dy: cur.y - this.at.y,
-      from,
-      timer: setInterval(() => {
-        const p = screen.getCursorScreenPoint();
-        const d = this.drag!;
-        this.place({ x: p.x - d.dx, y: p.y - d.dy });
-      }, 16),
-    };
+    const from = { ...(this.drag?.from ?? this.at) };
+    const dx = cur.x - this.at.x;
+    const dy = cur.y - this.at.y;
+    const timer = setInterval(() => {
+      // 用這一次自己的距離，不讀 this.drag（拖曳結束後是 null）
+      if (this.drag?.timer !== timer) return clearInterval(timer);
+      const p = screen.getCursorScreenPoint();
+      this.place({ x: p.x - dx, y: p.y - dy });
+    }, 16);
+    this.drag = { dx, dy, from, timer };
   }
 
   dragEnd(): { moved: boolean } {

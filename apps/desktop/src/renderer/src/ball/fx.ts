@@ -81,10 +81,13 @@ export const PLANE =
 export const SG = '<b class="sg"><i></i><i></i></b>';
 
 /** 每種狀態：球的 class、右上角特效、臉上的配件（animations.html 的 ROWS） */
-export type BallState = 'idle' | 'typing' | 'work' | 'confirm' | 'done' | 'error' | 'alert' | 'inhale' | 'reject';
+export type BallState =
+  'idle' | 'typing' | 'shoot' | 'work' | 'confirm' | 'done' | 'error' | 'alert' | 'inhale' | 'reject';
 export const STATES: Record<BallState, { cls: string; fx: string; face?: string }> = {
   idle: { cls: 'idle-a', fx: '' },
-  typing: { cls: 'typ', fx: PLANE },
+  // 小面板有字還沒送出：紙飛機一直繞圈（10 §7）；送出那一刻射出（shoot）
+  typing: { cls: 'typ loop', fx: PLANE },
+  shoot: { cls: 'typ', fx: PLANE },
   work: { cls: 'work work-a', fx: drops() },
   confirm: { cls: 'conf conf-a', fx: mark('q', '?') },
   done: { cls: 'done done-a', fx: doneStars(), face: SG },

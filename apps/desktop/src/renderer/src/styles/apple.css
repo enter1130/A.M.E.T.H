@@ -222,7 +222,8 @@ button:focus-visible {
   width: 18px;
   height: 18px;
 }
-.body {
+/* 只限主視窗（懸浮球的頁面也載入這個檔，球的 .body 不能被套到） */
+.win .body {
   flex: 1;
   display: flex;
   min-height: 0;
@@ -1224,7 +1225,7 @@ button:focus-visible {
   display: grid;
   animation: fadeIn 0.15s var(--ease);
 }
-.alert {
+.alert-bg .alert {
   width: 300px;
   background: var(--surface);
   border-radius: 14px;
@@ -1234,23 +1235,23 @@ button:focus-visible {
   padding: 18px 18px 14px;
   text-align: center;
 }
-.alert b {
+.alert-bg .alert b {
   display: block;
   font-size: 15px;
   font-weight: 600;
   margin-bottom: 6px;
 }
-.alert p {
+.alert-bg .alert p {
   font-size: 12.5px;
   color: var(--ink-2);
   margin: 0 0 16px;
   line-height: 1.5;
 }
-.alert .row {
+.alert-bg .alert .row {
   display: flex;
   gap: 8px;
 }
-.alert .row button {
+.alert-bg .alert .row button {
   flex: 1;
   height: 30px;
   border: 0;
@@ -1260,15 +1261,15 @@ button:focus-visible {
   background: var(--fill);
   color: var(--ink);
 }
-.alert .row button:hover {
+.alert-bg .alert .row button:hover {
   background: var(--fill-2);
 }
-.alert .row .del {
+.alert-bg .alert .row .del {
   background: #c4231b;
   color: #fff;
   font-weight: 600;
 }
-.alert .row .del:hover {
+.alert-bg .alert .row .del:hover {
   background: #a81d16;
 }
 @keyframes fadeIn {
@@ -1286,7 +1287,7 @@ button:focus-visible {
 .gr .lbl small.err {
   color: var(--danger);
 }
-[data-theme='dark'] .alert {
+[data-theme='dark'] .alert-bg .alert {
   background: #2c2c2e;
 }
 [data-theme='dark'] .alert-bg {

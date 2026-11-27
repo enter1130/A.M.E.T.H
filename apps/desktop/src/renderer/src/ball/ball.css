@@ -1,4 +1,4 @@
-/* 懸浮球的視窗（09 §10）：透明，球在 300×300 視窗的正中間；動畫本身在 anim.css（animations.html 原封不動） */
+/* 懸浮球的視窗（09 §10）：透明、大小固定 900×900（展開小面板也不改，改大小會閃），球在正中間 (450, 450)；動畫本身在 anim.css（animations.html 原封不動） */
 html,
 body,
 #root {
@@ -12,8 +12,10 @@ body,
 /* 桌面上的球是 60px（2026-11-27 使用者決定：80px 太大、48px 太小）：animations.html 的 80px 球整顆等比例縮成 0.75 倍，動畫數值不變 */
 .stagebox {
   position: absolute;
-  left: 110px;
-  top: 110px;
+  left: 410px;
+  top: 410px;
+  /* 球浮在面板和輸入膠囊前面（UI-05） */
+  z-index: 3;
   width: 80px;
   height: 80px;
   transform: scale(0.75);
@@ -228,24 +230,24 @@ body,
     transform: none;
   }
 }
-/* 位置照 animations.html：選單的下緣在球上方 2px、右緣比球多 8px（球 60px：120～180） */
+/* 位置照 animations.html：選單的下緣在球上方 2px、右緣比球多 8px（球 60px，中心在 (450, 450)） */
 .bmenu {
   position: absolute;
   top: auto;
-  right: 112px;
-  bottom: 182px;
+  right: 412px;
+  bottom: 482px;
   min-width: 150px;
   transform-origin: 100% 100%;
   animation: mnuIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 .bmenu.down {
   bottom: auto;
-  top: 182px;
+  top: 482px;
   transform-origin: 100% 0;
 }
 .bmenu.left {
   right: auto;
-  left: 112px;
+  left: 412px;
   transform-origin: 0 100%;
 }
 .bmenu.left.down {

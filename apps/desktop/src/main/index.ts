@@ -183,6 +183,7 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'ball.dragEnd': () => ball?.dragEnd() ?? { moved: false },
   'ball.alertClicked': () => ball?.alertClicked(),
   'ball.hidden': () => ball?.hiddenDone(),
+  'ball.setPanel': (open) => ball?.setPanel(open === true) ?? { up: false, left: false },
   'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false },
 };
 

@@ -342,16 +342,28 @@ interface Picked {
   size: number;
 }
 
-export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => void }) {
+/**
+ * 對話框的邏輯和組件（09 §10 6b 決定 ④）：主視窗和懸浮球小面板用同一套。
+ * 主視窗：對話頭、訊息區、↓、附件清單、拖檔案的虛線框、提示行、輸入膠囊（有送出 / 停止鈕）。
+ * 小面板：自己的標題列；輸入膠囊沒有送出 / 停止鈕（Enter 送出、回答中 Esc 停止，10 §7）。
+ */
+export function useChatBox(
+  s: AppState,
+  opts: {
+    panel?: boolean;
+    /** 小面板：沒有在回答時按 Esc（收起面板） */
+    onIdleEscape?: () => void;
+    /** 小面板：送出的那一刻（紙飛機射出） */
+    onSent?: () => void;
+    /** 小面板：「前往設定」打開主視窗的設定頁（小面板沒有設定頁） */
+    onOpenSettings?: () => void;
+  } = {},
+) {
   const [text, setText] = useState('');
-  // 附件球（10 §6.4）：還沒送出的附件、清單有沒有打開、檔案是不是正拖在對話區上面
+  // 附件球（10 §6.4）：還沒送出的附件、清單有沒有打開
   const [files, setFiles] = useState<Picked[]>([]);
   const [popOpen, setPopOpen] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const [origin, setOrigin] = useState({ x: 24, y: 0 });
   const [popKey, setPopKey] = useState(0);
-  const dragDepth = useRef(0);
-  const dropRef = useRef<HTMLDivElement>(null);
   const attRef = useRef<HTMLButtonElement>(null);
   const pickRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -386,7 +398,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
     const t = inRef.current;
     if (!t) return;
     t.style.height = 'auto';
-    t.style.height = Math.min(t.scrollHeight, 174) + 'px';
+    t.style.height = Math.min(t.scrollHeight, opts.panel ? 120 : 174) + 'px';
   };
   useEffect(grow, [text]);
 
@@ -412,6 +424,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
     setText('');
     setFiles([]);
     setPopOpen(false);
+    opts.onSent?.();
     void doSend(v, picked);
   };
   /** 重試：同一則提問的附件一起再送（只有這次開著的 App 送出的才記得） */
@@ -421,7 +434,16 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
       s.lastPaths(s.current).map((p) => ({ path: p, name: '', size: 0 })),
     );
 
-  /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5） */
+  /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5）；拖到懸浮球上的是路徑 */
+  const addPicked = (add: Picked[], bad = '') => {
+    setFiles((files) => {
+      const next = [...files, ...add.filter((a) => !files.some((c) => c.path === a.path))];
+      if (next.length > ATTACHMENT_MAX_COUNT) bad = `一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`;
+      if (next.length > files.length) setPopKey((k) => k + 1);
+      setErr(bad);
+      return next.slice(0, ATTACHMENT_MAX_COUNT);
+    });
+  };
   const addFiles = (list: FileList | File[]) => {
     const add: Picked[] = [];
     let bad = '';
@@ -433,11 +455,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
       const p = api.app.pathForFile(f);
       if (p) add.push({ path: p, name: f.name, size: f.size });
     }
-    const next = [...files, ...add.filter((a) => !files.some((c) => c.path === a.path))];
-    if (next.length > ATTACHMENT_MAX_COUNT) bad = `一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`;
-    setErr(bad);
-    setFiles(next.slice(0, ATTACHMENT_MAX_COUNT));
-    if (next.length > files.length) setPopKey((k) => k + 1);
+    addPicked(add, bad);
   };
   const openPicker = () => {
     setPopOpen(false);
@@ -456,15 +474,12 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
   useEffect(() => {
     if (!files.length) setPopOpen(false);
   }, [files.length]);
-  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
-  /** 虛線框的圓心放在迴紋針上 */
-  const dropOrigin = () => {
-    const d = dropRef.current?.getBoundingClientRect();
-    const b = attRef.current?.getBoundingClientRect();
-    if (d && b) setOrigin({ x: b.left + b.width / 2 - d.left, y: b.top + b.height / 2 - d.top });
-  };
-  const goSettings = () => s.setView({ page: 'settings', cat: s.providers.length ? 'model' : 'providers' });
-  const goProviders = () => s.setView({ page: 'settings', cat: 'providers' });
+  const goSettings = () =>
+    opts.onOpenSettings
+      ? opts.onOpenSettings()
+      : s.setView({ page: 'settings', cat: s.providers.length ? 'model' : 'providers' });
+  const goProviders = () =>
+    opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'providers' });
 
   const lastUserText = (before: number) =>
     [...s.messages.slice(0, before)].reverse().find((m) => m.role === 'user')?.text ?? '';
@@ -546,6 +561,13 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
 
   const empty = !s.messages.length && !s.runs.some((r) => r.threadId === s.current) && !s.tailNote;
   const nick = s.profile?.nickname?.trim();
+  /** 打招呼的文字（10 §6.5）：主視窗旁邊有角色，小面板不放（球就在旁邊，10 §7） */
+  const helloText = (
+    <>
+      <b>{nick ? `${greet()}，${nick}` : '你好'}</b>
+      <small>我可以回答問題、幫你寫文章和整理重點。</small>
+    </>
+  );
 
   // 送不出時：輸入欄正上方一行小字（10 §6.5）
   let agst: React.ReactNode = null;
@@ -585,171 +607,118 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
     );
   const noLlm = s.status === 'running' && !s.llmReady;
 
-  return (
-    <section
-      className="chat"
-      // 拖檔案到對話區：虛線框從迴紋針展開到整個對話區，放開後縮回迴紋針、收進附件球（10 §6.4）
-      onDragEnter={(e) => {
-        if (!hasFiles(e) || noLlm) return;
-        e.preventDefault();
-        if (dragDepth.current++ === 0) dropOrigin();
-        setDragging(true);
-      }}
-      onDragOver={(e) => {
-        if (hasFiles(e)) e.preventDefault();
-      }}
-      onDragLeave={() => {
-        if (--dragDepth.current <= 0) {
-          dragDepth.current = 0;
-          setDragging(false);
-        }
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        dragDepth.current = 0;
-        setDragging(false);
-        if (noLlm || !e.dataTransfer.files.length) return;
-        // 等虛線框縮回迴紋針（約 400ms）再收進去，數字才跳出來
-        const list = Array.from(e.dataTransfer.files);
-        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        setTimeout(() => addFiles(list), reduce ? 0 : 400);
-      }}
-    >
-      <div className="chead">
-        <button className="ibtn" aria-label="顯示或隱藏側欄" title="顯示或隱藏側欄" onClick={onToggleSide}>
-          <IcSidebar />
-        </button>
-        <b>{s.threadTitle(s.current)}</b>
-        <span className="sp" />
-        <button className="ibtn newchat" aria-label="新對話" title="新對話" onClick={s.newChat}>
-          <IcPlus />
-        </button>
-      </div>
-      <div className="msgs" ref={msgsRef} onScroll={onScroll}>
-        {empty ? (
-          <div className="hello">
-            <Bot />
-            <div className="ht">
-              <b>{nick ? `${greet()}，${nick}` : '你好'}</b>
-              <small>我可以回答問題、幫你寫文章和整理重點。</small>
-            </div>
-          </div>
-        ) : (
+  /** 訊息（存好的＋進行中的＋接在最後的錯誤）；新對話時是 hello */
+  const messages = (hello: React.ReactNode) =>
+    empty ? (
+      hello
+    ) : (
+      <>
+        {s.messages.map(renderStored)}
+        {s.runs.filter((r) => r.threadId === s.current).map(renderLive)}
+        {/* 出錯但紀錄裡沒有那則回答（例如 Agent 當掉）：錯誤接在最後 */}
+        {s.tailNote?.error && !busy && (
           <>
-            {s.messages.map(renderStored)}
-            {s.runs.filter((r) => r.threadId === s.current).map(renderLive)}
-            {/* 出錯但紀錄裡沒有那則回答（例如 Agent 當掉）：錯誤接在最後 */}
-            {s.tailNote?.error && !busy && (
-              <>
-                {(s.tailNote.userText || s.tailNote.attachments?.length) &&
-                  !(
-                    s.messages.at(-1)?.role === 'user' &&
-                    s.messages.at(-1)?.text === s.tailNote.userText &&
-                    (s.messages.at(-1)?.attachments?.length ?? 0) === (s.tailNote.attachments?.length ?? 0)
-                  ) && (
-                    <>
-                      {s.tailNote.userText && <div className="u">{s.tailNote.userText}</div>}
-                      <AttachLine items={s.tailNote.attachments} />
-                    </>
-                  )}
-                <ErrorLine
-                  e={s.tailNote.error}
-                  onRetry={() => retry(s.tailNote?.userText || lastUserText(s.messages.length))}
-                  onSettings={goProviders}
-                />
-              </>
-            )}
+            {(s.tailNote.userText || s.tailNote.attachments?.length) &&
+              !(
+                s.messages.at(-1)?.role === 'user' &&
+                s.messages.at(-1)?.text === s.tailNote.userText &&
+                (s.messages.at(-1)?.attachments?.length ?? 0) === (s.tailNote.attachments?.length ?? 0)
+              ) && (
+                <>
+                  {s.tailNote.userText && <div className="u">{s.tailNote.userText}</div>}
+                  <AttachLine items={s.tailNote.attachments} />
+                </>
+              )}
+            <ErrorLine
+              e={s.tailNote.error}
+              onRetry={() => retry(s.tailNote?.userText || lastUserText(s.messages.length))}
+              onSettings={goProviders}
+            />
           </>
         )}
+      </>
+    );
+
+  const attpop = (
+    <div
+      className={'attpop' + (popOpen ? ' on' : '')}
+      role="menu"
+      style={opts.panel ? undefined : { bottom: (composerRef.current?.offsetHeight ?? 44) + 20 }}
+    >
+      <div>
+        {files.map((f, i) => (
+          <div key={f.path} className="fr">
+            <IcFile />
+            <span title={f.name}>{f.name}</span>
+            <small>{f.size ? fileSize(f.size) : ''}</small>
+            <button aria-label={`移除 ${f.name}`} onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}>
+              ✕
+            </button>
+          </div>
+        ))}
       </div>
+      <div className="msep" />
+      <div className="mi" role="menuitem" onClick={openPicker}>
+        <IcPlus />
+        上傳附件
+      </div>
+    </div>
+  );
+
+  const agstEl = <div className={'agst' + (agst ? ' on' : '')}>{agst}</div>;
+
+  const composer = (
+    <div className={'composer' + (noLlm ? ' off' : '')} ref={composerRef}>
       <button
-        className={'tobot' + (atBottom ? '' : ' on')}
-        aria-label="捲到最新訊息"
-        title="捲到最新訊息"
-        onClick={() => msgsRef.current?.scrollTo({ top: msgsRef.current.scrollHeight, behavior: 'smooth' })}
+        ref={attRef}
+        className={'att' + (files.length ? ' has' : '')}
+        aria-label={files.length ? `附件（${files.length} 個）` : '加入附件'}
+        title={files.length ? '附件' : '加入附件'}
+        disabled={noLlm}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!files.length) openPicker();
+          else setPopOpen((o) => !o);
+        }}
       >
-        <IcDown />
+        <i key={popKey} className={'cnt' + (popKey ? ' pop' : '')}>
+          {files.length || ''}
+        </i>
+        <IcClip />
       </button>
-      <div
-        className={'attpop' + (popOpen ? ' on' : '')}
-        role="menu"
-        style={{ bottom: (composerRef.current?.offsetHeight ?? 44) + 20 }}
-      >
-        <div>
-          {files.map((f, i) => (
-            <div key={f.path} className="fr">
-              <IcFile />
-              <span title={f.name}>{f.name}</span>
-              <small>{fileSize(f.size)}</small>
-              <button aria-label={`移除 ${f.name}`} onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}>
-                ✕
-              </button>
-            </div>
-          ))}
-        </div>
-        <div className="msep" />
-        <div className="mi" role="menuitem" onClick={openPicker}>
-          <IcPlus />
-          上傳附件
-        </div>
-      </div>
-      <div
-        ref={dropRef}
-        className={'drop' + (dragging ? ' on' : '')}
-        style={{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px` } as React.CSSProperties}
-      >
-        <div>
-          <IcClip />
-          放開以加入附件
-        </div>
-      </div>
-      <div className={'agst' + (agst ? ' on' : '')}>{agst}</div>
-      <div className={'composer' + (noLlm ? ' off' : '')} ref={composerRef}>
-        <button
-          ref={attRef}
-          className={'att' + (files.length ? ' has' : '')}
-          aria-label={files.length ? `附件（${files.length} 個）` : '加入附件'}
-          title={files.length ? '附件' : '加入附件'}
-          disabled={noLlm}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!files.length) openPicker();
-            else setPopOpen((o) => !o);
-          }}
-        >
-          <i key={popKey} className={'cnt' + (popKey ? ' pop' : '')}>
-            {files.length || ''}
-          </i>
-          <IcClip />
-        </button>
-        <input
-          ref={pickRef}
-          type="file"
-          multiple
-          accept={ACCEPT}
-          hidden
-          onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files);
-            e.target.value = '';
-          }}
-        />
-        <textarea
-          ref={inRef}
-          rows={1}
-          value={text}
-          disabled={noLlm}
-          placeholder={noLlm ? '設定好 LLM 才能輸入' : '輸入訊息…'}
-          aria-label="輸入訊息"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter 送出、Shift+Enter 換行；輸入法選字時按 Enter 不送出
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-              e.preventDefault();
-              if (!blocked) submit();
-            }
-            if (e.key === 'Escape' && busyRun) s.stop(busyRun.runId);
-          }}
-        />
+      <input
+        ref={pickRef}
+        type="file"
+        multiple
+        accept={ACCEPT}
+        hidden
+        onChange={(e) => {
+          if (e.target.files) addFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <textarea
+        ref={inRef}
+        rows={1}
+        value={text}
+        disabled={noLlm}
+        placeholder={noLlm ? '設定好 LLM 才能輸入' : files.length && opts.panel ? '這個檔案要問什麼？' : '輸入訊息…'}
+        aria-label="輸入訊息"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter 送出、Shift+Enter 換行；輸入法選字時按 Enter 不送出
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            if (!blocked && (has || !opts.panel)) submit();
+          }
+          // Esc：回答中是停止；小面板沒有在回答時是收起（10 §7）
+          if (e.key === 'Escape') {
+            if (busyRun) s.stop(busyRun.runId);
+            else opts.onIdleEscape?.();
+          }
+        }}
+      />
+      {!opts.panel && (
         <button
           className={'send' + (showStop ? ' stop' : '')}
           disabled={showStop ? false : blocked || !has}
@@ -769,7 +738,114 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
         >
           {showStop ? <IcStop /> : <IcSend />}
         </button>
+      )}
+    </div>
+  );
+
+  return {
+    text,
+    busy,
+    busyRun,
+    noLlm,
+    atBottom,
+    msgsRef,
+    attRef,
+    inRef,
+    onScroll,
+    addFiles,
+    addPicked,
+    messages,
+    helloText,
+    attpop,
+    agstEl,
+    composer,
+  };
+}
+
+export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => void }) {
+  const b = useChatBox(s);
+  // 檔案正拖在對話區上面：虛線框從迴紋針展開到整個對話區（10 §6.4）
+  const [dragging, setDragging] = useState(false);
+  const [origin, setOrigin] = useState({ x: 24, y: 0 });
+  const dragDepth = useRef(0);
+  const dropRef = useRef<HTMLDivElement>(null);
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  /** 虛線框的圓心放在迴紋針上 */
+  const dropOrigin = () => {
+    const d = dropRef.current?.getBoundingClientRect();
+    const a = b.attRef.current?.getBoundingClientRect();
+    if (d && a) setOrigin({ x: a.left + a.width / 2 - d.left, y: a.top + a.height / 2 - d.top });
+  };
+
+  return (
+    <section
+      className="chat"
+      // 拖檔案到對話區：虛線框從迴紋針展開到整個對話區，放開後縮回迴紋針、收進附件球（10 §6.4）
+      onDragEnter={(e) => {
+        if (!hasFiles(e) || b.noLlm) return;
+        e.preventDefault();
+        if (dragDepth.current++ === 0) dropOrigin();
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (hasFiles(e)) e.preventDefault();
+      }}
+      onDragLeave={() => {
+        if (--dragDepth.current <= 0) {
+          dragDepth.current = 0;
+          setDragging(false);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        if (b.noLlm || !e.dataTransfer.files.length) return;
+        // 等虛線框縮回迴紋針（約 400ms）再收進去，數字才跳出來
+        const list = Array.from(e.dataTransfer.files);
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        setTimeout(() => b.addFiles(list), reduce ? 0 : 400);
+      }}
+    >
+      <div className="chead">
+        <button className="ibtn" aria-label="顯示或隱藏側欄" title="顯示或隱藏側欄" onClick={onToggleSide}>
+          <IcSidebar />
+        </button>
+        <b>{s.threadTitle(s.current)}</b>
+        <span className="sp" />
+        <button className="ibtn newchat" aria-label="新對話" title="新對話" onClick={s.newChat}>
+          <IcPlus />
+        </button>
       </div>
+      <div className="msgs" ref={b.msgsRef} onScroll={b.onScroll}>
+        {b.messages(
+          <div className="hello">
+            <Bot />
+            <div className="ht">{b.helloText}</div>
+          </div>,
+        )}
+      </div>
+      <button
+        className={'tobot' + (b.atBottom ? '' : ' on')}
+        aria-label="捲到最新訊息"
+        title="捲到最新訊息"
+        onClick={() => b.msgsRef.current?.scrollTo({ top: b.msgsRef.current.scrollHeight, behavior: 'smooth' })}
+      >
+        <IcDown />
+      </button>
+      {b.attpop}
+      <div
+        ref={dropRef}
+        className={'drop' + (dragging ? ' on' : '')}
+        style={{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px` } as React.CSSProperties}
+      >
+        <div>
+          <IcClip />
+          放開以加入附件
+        </div>
+      </div>
+      {b.agstEl}
+      {b.composer}
     </section>
   );
 }

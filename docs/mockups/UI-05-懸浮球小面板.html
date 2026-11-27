@@ -264,6 +264,35 @@
 .pmenu{top:36px;left:6px;right:auto;min-width:200px}
 .fb.up .pmenu{top:36px}
 .av{display:inline-grid;place-items:center;border-radius:50%;color:#fff;font-weight:600}
+/* ===== 2026-11-27 補（第 6b 階段計畫）：桌面上的球 60px；展開時 48px（10 §7），也可以維持 60px 比較 ===== */
+.fb:not(.on) .fbot{width:60px;height:60px}
+.fb:not(.on) .fbot>.bot{zoom:.75}
+.fb.keep60 .fbot{width:60px;height:60px}
+.fb.keep60 .fbot>.bot{zoom:.75}
+/* 附件球的數量和清單（跟主視窗 UI-04 同一個樣式） */
+.cap .att{position:relative}
+.att .cnt{display:none;position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--accent);color:#fff;font:600 10px/16px var(--sans,system-ui);font-style:normal;text-align:center}
+.att.has .cnt{display:block}
+.attpop{position:absolute;left:8px;bottom:62px;min-width:250px;padding:5px;border-radius:10px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(180%) blur(20px);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.14);opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
+.attpop.on{opacity:1;transform:none;pointer-events:auto}
+.attpop .fr{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 8px;border-radius:6px;font-size:13px;color:var(--ink)}
+.attpop .fr svg{width:15px;height:15px;color:var(--ink-3);flex:none}
+.attpop .fr span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.attpop .fr small{color:var(--ink-3);font-size:11.5px}
+.attpop .fr .x{border:0;background:transparent;color:var(--ink-3);cursor:pointer;width:22px;height:22px;border-radius:6px}
+.attpop .msep{height:.5px;background:var(--line);margin:5px 8px}
+.attpop .up{color:var(--accent)}
+.fb.up .attpop{bottom:auto;top:62px}
+.note2{margin:8px 0 0;font-size:12px;color:var(--ink-3)}
+/* ===== 2026-11-27 補：球在螢幕左半邊 → 面板往右展開（左右鏡像）；膠囊的左端貼著球，附件球和文字往右讓出球的位置 ===== */
+.fb.lt{right:auto;left:40px}
+.fb.lt .fbot{right:auto;left:0}
+.fb.lt .stack{right:auto;left:24px}
+.fb.lt .cap{padding:5px 5px 5px 34px}
+.fb.lt .cap{transform-origin:left center}
+.fb.lt .pnl{transform-origin:bottom left}
+.fb.lt.up .pnl{transform-origin:top left}
+.fb.lt .attpop{left:auto;right:8px}
 </style>
 </head>
 <body>
@@ -272,16 +301,20 @@
   <p class="sub">【提議 2026-11-25】結構照 animations.html 定案的「對話面板」（對話包在面板裡、輸入膠囊獨立貼著球、展開動畫不改），點球展開、再點一次或按 Esc 收起（彈性伸展動畫）；回答中按 Esc 是停止；輸入膠囊和球浮在面板前面；外觀和元件跟主視窗（UI-04）一樣；球的動畫照 animations.html 定案（提案-懸浮球 §4：待機、輸入中、工作中、等待確認、完成約 2.4 秒、失敗約 3.2 秒後回待機）：訊息區 §6.3、輸入區 §6.4、特殊狀態 §6.5。</p>
   <div class="bar">
     <span class="lab">情境</span>
-    <div class="seg" id="scSeg"><button data-v="full" class="on">一般對話</button><button data-v="new">新對話</button><button data-v="busy">回答中</button><button data-v="confirm">等待確認</button><button data-v="done">完成</button><button data-v="err">失敗</button><button data-v="nollm">還沒設定 LLM</button></div>
+    <div class="seg" id="scSeg"><button data-v="full" class="on">一般對話</button><button data-v="new">新對話</button><button data-v="busy">回答中</button><button data-v="confirm">等待確認</button><button data-v="done">完成</button><button data-v="err">失敗</button><button data-v="nollm">還沒設定 LLM</button><button data-v="drop">拖檔案到球上</button><button data-v="remind">提醒到點</button></div>
+    <span class="lab">展開時球的大小</span>
+    <div class="seg" id="sizeSeg"><button data-v="60" class="on">60px（2026-11-27 決定）</button><button data-v="48">48px（原本的 10 §7）</button></div>
     <span class="lab">球的位置</span>
     <div class="seg" id="posSeg"><button data-v="down" class="on">下半部</button><button data-v="up">上半部（往下展開）</button></div>
+    <div class="seg" id="sideSeg"><button data-v="right" class="on">右半邊（往左展開）</button><button data-v="left">左半邊（往右展開）</button></div>
     <span class="lab">外觀</span>
     <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
   </div>
+  <p class="note2" id="note2"></p>
   <div class="desk">
     <div class="scr" id="scr">
       <span class="hint2">（桌面）</span>
-      <div class="fb on" id="fb">
+      <div class="fb on keep60" id="fb">
         <div class="stack">
           <div class="pnl" id="pnl">
             <div class="phd"><button class="ibtn" id="pavBtn" aria-label="切換個人檔案（目前：工作）" title="切換個人檔案（目前：工作）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.2a6.5 6.5 0 0 1 11 0"/></svg></button><b id="pt">明天開會提醒</b>
@@ -294,8 +327,9 @@
           </div>
           
           <div class="cap" id="cap">
-            <button class="att" id="attBtn" aria-label="附件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
+            <button class="att" id="attBtn" aria-label="附件"><i class="cnt">1</i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
             <textarea id="msgIn" rows="1" placeholder="輸入訊息…" aria-label="輸入訊息"></textarea>
+            <div class="attpop" id="attPop"><div class="fr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span>11月報價單.pdf</span><small>1.2 MB</small><button class="x" aria-label="移除">✕</button></div><div class="msep"></div><div class="fr up">上傳附件…</div></div>
             
           </div>
         </div>
@@ -378,11 +412,25 @@ function finish(stopped){if(cur!=='live')return;const m=$('pmsgs');const ty=m.qu
 $('msgIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send()}});
 const grow=()=>{const m=$('msgIn');m.style.height='auto';m.style.height=Math.min(m.scrollHeight,120)+'px'};
 $('msgIn').addEventListener('input',()=>{grow();sync();if(!SC[cur].ball)setBall($('msgIn').value.trim()?'typ':'idle')});
-seg('scSeg',v=>{show(v);openP(true)});
+/* 2026-11-27 補：拖檔案到球上、提醒到點、展開時球的大小 */
+let alerting=false,T=[];
+const later=(fn,ms)=>T.push(setTimeout(fn,ms));
+seg('scSeg',v=>{
+  T.forEach(clearTimeout);T=[];
+  $('note2').textContent='';$('attBtn').classList.remove('has');$('attPop').classList.remove('on');alerting=false;
+  if(v==='drop'){openP(false);ballNow='';$('ball').innerHTML=bot('drag drag-b',suck()+doc());
+    $('note2').textContent='面板收著時把檔案拖到球上：吸入 → 吞下 → 自動展開小面板，檔案在附件球裡（數量 1），等你輸入問題（附件一定要配問題，07 §4）';
+    later(()=>{show('new');openP(true);$('attBtn').classList.add('has');$('msgIn').placeholder='這個檔案要問什麼？';later(()=>$('attPop').classList.add('on'),400);later(()=>$('attPop').classList.remove('on'),2600)},3400);return}
+  if(v==='remind'){openP(false);ballNow='';alerting=true;$('ball').innerHTML=bot('alert alert-a',mark('x','!'));
+    $('note2').textContent='提醒到點：球一直跳（最多 1 分鐘）。點球 → 停下來、展開小面板，打開建立這個提醒的對話（跟點系統通知一樣，07 §5）';return}
+  $('msgIn').placeholder='輸入訊息…';show(v);openP(true)});
+seg('sizeSeg',v=>$('fb').classList.toggle('keep60',v==='60'));
+seg('sideSeg',v=>$('fb').classList.toggle('lt',v==='left'));
+$('attBtn').addEventListener('click',()=>{if($('attBtn').classList.contains('has'))$('attPop').classList.toggle('on')});
 /* 點球：展開 / 收起；Esc 收起 */
 function openP(on){const fb=$('fb');if(fb.classList.contains('on')===on)return;fb.classList.toggle('on',on);
   const b=$('ball');b.classList.remove('sq');void b.offsetWidth;b.classList.add('sq');$('pMenu').classList.remove('on');if(on)setTimeout(()=>$('msgIn').focus(),350)}
-$('ball').onclick=()=>openP(!$('fb').classList.contains('on'));
+$('ball').onclick=()=>{if(alerting){alerting=false;ballNow='';show('full');openP(true);return}openP(!$('fb').classList.contains('on'))};
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
   if($('fb').classList.contains('on')&&SC[cur].busy){e.preventDefault();stopNow();return}
   openP(false)});

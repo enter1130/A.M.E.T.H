@@ -63,6 +63,7 @@ const api: AppApi = {
     alertClicked: () => invoke('ball.alertClicked'),
     hidden: () => invoke('ball.hidden'),
     getState: () => invoke('ball.getState'),
+    setPanel: (open) => invoke('ball.setPanel', open),
     onPeek: (handler) => subscribe<'left' | 'right' | null>(CHANNELS.ballPeek, handler),
     onAlert: (handler) => subscribe<boolean>(CHANNELS.ballAlert, handler),
     onShow: (handler) => subscribe<{ visible: boolean; from: 'left' | 'right' }>(CHANNELS.ballShow, handler),

@@ -6,7 +6,7 @@
   "description": "Electron 殼：Main、preload、畫面",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "electron-vite dev --watch",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "selftest": "electron-vite build && electron . --selftest",

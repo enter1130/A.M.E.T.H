@@ -17,20 +17,26 @@ export interface Point {
   y: number;
 }
 
-/** 球的直徑（桌面上 60px，2026-11-27 使用者決定：80px 太大、48px 太小；animations.html 的 80px 等比例縮小） */
+/** 球的直徑（桌面上 60px，2026-11-27 使用者決定：80px 太大、48px 太小；animations.html 的 80px 等比例縮小；展開小面板時也是 60px） */
 export const BALL = 60;
-/** 球的視窗（透明、點穿）：動畫的星星、紙飛機、右鍵選單要有空間；球在正中間 */
-export const WIN = 300;
+/**
+ * 球的視窗（透明、點穿）：大小固定 900×900、球在正中間，展開小面板也不改大小、不移動（透明視窗改大小在 Windows 會閃，2026-11-27 使用者回報）。
+ * 面板往左或往右（球在螢幕左半邊時往右）、往上或往下（球在上半部時往下）都放得下
+ */
+export const WIN_W = 900;
+export const WIN_H = 900;
+export const BALL_X = 450;
+export const BALL_Y = 450;
 /** 第一次出現：工作區右下角，離邊緣 24px */
 export const MARGIN = 24;
 /** 偷看時露出 45% */
 export const PEEK_SHOW = 0.45;
 
 export const windowFor = (c: Point): Rect => ({
-  x: Math.round(c.x - WIN / 2),
-  y: Math.round(c.y - WIN / 2),
-  width: WIN,
-  height: WIN,
+  x: Math.round(c.x - BALL_X),
+  y: Math.round(c.y - BALL_Y),
+  width: WIN_W,
+  height: WIN_H,
 });
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;

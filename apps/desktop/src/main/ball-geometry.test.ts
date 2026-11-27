@@ -1,6 +1,17 @@
 // 懸浮球的位置計算（提案-懸浮球 §1、§6；09 §10 決定 ③）
 import { describe, expect, it } from 'vitest';
-import { defaultCenter, homeCenter, peekTarget, rollSide, windowFor, WIN, type Display } from './ball-geometry.js';
+import {
+  defaultCenter,
+  homeCenter,
+  peekTarget,
+  rollSide,
+  windowFor,
+  BALL_X,
+  BALL_Y,
+  WIN_W,
+  WIN_H,
+  type Display,
+} from './ball-geometry.js';
 
 const d = (id: number, x: number, y: number, w = 1536, h = 960): Display => ({
   id,
@@ -21,8 +32,8 @@ describe('懸浮球的位置', () => {
     expect(homeCenter(undefined, [main], main)).toEqual(defaultCenter(main));
   });
 
-  it('視窗：球在正中間，寬高固定', () => {
-    expect(windowFor({ x: 500, y: 400 })).toEqual({ x: 500 - WIN / 2, y: 400 - WIN / 2, width: WIN, height: WIN });
+  it('視窗：大小固定（展開小面板也不改），球在固定的位置', () => {
+    expect(windowFor({ x: 500, y: 400 })).toEqual({ x: 500 - BALL_X, y: 400 - BALL_Y, width: WIN_W, height: WIN_H });
   });
 });
 

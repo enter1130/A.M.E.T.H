@@ -115,6 +115,8 @@ export interface AppApi {
     alertClicked(): Promise<void>;
     /** 頁面開好時問一次目前的狀態（Main 在頁面還沒訂閱前送的事件會漏掉） */
     getState(): Promise<{ peek: 'left' | 'right' | null; alert: boolean }>;
+    /** 小面板展開 / 收起：Main 放大或縮回視窗（球在螢幕上的位置不動）；回傳面板是不是往下展開（球在上半部） */
+    setPanel(open: boolean): Promise<{ up: boolean; left: boolean }>;
     /** 隱藏動畫播完：Main 才把視窗藏起來 */
     hidden(): Promise<void>;
     /** Main → 球：偷看（左 / 右）或回原位（null）、提醒到點、出現 / 隱藏、右鍵選單的新對話 */
@@ -221,6 +223,7 @@ export const RENDERER_FUNCTIONS = [
   'ball.alertClicked',
   'ball.hidden',
   'ball.getState',
+  'ball.setPanel',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
 

@@ -22,6 +22,14 @@ export const IcSidebar = () => (
     <path d="M9.5 4.5v15" />
   </S>
 );
+/** 個人檔案（線條人像，UI-05 小面板的標題列） */
+export const IcPerson = () => (
+  <S>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="10" r="3" />
+    <path d="M6.5 18.2a6.5 6.5 0 0 1 11 0" />
+  </S>
+);
 export const IcPlus = () => (
   <S w={2.2}>
     <path d="M12 5v14M5 12h14" />

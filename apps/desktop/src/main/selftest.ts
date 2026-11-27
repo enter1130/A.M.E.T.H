@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, type BrowserWindow } from 'electron';
+import { app, type BrowserWindow, type Tray } from 'electron';
 import {
   PRODUCT,
   RENDERER_FUNCTIONS,
@@ -19,6 +19,7 @@ import {
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { attachmentsDir } from './attachments.js';
+import type { TaskScheduler } from './scheduler.js';
 
 interface Ctx {
   host: AgentHost;
@@ -26,6 +27,12 @@ interface Ctx {
   logsDir: string;
   userData: string;
   debug: (fn: string) => Promise<unknown>;
+  /** 自動測試時的系統通知：記下來，不真的跳出（click 等於點通知） */
+  notes: { title: string; body: string; click: () => void }[];
+  scheduler: TaskScheduler;
+  tray: Tray;
+  /** 系統匣圖示讀得到（不是空的圖） */
+  trayIconOk: boolean;
 }
 interface Result {
   name: string;
@@ -50,7 +57,7 @@ export async function runSelftest(ctx: Ctx): Promise<boolean> {
   try {
     const t = tools(ctx);
     await t.ready();
-    if (restart) await phaseRestart(t, check, llm.url);
+    if (restart) await phaseRestart(ctx, t, check, llm.url);
     else await phaseMain(ctx, t, check, llm);
   } catch (err) {
     check('測試中斷', false, String((err as Error)?.stack ?? err));
@@ -124,7 +131,7 @@ function tools({ host, win }: Ctx) {
     );
     await untilStatus('running', 20_000);
     await js(
-      `window.__ev = []; window.__cur = []; window.__mcp = []; ${API}.chat.onEvent(e => window.__ev.push(e)); ${API}.threads.onCurrentChanged(id => window.__cur.push(id)); ${API}.mcp.onStatusChanged(s => window.__mcp.push(s)); true`,
+      `window.__ev = []; window.__cur = []; window.__mcp = []; ${API}.chat.onEvent(e => window.__ev.push(e)); ${API}.threads.onCurrentChanged(id => window.__cur.push(id)); ${API}.mcp.onStatusChanged(s => window.__mcp.push(s)); window.__tc = 0; window.__nav = []; ${API}.tasks.onChanged(() => window.__tc++); ${API}.app.onNavigate(n => window.__nav.push(n)); true`,
     );
   };
   return { js, call, callErr, untilStatus, eventsOf, untilFinish, send, ready };
@@ -154,6 +161,8 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'mcp.onStatusChanged',
     'profiles.onChanged',
     'app.onAppearanceChanged',
+    'tasks.onChanged',
+    'app.onNavigate',
   ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',
@@ -415,6 +424,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   await phaseMemory(ctx, t, check, llm);
   await phaseMcp(ctx, t, check, llm);
   await phaseProfiles(ctx, t, check);
+  await phaseTasks(ctx, t, check);
 
   // ── 日誌：有寫；沒有 Key、沒有對話內容（08 §3） ──
   await wait(1_000);
@@ -431,7 +441,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
 }
 
 /** 第二次啟動：上一次的資料、Key、設定都還在，而且能繼續聊 */
-async function phaseRestart(t: Tools, check: Check, newUrl: string) {
+async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
   const plist =
     await t.call<{ id: string; hasKey: boolean; keyNeedsReentry: boolean; kind: string; name: string }[]>(
       'providers.list()',
@@ -454,6 +464,28 @@ async function phaseRestart(t: Tools, check: Check, newUrl: string) {
       settings.appearance === 'dark' &&
       profs.length === 1,
     { 對話數: list.length, 標題: list[0]?.title, 目前: cur === list[0]?.id },
+  );
+  // 第 5 階段：上一次關掉時還沒到點的提醒 → 錯過（09 §9）
+  const missedNote = ctx.notes.find((n) => n.body.includes('錯過的提醒'));
+  const ml = await t.call<{ id: string; status: string; threadTitle?: string | null }[]>('tasks.list()');
+  const plist2 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
+  missedNote?.click();
+  await wait(500);
+  const nav = await t.js<unknown[]>('window.__nav');
+  if (ml[0]) await t.call(`tasks.cancel(${JSON.stringify(ml[0].id)})`);
+  const ml2 = await t.call<unknown[]>('tasks.list()');
+  const plist3 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
+  check(
+    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知、點了打開任務頁；紅點；「知道了」後消失；對話刪掉了顯示「來自已刪除的對話」',
+    missedNote?.body === '你有 1 個錯過的提醒' &&
+      ml.length === 1 &&
+      ml[0]?.status === 'missed' &&
+      ml[0]?.threadTitle === null &&
+      plist2.some((p) => p.hasMissed) &&
+      JSON.stringify(nav).includes('"tasks"') &&
+      ml2.length === 0 &&
+      !plist3.some((p) => p.hasMissed),
+    { 通知: ctx.notes.map((n) => n.body), 清單: ml, 換頁: nav },
   );
   // 假伺服器每次的網址不同：更新網址（Key 不動）後接著聊
   if (p) await t.call(`providers.save(${JSON.stringify({ id: p.id, kind: p.kind, name: p.name, url: newUrl })})`);
@@ -1144,4 +1176,194 @@ async function phaseProfiles(ctx: Ctx, t: Tools, check: Check) {
     st.appearance === 'dark' && st.maxSteps === 25 && !!badLook && !!badSteps,
     { 外觀: st.appearance, 步數: st.maxSteps, 錯的外觀: badLook, 錯的步數: badSteps },
   );
+}
+
+/**
+ * 第 5 階段：提醒和背景執行（07 §5、09 §9）。通知不真的跳出：Main 在自動測試時記下來（ctx.notes），click() 等於點通知
+ */
+async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  const created = new Set<string>();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  /** 本地時間，例如 2026-11-27T15:00:05（模型給的格式） */
+  const local = (ms: number) => {
+    const d = new Date(Date.now() + ms);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  const script = (calls: { name: string; args: unknown }[]) => `TOOLCALLS ${JSON.stringify(calls)}`;
+  const runWith = async (text: string, decide: 'allow' | 'deny' = 'allow', threadId?: string) => {
+    const r = await t.send(text, threadId);
+    created.add(r.threadId);
+    const answered = new Set<string>();
+    const t0 = Date.now();
+    for (;;) {
+      const ev = await t.eventsOf(r.runId);
+      if (ev.some((e) => e.type === 'finish') || Date.now() - t0 > 20_000) return { ...r, ev };
+      for (const e of ev)
+        if (e.type === 'approvalRequired' && !answered.has(e.toolCallId)) {
+          answered.add(e.toolCallId);
+          await t.call(`chat.respondApproval(${JSON.stringify(e.toolCallId)}, ${JSON.stringify(decide)})`);
+        }
+      await wait(80);
+    }
+  };
+  const results = (ev: ChatEvent[]) =>
+    ev.flatMap((e) => (e.type === 'toolResult' ? [e.result as Record<string, unknown>] : []));
+  const untilNote = async (n: number, ms = 6_000) => {
+    const t0 = Date.now();
+    while (ctx.notes.length < n && Date.now() - t0 < ms) await wait(100);
+    return ctx.notes.length >= n;
+  };
+  type Row = { id: string; text: string; status: string; threadTitle?: string | null };
+
+  // 5-1. 在對話中建立提醒（2 秒後）→ 到點通知 → 清單裡沒有了
+  await t.call('threads.setCurrent(null)');
+  const n0 = ctx.notes.length;
+  const tc0 = await t.js<number>('window.__tc');
+  const r1 = await runWith(script([{ name: 'createReminder', args: { at: local(2_000), text: '喝水' } }]));
+  const res1 = results(r1.ev)[0] ?? {};
+  const list1 = await t.call<Row[]>('tasks.list()');
+  const tc1 = await t.js<number>('window.__tc');
+  const fired = await untilNote(n0 + 1);
+  const note1 = ctx.notes[n0];
+  const list1b = await t.call<Row[]>('tasks.list()');
+  check(
+    '5-1. 在對話中建立提醒：存起來、畫面收到變動；時間到發通知「提醒：喝水」，清單裡就沒有了',
+    typeof res1.id === 'string' &&
+      list1.length === 1 &&
+      list1[0]?.text === '喝水' &&
+      list1[0]?.status === 'pending' &&
+      tc1 > tc0 &&
+      fired &&
+      note1?.title === '提醒' &&
+      note1?.body === '喝水' &&
+      list1b.length === 0,
+    { 工具結果: res1, 清單: list1, 通知: note1 && { title: note1.title, body: note1.body } },
+  );
+
+  // 5-2. 時間已經過了、沒有內容：擋下，原因交回模型
+  const r2 = await runWith(
+    script([
+      { name: 'createReminder', args: { at: local(-60_000), text: '過去' } },
+      { name: 'createReminder', args: { at: local(60_000), text: ' ' } },
+    ]),
+  );
+  const res2 = results(r2.ev);
+  const list2 = await t.call<Row[]>('tasks.list()');
+  check(
+    '5-2. 時間已經過了、內容空白：擋下，看得懂的原因交回模型',
+    /已經過了/.test(String(res2[0]?.error)) && /不能空白/.test(String(res2[1]?.error)) && list2.length === 0,
+    res2,
+  );
+
+  // 5-3. 取消提醒：工具要確認（拒絕就不取消）；設定頁的取消不用確認
+  const r3 = await runWith(
+    script([
+      { name: 'createReminder', args: { at: local(3_600_000), text: '開會' } },
+      { name: 'createReminder', args: { at: local(7_200_000), text: '繳電話費' } },
+    ]),
+  );
+  const ids = results(r3.ev).map((x) => String(x.id));
+  const deny = await runWith(script([{ name: 'cancelReminder', args: { id: ids[0] } }]), 'deny', r3.threadId);
+  const afterDeny = await t.call<Row[]>('tasks.list()');
+  await runWith(script([{ name: 'cancelReminder', args: { id: ids[0] } }]), 'allow', r3.threadId);
+  const afterAllow = await t.call<Row[]>('tasks.list()');
+  const card = deny.ev.find((e) => e.type === 'approvalRequired');
+  await t.call(`tasks.cancel(${JSON.stringify(ids[1])})`);
+  const afterUi = await t.call<Row[]>('tasks.list()');
+  check(
+    '5-3. 取消提醒：工具要先確認（卡片寫內容和時間；拒絕就不取消）；設定頁的取消直接取消',
+    card?.type === 'approvalRequired' &&
+      /開會/.test(card.reason) &&
+      afterDeny.length === 2 &&
+      afterAllow.map((x) => x.text).join() === '繳電話費' &&
+      afterUi.length === 0 &&
+      (await t.js<number>('window.__tc')) > tc1,
+    {
+      確認卡: card?.type === 'approvalRequired' ? card.reason : null,
+      拒絕後: afterDeny.length,
+      允許後: afterAllow.length,
+    },
+  );
+
+  // 5-4. 別的個人檔案的提醒：通知加名稱；點了切到那個個人檔案、打開那個對話；刪除個人檔案時任務一起刪
+  const a = await t.call<{ id: string }>('profiles.getCurrent()');
+  const bid = await t.call<string>(
+    `profiles.create(${JSON.stringify({ name: '私人', type: 'personal', color: 'green' })})`,
+  );
+  await t.call(`profiles.setCurrent(${JSON.stringify(bid)})`);
+  const rb = await runWith(
+    script([
+      { name: 'createReminder', args: { at: local(2_000), text: '繳電話費' } },
+      { name: 'createReminder', args: { at: local(3_600_000), text: '之後的' } },
+    ]),
+  );
+  await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);
+  const n4 = ctx.notes.length;
+  const fired4 = await untilNote(n4 + 1);
+  const note4 = ctx.notes[n4];
+  note4?.click();
+  await wait(800);
+  const curP = await t.call<{ id: string }>('profiles.getCurrent()');
+  const curT = await t.call<string | null>('threads.getCurrent()');
+  await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);
+  await t.call(`profiles.delete(${JSON.stringify(bid)})`);
+  const tasksJson = JSON.parse(fs.readFileSync(path.join(ctx.userData, 'tasks.json'), 'utf8')) as {
+    tasks: { profileId: string }[];
+  };
+  check(
+    '5-4. 別的個人檔案的提醒：通知「提醒（私人）」；點了切到那個個人檔案、打開那個對話；刪除個人檔案時它的任務一起刪',
+    fired4 &&
+      note4?.title === '提醒（私人）' &&
+      curP.id === bid &&
+      curT === rb.threadId &&
+      !tasksJson.tasks.some((x) => x.profileId === bid),
+    { 通知: note4 && { title: note4.title, body: note4.body }, 切到: curP.id === bid, 對話: curT === rb.threadId },
+  );
+
+  // 5-5. 暫停通知：到點先不發，恢復時一次發出
+  ctx.scheduler.pause();
+  const n5 = ctx.notes.length;
+  await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '暫停中到點' } }]));
+  await wait(2_500);
+  const during = ctx.notes.length - n5;
+  const left = ctx.scheduler.pauseLeftMinutes();
+  ctx.scheduler.resume();
+  check(
+    '5-5. 暫停通知 1 小時：到點先不發；恢復時一次發出',
+    during === 0 && left > 55 && ctx.notes[n5]?.body === '暫停中到點',
+    { 暫停中: during, 剩幾分: left, 恢復後: ctx.notes[n5]?.body },
+  );
+
+  // 5-6. 按 ✕：視窗只是隱藏，App 還在、計時照常；系統匣有圖示
+  ctx.win.close();
+  await wait(300);
+  const hidden = !ctx.win.isDestroyed() && !ctx.win.isVisible();
+  const n6 = ctx.notes.length;
+  await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '視窗關著' } }]));
+  const fired6 = await untilNote(n6 + 1);
+  check(
+    '5-6. 按 ✕ 只是隱藏：App 還在、提醒照常通知；系統匣有圖示',
+    hidden && fired6 && ctx.notes[n6]?.body === '視窗關著' && !ctx.tray.isDestroyed() && ctx.trayIconOk,
+    { 隱藏: hidden, 通知: ctx.notes[n6]?.body },
+  );
+
+  // 5-8. 開機自動啟動：設定會存；dev 模式不寫進系統的開機項目
+  await t.call('app.setLaunchAtLogin(true)');
+  const st = await t.call<{ launchAtLogin: boolean }>('app.getSettings()');
+  const sys = app.getLoginItemSettings().openAtLogin;
+  await t.call('app.setLaunchAtLogin(false)');
+  check(
+    '5-8. 開機自動啟動：設定會存；開發模式不寫進系統的開機項目',
+    st.launchAtLogin === true && (app.isPackaged || sys === false),
+    { 設定: st.launchAtLogin, 系統: sys },
+  );
+
+  // 收尾：刪掉這段的對話；留一個「關掉 App 時還沒到點」的提醒，重開後檢查「錯過」（phaseRestart）
+  const rm = await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '關掉時還沒到' } }]));
+  ctx.scheduler.stop(); // 這次不讓它響
+  for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
+  void rm;
+  await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+  await wait(1_600);
 }

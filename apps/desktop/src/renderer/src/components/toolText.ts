@@ -13,6 +13,9 @@ export const TOOL_LABELS: Record<string, string> = {
   copyFiles: '複製',
   writeTextFile: '寫入文字檔',
   deleteFiles: '刪除',
+  createReminder: '建立提醒',
+  listReminders: '查看提醒',
+  cancelReminder: '取消提醒',
   ping: '測試工具',
 };
 /** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
@@ -70,6 +73,11 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
       return `${items.length} 個項目 → ${base(items[0]?.to)}`;
     case 'deleteFiles':
       return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目`;
+    case 'createReminder':
+    case 'cancelReminder':
+      return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';
+    case 'listReminders':
+      return Array.isArray(r.reminders) ? `${r.reminders.length} 個等待中` : '';
     default:
       return '';
   }

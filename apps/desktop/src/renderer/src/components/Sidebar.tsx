@@ -1,5 +1,5 @@
 // 側欄（10 §6.1、§6.2）：個人檔案列、搜尋標題、對話清單（日期分組、回答中小轉圈、右鍵選單）、左下角設定
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThreadSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { IcGear, IcPencil, IcSearch, IcTrash } from './icons';
@@ -39,6 +39,18 @@ export function Sidebar({ s }: { s: AppState }) {
   const [del, setDel] = useState<ThreadSummary | null>(null);
   const [pm, setPm] = useState(false);
   const renRef = useRef<HTMLInputElement>(null);
+  const ctxRef = useRef<HTMLDivElement>(null);
+  /** 右鍵選單的位置：從滑鼠位置開始，超出視窗就往上、往左移（離邊緣 8px） */
+  const [ctxPos, setCtxPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ctxRef.current;
+    if (!ctx || !el) return setCtxPos(null);
+    const m = 8;
+    setCtxPos({
+      left: Math.max(m, Math.min(ctx.x, window.innerWidth - el.offsetWidth - m)),
+      top: Math.max(m, Math.min(ctx.y, window.innerHeight - el.offsetHeight - m)),
+    });
+  }, [ctx]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => {
@@ -172,7 +184,8 @@ export function Sidebar({ s }: { s: AppState }) {
       <div
         className={'menu ctx' + (ctx ? ' on' : '')}
         role="menu"
-        style={ctx ? { left: ctx.x, top: ctx.y } : undefined}
+        ref={ctxRef}
+        style={ctx ? (ctxPos ?? { left: ctx.x, top: ctx.y }) : undefined}
         onClick={(e) => e.stopPropagation()}
       >
         {ctx && (

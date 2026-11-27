@@ -90,6 +90,7 @@ export class ConfigStore {
       maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
       onboarded: s.onboarded ?? false,
       appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
+      launchAtLogin: s.launchAtLogin === true,
     };
   }
 
@@ -374,6 +375,11 @@ export class ConfigStore {
   setAppearance(a: Appearance): void {
     if (!APPEARANCES.includes(a)) throw new UserError('外觀不正確');
     this.settings.appearance = a;
+    writeJson(this.f.settings, this.settings);
+  }
+
+  setLaunchAtLogin(on: boolean): void {
+    this.settings.launchAtLogin = on;
     writeJson(this.f.settings, this.settings);
   }
 

@@ -1,4 +1,4 @@
-// 設定頁（10 §4、§4.2）：個人檔案、模型、授權資料夾、MCP、長期記憶、LLM 提供者、一般；「任務」在第 5 階段
+// 設定頁（10 §4、§4.2）：個人檔案、模型、授權資料夾、MCP、長期記憶、任務、LLM 提供者、一般
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
 import { api, type AppState } from '../state';
@@ -14,12 +14,14 @@ import {
   IcMemory,
   IcModel,
   IcProviders,
+  IcTasks,
 } from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
 import { colorOf, GeneralPage, ProfilePage } from './Profiles';
+import { TasksPage } from './Tasks';
 
 const DESC = {
   profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
@@ -27,10 +29,11 @@ const DESC = {
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
+  tasks: '時間到會用系統通知你。第一版的任務是提醒：在對話中說「下午 3 點提醒我開會」就能建立。',
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
 };
-type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'providers' | 'general';
+type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'tasks' | 'providers' | 'general';
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 
 export function Settings({ s }: { s: AppState }) {
@@ -72,6 +75,10 @@ export function Settings({ s }: { s: AppState }) {
           <IcMemory />
           長期記憶
         </button>
+        <button className={'item' + (v.cat === 'tasks' ? ' on' : '')} onClick={() => go('tasks')}>
+          <IcTasks />
+          任務
+        </button>
         <div className="sep" />
         <button className={'item' + (v.cat === 'providers' ? ' on' : '')} onClick={() => go('providers')}>
           <IcProviders />
@@ -93,6 +100,14 @@ export function Settings({ s }: { s: AppState }) {
             <h3>個人檔案</h3>
             <p className="hint">{DESC.profile}</p>
             <ProfilePage s={s} fresh={v.edit === 'new'} />
+          </>
+        )}
+        {v.cat === 'tasks' && (
+          <>
+            {back}
+            <h3>任務</h3>
+            <p className="hint">{DESC.tasks}</p>
+            <TasksPage s={s} />
           </>
         )}
         {v.cat === 'general' && (

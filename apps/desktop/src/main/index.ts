@@ -11,6 +11,8 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  Notification,
+  powerMonitor,
   safeStorage,
   shell,
   utilityProcess,
@@ -21,9 +23,12 @@ import {
   CHANNELS,
   PRODUCT,
   RENDERER_FUNCTIONS,
+  fmtTaskTime,
   type AppInfo,
   type ChatEvent,
   type McpStatus,
+  type NavigateTo,
+  type Task,
 } from '@projecta/shared';
 import { checkAccess, createLogger } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
@@ -33,6 +38,9 @@ import { runSelftest } from './selftest.js';
 import { ConfigStore, UserError } from './store/config.js';
 import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
+import { TaskStore } from './store/tasks.js';
+import { TaskScheduler } from './scheduler.js';
+import { createTray, trayIcon } from './tray.js';
 
 // --selftest：自動測試；跑完會自己用 --selftest-restart 再開一次，檢查重開後還在
 const SELFTEST = process.argv.includes('--selftest') || process.argv.includes('--selftest-restart');
@@ -50,6 +58,13 @@ app.setPath(
   devDataDir || path.join(app.getPath('appData'), PRODUCT.dataDir + (SELFTEST ? '-selftest' : '')),
 );
 if (process.platform === 'win32') app.setAppUserModelId(PRODUCT.appId);
+
+// 只開一個 App（09 §9）：關掉視窗後 App 還在系統匣，再開一次就打開原本的視窗。
+// 鎖是跟著資料夾的：--data-dir 的畫面測試不受影響；自動測試會自己再開一次 App，不加鎖
+if (!SELFTEST && !app.requestSingleInstanceLock()) app.exit(0);
+/** 開機自動啟動時只出現在系統匣，不打開主視窗（09 §9 決定 ③） */
+const START_HIDDEN =
+  process.argv.includes('--hidden') || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
 const userData = app.getPath('userData');
 // 自動測試第一次啟動：清空測試資料夾，每次都從「第一次開 App」開始（只動 -selftest 資料夾）
@@ -96,7 +111,16 @@ const host = new AgentHost({
 const broadcast = (channel: string, payload: unknown) => {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
 };
-host.on('event', (e: ChatEvent) => broadcast(CHANNELS.chatEvent, e));
+/** 正在進行和排隊中的回答（結束 App 前要確認，提案-懸浮球 §5） */
+const activeRuns = new Set<string>();
+host.on('event', (e: ChatEvent) => {
+  if (e.type === 'start') activeRuns.add(e.runId);
+  if (e.type === 'finish') activeRuns.delete(e.runId);
+  broadcast(CHANNELS.chatEvent, e);
+});
+host.on('status', (s) => {
+  if (s !== 'running') activeRuns.clear();
+});
 host.on('status', (s) => broadcast(CHANNELS.agentStatus, s));
 
 // ---- MCP（07 §7.3、03 §3.8）：Agent 啟動時、設定改變時，把所有個人檔案有啟用的伺服器送給 Agent ----
@@ -147,6 +171,67 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   },
 };
 
+// ---- 主視窗：按 ✕ 只是隱藏，App 留在系統匣繼續計時（07 §5.7） ----
+let mainWin: BrowserWindow | null = null;
+/** 結束前要做的事（暫停通知中還沒發的提醒改成錯過）；app ready 後才設定 */
+let beforeQuit = () => {};
+let quitting = false;
+/** 要畫面換頁（還在載入就等載入完再送） */
+let pendingNav: NavigateTo | null = null;
+function navigate(to: NavigateTo): void {
+  if (mainWin && !mainWin.isDestroyed() && !mainWin.webContents.isLoading())
+    mainWin.webContents.send(CHANNELS.navigate, to);
+  else pendingNav = to;
+}
+function showMain(): BrowserWindow {
+  if (!mainWin || mainWin.isDestroyed()) mainWin = createWindow(true);
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show();
+  mainWin.focus();
+  return mainWin;
+}
+/** 結束（系統匣「結束」）：有正在回答的先確認 */
+async function quitApp(): Promise<void> {
+  if (activeRuns.size) {
+    const r = await dialog.showMessageBox({
+      type: 'question',
+      buttons: ['結束', '取消'],
+      defaultId: 1,
+      cancelId: 1,
+      message: `還有 ${activeRuns.size} 則回答正在進行，要結束嗎？`,
+      detail: '結束後回答會停止，提醒也不會響，下次開啟時列為錯過的提醒。',
+    });
+    if (r.response !== 0) return;
+  }
+  quitting = true;
+  app.quit();
+}
+app.on('second-instance', () => showMain());
+
+// ---- 系統通知（07 §5.5、§5.6）：自動測試時記下來，不真的跳出 ----
+export interface Note {
+  title: string;
+  body: string;
+  click: () => void;
+}
+const selftestNotes: Note[] = [];
+/** 留著通知物件，點了才收得到（Windows 通知中心裡的也算）；最多留 50 個 */
+const liveNotes = new Set<Notification>();
+function showNote(title: string, body: string, click: () => void): void {
+  if (SELFTEST) {
+    selftestNotes.push({ title, body, click });
+    return;
+  }
+  const n = new Notification({ title, body });
+  n.on('click', () => {
+    liveNotes.delete(n);
+    click();
+  });
+  liveNotes.add(n);
+  if (liveNotes.size > 50) liveNotes.delete(liveNotes.values().next().value as Notification);
+  n.show();
+}
+
 ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
   if (!isOwnPage(e)) {
     log.warn('拒絕不是自己頁面送來的請求', { fn });
@@ -167,12 +252,12 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
 });
 
 // ---- 視窗 ----
-function createWindow(): BrowserWindow {
+function createWindow(show: boolean): BrowserWindow {
   const win = new BrowserWindow({
     width: 900,
     height: 680,
     title: PRODUCT.name,
-    show: !SELFTEST,
+    show,
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,
@@ -183,7 +268,17 @@ function createWindow(): BrowserWindow {
   // 不讓頁面跳到別的網址、不開新視窗（08 §1）
   win.webContents.on('will-navigate', (ev) => ev.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('did-finish-load', () => win.webContents.send(CHANNELS.agentStatus, host.status));
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.send(CHANNELS.agentStatus, host.status);
+    if (pendingNav) win.webContents.send(CHANNELS.navigate, pendingNav);
+    pendingNav = null;
+  });
+  // 按 ✕：隱藏，不結束（系統匣「結束」才真的結束）
+  win.on('close', (ev) => {
+    if (quitting) return;
+    ev.preventDefault();
+    win.hide();
+  });
   if (rendererUrl) void win.loadURL(rendererUrl);
   else void win.loadFile(rendererFile);
   return win;
@@ -213,6 +308,43 @@ app.whenReady().then(async () => {
     await host.request('mcp.configure', { servers: mcp.configs(ids) });
   };
   if (host.status === 'running') void configureMcp().catch(() => {});
+
+  // ---- 任務（07 §5）：保存、計時、通知 ----
+  const tasks = new TaskStore(userData);
+  const tasksChanged = () => {
+    broadcast(CHANNELS.tasksChanged, null);
+    broadcast(CHANNELS.profilesChanged, null); // 選單的紅點
+  };
+  /** 點提醒的通知：打開主視窗 → 切到那個個人檔案 → 打開建立提醒的對話（對話刪掉了就不換） */
+  const openTask = async (t: Task) => {
+    showMain();
+    navigate({ page: 'chat' });
+    if (t.profileId !== cfg.currentProfileId && cfg.listProfiles().some((p) => p.id === t.profileId))
+      await handlers['profiles.setCurrent']?.(t.profileId);
+    if (!t.threadId) return;
+    const list = (await host.request('threads.list', { resourceId: t.profileId }).catch(() => [])) as { id: string }[];
+    if (list.some((x) => x.id === t.threadId)) await handlers['threads.setCurrent']?.(t.threadId);
+  };
+  const scheduler = new TaskScheduler(tasks, {
+    notify: (due) => {
+      const names = new Map(cfg.listProfiles().map((p) => [p.id, p.name]));
+      for (const t of due) {
+        // 不是目前個人檔案的：加上名稱「提醒（私人）」
+        const other = t.profileId !== cfg.currentProfileId ? names.get(t.profileId) : undefined;
+        showNote(other ? `提醒（${other}）` : '提醒', t.action.text, () => void openTask(t));
+      }
+      log.info('提醒到點', { count: due.length });
+    },
+    onChanged: tasksChanged,
+  });
+  const onTasksChanged = () => {
+    scheduler.reschedule();
+    tasksChanged();
+  };
+  // 電腦醒來：睡眠中到點的照常通知（09 §9 決定 ②）
+  powerMonitor.on('resume', () => scheduler.reschedule());
+  beforeQuit = () => scheduler.holdToMissed();
+
   handlers = createHandlers({
     host,
     cfg,
@@ -236,6 +368,13 @@ app.whenReady().then(async () => {
     allowFolderArg: DEV || SELFTEST,
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
+    tasks,
+    onTasksChanged,
+    applyLaunchAtLogin: (on) => {
+      // dev 模式不寫進系統的開機項目（不然會把開發用的 Electron 設成開機執行），只存設定（09 §9）
+      if (!app.isPackaged) return log.info('開發模式：開機自動啟動只存設定');
+      app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+    },
   });
   protocol.handle(ATTACHMENT_SCHEME, (req) => {
     const u = new URL(req.url);
@@ -246,6 +385,29 @@ app.whenReady().then(async () => {
   });
   // Agent 要 Main 代做的事：移到資源回收筒（再檢查一次：送出訊息那個個人檔案的白名單）
   agentRequests = async (fn, args) => {
+    // 提醒的工具（07 §5.3、§5.4）：只能動送出訊息那個個人檔案的
+    if (fn.startsWith('tasks.')) {
+      const ta = args as { resourceId?: string; threadId?: string; at?: unknown; text?: unknown; id?: string };
+      const rid = String(ta?.resourceId ?? '');
+      if (!cfg.listProfiles().some((p) => p.id === rid)) throw new Error('找不到這個個人檔案');
+      if (fn === 'tasks.create') {
+        const t = tasks.create({ profileId: rid, threadId: ta.threadId ?? null, at: ta.at, text: ta.text });
+        onTasksChanged();
+        log.info('建立提醒');
+        return { id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
+      }
+      if (fn === 'tasks.list')
+        return tasks
+          .listFor(rid)
+          .filter((t) => t.status === 'pending')
+          .map((t) => ({ id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text }));
+      if (fn === 'tasks.cancel') {
+        const t = tasks.cancel(String(ta?.id ?? ''), rid);
+        onTasksChanged();
+        log.info('取消提醒');
+        return { cancelled: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
+      }
+    }
     if (fn !== 'files.trash') throw new Error('不允許的功能');
     const a = args as { paths?: unknown; resourceId?: string };
     const paths = Array.isArray(a?.paths) ? a.paths.map(String) : [];
@@ -261,16 +423,64 @@ app.whenReady().then(async () => {
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
   host.start();
-  const win = createWindow();
+  const win = createWindow(!SELFTEST && !START_HIDDEN);
+  mainWin = win;
+
+  // 系統匣（09 §9 決定 ①④）；圖示打包後在 resources/tray
+  const iconDir = app.isPackaged
+    ? path.join(process.resourcesPath, 'tray')
+    : path.resolve(import.meta.dirname, '../../resources');
+  const tray = createTray({
+    iconDir,
+    openMain: () => void showMain(),
+    openSettings: () => {
+      showMain();
+      navigate({ page: 'settings' });
+    },
+    paused: () => scheduler.paused,
+    pauseLeftMinutes: () => scheduler.pauseLeftMinutes(),
+    pause: () => scheduler.pause(),
+    resume: () => scheduler.resume(),
+    quit: () => void quitApp(),
+  });
+
+  // 啟動時錯過的（App 沒開時到點）：只發一則；點了打開任務頁（有錯過的個人檔案，07 §5「任務和個人檔案」）
+  const missed = scheduler.start();
+  if (missed.length)
+    showNote('提醒', `你有 ${missed.length} 個錯過的提醒`, () => {
+      showMain();
+      const withMissed = tasks.profilesWithMissed();
+      const target = withMissed.has(cfg.currentProfileId)
+        ? null
+        : cfg.listProfiles().find((p) => withMissed.has(p.id))?.id;
+      if (target) void handlers['profiles.setCurrent']?.(target);
+      navigate({ page: 'settings', cat: 'tasks' });
+    });
+
   if (SELFTEST) {
-    const ok = await runSelftest({ host, win, logsDir, userData, debug: (fn) => host.request(fn) });
+    const ok = await runSelftest({
+      host,
+      win,
+      logsDir,
+      userData,
+      debug: (fn) => host.request(fn),
+      notes: selftestNotes,
+      scheduler,
+      tray,
+      trayIconOk: !trayIcon(iconDir).isEmpty(),
+    });
     host.stop();
     app.exit(ok ? 0 : 1);
   }
 });
 
 app.on('before-quit', () => {
+  quitting = true;
+  beforeQuit();
   log.info('App 結束');
   host.stop();
 });
-app.on('window-all-closed', () => app.quit());
+// 視窗都關了也不結束：App 留在系統匣（07 §5.7）
+app.on('window-all-closed', () => {});
+// macOS：點 Dock 圖示打開主視窗
+app.on('activate', () => showMain());

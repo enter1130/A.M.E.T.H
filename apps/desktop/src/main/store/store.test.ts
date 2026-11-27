@@ -141,6 +141,6 @@ describe('設定（profiles、providers、settings）', () => {
     const b = open().cfg;
     expect(b.currentProfile().nickname).toBe('小明');
     expect(b.currentThread).toBe('thread-1');
-    expect(b.getSettings()).toEqual({ maxSteps: 30, onboarded: true, appearance: 'system' });
+    expect(b.getSettings()).toEqual({ maxSteps: 30, onboarded: true, appearance: 'system', launchAtLogin: false });
   });
 });

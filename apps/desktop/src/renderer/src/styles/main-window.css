@@ -110,6 +110,14 @@
   flex: 1;
   text-align: left;
 }
+/* 個人檔案選單：有錯過任務的紅點（10 §5.4） */
+.pmenu .mdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: none;
+}
 .acct .menu {
   left: 0;
   right: auto;

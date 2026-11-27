@@ -31,7 +31,7 @@ import {
   type ThreadSummary,
 } from '@projecta/shared';
 import type { Runner } from './chat-queue.js';
-import { createFileTools, MAX_CHARS, readText } from '@projecta/tools';
+import { createFileTools, createTaskTools, MAX_CHARS, readText } from '@projecta/tools';
 import { ApprovalGate } from './approval.js';
 import { classifyError, maskSecrets } from './errors.js';
 import type { MainBridge } from './main-bridge.js';
@@ -378,9 +378,19 @@ export class MastraService {
       },
       track,
     });
+    // 提醒（07 §5.3）：保存和計時在 Main；附上送出訊息的個人檔案和對話
+    const taskTools = createTaskTools({
+      signal,
+      ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+      request: async (fn, a) => {
+        if (!this.bridge) throw new Error('目前無法使用提醒');
+        return this.bridge.request(fn, { ...a, resourceId: args.resourceId, threadId });
+      },
+    });
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
     const tools = {
       ...fileTools,
+      ...taskTools,
       ...(this.mcp?.toolsFor(args.mcpServers ?? [], {
         signal,
         ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),

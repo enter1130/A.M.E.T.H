@@ -19,6 +19,7 @@ import type {
 } from './models.js';
 import type { McpParseResult, McpPermission, McpServerInfo, McpServerInput, McpStatus, McpToolInfo } from './mcp.js';
 import { PRODUCT } from './product.js';
+import type { TaskInfo } from './tasks.js';
 
 /** Agent 的狀態（03 §5）：運作中、重新啟動中、無法啟動 */
 export type AgentStatus = 'running' | 'restarting' | 'failed';
@@ -101,6 +102,13 @@ export interface AppApi {
     get(): Promise<string>;
     update(text: string): Promise<void>;
   };
+  /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；只能在對話中建立 */
+  tasks: {
+    list(): Promise<TaskInfo[]>;
+    /** 取消等待中的；對錯過的就是「知道了」（使用者親手操作，不用確認） */
+    cancel(taskId: string): Promise<void>;
+    onChanged(handler: () => void): Unsubscribe;
+  };
   profiles: {
     list(): Promise<ProfileSummary[]>;
     getCurrent(): Promise<Profile>;
@@ -128,6 +136,9 @@ export interface AppApi {
     setAppearance(appearance: Appearance): Promise<void>;
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
+    setLaunchAtLogin(on: boolean): Promise<void>;
+    /** Main 要畫面換頁（點「你有 N 個錯過的提醒」通知 → 任務頁） */
+    onNavigate(handler: (to: NavigateTo) => void): Unsubscribe;
   };
 }
 
@@ -162,6 +173,8 @@ export const RENDERER_FUNCTIONS = [
   'mcp.reconnect',
   'memory.get',
   'memory.update',
+  'tasks.list',
+  'tasks.cancel',
   'profiles.list',
   'profiles.getCurrent',
   'profiles.setCurrent',
@@ -177,6 +190,7 @@ export const RENDERER_FUNCTIONS = [
   'app.finishOnboarding',
   'app.setAppearance',
   'app.setMaxSteps',
+  'app.setLaunchAtLogin',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
 
@@ -189,7 +203,12 @@ export const CHANNELS = {
   mcpStatus: 'mcp:statusChanged',
   profilesChanged: 'profiles:changed',
   appearance: 'app:appearance',
+  tasksChanged: 'tasks:changed',
+  navigate: 'app:navigate',
 } as const;
+
+/** Main 要畫面打開的地方 */
+export type NavigateTo = { page: 'chat' } | { page: 'settings'; cat?: 'tasks' };
 
 /** 畫面取得介面：不寫死名稱，從產品設定讀 */
 export function getApi(): AppApi {

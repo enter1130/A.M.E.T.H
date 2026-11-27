@@ -79,6 +79,7 @@ export function ProfileMenu({ s, open, onClose }: { s: AppState; open: boolean; 
             {p.name.slice(0, 1)}
           </span>
           {p.name}
+          {p.hasMissed && <i className="mdot" aria-label="有錯過的任務" />}
           <small>{typeLabel(p.type)}</small>
         </div>
       ))}
@@ -260,7 +261,7 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
   );
 }
 
-/** 設定頁「一般」（10 §4.7、UI-03）；開機自動啟動在第 5 階段（09 §8 決定 ②） */
+/** 設定頁「一般」（10 §4.7、UI-03） */
 export function GeneralPage({ s }: { s: AppState }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => {
@@ -326,6 +327,22 @@ export function GeneralPage({ s }: { s: AppState }) {
               ＋
             </button>
           </div>
+        </div>
+        <div className="gr">
+          <span className="lbl">
+            開機自動啟動<small>關掉視窗後 App 會留在系統匣，任務照常通知</small>
+          </span>
+          <button
+            className={'switch' + (st.launchAtLogin ? ' on' : '')}
+            aria-label="開機自動啟動"
+            aria-pressed={st.launchAtLogin}
+            onClick={() =>
+              void api.app
+                .setLaunchAtLogin(!st.launchAtLogin)
+                .then(s.refreshConfig)
+                .catch(() => {})
+            }
+          />
         </div>
       </div>
       <div className="group">

@@ -85,7 +85,7 @@ export type View =
   | { page: 'chat' }
   | {
       page: 'settings';
-      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'providers' | 'general';
+      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'tasks' | 'providers' | 'general';
       edit?: string | 'new';
     };
 
@@ -185,9 +185,14 @@ export function useAppState() {
       void loadMcp();
     });
     const offLook = api.app.onAppearanceChanged(() => void loadConfig());
+    // Main 要換頁：點提醒的通知回到對話、點「你有 N 個錯過的提醒」打開任務頁、系統匣的「設定」
+    const offNav = api.app.onNavigate((to) =>
+      setView(to.page === 'chat' ? { page: 'chat' } : { page: 'settings', cat: to.cat ?? 'model' }),
+    );
     return () => {
       offProfiles();
       offLook();
+      offNav();
       offStatus();
       offCur();
       offEvent();

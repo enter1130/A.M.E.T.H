@@ -169,6 +169,8 @@ export interface ProfileSummary {
   name: string;
   type: ProfileType;
   color: AccentColor;
+  /** 有沒有錯過的任務（個人檔案選單的紅點，10 §5.4） */
+  hasMissed?: boolean;
 }
 
 export interface Profile extends ProfileSummary {
@@ -204,6 +206,8 @@ export interface AppSettings {
   maxSteps: number;
   onboarded: boolean;
   appearance: Appearance;
+  /** 開機自動啟動（07 §5.7），預設關 */
+  launchAtLogin: boolean;
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----

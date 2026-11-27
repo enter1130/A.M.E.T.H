@@ -6,6 +6,7 @@ import {
   PRODUCT,
   type AgentStatus,
   type Appearance,
+  type NavigateTo,
   type AppApi,
   type ChatEvent,
   type McpStatus,
@@ -53,6 +54,11 @@ const api: AppApi = {
   memory: {
     get: () => invoke('memory.get'),
     update: (text) => invoke('memory.update', text),
+  },
+  tasks: {
+    list: () => invoke('tasks.list'),
+    cancel: (taskId) => invoke('tasks.cancel', taskId),
+    onChanged: (handler) => subscribe<void>(CHANNELS.tasksChanged, handler),
   },
   folders: {
     list: () => invoke('folders.list'),
@@ -104,6 +110,8 @@ const api: AppApi = {
     setAppearance: (appearance) => invoke('app.setAppearance', appearance),
     onAppearanceChanged: (handler) => subscribe<Appearance>(CHANNELS.appearance, handler),
     setMaxSteps: (n) => invoke('app.setMaxSteps', n),
+    setLaunchAtLogin: (on) => invoke('app.setLaunchAtLogin', on),
+    onNavigate: (handler) => subscribe<NavigateTo>(CHANNELS.navigate, handler),
   },
 };
 

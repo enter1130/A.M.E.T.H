@@ -8,6 +8,7 @@ import type {
   ProviderInput,
   ProviderTestResult,
   ThreadMessage,
+  TaskInfo,
   Appearance,
   ProfileInput,
 } from '@projecta/shared';
@@ -24,6 +25,7 @@ import {
   type McpStatus,
 } from '@projecta/shared';
 import type { McpStore } from './store/mcp.js';
+import type { TaskStore } from './store/tasks.js';
 import {
   AttachmentError,
   attachmentsDir,
@@ -61,6 +63,12 @@ export interface HandlerDeps {
   mcpStatus: (serverId: string) => McpStatus | undefined;
   /** 把所有個人檔案有啟用的伺服器送給 Agent（mcp.configure，03 §3.8） */
   configureMcp: () => Promise<void>;
+  /** 任務（07 §5）：保存和計時都在 Main */
+  tasks: TaskStore;
+  /** 任務新增、取消、刪除後重算計時並通知畫面 */
+  onTasksChanged: () => void;
+  /** 開機自動啟動：寫進系統（dev 模式不寫，只存設定，09 §9） */
+  applyLaunchAtLogin: (on: boolean) => void;
 }
 
 type Handler = (args: unknown) => unknown;
@@ -274,6 +282,27 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (typeof text !== 'string') throw new UserError('記憶的內容不正確');
       return host.request('memory.update', { resourceId: resourceId(), text });
     },
+    // 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；標題從 Agent 的對話清單對（對話刪掉了是 null）
+    'tasks.list': async (): Promise<TaskInfo[]> => {
+      const rid = resourceId();
+      const threads = (await host.request('threads.list', { resourceId: rid }).catch(() => null)) as
+        { id: string; title: string }[] | null;
+      return d.tasks.listFor(rid).map((t) => {
+        const th = threads?.find((x) => x.id === t.threadId);
+        return {
+          id: t.id,
+          text: t.action.text,
+          at: t.trigger.at,
+          status: t.status === 'missed' ? 'missed' : 'pending',
+          threadId: t.threadId,
+          ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
+        };
+      });
+    },
+    'tasks.cancel': (id) => {
+      d.tasks.cancel(str(id, '任務'), resourceId());
+      d.onTasksChanged();
+    },
     'threads.getCurrent': () => cfg.currentThread,
     'threads.setCurrent': (threadId) => setCurrent(typeof threadId === 'string' && threadId ? threadId : null),
 
@@ -304,7 +333,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
 
     // ---- 個人檔案（第 2 階段只有「我的」） ----
     // ---- 個人檔案（10 §3、§5；09 §8） ----
-    'profiles.list': () => cfg.listProfiles(),
+    'profiles.list': () => {
+      const missed = d.tasks.profilesWithMissed();
+      return cfg.listProfiles().map((p) => ({ ...p, hasMissed: missed.has(p.id) }));
+    },
     'profiles.getCurrent': () => cfg.currentProfile(),
     'profiles.setCurrent': (id) => {
       cfg.setCurrentProfile(str(id, '個人檔案'));
@@ -331,6 +363,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
       const wasCurrent = cfg.currentProfileId === pid;
       cfg.removeProfile(pid);
+      // 它的任務一起刪掉、停掉計時（10 §5.3）
+      if (d.tasks.removeProfile(pid)) d.onTasksChanged();
       log.info('刪除個人檔案', { threads: r?.threadIds?.length ?? 0 });
       d.onProfilesChanged();
       if (wasCurrent) onCurrentThreadChanged(cfg.currentThread);
@@ -346,5 +380,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.applyAppearance(a as Appearance);
     },
     'app.setMaxSteps': (n) => cfg.setMaxSteps(Number(n)),
+    'app.setLaunchAtLogin': (on) => {
+      cfg.setLaunchAtLogin(on === true);
+      d.applyLaunchAtLogin(on === true);
+    },
   };
 }

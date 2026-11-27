@@ -33,6 +33,10 @@ interface Ctx {
   scheduler: TaskScheduler;
   tray: Tray;
   ball: Ball;
+  /** 全螢幕偵測載入成功（Windows） */
+  fsDetectOk: boolean;
+  fsLast: () => unknown;
+  fsPause: (on: boolean) => void;
   /** 系統匣圖示讀得到（不是空的圖） */
   trayIconOk: boolean;
 }
@@ -1466,6 +1470,33 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     到點: jumping,
     點了: stopped,
   });
+
+  // 6c-1. 其他 App 全螢幕時自動隱藏：偵測有在跑（讀得到最前面的視窗）、藏起來 → 滾回來的流程正常。
+  // 不用「開一個全螢幕視窗」測：使用者正在用電腦時，Windows 不讓背景的程式搶到最前面，測試視窗不會是前景（2026-11-27 試過）；真的全螢幕交給使用者試
+  if (process.platform === 'win32') {
+    const until = async (ok: () => boolean, ms: number) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (ok()) return Date.now() - t0;
+        await wait(100);
+      }
+      return null;
+    };
+    await wait(700);
+    const seen = ctx.fsLast() as { cls?: string } | null;
+    ctx.fsPause(true);
+    ctx.ball.setFsHidden(true);
+    const hidMs = await until(() => !ctx.ball.state().visible, 4_000);
+    ctx.ball.setFsHidden(false);
+    const backMs = await until(() => ctx.ball.state().visible, 5_000);
+    ctx.fsPause(false);
+    check(
+      '6c-1. 全螢幕偵測有在跑；全螢幕時球播完隱藏動畫藏起來，離開時滾回來',
+      ctx.fsDetectOk && !!seen?.cls && hidMs !== null && backMs !== null,
+      { 偵測載入: ctx.fsDetectOk, 最前面的視窗: seen?.cls, 藏起來毫秒: hidMs, 回來毫秒: backMs },
+    );
+    await wait(1_500);
+  }
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）
   ctx.ball.setHidden(true);

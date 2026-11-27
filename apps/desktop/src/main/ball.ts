@@ -54,8 +54,35 @@ export class Ball {
     screen.on('display-metrics-changed', () => this.displaysChanged());
   }
 
+  /** 系統匣「隱藏懸浮球」（設定，重開還記得） */
   get hidden(): boolean {
     return this.d.cfg.getSettings().ballHidden === true;
+  }
+
+  /** 其他 App 全螢幕，暫時藏起來（09 §10 6c；不記住） */
+  private fsHidden = false;
+
+  /** 現在該不該藏著：系統匣隱藏，或其他 App 全螢幕 */
+  private get suppressed(): boolean {
+    return this.hidden || this.fsHidden;
+  }
+
+  /** 其他 App 全螢幕 → 播隱藏動畫藏起來；離開 → 滾回來（提案 §4；系統匣隱藏中就不出現） */
+  setFsHidden(on: boolean): void {
+    if (on === this.fsHidden) return;
+    this.fsHidden = on;
+    if (on) this.hide();
+    else if (!this.hidden) this.show();
+  }
+
+  /** 小面板開著（開著時不因為全螢幕藏起來，09 §10 6c） */
+  get panelOpen(): boolean {
+    return this.panel !== null;
+  }
+
+  /** 球現在的位置（找它在哪個螢幕） */
+  get center(): Point {
+    return { ...this.at };
   }
 
   /** 建立視窗（App 啟動、從系統匣顯示時）；載入好就播「出現」 */
@@ -87,7 +114,7 @@ export class Ball {
     win.webContents.on('will-navigate', (ev) => ev.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('did-finish-load', () => {
-      if (!this.hidden) this.reveal();
+      if (!this.suppressed) this.reveal();
     });
     this.d.load(win);
     this.win = win;
@@ -146,7 +173,7 @@ export class Ball {
 
   hiddenDone(): void {
     // 整個關掉（下次顯示時重新建立）
-    if (this.hidden && this.win && !this.win.isDestroyed()) {
+    if (this.suppressed && this.win && !this.win.isDestroyed()) {
       this.win.destroy();
       this.win = null;
     }
@@ -155,7 +182,8 @@ export class Ball {
   setHidden(hidden: boolean): void {
     this.d.cfg.setBall({ hidden });
     if (hidden) this.hide();
-    else this.show();
+    // 其他 App 全螢幕中：先不出現，離開全螢幕時才滾回來
+    else if (!this.fsHidden) this.show();
   }
 
   // ---- 偷看（§1） ----
@@ -256,7 +284,7 @@ export class Ball {
 
   // ---- 提醒到點：一直跳，直到點球或 1 分鐘（提案 §4） ----
   alert(): void {
-    if (this.hidden) return;
+    if (this.suppressed) return;
     this.send(CHANNELS.ballAlert, true);
     if (this.alertTimer) clearTimeout(this.alertTimer);
     this.alertTimer = setTimeout(() => this.stopAlert(), ALERT_MS);

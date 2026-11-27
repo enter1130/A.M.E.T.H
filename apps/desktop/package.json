@@ -36,6 +36,7 @@
     "@mastra/memory": "1.41.3",
     "ai": "5.0.293",
     "katex": "0.19.1",
+    "koffi": "3.3.8",
     "rehype-katex": "7.0.1",
     "remark-cjk-friendly": "2.3.4",
     "remark-math": "6.0.0",

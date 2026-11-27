@@ -42,6 +42,7 @@ import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
 import { createTray, trayIcon } from './tray.js';
 import { Ball } from './ball.js';
+import { createDetector, onBallScreen } from './fullscreen.js';
 
 // --selftest：自動測試；跑完會自己用 --selftest-restart 再開一次，檢查重開後還在
 const SELFTEST = process.argv.includes('--selftest') || process.argv.includes('--selftest-restart');
@@ -476,6 +477,35 @@ app.whenReady().then(async () => {
   });
   ball.create();
   ball.setMainOpen(win.isVisible());
+  // 其他 App 全螢幕時自動隱藏（09 §10 6c；只有 Windows）：每 0.5 秒看最前面的視窗是不是蓋滿球所在的螢幕；小面板開著時不藏
+  let fsDetectOk = false;
+  /** 最後一次偵測的結果（自動測試看得到） */
+  let fsLast: unknown = null;
+  /** 自動測試時暫停偵測（不然手動叫球藏起來，下一次偵測又叫回來） */
+  let fsPaused = false;
+  await createDetector().then(
+    (detect) => {
+      if (!detect) return;
+      fsDetectOk = true;
+      log.info('全螢幕偵測已啟動');
+      setInterval(() => {
+        if (!ball || ball.panelOpen || fsPaused) return;
+        try {
+          const st = detect();
+          const hide = onBallScreen(st, ball.center);
+          fsLast = { ...st, hide, center: ball.center };
+          ball.setFsHidden(hide);
+        } catch (e) {
+          log.warn('全螢幕偵測出錯', { name: (e as Error)?.name });
+        }
+      }, 500);
+    },
+    (e: unknown) =>
+      log.warn('全螢幕偵測載入失敗，懸浮球不會自動隱藏', {
+        name: (e as Error)?.name,
+        message: String((e as Error)?.message ?? e).slice(0, 300),
+      }),
+  );
 
   const tray = createTray({
     iconDir,
@@ -517,6 +547,9 @@ app.whenReady().then(async () => {
       scheduler,
       tray,
       ball,
+      fsDetectOk,
+      fsLast: () => fsLast,
+      fsPause: (on: boolean) => (fsPaused = on),
       trayIconOk: !trayIcon(iconDir).isEmpty(),
     });
     host.stop();

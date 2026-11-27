@@ -482,6 +482,20 @@ button:focus-visible {
 .btn.pri:hover {
   background: var(--accent-hover);
 }
+/* 停用：淡掉、滑過不變色（2026-11-27 使用者回報：沒填用戶端 ID 時「在瀏覽器登入…」看起來能按，按了沒反應） */
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn:disabled:hover {
+  background: var(--fill);
+}
+.btn.pri:disabled:hover {
+  background: var(--accent-fill, var(--accent));
+}
+.btn:disabled:active {
+  transform: none;
+}
 .btn.txt {
   background: transparent;
   color: var(--accent);

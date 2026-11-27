@@ -13,7 +13,7 @@ export interface FakeOAuthMcp {
   /** 接受的用戶端 ID */
   clientId: string;
   /** 登入次數、換 Token 的方式（authorization_code / refresh_token） */
-  seen: { authorize: string[]; token: string[] };
+  seen: { authorize: string[]; token: string[]; register: string[] };
   /** 模擬瀏覽器：打開登入網址 → 跟著轉址回到 127.0.0.1 的回呼 */
   browse(url: string): Promise<void>;
   close(): Promise<void>;
@@ -27,13 +27,17 @@ const readBody = (r: http.IncomingMessage) =>
     r.on('end', () => ok(s));
   });
 
-export async function startFakeOAuthMcp(opts: { tokenLifeMs?: number; clientId?: string } = {}): Promise<FakeOAuthMcp> {
+/** dynamicRegistration：支援動態註冊（RFC 7591，/register）；註冊到的 ID 也接受 */
+export async function startFakeOAuthMcp(
+  opts: { tokenLifeMs?: number; clientId?: string; dynamicRegistration?: boolean } = {},
+): Promise<FakeOAuthMcp> {
   const life = opts.tokenLifeMs ?? 60_000;
   const clientId = opts.clientId ?? 'test-client';
   const codes = new Map<string, { challenge: string; redirect: string; user: string }>();
   const tokens = new Map<string, { user: string; exp: number }>();
   const refreshes = new Map<string, string>();
-  const seen = { authorize: [] as string[], token: [] as string[] };
+  const seen = { authorize: [] as string[], token: [] as string[], register: [] as string[] };
+  const registered = new Set<string>();
   let n = 0;
   let base = '';
   /** JWT 的樣子：payload 有 preferred_username（測「顯示登入的帳號」）和亂數（每張都不一樣） */
@@ -57,16 +61,29 @@ export async function startFakeOAuthMcp(opts: { tokenLifeMs?: number; clientId?:
         issuer: base,
         authorization_endpoint: `${base}/authorize`,
         token_endpoint: `${base}/token`,
+        ...(opts.dynamicRegistration ? { registration_endpoint: `${base}/register` } : {}),
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code', 'refresh_token'],
         code_challenge_methods_supported: ['S256'],
         token_endpoint_auth_methods_supported: ['none'],
         authorization_response_iss_parameter_supported: true,
       });
+    if (u.pathname === '/register' && r.method === 'POST' && opts.dynamicRegistration) {
+      const meta = JSON.parse(await readBody(r)) as Record<string, unknown>;
+      const id = `dyn-${registered.size + 1}`;
+      registered.add(id);
+      seen.register.push(id);
+      return json(201, {
+        ...meta,
+        client_id: id,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+        token_endpoint_auth_method: 'none',
+      });
+    }
     if (u.pathname === '/authorize') {
       const p = Object.fromEntries(u.searchParams);
       seen.authorize.push(p.redirect_uri ?? '');
-      if (p.client_id !== clientId) return json(400, { error: 'invalid_client' });
+      if (p.client_id !== clientId && !registered.has(p.client_id ?? '')) return json(400, { error: 'invalid_client' });
       const code = b64url(crypto.randomBytes(16));
       codes.set(code, {
         challenge: p.code_challenge ?? '',

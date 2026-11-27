@@ -139,12 +139,65 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     await mgr.closeAll();
   });
 
-  it('沒填用戶端 ID：說要先填，不能登入', async () => {
+  it('沒填用戶端 ID、伺服器不支援動態註冊：登入失敗，說要填用戶端 ID', async () => {
     const r = setup();
     r.mgr.configure([server({ work: {} }, '')]);
-    await r.until(() => r.last('work')?.state === 'error');
-    expect(r.last('work')).toMatchObject({ state: 'error', error: '要先在進階設定填用戶端 ID 才能登入' });
-    expect(() => r.mgr.login('mcp-o', 'work')).toThrow('要先在進階設定填用戶端 ID');
+    await r.until(() => r.last('work')?.state === 'needsLogin');
+    r.mgr.login('mcp-o', 'work');
+    await r.until(() => !!r.last('work')?.error && !r.last('work')?.loggingIn);
+    expect(r.last('work')).toMatchObject({
+      state: 'needsLogin',
+      error: '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID',
+    });
+    expect(r.opened).toEqual([]);
     await r.mgr.closeAll();
+  });
+});
+
+describe('動態註冊（沒填用戶端 ID，09 §13）', { timeout: 60_000 }, () => {
+  it('伺服器支援動態註冊：直接登入；註冊資料跟登入資料一起交給 Main；重開不重新註冊', async () => {
+    const dyn = await startFakeOAuthMcp({ dynamicRegistration: true });
+    const cfg = (profiles: Record<string, Record<string, string>>): McpServerConfig => ({
+      id: 'mcp-d',
+      name: 'Linear',
+      type: 'url',
+      url: dyn.url,
+      permissions: { '*': 'allow' },
+      oauth: { profiles },
+    });
+    try {
+      const r = setup();
+      const mgr = new McpManager((x) => r.statuses.push(x), {
+        save: async (serverId, profileId, data) => void r.saved.push({ serverId, profileId, data }),
+        open: async (url) => {
+          r.opened.push(url);
+          await dyn.browse(url);
+        },
+      });
+      mgr.configure([cfg({ work: {} })]);
+      await r.until(() => r.last('work')?.state === 'needsLogin');
+      mgr.login('mcp-d', 'work');
+      await r.until(() => r.last('work')?.state === 'connected');
+      expect(r.last('work')).toMatchObject({ state: 'connected', toolCount: 1 });
+      expect(dyn.seen.register).toHaveLength(1);
+      await r.until(() => r.saved.some((x) => 'client_info' in x.data && 'tokens' in x.data));
+      const data = r.saved.filter((x) => 'tokens' in x.data).at(-1)!.data;
+      expect(JSON.parse(data.client_info!)).toMatchObject({ client_id: 'dyn-1' });
+      await mgr.closeAll();
+      // 重開：同一份資料 → 直接連上，不重新註冊、不開瀏覽器
+      const r2 = setup();
+      const mgr2 = new McpManager((x) => r2.statuses.push(x), {
+        save: async () => {},
+        open: async (u) => void r2.opened.push(u),
+      });
+      mgr2.configure([cfg({ work: data })]);
+      await r2.until(() => r2.last('work')?.state === 'connected');
+      expect(r2.last('work')?.state).toBe('connected');
+      expect(dyn.seen.register).toHaveLength(1);
+      expect(r2.opened).toEqual([]);
+      await mgr2.closeAll();
+    } finally {
+      await dyn.close();
+    }
   });
 });

@@ -75,6 +75,30 @@ class AuthStorage implements OAuthStorage {
   }
 }
 
+/**
+ * 動態註冊（RFC 7591，09 §13）：Mastra 的 MCPOAuthClientProvider 不做，MCP SDK 會做——provider 的 clientInformation()
+ * 回傳 undefined、而且有 saveClientInformation() 時，SDK 自己向伺服器註冊。這裡繼承 Mastra 的 provider、只覆寫這兩個方法
+ * （Mastra 也只透過 clientInformation() 讀用戶端身分；authenticate() 用 instanceof 檢查，繼承的會過；spikes/14 dcr.mjs）。
+ * 註冊到的用戶端資料存在同一份 storage（跟 Token 一起交給 Main 加密保存），之後沿用、不重複註冊
+ */
+const CLIENT_INFO_KEY = 'client_info';
+class DynamicOAuthProvider extends MCPOAuthClientProvider {
+  constructor(
+    opts: Omit<ConstructorParameters<typeof MCPOAuthClientProvider>[0], 'clientInformation' | 'clientMetadataUrl'>,
+    private readonly store: AuthStorage,
+  ) {
+    // Mastra 的建構子一定要有用戶端身分；真正用的由 clientInformation() 決定
+    super({ ...opts, clientInformation: { client_id: '__dynamic__' } });
+  }
+  override clientInformation() {
+    const raw = this.store.get(CLIENT_INFO_KEY);
+    return (raw ? JSON.parse(raw) : undefined) as ReturnType<MCPOAuthClientProvider['clientInformation']>;
+  }
+  saveClientInformation(info: unknown): void {
+    this.store.set(CLIENT_INFO_KEY, JSON.stringify(info));
+  }
+}
+
 interface Conn {
   cfg: McpServerConfig;
   /** 連線參數（不含權限、不含登入資料）：改權限、Token 更新都不用重新連線 */
@@ -322,28 +346,29 @@ export class McpManager {
     };
     this.conns.set(cid, c);
     this.onStatus(c.status);
-    // OAuth 沒有用戶端 ID：Mastra 的 provider 不做動態註冊，一定要有用戶端身分（09 §13 決定 ①）
-    if (cfg.oauth && !cfg.oauth.clientId)
-      return this.emit(c, { ...base, state: 'error', error: '要先在進階設定填用戶端 ID 才能登入' });
-    const authProvider =
-      cfg.oauth && cfg.oauth.clientId
-        ? new MCPOAuthClientProvider({
-            redirectUrl: OAUTH_REDIRECT_URL,
-            clientInformation: { client_id: cfg.oauth.clientId },
-            clientMetadata: {
-              redirect_uris: [OAUTH_REDIRECT_URL],
-              client_name: PRODUCT.name,
-              grant_types: ['authorization_code', 'refresh_token'],
-              response_types: ['code'],
-              token_endpoint_auth_method: 'none',
-            },
-            storage: storage!,
-            // 只有使用者按了「在瀏覽器登入…」才開瀏覽器
-            onRedirectToAuthorization: async (url) => {
-              if (c.loggingIn) await this.auth?.open(url.href);
-            },
-          })
-        : undefined;
+    // OAuth：有填用戶端 ID 用 Mastra 的 provider；沒填就用動態註冊（DynamicOAuthProvider，09 §13、spikes/14 dcr.mjs）
+    const opts = cfg.oauth
+      ? {
+          redirectUrl: OAUTH_REDIRECT_URL,
+          clientMetadata: {
+            redirect_uris: [OAUTH_REDIRECT_URL],
+            client_name: PRODUCT.name,
+            grant_types: ['authorization_code', 'refresh_token'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'none',
+          },
+          storage: storage!,
+          // 只有使用者按了「在瀏覽器登入…」才開瀏覽器
+          onRedirectToAuthorization: async (url: URL) => {
+            if (c.loggingIn) await this.auth?.open(url.href);
+          },
+        }
+      : undefined;
+    const authProvider = !opts
+      ? undefined
+      : cfg.oauth?.clientId
+        ? new MCPOAuthClientProvider({ ...opts, clientInformation: { client_id: cfg.oauth.clientId } })
+        : new DynamicOAuthProvider(opts, storage!);
     const server =
       cfg.type === 'local'
         ? {
@@ -405,6 +430,9 @@ export class McpManager {
   /** 錯誤訊息：常見的換成看得懂的話；遮掉這個伺服器的機密（環境變數、HTTP 標頭的值） */
   private clean(c: Conn, e: unknown): string {
     const raw = String((e as Error)?.message ?? e).split('\n')[0] ?? '';
+    // 沒填用戶端 ID、伺服器又不支援動態註冊（SDK 的訊息：Incompatible auth server: does not support dynamic client registration）
+    if (c.cfg.oauth && /dynamic client registration/i.test(raw))
+      return '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID';
     const msg = /ENOENT|Connection closed|spawn/i.test(raw)
       ? c.cfg.type === 'local'
         ? '伺服器程式沒有啟動或馬上結束了：請確認指令正確，以及需要的 Node.js、Python 已經安裝'

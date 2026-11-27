@@ -64,9 +64,9 @@ function AuthSelect({ type, value, onPick }: { type: McpServerType; value: McpAu
   );
 }
 
-/** 進階設定：用戶端 ID（預先註冊的；Mastra 不做動態註冊，第一版一定要填，09 §13 決定 ①） */
+/** 進階設定：用戶端 ID（選填；沒填時用動態註冊，伺服器不支援才要填，09 §13） */
 function ClientIdRows({ value, onSave }: { value: string; onSave: (v: string) => void }) {
-  const [open, setOpen] = useState(!value);
+  const [open, setOpen] = useState(false);
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   return (
@@ -78,7 +78,7 @@ function ClientIdRows({ value, onSave }: { value: string; onSave: (v: string) =>
         <div className="gr">
           <span className="lbl">
             用戶端 ID
-            <small>在伺服器的登入服務註冊的應用程式 ID（例如 Microsoft Entra）；目前一定要填</small>
+            <small>選填。伺服器不支援自動註冊時才要填：在它的登入服務註冊的應用程式 ID（例如 Microsoft Entra）</small>
           </span>
           <input
             type="text"
@@ -420,7 +420,11 @@ function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
   ) : st.state === 'connected' ? (
     <small className="okt">已登入{st.account ? ` · ${st.account}` : ''}</small>
   ) : st.state === 'needsLogin' ? (
-    <small>還沒登入</small>
+    st.error ? (
+      <small className="err">{st.error}</small>
+    ) : (
+      <small>還沒登入</small>
+    )
   ) : st.state === 'error' ? (
     <small className="err">{st.error}</small>
   ) : (
@@ -443,8 +447,7 @@ function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
       ) : (
         <button
           className="btn sm pri"
-          disabled={!m.enabled || s.status !== 'running' || !m.oauthClientId}
-          title={!m.oauthClientId ? '先在進階設定填用戶端 ID' : undefined}
+          disabled={!m.enabled || s.status !== 'running'}
           onClick={() => run(api.mcp.login(m.id))}
         >
           在瀏覽器登入…

@@ -455,3 +455,25 @@ describe('「更新記憶」重開對話後還在（bug，2026-11-26）', () => 
     expect(req).not.toContain('"updateWorkingMemory"');
   });
 });
+
+describe('每次呼叫模型的計時（2026-11-30 查「送出到開始思考很慢」）', () => {
+  it('記下第幾次、App 準備多久、第一個內容多久、請求大小；只有數字', async () => {
+    const calls: Record<string, unknown>[] = [];
+    svc.onModelCall = (t) => void calls.push({ ...t });
+    try {
+      const { send } = makeQueue();
+      await send('計時測試');
+    } finally {
+      svc.onModelCall = undefined;
+    }
+    const first = calls[0]!;
+    expect(Object.keys(first).sort()).toEqual(
+      ['firstChunkMs', 'promptChars', 'sinceStartMs', 'step', 'toolChars', 'tools'].sort(),
+    );
+    expect(Object.values(first).every((v) => typeof v === 'number' && v >= 0)).toBe(true);
+    expect(first).toMatchObject({ step: 1 });
+    expect(first.tools as number).toBeGreaterThan(0);
+    expect(first.toolChars as number).toBeGreaterThan(first.tools as number);
+    expect(first.promptChars as number).toBeGreaterThan(0);
+  });
+});

@@ -172,8 +172,24 @@ export function modelConfig(llm: LlmConfig) {
  * 事後再改也還留在 SQLite 的 WAL 檔裡，所以要在源頭處理（03 §4「Key 不寫檔」）。保留狀態碼和能不能重試。
  * 伺服器的回應內容遮掉 Key、限制長度後保留：真正的原因（例如「內容超過 131072 個 token」）在這裡（2026-11-27）
  */
-export function createModel(llm: LlmConfig) {
+/** 每次呼叫模型的計時和大小（只有數字，不含內容；2026-11-30 查「送出到開始思考很慢」） */
+export interface ModelCallTiming {
+  /** 這次回答第幾次呼叫模型 */
+  step: number;
+  /** 從回答開始到這次呼叫模型（App 自己的準備：讀紀錄、記憶、MCP 工具） */
+  sinceStartMs: number;
+  /** 呼叫模型到收到第一個內容（思考、文字或工具呼叫）：LLM 伺服器讀請求、開始回答 */
+  firstChunkMs: number;
+  /** 請求大小：對話紀錄（含指示）幾字、工具幾個、工具說明（名稱、說明、參數格式）幾字 */
+  promptChars: number;
+  tools: number;
+  toolChars: number;
+}
+
+export function createModel(llm: LlmConfig, onCall?: (t: ModelCallTiming) => void, startedAt = Date.now()) {
   const secrets = [llm.apiKey, ...Object.values(llm.headers ?? {})];
+  let step = 0;
+  let size = { promptChars: 0, tools: 0, toolChars: 0 };
   const clean = (e: unknown): unknown => {
     if (APICallError.isInstance(e))
       return new APICallError({
@@ -198,9 +214,19 @@ export function createModel(llm: LlmConfig) {
       // 工具結果整理（tool-output.ts，2026-11-27）：MCP 的截圖、太長的結果不原封不動塞進請求
       transformParams: async ({ params }) => {
         const prompt = shapeToolResults(params.prompt, { vision: !!llm.vision });
-        return { ...params, prompt: llm.vision ? prompt : withoutImages(prompt) };
+        const next = { ...params, prompt: llm.vision ? prompt : withoutImages(prompt) };
+        if (onCall)
+          size = {
+            promptChars: JSON.stringify(next.prompt).length,
+            tools: next.tools?.length ?? 0,
+            toolChars: next.tools ? JSON.stringify(next.tools).length : 0,
+          };
+        return next;
       },
       wrapStream: async ({ doStream }) => {
+        const callAt = Date.now();
+        const info = { step: ++step, sinceStartMs: callAt - startedAt, ...size };
+        let reported = false;
         try {
           const r = await doStream();
           return {
@@ -208,6 +234,11 @@ export function createModel(llm: LlmConfig) {
             stream: r.stream.pipeThrough(
               new TransformStream({
                 transform(part, c) {
+                  // 第一個真正的內容（不算 stream-start、response-metadata 這類開頭資訊）
+                  if (!reported && onCall && !['stream-start', 'response-metadata', 'raw'].includes(part.type)) {
+                    reported = true;
+                    onCall({ ...info, firstChunkMs: Date.now() - callAt });
+                  }
                   c.enqueue(part.type === 'error' ? { ...part, error: clean(part.error) } : part);
                 },
               }),
@@ -334,12 +365,12 @@ export class MastraService {
     this.debugTools = !!o.debugTools;
   }
 
-  private agentFor(llm: LlmConfig, tools: Record<string, unknown> = {}): Agent {
+  private agentFor(llm: LlmConfig, tools: Record<string, unknown> = {}, startedAt?: number): Agent {
     const agent = new Agent({
       id: 'assistant',
       name: 'assistant',
       instructions: INSTRUCTIONS,
-      model: createModel(llm),
+      model: createModel(llm, this.onModelCall, startedAt),
       memory: this.memory,
       tools: { ...tools, ...(this.debugTools ? { ping: PING_TOOL } : {}) } as never,
     });
@@ -350,6 +381,7 @@ export class MastraService {
 
   /** 產生一次回答（交給 ChatQueue） */
   readonly runner: Runner<QueuedChatArgs> = async ({ args, threadId, signal, out }) => {
+    const startedAt = Date.now();
     const { llm } = args;
     const t = new Translator({
       secrets: [llm.apiKey, ...Object.values(llm.headers ?? {})],
@@ -408,7 +440,7 @@ export class MastraService {
     };
     // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
-    const stream = await this.agentFor(llm, tools).stream(input as never, {
+    const stream = await this.agentFor(llm, tools, startedAt).stream(input as never, {
       memory: { thread: threadId, resource: args.resourceId },
       instructions: runInstructions(args.nickname, new Date(), llm.vision),
       maxSteps: args.maxSteps,
@@ -484,6 +516,8 @@ export class MastraService {
 
   /** 收尾出錯時記日誌（agent-main 設定） */
   onError?: (err: unknown) => void;
+  /** 每次呼叫模型的計時和大小（agent.log，只有數字） */
+  onModelCall?: (t: ModelCallTiming) => void;
 
   private async messageIds(threadId: string, resourceId: string): Promise<Set<string>> {
     if (!(await this.memory.getThreadById({ threadId }))) return new Set();

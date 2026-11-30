@@ -78,6 +78,8 @@ export const POPULAR = ['openai', 'anthropic', 'google', 'openrouter'] as const;
 const INSTRUCTIONS = '你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。';
 const TITLE_INSTRUCTIONS =
   '根據使用者的第一則訊息，用繁體中文產生 4～12 個字的對話標題。只回標題本身，不要標點、引號或說明。';
+/** 模型產生的標題超過這個長度就當作失敗（gemma 有時把回答當成標題，2026-11-30），改用第一則提問的開頭 */
+export const TITLE_MAX = 30;
 const STOPPED_MARK = '（已停止）';
 /** Mastra 按停止時代替工具存的結果開頭（spikes/12） */
 const ABORTED_PREFIX = 'Tool execution was aborted';
@@ -687,7 +689,7 @@ export class MastraService {
       const m = (t.metadata ?? {}) as Record<string, unknown>;
       return {
         id: t.id,
-        title: t.title || String(m.firstText ?? ''),
+        title: (m.titlePinned || (t.title ?? '').length <= TITLE_MAX ? t.title : '') || String(m.firstText ?? ''),
         createdAt: new Date(t.createdAt).toISOString(),
         updatedAt: new Date(t.updatedAt).toISOString(),
         // 舊的開頭可能還有數學寫法（2026-11-26 之前存的），顯示時一起拿掉

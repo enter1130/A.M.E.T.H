@@ -194,7 +194,8 @@ function Answer(props: {
       : []),
     ...(props.text ? [{ kind: 'text' as const, text: props.text }] : []),
   ];
-  const files = parts
+  // 助理存好的檔案：回答結束後才放在最後面（進行中放最後會夾在還在長的步驟下面，2026-11-30 使用者回報）
+  const files = (props.live ? [] : parts)
     .flatMap((p) =>
       p.kind === 'tools' ? p.steps.map((x) => (x.state === 'ok' ? savedFile(x.toolName, x.result) : null)) : [],
     )
@@ -481,9 +482,17 @@ export function useChatBox(
     }
     addPicked(add, bad);
   };
+  // 系統的選檔視窗開著（視窗會失去焦點）：懸浮球小面板不要因此收起；回到視窗時清掉
+  const picking = useRef(false);
+  useEffect(() => {
+    const back = () => (picking.current = false);
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, []);
   const openPicker = () => {
     setPopOpen(false);
     if (files.length >= ATTACHMENT_MAX_COUNT) return setErr(`一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`);
+    picking.current = true;
     pickRef.current?.click();
   };
   // 點清單外面就收起；附件都移除了也收起
@@ -775,6 +784,7 @@ export function useChatBox(
     msgsRef,
     attRef,
     inRef,
+    picking,
     onScroll,
     addFiles,
     addPicked,

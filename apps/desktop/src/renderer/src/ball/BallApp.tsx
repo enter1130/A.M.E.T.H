@@ -191,7 +191,7 @@ export function BallApp() {
     return () => window.removeEventListener('mousemove', move);
   }, [dragging, menu, open, up]);
 
-  // ---- 小面板開著：沒有在輸入欄時按 Esc → 回答中是停止，沒有在回答就收起（10 §7）；點別的 App 不收起（6b 決定 ③） ----
+  // ---- 小面板開著：沒有在輸入欄時按 Esc → 回答中是停止，沒有在回答就收起（10 §7）；點到別的地方就收起，回答在背景繼續（2026-11-30 改，原本 6b 決定 ③ 不收起） ----
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
@@ -203,11 +203,17 @@ export function BallApp() {
     const clickOut = (e: MouseEvent) => {
       if (pm && !(e.target as HTMLElement).closest('.phd')) setPm(false);
     };
+    // 視窗失去焦點（點到別的 App、桌面、主視窗）：收起；選附件的系統視窗開著時不算
+    const blur = () => {
+      if (!box.picking.current) closePanel();
+    };
     window.addEventListener('keydown', key);
     document.addEventListener('click', clickOut);
+    window.addEventListener('blur', blur);
     return () => {
       window.removeEventListener('keydown', key);
       document.removeEventListener('click', clickOut);
+      window.removeEventListener('blur', blur);
     };
   }, [open, pm, box.busyRun]);
 

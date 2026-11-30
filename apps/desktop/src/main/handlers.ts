@@ -3,6 +3,7 @@ import type {
   AgentChatSendArgs,
   ChatSendArgs,
   ChatSendResult,
+  ChatSent,
   ModelChoice,
   ProfileUpdate,
   ProviderInput,
@@ -43,6 +44,8 @@ export interface HandlerDeps {
   host: AgentHost;
   cfg: ConfigStore;
   log: Logger;
+  /** 送出了一則提問：通知所有視窗（chat.onSent，03 §2） */
+  onChatSent: (sent: ChatSent) => void;
   /** 目前的對話改變時通知所有視窗（03 §7） */
   onCurrentThreadChanged: (threadId: string | null) => void;
   /** 個人檔案清單或目前的個人檔案改變時通知所有視窗（profiles.onChanged） */
@@ -159,20 +162,16 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (attachments.length) log.info('附件', { count: attachments.length }); // 不記檔名（08 §3）
       // 新對話的第一則：Main 把新的對話 ID 設成目前的對話（03 §7）
       if (!a.threadId) setCurrent(r.threadId);
-      return {
-        ...r,
-        ...(attachments.length
-          ? {
-              attachments: attachments.map((x) => ({
-                name: x.name,
-                kind: x.kind,
-                file: x.file,
-                path: x.path,
-                ...(x.kind === 'image' ? { url: attachmentUrl(threadId, x.file) } : {}),
-              })),
-            }
-          : {}),
-      };
+      const shown = attachments.map((x) => ({
+        name: x.name,
+        kind: x.kind,
+        file: x.file,
+        path: x.path,
+        ...(x.kind === 'image' ? { url: attachmentUrl(threadId, x.file) } : {}),
+      }));
+      // 每個視窗都畫出這則提問（主視窗和懸浮球小面板，2026-11-30）
+      d.onChatSent({ runId: r.runId, threadId: r.threadId, text, ...(shown.length ? { attachments: shown } : {}) });
+      return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
     'chat.stop': (args) => host.request('chat.stop', args),
     'chat.respondApproval': (args) => {

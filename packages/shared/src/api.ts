@@ -40,6 +40,14 @@ export interface ChatSendResult {
   attachments?: AttachmentInfo[];
 }
 
+/** 送出了一則提問（chat.onSent）：Main 通知所有視窗，主視窗和懸浮球小面板都畫出提問氣泡（2026-11-30） */
+export interface ChatSent {
+  runId: string;
+  threadId: string;
+  text: string;
+  attachments?: AttachmentInfo[];
+}
+
 export interface AppInfo {
   name: string;
   version: string;
@@ -55,6 +63,8 @@ export interface AppApi {
     send(args: ChatSendArgs): Promise<ChatSendResult>;
     stop(runId: string): Promise<void>;
     onEvent(handler: (event: ChatEvent) => void): Unsubscribe;
+    /** 任何一個視窗送出提問後（包含自己）；另一個視窗靠這個顯示提問氣泡和排隊中的提問 */
+    onSent(handler: (sent: ChatSent) => void): Unsubscribe;
     /** 回覆「需要確認」（04 §5）：允許 / 一律允許（只在這個對話）/ 拒絕 */
     respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny'): Promise<void>;
   };
@@ -241,6 +251,7 @@ export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
 export const CHANNELS = {
   invoke: 'app:invoke',
   chatEvent: 'chat:event',
+  chatSent: 'chat:sent',
   agentStatus: 'app:agentStatus',
   currentThread: 'threads:currentChanged',
   mcpStatus: 'mcp:statusChanged',

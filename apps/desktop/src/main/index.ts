@@ -404,6 +404,7 @@ app.whenReady().then(async () => {
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
     openExternal: (url) => shell.openExternal(url),
+    onChatSent: (s) => broadcast(CHANNELS.chatSent, s),
     tasks,
     onTasksChanged,
     applyLaunchAtLogin: (on) => {

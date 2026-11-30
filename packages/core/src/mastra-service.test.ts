@@ -225,6 +225,19 @@ describe('MastraService（假 LLM 伺服器）', () => {
     const r = await send('這是第一則提問', { llm: cfg({ model: 'err-500' }) });
     expect((await svc.listThreads('me')).find((t) => t.id === r.threadId)?.title).toBe('這是第一則提問');
   }, 30_000);
+
+  it('模型產生的標題太長（把回答當標題）：改用第一則提問；自己改的名稱再長也照用（2026-11-30）', async () => {
+    const { send } = makeQueue();
+    const r = await send('幫我整理報價單');
+    const mem = (svc as unknown as { memory: { getThreadById(a: object): Promise<{ metadata?: object } | null>; updateThread(a: object): Promise<unknown> } }).memory;
+    const meta = (await mem.getThreadById({ threadId: r.threadId }))?.metadata ?? {};
+    const long = '我會透過 Wiki 進行精準檢索。您可以嘗試以下指令：直接問問題、搜尋特定主題';
+    await mem.updateThread({ id: r.threadId, title: long, metadata: meta });
+    const title = async () => (await svc.listThreads('me')).find((t) => t.id === r.threadId)?.title;
+    expect(await title()).toBe('幫我整理報價單');
+    await svc.renameThread(r.threadId, 'me', long);
+    expect(await title()).toBe(long);
+  }, 30_000);
 }, 60_000);
 
 describe('測試連線用哪個模型', () => {

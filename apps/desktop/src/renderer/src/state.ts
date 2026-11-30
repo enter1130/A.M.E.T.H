@@ -19,6 +19,7 @@ import {
   type ThreadSummary,
 } from '@projecta/shared';
 import { setMcpServers } from './components/toolText';
+import { withSent } from './runs';
 
 export const api = getApi();
 
@@ -176,6 +177,8 @@ export function useAppState() {
       void loadThreads();
     });
     const offEvent = api.chat.onEvent((e) => onEvent(e));
+    // 另一個視窗送出的提問（主視窗 ↔ 懸浮球小面板）：馬上畫出提問氣泡，排隊中的也看得到
+    const offSent = api.chat.onSent((s) => setRuns((rs) => withSent(rs, s, Date.now())));
     // 伺服器狀態改變（連線中 → 已連線／錯誤）：重讀清單（工具數量、前綴）
     const offMcp = api.mcp.onStatusChanged(() => void loadMcp());
     // 換個人檔案、改名稱或顏色：重讀設定、對話清單、MCP（目前的對話由 onCurrentChanged 換）
@@ -196,6 +199,7 @@ export function useAppState() {
       offStatus();
       offCur();
       offEvent();
+      offSent();
       offMcp();
     };
   }, []);
@@ -392,30 +396,8 @@ export function useAppState() {
       pendingTitles.current[r.threadId] = (text.trim() ? text : att.map((a) => a.name).join('、'))
         .replace(/\s+/g, ' ')
         .slice(0, 30);
-    // 「開始」事件可能比回覆早到：補上提問文字
-    setRuns((rs) => {
-      const has = rs.some((x) => x.runId === r.runId);
-      const base: LiveRun = {
-        runId: r.runId,
-        threadId: r.threadId,
-        userText: text,
-        ...(att.length ? { attachments: att } : {}),
-        sentAt,
-        queued: false,
-        started: false,
-        answer: '',
-        reasoning: '',
-        parts: [],
-        toolSteps: 0,
-        provider: '',
-        model: '',
-      };
-      return has
-        ? rs.map((x) =>
-            x.runId === r.runId ? { ...x, userText: text, ...(att.length ? { attachments: att } : {}), sentAt } : x,
-          )
-        : [...rs, base];
-    });
+    // 「開始」事件可能比回覆早到：補上提問文字（Main 也會用 chat.onSent 通知，收到幾次都一樣）
+    setRuns((rs) => withSent(rs, { runId: r.runId, threadId: r.threadId, text, attachments: att }, sentAt));
     if (!threadId) {
       setCurrent(r.threadId);
       currentRef.current = r.threadId;

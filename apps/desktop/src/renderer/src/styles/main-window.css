@@ -95,6 +95,11 @@
 }
 .chead b {
   margin-left: 4px;
+  /* 標題只顯示一行，超過用「…」（跟小面板一樣，2026-11-30） */
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .chead .prof {
   margin-right: 2px;

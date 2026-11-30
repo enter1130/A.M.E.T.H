@@ -9,6 +9,7 @@ import {
   type NavigateTo,
   type AppApi,
   type ChatEvent,
+  type ChatSent,
   type McpStatus,
   type RendererFunction,
 } from '@projecta/shared';
@@ -38,6 +39,7 @@ const api: AppApi = {
     send: (args) => invoke('chat.send', args),
     stop: (runId) => invoke('chat.stop', { runId }),
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
+    onSent: (handler) => subscribe<ChatSent>(CHANNELS.chatSent, handler),
     respondApproval: (toolCallId, decision) => invoke('chat.respondApproval', { toolCallId, decision }),
   },
   mcp: {

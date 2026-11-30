@@ -13,7 +13,7 @@ import type {
   Appearance,
   ProfileInput,
 } from '@projecta/shared';
-import { webLink } from '@projecta/shared';
+import { isExecutable, localPath, webLink } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
@@ -200,6 +200,22 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (err) throw new UserError('沒有程式可以開啟這個檔案');
     },
     'app.showInFolder': async (p) => d.showInFolder(await allowedFile(p)),
+    // 回答裡的本機檔案連結（08 §1，2026-11-30）：授權資料夾或附件裡、不是執行檔 → 用預設程式開；其他的 → 在資料夾中顯示（不執行）；不記路徑
+    'app.openLocalLink': async (href) => {
+      const p = localPath(href);
+      if (!p) throw new UserError('這個連結不能打開');
+      if (!fs.existsSync(p)) throw new UserError('找不到檔案');
+      if (!isExecutable(p)) {
+        const inside = await allowedFile(p).catch(() => null);
+        if (inside) {
+          const err = await d.openPath(inside);
+          if (err) throw new UserError('沒有程式可以開啟這個檔案');
+          return { action: 'opened' as const };
+        }
+      }
+      d.showInFolder(path.resolve(p));
+      return { action: 'shown' as const };
+    },
     // 回答裡的連結：只開 http/https，不記網址（08 §1、§3）
     'app.openExternal': async (url) => {
       const href = webLink(url);

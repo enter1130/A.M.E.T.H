@@ -20,6 +20,25 @@ export function protectCurrency(md: string): string {
 }
 
 /**
+ * 連結直接寫 Windows 路徑（`[檔名](C:\…\_exports\a.xlsx)`，2026-11-30 rba 的回答）：
+ * Markdown 會把 `\_` 當成跳脫（路徑變成 `_exports`），網址裡的反斜線也會被編碼，連結就壞了。
+ * 顯示前改成 `file:///C:/…`（正斜線、角括號包住，空白也可以）；程式碼區塊和行內程式碼不動
+ */
+export function protectWindowsLinks(md: string): string {
+  return md
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
+    .map((seg, i) =>
+      i % 2 === 1
+        ? seg
+        : seg.replace(
+            /\]\(\s*<?([a-zA-Z]:[\\/][^)>\n]*?)>?\s*\)/g,
+            (_m, p: string) => `](<file:///${p.replace(/%/g, '%25').replace(/#/g, '%23').replace(/\\/g, '/')}>)`,
+          ),
+    )
+    .join('');
+}
+
+/**
  * 回答裡的連結：只有 http/https 可以用預設瀏覽器打開（08 §1、10 §6.3）
  * file:、javascript:、自訂協定一律不開；回傳正規化後的網址，不能開時回傳 null
  */
@@ -31,4 +50,37 @@ export function webLink(href: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * 回答裡的本機檔案連結（2026-11-30）：`file:///C:/…` 或 `C:\…`、`C:/…` → Windows 路徑；不是本機檔案回傳 null。
+ * 點了由 Main 決定：授權資料夾或附件裡的用預設程式開，其他的、執行檔一律「在資料夾中顯示」（08 §1）
+ */
+export function localPath(href: unknown): string | null {
+  if (typeof href !== 'string') return null;
+  const h = href.trim();
+  let p: string;
+  if (/^file:/i.test(h)) {
+    try {
+      p = decodeURIComponent(new URL(h).pathname).replace(/^\/([a-zA-Z]:)/, '$1');
+    } catch {
+      return null;
+    }
+  } else {
+    // Markdown 會把網址裡的反斜線、中文編碼（C:%5C…）：先解回來
+    try {
+      p = decodeURIComponent(h);
+    } catch {
+      p = h;
+    }
+  }
+  if (!/^[a-zA-Z]:[\\/]/.test(p)) return null;
+  return p.replace(/\//g, '\\');
+}
+
+/** 點了會直接執行的檔案：不開，只在資料夾中顯示 */
+const EXECUTABLE =
+  /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|url|reg|hta|cpl|jar|pif|scf|inf|py|pyw|appref-ms)$/i;
+export function isExecutable(p: string): boolean {
+  return EXECUTABLE.test(p.trim());
 }

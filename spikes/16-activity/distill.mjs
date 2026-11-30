@@ -22,13 +22,54 @@ const day = JSON.parse(fs.readFileSync(file, 'utf8'));
 const TOP = 30;
 const MEMORY_MAX = 600;
 
-// ---- 壓小：每個程式的總時間＋前 30 項（分鐘，少於 2 分鐘的不送） ----
+// ---- 壓小：每個程式的總時間＋前 30 項；2 分鐘以下的依程式合併成「其他 N 個視窗」 ----
+// 2026-11-30 真實資料的發現（結果.md）：瀏覽器、VS Code 的標題尾巴讓同一頁拆成好幾項；助理自己的視窗、工具輸出分頁是雜訊
 const min = (s) => Math.round(s / 60);
+const SKIP_APPS = new Set(['electron', 'LockApp', 'SearchHost', 'ShellExperienceHost']); // 助理自己（開發模式叫 electron）、鎖定畫面、系統
+const SKIP_TITLE = [/tool output \(/i, /^$/];
+const clean = (t) =>
+  t
+    .replace(/ 和其他 \d+ 個頁面/, '')
+    .replace(/ - [^-]+ - Microsoft​? Edge$/, '')
+    .replace(/ - (Microsoft Edge|Google Chrome|Visual Studio Code)$/, '')
+    .trim();
+const merged = new Map();
+for (const i of day.items) {
+  if (SKIP_APPS.has(i.app)) continue;
+  const title = clean(i.title);
+  if (SKIP_TITLE.some((r) => r.test(title))) continue;
+  const k = `${i.app}\t${title}`;
+  merged.set(k, (merged.get(k) ?? 0) + i.sec);
+}
+const rows = [...merged].map(([k, sec]) => ({ app: k.split('\t')[0], title: k.split('\t')[1], sec })).sort((a, b) => b.sec - a.sec);
 const apps = new Map();
-for (const i of day.items) apps.set(i.app, (apps.get(i.app) ?? 0) + i.sec);
-const appLines = [...apps].sort((a, b) => b[1] - a[1]).map(([a, s]) => `${a} ${min(s)} 分`);
-const top = day.items.filter((i) => i.sec >= 120).slice(0, TOP).map((i) => `${min(i.sec)} 分｜${i.app}｜${i.title}`);
-const stats = `日期：${day.day}\n各程式：${appLines.join('、')}\n前 ${top.length} 項（分鐘｜程式｜視窗標題）：\n${top.join('\n')}`;
+for (const r of rows) apps.set(r.app, (apps.get(r.app) ?? 0) + r.sec);
+const appLines = [...apps].sort((a, b) => b[1] - a[1]).filter(([, s]) => s >= 60).map(([a, s]) => `${a} ${min(s)} 分`);
+const big = rows.filter((r) => r.sec >= 120).slice(0, TOP);
+// 零碎的：瀏覽器依網站合併（標題最後一段通常是網站名稱，例如「… - Google Gemini」「… | TechNews 科技新報」），其他程式依程式合併
+const BROWSERS = new Set(['msedge', 'chrome', 'firefox']);
+const siteOf = (t) => {
+  const parts = t.split(/ [-|｜] /);
+  return parts.length > 1 ? parts.at(-1).trim() : '';
+};
+const rest = new Map();
+for (const r of rows.filter((x) => !big.includes(x))) {
+  const site = BROWSERS.has(r.app) ? siteOf(r.title) : '';
+  const k = `${r.app}\t${site}`;
+  const v = rest.get(k) ?? { n: 0, sec: 0 };
+  rest.set(k, { n: v.n + 1, sec: v.sec + r.sec });
+}
+const top = [
+  ...big.map((r) => `${min(r.sec)} 分｜${r.app}｜${r.title}`),
+  ...[...rest]
+    .filter(([, v]) => v.sec >= 120)
+    .sort((a, b) => b[1].sec - a[1].sec)
+    .map(([k, v]) => {
+      const [a, site] = k.split('\t');
+      return `${min(v.sec)} 分｜${a}｜${site ? `${site}的其他 ${v.n} 頁` : `其他 ${v.n} 個視窗`}`;
+    }),
+];
+const stats = `日期：${day.day}\n各程式：${appLines.join('、')}\n主要的視窗（分鐘｜程式｜視窗標題）：\n${top.join('\n')}`;
 
 // 使用者原本的記憶（範例：手動寫的 3 條，合併後不能不見）
 const existing = isSample

@@ -174,6 +174,8 @@ export interface AppApi {
     showInFolder(path: string): Promise<void>;
     /** 回答裡的連結：用預設瀏覽器打開（只接受 http/https，08 §1） */
     openExternal(url: string): Promise<void>;
+    /** 回答裡的本機檔案連結：授權資料夾或附件裡的用預設程式開（opened），其他的、執行檔在資料夾中顯示（shown） */
+    openLocalLink(path: string): Promise<{ action: 'opened' | 'shown' }>;
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
@@ -235,6 +237,7 @@ export const RENDERER_FUNCTIONS = [
   'app.openPath',
   'app.showInFolder',
   'app.openExternal',
+  'app.openLocalLink',
   'app.finishOnboarding',
   'app.setAppearance',
   'app.setMaxSteps',

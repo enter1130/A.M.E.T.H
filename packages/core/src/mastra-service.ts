@@ -84,6 +84,15 @@ const STOPPED_MARK = '（已停止）';
 /** Mastra 按停止時代替工具存的結果開頭（spikes/12） */
 const ABORTED_PREFIX = 'Tool execution was aborted';
 const MODELS_LOOKUP_MS = 5_000;
+/**
+ * 長對話退化的對策（2026-11-30，使用者回報 gemma 在 17 萬字的對話裡一直重複同一句）：都用 Mastra / AI SDK 原生的設定，不動伺服器
+ * - 對話紀錄：Mastra 記憶的 messageHistory（指示＋紀錄＋這次的提問合計），超過就從最舊的開始不帶（紀錄不刪）；原本是預設的「最近 10 則」
+ * - 輸出上限：重複時最多寫到這裡就停，不會一直佔用伺服器
+ * - 重複懲罰：輕微，太高中文和程式碼會變怪
+ */
+export const HISTORY_MAX_TOKENS = 80_000;
+export const OUTPUT_MAX_TOKENS = 16_384;
+export const FREQUENCY_PENALTY = 0.2;
 
 export interface ServiceOptions {
   dataDir: string;
@@ -365,6 +374,7 @@ export class MastraService {
         generateTitle: { emitEvent: true, instructions: TITLE_INSTRUCTIONS },
         // 長期記憶：每個個人檔案（resourceId）一份，所有對話共用；不用範本，就是一段中文條列
         workingMemory: { enabled: true, scope: 'resource', template: '' },
+        messageHistory: { maxTokens: HISTORY_MAX_TOKENS },
       },
     });
     this.debugTools = !!o.debugTools;
@@ -467,6 +477,7 @@ export class MastraService {
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12）
       toolCallConcurrency: 1,
+      modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS, frequencyPenalty: FREQUENCY_PENALTY },
       ...(providerOptions ? { providerOptions } : {}),
     });
     const abortedCalls = new Set<string>();

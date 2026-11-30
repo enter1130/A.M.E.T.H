@@ -220,6 +220,14 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(llm.requests.filter((x) => x.body.stream).at(-1)?.headers['x-team']).toBe('team-42');
   });
 
+  it('每次請求都帶輸出上限和輕微的重複懲罰（長對話退化，2026-11-30）', async () => {
+    const { send } = makeQueue();
+    await send('你好');
+    const body = llm.requests.filter((x) => x.body.stream).at(-1)?.body as Record<string, unknown>;
+    expect(body.max_tokens).toBe(16_384);
+    expect(body.frequency_penalty).toBe(0.2);
+  });
+
   it('第一輪就出錯（沒有標題）：清單暫用第一則提問', async () => {
     const { send } = makeQueue();
     const r = await send('這是第一則提問', { llm: cfg({ model: 'err-500' }) });

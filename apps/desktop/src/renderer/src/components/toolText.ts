@@ -17,6 +17,9 @@ export const TOOL_LABELS: Record<string, string> = {
   listReminders: '查看提醒',
   cancelReminder: '取消提醒',
   ping: '測試工具',
+  // MCP 工具很多時（09 §14）：Mastra 的工具搜尋，模型先搜尋、載入才使用
+  search_tools: '搜尋工具',
+  load_tool: '載入工具',
 };
 /** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
 export const DANGER_TOOLS = ['deleteFiles'];
@@ -78,6 +81,12 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
       return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';
     case 'listReminders':
       return Array.isArray(r.reminders) ? `${r.reminders.length} 個等待中` : '';
+    case 'search_tools':
+      return `「${String(a.query ?? '')}」${Array.isArray(r.results) ? ` · 找到 ${r.results.length} 個` : ''}`;
+    case 'load_tool': {
+      const names = (Array.isArray(a.toolNames) ? a.toolNames : [a.toolName]).filter(Boolean).map(String);
+      return names.map((n) => toolLabel(n) + (toolSource(n) ? `（${toolSource(n)}）` : '')).join('、');
+    }
     default:
       return '';
   }

@@ -3,6 +3,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { Agent, type AgentExecutionOptions } from '@mastra/core/agent';
+import { ToolSearchProcessor } from '@mastra/core/processors';
 import {
   ModelRouterLanguageModel,
   PROVIDER_REGISTRY,
@@ -41,6 +42,8 @@ import { Translator } from './translate.js';
 
 /** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
 export const MEMORY_MAX_CHARS = 20_000;
+/** MCP 工具超過這個數量就改用 Mastra 的工具搜尋（09 §14 決定 ②；之後可以調） */
+export const TOOL_SEARCH_THRESHOLD = 20;
 
 /**
  * 長期記憶（07 §6、09 §7 3b 決定 ①）：儲存和 updateWorkingMemory 工具用 Mastra 的，
@@ -425,10 +428,8 @@ export class MastraService {
       },
     });
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
-    const tools = {
-      ...fileTools,
-      ...taskTools,
-      ...(this.mcp?.toolsFor(
+    const mcpTools =
+      this.mcp?.toolsFor(
         args.mcpServers ?? [],
         {
           signal,
@@ -436,11 +437,22 @@ export class MastraService {
           track,
         },
         args.resourceId,
-      ) ?? {}),
-    };
+      ) ?? {};
+    // MCP 工具很多時（09 §14、spikes/15）：用 Mastra 的工具搜尋，MCP 工具不直接送，模型需要時「搜尋 → 載入 → 使用」；
+    // 內建工具一直看得到。工具少時照舊直接送（不用多兩次往返）
+    const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;
+    const tools = { ...fileTools, ...taskTools, ...(searchMcp ? {} : mcpTools) };
     // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
     const stream = await this.agentFor(llm, tools, startedAt).stream(input as never, {
+      // 載入過的工具從對話紀錄判斷（storage: 'context'）：同一個對話載入過就不用再載，重開 App 後也還在
+      ...(searchMcp
+        ? {
+            inputProcessors: [
+              new ToolSearchProcessor({ tools: mcpTools as never, search: { topK: 5 }, storage: 'context' }),
+            ],
+          }
+        : {}),
       memory: { thread: threadId, resource: args.resourceId },
       instructions: runInstructions(args.nickname, new Date(), llm.vision),
       maxSteps: args.maxSteps,

@@ -5,13 +5,17 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
+import { createTool } from '@mastra/core/tools';
+import { z } from 'zod';
 import { ChatQueue } from './chat-queue.js';
+import type { McpManager } from './mcp.js';
 import {
   buildUserInput,
   MastraService,
   pickTestModel,
   plainText,
   splitAttachments,
+  TOOL_SEARCH_THRESHOLD,
   withoutMath,
 } from './mastra-service.js';
 
@@ -475,5 +479,71 @@ describe('每次呼叫模型的計時（2026-11-30 查「送出到開始思考�
     expect(first.tools as number).toBeGreaterThan(0);
     expect(first.toolChars as number).toBeGreaterThan(first.tools as number);
     expect(first.promptChars as number).toBeGreaterThan(0);
+  });
+});
+
+describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）', () => {
+  const ran: string[] = [];
+  /** 假的 MCP：n 個工具，其中一個是 fake_echo */
+  const fakeMcp = (n: number) =>
+    ({
+      toolsFor: () =>
+        Object.fromEntries(
+          Array.from({ length: n }, (_, i) => {
+            const id = i === 0 ? 'fake_echo' : `fake_tool${i}`;
+            return [
+              id,
+              createTool({
+                id,
+                description: i === 0 ? '回聲：把收到的文字原樣回傳（echo）' : `第 ${i} 個工具`,
+                inputSchema: z.object({ text: z.string().optional() }),
+                execute: async (input: { text?: string }) => (ran.push(id), { echo: input.text }),
+              }),
+            ];
+          }),
+        ),
+    }) as unknown as McpManager;
+  const toolsSent = () =>
+    ((llm.requests.filter((x) => x.body.stream).at(-1)!.body.tools ?? []) as { function: { name: string } }[]).map(
+      (t) => t.function.name,
+    );
+
+  it(`MCP 工具 ${TOOL_SEARCH_THRESHOLD} 個以內：照舊直接送，沒有搜尋工具`, async () => {
+    const old = svc.mcp;
+    svc.mcp = fakeMcp(5);
+    try {
+      await makeQueue().send('工具少', { mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
+      expect(toolsSent()).toContain('fake_echo');
+      expect(toolsSent()).not.toContain('search_tools');
+    } finally {
+      svc.mcp = old;
+    }
+  });
+
+  it('超過：MCP 工具不直接送、內建的照送；搜尋 → 載入 → 使用；同一個對話之後還是載入的（context）', async () => {
+    const old = svc.mcp;
+    svc.mcp = fakeMcp(TOOL_SEARCH_THRESHOLD + 5);
+    ran.length = 0;
+    try {
+      const { send } = makeQueue();
+      const over = { mcpServers: ['x'] } as Partial<AgentChatSendArgs>;
+      const r1 = await send('一般問題', over);
+      expect(toolsSent()).toEqual(expect.arrayContaining(['search_tools', 'load_tool', 'getAuthorizedFolders']));
+      expect(toolsSent().some((n) => n.startsWith('fake_'))).toBe(false);
+      const script = `TOOLCALLS ${JSON.stringify([
+        { name: 'search_tools', args: { query: 'echo 回聲' } },
+        { name: 'load_tool', args: { toolName: 'fake_echo' } },
+        { name: 'fake_echo', args: { text: '你好' } },
+      ])}`;
+      const r2 = await send(script, { ...over, threadId: r1.threadId });
+      expect(ran).toEqual(['fake_echo']);
+      expect(r2.ev.some((e) => e.type === 'toolResult' && JSON.stringify(e.result).includes('你好'))).toBe(true);
+      // 同一個對話再問：載入過的 fake_echo 直接送（從對話紀錄判斷）
+      await send('再問一次', { ...over, threadId: r1.threadId });
+      expect(toolsSent()).toContain('fake_echo');
+      expect(toolsSent().filter((n) => n.startsWith('fake_'))).toEqual(['fake_echo']);
+    } finally {
+      svc.mcp = old;
+    }
   });
 });

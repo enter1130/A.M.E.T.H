@@ -128,7 +128,7 @@ export interface AppApi {
     /** 點了正在跳的球（提醒到點）：停下來，切到那個提醒的對話 */
     alertClicked(): Promise<void>;
     /** 頁面開好時問一次目前的狀態（Main 在頁面還沒訂閱前送的事件會漏掉） */
-    getState(): Promise<{ peek: 'left' | 'right' | null; alert: boolean }>;
+    getState(): Promise<{ peek: 'left' | 'right' | null; alert: boolean; at: { x: number; y: number } }>;
     /** 小面板展開 / 收起：Main 放大或縮回視窗（球在螢幕上的位置不動）；回傳面板是不是往下展開（球在上半部） */
     setPanel(open: boolean): Promise<{ up: boolean; left: boolean }>;
     /** 隱藏動畫播完：Main 才把視窗藏起來 */
@@ -137,6 +137,10 @@ export interface AppApi {
     onPeek(handler: (side: 'left' | 'right' | null) => void): Unsubscribe;
     onAlert(handler: (on: boolean) => void): Unsubscribe;
     onShow(handler: (show: { visible: boolean; from: 'left' | 'right' }) => void): Unsubscribe;
+    /** 球在視窗裡的位置（視窗一定放在螢幕裡，球不一定在正中間，2026-11-30） */
+    onAt(handler: (at: { x: number; y: number; ack?: boolean }) => void): Unsubscribe;
+    /** 收到 ack 的位置、球已經畫好：Main 把暫時透明的視窗顯示回來（放開球後收回工作區時不閃） */
+    atApplied(): Promise<void>;
   };
   /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；只能在對話中建立 */
   tasks: {
@@ -243,6 +247,7 @@ export const RENDERER_FUNCTIONS = [
   'ball.alertClicked',
   'ball.hidden',
   'ball.getState',
+  'ball.atApplied',
   'ball.setPanel',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
@@ -260,6 +265,7 @@ export const CHANNELS = {
   tasksChanged: 'tasks:changed',
   navigate: 'app:navigate',
   ballPeek: 'ball:peek',
+  ballAt: 'ball:at',
   ballAlert: 'ball:alert',
   ballShow: 'ball:show',
 } as const;

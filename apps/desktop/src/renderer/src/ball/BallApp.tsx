@@ -9,9 +9,8 @@ import { STATES, type BallState } from './fx';
 import { AgentMood, ONCE } from './mood';
 
 const api = getApi();
-/** 球的中心在視窗裡的位置（視窗固定 900×900、球在正中間，Main 的 ball-geometry.ts BALL_X / BALL_Y） */
-const BX = 450,
-  BY = 450;
+/** 球的中心在視窗裡的位置：Main 算好送來（ball-geometry.ts layoutFor；視窗一定放在螢幕裡，球不一定在正中間）；還沒收到前先當正中間 */
+const START = { x: 450, y: 450 };
 /** 吸入檔案：播到張嘴吸氣那一刻（3.4 秒的 62%）停住 */
 const INHALE_HOLD_MS = 2_100;
 const INHALE_MS = 3_400;
@@ -35,9 +34,10 @@ export function BallApp() {
   const [land, setLand] = useState(false);
   // 一開始就是「出現」：視窗還藏著時看不到；Main 在頁面載入好之前送的「出現」可能收不到（n：每次重新播）
   // 出現的動畫播完要拿掉（不然球換狀態重畫時又滾一次，使用者錄到的「左右橫移」，2026-11-27）
+  const showSeq = useRef(0);
   const [show, setShow] = useState<{ cls: 'appear' | 'vanish' | 'gone' | ''; from: 'left' | 'right'; n: number }>({
     cls: 'appear',
-    from: window.screenX + BX < screen.availWidth / 2 ? 'left' : 'right',
+    from: window.screenX + START.x < screen.availWidth / 2 ? 'left' : 'right',
     n: 0,
   });
   const [menu, setMenu] = useState<{ down: boolean; left: boolean } | null>(null);
@@ -63,8 +63,15 @@ export function BallApp() {
   const dropping = useRef(false);
 
   // ---- 球在視窗裡的位置、點不點得到（球 60px，多 2px 比較好點） ----
-  const center = () => ({ x: BX, y: BY });
-  const onBall = (x: number, y: number) => Math.hypot(x - BX, y - BY) <= 32;
+  // 球的位置：畫面用 state；判斷游標在不在球上用 ref（滑鼠事件是先註冊好的，讀 state 會拿到舊的位置，2026-11-30 點不到球）
+  const [at, setAtState] = useState(START);
+  const atRef = useRef(START);
+  const setAt = (p: { x: number; y: number }) => {
+    atRef.current = p;
+    setAtState(p);
+  };
+  const center = () => atRef.current;
+  const onBall = (x: number, y: number) => Math.hypot(x - atRef.current.x, y - atRef.current.y) <= 32;
 
   const squash = () => {
     setSq(true);
@@ -140,21 +147,31 @@ export function BallApp() {
       }
     });
     const offAlert = api.ball.onAlert(setAlerting);
+    // 放開球後 Main 先把視窗設成透明再搬：球畫到新位置後（下一格畫面）才請 Main 顯示回來，不會閃
+    const offAt = api.ball.onAt(({ x, y, ack }) => {
+      setAt({ x, y });
+      if (ack) requestAnimationFrame(() => requestAnimationFrame(() => void api.ball.atApplied()));
+    });
     // 訂閱之前 Main 送的會漏掉：問一次目前的狀態
     api.ball.getState().then(
       (st) => {
         setPeek(st.peek);
         setAlerting(st.alert);
+        setAt(st.at);
       },
       () => {},
     );
     const offShow = api.ball.onShow(({ visible, from }) => {
+      // 第幾次出現 / 隱藏：隱藏動畫播完前又被叫出來（例如截圖、全螢幕很快結束），舊的「設成已消失」就不能再做
+      // （2026-11-30 使用者截圖後球消失：視窗還在，球停在已消失）
+      const seq = ++showSeq.current;
       setShow((p) => ({ cls: visible ? 'appear' : 'vanish', from, n: p.n + 1 }));
       if (visible) {
         setTimeout(() => setShow((p) => (p.cls === 'appear' ? { ...p, cls: '' } : p)), 1_300);
       }
       if (!visible)
         setTimeout(() => {
+          if (showSeq.current !== seq) return;
           setShow((p) => ({ cls: 'gone', from, n: p.n }));
           void api.ball.hidden();
         }, 1_300);
@@ -165,6 +182,7 @@ export function BallApp() {
       offPeek();
       offAlert();
       offShow();
+      offAt();
     };
   }, []);
 
@@ -400,7 +418,7 @@ export function BallApp() {
   return (
     <div
       className={wrap}
-      style={{ width: '100%', height: '100%' }}
+      style={{ width: '100%', height: '100%', ['--bx' as string]: `${at.x}px`, ['--by' as string]: `${at.y}px` }}
       data-state={state}
       onContextMenu={(e) => {
         e.preventDefault();

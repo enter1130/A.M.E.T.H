@@ -7,7 +7,18 @@
 import { BrowserWindow, screen } from 'electron';
 import { CHANNELS } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
-import { homeCenter, inUpperHalf, peekTarget, rollSide, windowFor, type Display, type Point } from './ball-geometry.js';
+import {
+  homeCenter,
+  dragLayout,
+  inUpperHalf,
+  keepOnScreen,
+  layoutFor,
+  peekTarget,
+  rollSide,
+  type BallLayout,
+  type Display,
+  type Point,
+} from './ball-geometry.js';
 import type { ConfigStore } from './store/config.js';
 
 const SLIDE_MS = 420;
@@ -90,8 +101,9 @@ export class Ball {
   /** 建立視窗（App 啟動、從系統匣顯示時）；載入好就播「出現」 */
   create(): void {
     if (this.win && !this.win.isDestroyed()) return;
+    this.layout = layoutFor(this.at, displays());
     const win = new BrowserWindow({
-      ...windowFor(this.at),
+      ...this.layout.win,
       transparent: true,
       frame: false,
       resizable: false,
@@ -130,9 +142,20 @@ export class Ball {
   /** 小面板開著（up：球在螢幕上半部，面板往下展開） */
   private panel: { up: boolean; left: boolean } | null = null;
 
+  /** 視窗放在哪裡、球在視窗裡的哪裡（ball-geometry.ts layoutFor） */
+  private layout: BallLayout | null = null;
+
+  /** 球移到 c：視窗有變才移（碰到螢幕邊就不動，改成球在視窗裡移）；球在視窗裡的位置有變才告訴畫面 */
   private place(c: Point): void {
     this.at = c;
-    if (this.win && !this.win.isDestroyed()) this.win.setBounds(windowFor(c));
+    if (!this.win || this.win.isDestroyed()) return;
+    const prev = this.layout;
+    const next = layoutFor(c, displays());
+    this.layout = next;
+    const w = next.win;
+    if (!prev || prev.win.x !== w.x || prev.win.y !== w.y || prev.win.width !== w.width || prev.win.height !== w.height)
+      this.win.setBounds(w);
+    if (!prev || prev.ball.x !== next.ball.x || prev.ball.y !== next.ball.y) this.send(CHANNELS.ballAt, next.ball);
   }
 
   /** 平滑移動（偷看、回原位） */
@@ -258,13 +281,54 @@ export class Ball {
     const from = { ...(this.drag?.from ?? this.at) };
     const dx = cur.x - this.at.x;
     const dy = cur.y - this.at.y;
+    // 拖曳中換成只包住球的小視窗（ball-geometry.ts dragLayout）：跨螢幕不偏離游標、偷看中拖也不會被裁掉；換的時候先透明，不會閃
+    this.moveHidden(dragLayout(this.at));
     const timer = setInterval(() => {
       // 用這一次自己的距離，不讀 this.drag（拖曳結束後是 null）
       if (this.drag?.timer !== timer) return clearInterval(timer);
       const p = screen.getCursorScreenPoint();
-      this.place({ x: p.x - dx, y: p.y - dy });
+      // 球整顆留在工作區裡，拖不出螢幕（2026-11-30）
+      this.dragTo(keepOnScreen({ x: p.x - dx, y: p.y - dy }, displays()));
     }, 16);
     this.drag = { dx, dy, from, timer };
+  }
+
+  /**
+   * 拖曳中：球在視窗裡的位置不變，只搬視窗（視窗可以暫時伸出螢幕，球不會）。
+   * 拖曳中如果也改球在視窗裡的位置，換螢幕時視窗先搬、畫面晚一兩格才移球，球會從反方向閃一下（2026-11-30 使用者回報）
+   */
+  private dragTo(c: Point): void {
+    this.at = c;
+    if (!this.win || this.win.isDestroyed()) return;
+    const l = this.layout ?? layoutFor(c, displays());
+    const win = { x: Math.round(c.x - l.ball.x), y: Math.round(c.y - l.ball.y), width: l.win.width, height: l.win.height };
+    this.layout = { win, ball: l.ball };
+    this.win.setBounds(win);
+  }
+
+  /** 放開後換回一般的視窗（放在工作區裡）：先透明，畫面把球移好（ball.atApplied）才顯示，不會閃 */
+  private settle(): void {
+    this.moveHidden(layoutFor(this.at, displays()));
+  }
+
+  /** 視窗和球在視窗裡的位置一起換：先透明，畫面把球畫好（ball.atApplied）才顯示，不會閃 */
+  private moveHidden(next: BallLayout): void {
+    if (!this.win || this.win.isDestroyed()) return;
+    this.win.setOpacity(0);
+    if (this.reveal0) clearTimeout(this.reveal0);
+    // 畫面沒回覆（例如還在載入）也要顯示回來
+    this.reveal0 = setTimeout(() => this.atApplied(), 300);
+    this.layout = next;
+    this.win.setBounds(next.win);
+    this.send(CHANNELS.ballAt, { ...next.ball, ack: true });
+  }
+  private reveal0: ReturnType<typeof setTimeout> | null = null;
+
+  /** 畫面已經把球移到新位置：顯示回來 */
+  atApplied(): void {
+    if (this.reveal0) clearTimeout(this.reveal0);
+    this.reveal0 = null;
+    if (this.win && !this.win.isDestroyed()) this.win.setOpacity(1);
   }
 
   dragEnd(): { moved: boolean } {
@@ -272,6 +336,7 @@ export class Ball {
     clearInterval(this.drag.timer);
     const moved = Math.hypot(this.at.x - this.drag.from.x, this.at.y - this.drag.from.y) > 3;
     this.drag = null;
+    this.settle();
     if (moved) {
       // 放開停在原地（不吸邊），記住；主視窗開著就從新位置再躲到最近的邊（animations.html 偷看的說明）
       this.home = { ...this.at };
@@ -324,8 +389,8 @@ export class Ball {
   }
 
   /** 球的頁面開好時問：偷看哪一邊、是不是在跳 */
-  pageState(): { peek: 'left' | 'right' | null; alert: boolean } {
-    return { peek: this.peeking, alert: this.alertTimer !== null };
+  pageState(): { peek: 'left' | 'right' | null; alert: boolean; at: Point } {
+    return { peek: this.peeking, alert: this.alertTimer !== null, at: (this.layout ?? layoutFor(this.at, displays())).ball };
   }
 
   /** 自動測試用：現在的位置、是否偷看 */

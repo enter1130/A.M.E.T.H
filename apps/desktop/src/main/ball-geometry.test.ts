@@ -5,9 +5,9 @@ import {
   homeCenter,
   peekTarget,
   rollSide,
-  windowFor,
-  BALL_X,
-  BALL_Y,
+  dragLayout,
+  keepOnScreen,
+  layoutFor,
   WIN_W,
   WIN_H,
   type Display,
@@ -25,6 +25,26 @@ describe('懸浮球的位置', () => {
     expect(defaultCenter(main)).toEqual({ x: 1536 - 24 - 30, y: 912 - 24 - 30 });
   });
 
+  it('拖曳：球整顆留在工作區裡，拖不出螢幕；拖進旁邊的螢幕就換那個螢幕（2026-11-30）', () => {
+    expect(keepOnScreen({ x: 1530, y: 500 }, [main])).toEqual({ x: 1536 - 30, y: 500 });
+    expect(keepOnScreen({ x: 5, y: 940 }, [main])).toEqual({ x: 30, y: 912 - 30 });
+    expect(keepOnScreen({ x: 700, y: 400 }, [main])).toEqual({ x: 700, y: 400 });
+    const right = d(2, 1536, 0);
+    expect(keepOnScreen({ x: 1540, y: 400 }, [main, right])).toEqual({ x: 1536 + 30, y: 400 });
+  });
+
+  it('拖曳中是只包住球的小視窗，球在正中間；球在螢幕上的位置不變（偷看中拖也不會被裁掉）', () => {
+    const p = peekTarget({ x: 1400, y: 500 }, [main]);
+    const dl = dragLayout(p.center);
+    expect(dl.win.width).toBe(200);
+    expect(dl.ball).toEqual({ x: 100, y: 100 });
+    expect(dl.win.x + dl.ball.x).toBe(Math.round(p.center.x));
+  });
+
+  it('以前存的位置有一部分在螢幕外：啟動時拉回工作區裡', () => {
+    expect(homeCenter({ x: 1530, y: 300 }, [main], main)).toEqual({ x: 1506, y: 300 });
+  });
+
   it('記住的位置還在螢幕上就用；那個螢幕拔掉了就回到右下角', () => {
     const other = d(2, 1536, 0);
     expect(homeCenter({ x: 2000, y: 300 }, [main, other], main)).toEqual({ x: 2000, y: 300 });
@@ -32,8 +52,45 @@ describe('懸浮球的位置', () => {
     expect(homeCenter(undefined, [main], main)).toEqual(defaultCenter(main));
   });
 
-  it('視窗：大小固定（展開小面板也不改），球在固定的位置', () => {
-    expect(windowFor({ x: 500, y: 400 })).toEqual({ x: 500 - BALL_X, y: 400 - BALL_Y, width: WIN_W, height: WIN_H });
+  it('視窗：螢幕夠大、球在中間時，900×900、球在正中間', () => {
+    const big = d(9, 0, 0, 2560, 1440);
+    expect(layoutFor({ x: 1200, y: 700 }, [big])).toEqual({
+      win: { x: 1200 - 450, y: 700 - 450, width: WIN_W, height: WIN_H },
+      ball: { x: 450, y: 450 },
+    });
+  });
+
+  it('視窗一定整個在球所在螢幕的工作區裡：球在右下角時視窗貼齊工作區邊，球偏右下（2026-11-30 面板跟球分開）', () => {
+    const c = defaultCenter(main);
+    const l = layoutFor(c, [main]);
+    expect(l.win).toEqual({ x: 1536 - 900, y: 912 - 900, width: 900, height: 900 });
+    expect(l.ball).toEqual({ x: c.x - (1536 - 900), y: c.y - (912 - 900) });
+  });
+
+  it('螢幕比 900 小（1920×1200 縮放 150% = 1280×800，工作區 752 高）：視窗縮成工作區大小，不伸出去', () => {
+    const small = d(3, 0, 0, 1280, 800);
+    const c = { x: 1280 - 54, y: 800 - 48 - 54 };
+    const l = layoutFor(c, [small]);
+    expect(l.win).toEqual({ x: 1280 - 900, y: 0, width: 900, height: 752 });
+    expect(l.ball).toEqual({ x: c.x - (1280 - 900), y: c.y });
+    // 面板往上展開要的空間（球心以上約 482px）放得下
+    expect(l.ball.y).toBeGreaterThan(482);
+  });
+
+  it('上下排列的兩個螢幕：球在下面那個螢幕的上緣，視窗不會跨到上面的螢幕', () => {
+    const below = d(2, 0, 960, 1536, 960);
+    const l = layoutFor({ x: 800, y: 1000 }, [main, below]);
+    expect(l.win.y).toBe(960);
+    expect(l.win.y + l.win.height).toBeLessThanOrEqual(960 + 912);
+    expect(l.ball.y).toBe(40);
+  });
+
+  it('偷看（球心在螢幕外一點點）：視窗貼齊螢幕邊，球畫在視窗邊上', () => {
+    const p = peekTarget({ x: 1400, y: 500 }, [main]);
+    const l = layoutFor(p.center, [main]);
+    expect(l.win.x + l.win.width).toBe(1536);
+    expect(l.ball.x).toBe(Math.round(p.center.x) - l.win.x);
+    expect(l.ball.x).toBeGreaterThan(l.win.width - 30);
   });
 });
 

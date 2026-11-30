@@ -72,6 +72,8 @@ const api: AppApi = {
     onPeek: (handler) => subscribe<'left' | 'right' | null>(CHANNELS.ballPeek, handler),
     onAlert: (handler) => subscribe<boolean>(CHANNELS.ballAlert, handler),
     onShow: (handler) => subscribe<{ visible: boolean; from: 'left' | 'right' }>(CHANNELS.ballShow, handler),
+    onAt: (handler) => subscribe<{ x: number; y: number; ack?: boolean }>(CHANNELS.ballAt, handler),
+    atApplied: () => invoke('ball.atApplied'),
   },
   tasks: {
     list: () => invoke('tasks.list'),

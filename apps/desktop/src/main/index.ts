@@ -188,7 +188,8 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'ball.alertClicked': () => ball?.alertClicked(),
   'ball.hidden': () => ball?.hiddenDone(),
   'ball.setPanel': (open) => ball?.setPanel(open === true) ?? { up: false, left: false },
-  'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false },
+  'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false, at: { x: 450, y: 450 } },
+  'ball.atApplied': () => ball?.atApplied(),
 };
 
 // ---- 主視窗：按 ✕ 只是隱藏，App 留在系統匣繼續計時（07 §5.7） ----

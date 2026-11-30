@@ -1,6 +1,6 @@
 // 價格的 $ 不能被當成公式（10 §6.3，2026-11-26 使用者要求測價格）
 import { describe, expect, it } from 'vitest';
-import { protectCurrency } from './markdown.js';
+import { protectCurrency, webLink } from './markdown.js';
 
 describe('protectCurrency', () => {
   it('價格的 $ 跳脫', () => {
@@ -31,5 +31,16 @@ describe('protectCurrency', () => {
     expect(protectCurrency('價格 NT$ 1,000，下一步 $\\rightarrow$ 結帳，運費 $60')).toBe(
       '價格 NT\\$ 1,000，下一步 $\\rightarrow$ 結帳，運費 \\$60',
     );
+  });
+});
+
+describe('webLink', () => {
+  it('只接受 http/https', () => {
+    expect(webLink('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
+    expect(webLink(' http://example.com ')).toBe('http://example.com/');
+  });
+  it('其他協定、相對路徑、不是字串都不開', () => {
+    for (const bad of ['javascript:alert(1)', 'file:///C:/Windows/win.ini', 'vscode://x', 'ms-settings:', '/relative', '#top', '', undefined, 42])
+      expect(webLink(bad)).toBeNull();
   });
 });

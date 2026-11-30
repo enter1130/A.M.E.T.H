@@ -18,3 +18,17 @@ export function protectCurrency(md: string): string {
     )
     .join('');
 }
+
+/**
+ * 回答裡的連結：只有 http/https 可以用預設瀏覽器打開（08 §1、10 §6.3）
+ * file:、javascript:、自訂協定一律不開；回傳正規化後的網址，不能開時回傳 null
+ */
+export function webLink(href: unknown): string | null {
+  if (typeof href !== 'string') return null;
+  try {
+    const u = new URL(href.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}

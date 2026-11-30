@@ -158,6 +158,8 @@ export interface AppApi {
     /** 檔案標籤：用系統預設程式開啟、在資料夾中顯示（只接受白名單內的路徑，03 §2.3） */
     openPath(path: string): Promise<void>;
     showInFolder(path: string): Promise<void>;
+    /** 回答裡的連結：用預設瀏覽器打開（只接受 http/https，08 §1） */
+    openExternal(url: string): Promise<void>;
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
@@ -218,6 +220,7 @@ export const RENDERER_FUNCTIONS = [
   'app.getSettings',
   'app.openPath',
   'app.showInFolder',
+  'app.openExternal',
   'app.finishOnboarding',
   'app.setAppearance',
   'app.setMaxSteps',

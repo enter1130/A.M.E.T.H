@@ -12,6 +12,7 @@ import type {
   Appearance,
   ProfileInput,
 } from '@projecta/shared';
+import { webLink } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
@@ -57,6 +58,7 @@ export interface HandlerDeps {
   /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
+  openExternal: (url: string) => Promise<void>;
   /** MCP 伺服器設定（07 §7） */
   mcp: McpStore;
   /** Agent 最後回報的伺服器狀態 */
@@ -199,6 +201,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (err) throw new UserError('沒有程式可以開啟這個檔案');
     },
     'app.showInFolder': async (p) => d.showInFolder(await allowedFile(p)),
+    // 回答裡的連結：只開 http/https，不記網址（08 §1、§3）
+    'app.openExternal': async (url) => {
+      const href = webLink(url);
+      if (!href) throw new UserError('這個連結不能打開');
+      await d.openExternal(href);
+    },
 
     // ---- 對話紀錄 ----
     'threads.list': () => host.request('threads.list', { resourceId: resourceId() }),

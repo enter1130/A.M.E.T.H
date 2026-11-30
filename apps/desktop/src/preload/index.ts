@@ -122,6 +122,7 @@ const api: AppApi = {
     getSettings: () => invoke('app.getSettings'),
     openPath: (p) => invoke('app.openPath', p),
     showInFolder: (p) => invoke('app.showInFolder', p),
+    openExternal: (url) => invoke('app.openExternal', url),
     finishOnboarding: () => invoke('app.finishOnboarding'),
     setAppearance: (appearance) => invoke('app.setAppearance', appearance),
     onAppearanceChanged: (handler) => subscribe<Appearance>(CHANNELS.appearance, handler),

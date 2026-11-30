@@ -403,6 +403,7 @@ app.whenReady().then(async () => {
     allowFolderArg: DEV || SELFTEST,
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
+    openExternal: (url) => shell.openExternal(url),
     tasks,
     onTasksChanged,
     applyLaunchAtLogin: (on) => {

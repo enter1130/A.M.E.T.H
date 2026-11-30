@@ -1,6 +1,7 @@
 // 工具步驟（10 §2、§6.3、UI-02）：一行灰色小字「執行了 N 個步驟 · X 秒 ›」，展開是時間軸
 // 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
 import { useEffect, useState } from 'react';
+import type { RemoteTaskStatus } from '@projecta/shared';
 import { IcChev } from './icons';
 import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
@@ -12,6 +13,24 @@ export interface StepView {
   sec?: number;
   result?: unknown;
   approval?: { reason: string; decided?: 'allow' | 'allowAlways' | 'deny' };
+  /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間 */
+  remote?: { status: RemoteTaskStatus; since: number };
+}
+
+/** 經過時間：「45 秒」「3 分 12 秒」 */
+const elapsed = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+};
+
+/** 遠端工作進行中：一行小字，經過時間每秒更新（工作狀態只在改變時送，時間要自己算，spikes/17） */
+function RemoteLine({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <div className="note">遠端工作進行中 · {elapsed(now - since)}</div>;
 }
 
 const ln = (color: string, inner: React.ReactNode) => (
@@ -92,6 +111,7 @@ function Step({
           {res.cut && <span className="cut">{res.cut}</span>}
         </div>
       )}
+      {s.state === 'run' && s.remote?.status === 'working' && <RemoteLine since={s.remote.since} />}
       {s.state === 'bad' && !decided && <div className="note">已交給助理處理</div>}
       {/* 回覆後：一行結果小字（10 §2） */}
       {decided === 'deny' && <span className="result no">你拒絕了這個操作</span>}

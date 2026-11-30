@@ -151,3 +151,36 @@ describe('錯誤分類和遮掉 Key', () => {
     );
   });
 });
+
+describe('MCP 遠端工作（Tasks，09 §15）', () => {
+  it('Mastra 的 tool-output（mcp-task）→ 工具進度事件；其他的 tool-output 不送', () => {
+    const t = new Translator();
+    const ev = [
+      {
+        type: 'tool-output',
+        payload: {
+          toolCallId: 'c1',
+          output: {
+            type: 'mcp-task',
+            status: 'working',
+            createdAt: '2026-11-30T05:00:00Z',
+            taskId: 'x',
+            serverName: 'rba',
+          },
+        },
+      },
+      { type: 'tool-output', payload: { toolCallId: 'c1', output: { type: 'something-else' } } },
+      {
+        type: 'tool-output',
+        payload: {
+          toolCallId: 'c1',
+          output: { type: 'mcp-task', status: 'completed', createdAt: '2026-11-30T05:00:00Z' },
+        },
+      },
+    ].flatMap((c) => t.push(c));
+    expect(ev).toEqual([
+      { type: 'toolProgress', toolCallId: 'c1', status: 'working', since: '2026-11-30T05:00:00Z' },
+      { type: 'toolProgress', toolCallId: 'c1', status: 'completed', since: '2026-11-30T05:00:00Z' },
+    ]);
+  });
+});

@@ -130,6 +130,12 @@ const connKey = (c: McpServerConfig) =>
   ]);
 const connIdOf = (serverId: string, profileId?: string) => (profileId ? `${serverId}|${profileId}` : serverId);
 const CONNECT_TIMEOUT_MS = 60_000;
+/**
+ * MCP 遠端工作（Tasks，SEP-2663，09 §15）：伺服器可以把一次工具呼叫變成工作，Mastra 自己查進度、完成才把結果交給模型。
+ * 所有伺服器都宣告支援（不支援的照舊直接回結果）；最多等 30 分鐘，超過就取消遠端工作
+ */
+export const TASK_MAX_WAIT_MS = 30 * 60_000;
+const waitText = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} 分鐘` : `${Math.round(ms / 1000)} 秒`);
 
 /** 登入的帳號：Token 是 JWT 時讀出來顯示（例如 Microsoft 的 upn）；看不出來就不顯示。只是顯示用，不驗證 */
 function accountOf(storage?: AuthStorage): string | undefined {
@@ -154,6 +160,8 @@ export class McpManager {
   constructor(
     private readonly onStatus: (s: McpStatus) => void,
     private readonly auth?: McpAuthBridge,
+    /** 測試用：遠端工作最多等多久（預設 30 分鐘） */
+    private readonly taskMaxWaitMs = TASK_MAX_WAIT_MS,
   ) {}
 
   /** 依 Main 給的清單連線、斷線；連線在背景做，結果用狀態事件通知（Main 的請求不用等） */
@@ -377,12 +385,14 @@ export class McpManager {
             env: cfg.env ?? {},
             stderr: 'pipe' as const,
             logger: () => {},
+            tasks: { maxWaitMs: this.taskMaxWaitMs },
           }
         : {
             url: new URL(String(cfg.url)),
             requestInit: { headers: cfg.headers ?? {} },
             ...(authProvider ? { authProvider } : {}),
             logger: () => {},
+            tasks: { maxWaitMs: this.taskMaxWaitMs },
           };
     const client = new MCPClient({
       id: `projecta-${cid}-${attempt}`,
@@ -430,6 +440,9 @@ export class McpManager {
   /** 錯誤訊息：常見的換成看得懂的話；遮掉這個伺服器的機密（環境變數、HTTP 標頭的值） */
   private clean(c: Conn, e: unknown): string {
     const raw = String((e as Error)?.message ?? e).split('\n')[0] ?? '';
+    // 遠端工作等太久（Mastra：MCP_CLIENT_TOOL_TASK_TIMEOUT「Gave up on MCP task … after …ms」，spikes/17）
+    if ((e as { id?: string })?.id === 'MCP_CLIENT_TOOL_TASK_TIMEOUT' || /Gave up on MCP task/i.test(raw))
+      return `工作超過 ${waitText(this.taskMaxWaitMs)}沒完成，已取消`;
     // 沒填用戶端 ID、伺服器又不支援動態註冊（SDK 的訊息：Incompatible auth server: does not support dynamic client registration）
     if (c.cfg.oauth && /dynamic client registration/i.test(raw))
       return '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID';

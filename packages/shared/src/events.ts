@@ -58,7 +58,7 @@ export interface TokenUsage {
   totalTokens?: number;
 }
 
-/** 11 種事件（04 §5） */
+/** 12 種事件（04 §5；第 12 種 2026-11-30 加） */
 export type ChatEventBody =
   | { type: 'start'; provider: string; model: string } // 1. 開始
   | { type: 'state'; state: AgentState } // 2. 狀態改變
@@ -81,7 +81,11 @@ export type ChatEventBody =
     } // 8. 使用者已回覆
   | { type: 'inputRequired'; toolCallId: string; toolName: string; message: string; fields: unknown } // 9. 需要輸入
   | { type: 'error'; category: ErrorCategory; message: string; retryable: boolean; detail?: string } // 10. 錯誤
-  | { type: 'finish'; reason: FinishReason; usage?: TokenUsage }; // 11. 結束
+  | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
+  | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string }; // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
+
+/** MCP 遠端工作（Tasks，SEP-2663）的狀態 */
+export type RemoteTaskStatus = 'working' | 'input_required' | 'completed' | 'failed' | 'cancelled';
 
 export type ChatEvent = EventBase & ChatEventBody;
 export type ChatEventType = ChatEventBody['type'];

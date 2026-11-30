@@ -1,7 +1,7 @@
 // 事件翻譯（docs/04）：Mastra 的 chunk → 我們自己的事件
 // 開頭（開始、思考中）和結尾（狀態改變、結束）由 ChatQueue 負責；這裡只翻中間的內容，最後回報結束原因
 // chunk 的順序依技術驗證 spikes/10-mastra-chunks/結果.md
-import type { AgentState, ChatEventBody, FinishReason, TokenUsage } from '@projecta/shared';
+import type { AgentState, ChatEventBody, FinishReason, RemoteTaskStatus, TokenUsage } from '@projecta/shared';
 import { classifyError } from './errors.js';
 
 /** 工具結果超過 5,000 字就截斷（04 §7 規則 6） */
@@ -54,6 +54,18 @@ export class Translator {
           args: p.args ?? {},
         });
         break;
+      // MCP 遠端工作（Tasks）的狀態：Mastra 寫進工具的輸出串流（spikes/17）
+      case 'tool-output': {
+        const o = p.output as { type?: string; status?: string; createdAt?: string } | undefined;
+        if (o?.type === 'mcp-task' && o.status)
+          out.push({
+            type: 'toolProgress',
+            toolCallId: String(p.toolCallId),
+            status: o.status as RemoteTaskStatus,
+            ...(o.createdAt ? { since: o.createdAt } : {}),
+          });
+        break;
+      }
       case 'tool-result':
       case 'tool-error': {
         const isError = chunk.type === 'tool-error' || p.isError === true;

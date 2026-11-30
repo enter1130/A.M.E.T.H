@@ -298,6 +298,7 @@ function liveParts(r: LiveRun): ViewPart[] {
         ...(x.to ? { sec: (x.to - x.from) / 1000 } : {}),
         ...(x.result !== undefined ? { result: x.result } : {}),
         ...(x.approval ? { approval: x.approval } : {}),
+        ...(x.remote ? { remote: x.remote } : {}),
       })),
     };
   });

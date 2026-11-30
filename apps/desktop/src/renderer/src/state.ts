@@ -15,6 +15,7 @@ import {
   type Profile,
   type ProfileSummary,
   type ProviderInfo,
+  type RemoteTaskStatus,
   type ThreadMessage,
   type ThreadSummary,
 } from '@projecta/shared';
@@ -35,6 +36,8 @@ export interface LiveStep {
   truncated?: { originalLength: number };
   /** 需要確認：卡片標題；回覆後記下決定 */
   approval?: { reason: string; decided?: 'allow' | 'allowAlways' | 'deny' };
+  /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間（毫秒） */
+  remote?: { status: RemoteTaskStatus; since: number };
 }
 
 /** 回答裡照順序的內容：中間沒有文字、連續的工具合成一組（10 §2） */
@@ -283,6 +286,15 @@ export function useAppState() {
                   : 'ok';
             if (st.approval?.decided === 'deny') st.state = 'bad';
             if (e.truncated) st.truncated = e.truncated;
+          }
+          break;
+        }
+        case 'toolProgress': {
+          // 遠端工作的狀態（只在改變時送）：開始時間用伺服器給的，沒有就用第一次收到的時間
+          const st = step(e.toolCallId);
+          if (st) {
+            const since = e.since ? Date.parse(e.since) : NaN;
+            st.remote = { status: e.status, since: st.remote?.since ?? (Number.isFinite(since) ? since : now) };
           }
           break;
         }

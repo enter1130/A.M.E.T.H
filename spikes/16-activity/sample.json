@@ -1,0 +1,29 @@
+{
+  "day": "2026-11-28",
+  "note": "編出來的一天（技術驗證 16 第 2 段用），不是真實資料",
+  "items": [
+    { "app": "Code", "title": "mastra-service.ts - projectA - Visual Studio Code", "sec": 7420 },
+    { "app": "Code", "title": "mcp.ts - projectA - Visual Studio Code", "sec": 5100 },
+    { "app": "Code", "title": "09-開發階段.md - projectA - Visual Studio Code", "sec": 2380 },
+    { "app": "WindowsTerminal", "title": "npm run dev", "sec": 1910 },
+    { "app": "chrome", "title": "Memory overview | Mastra Docs - Google Chrome", "sec": 1650 },
+    { "app": "chrome", "title": "OAuth 2.0 Dynamic Client Registration - RFC 7591 - Google Chrome", "sec": 980 },
+    { "app": "chrome", "title": "Pull requests · mastra-ai/mastra - Google Chrome", "sec": 720 },
+    { "app": "ms-teams", "title": "資訊室 週會 | Microsoft Teams", "sec": 3600 },
+    { "app": "ms-teams", "title": "陳○華 | Microsoft Teams", "sec": 640 },
+    { "app": "OUTLOOK", "title": "回覆：12 月薪資調整通知 - 郵件 - Outlook", "sec": 300 },
+    { "app": "OUTLOOK", "title": "收件匣 - Outlook", "sec": 1260 },
+    { "app": "EXCEL", "title": "客戶報價_宏○科技_2026Q4.xlsx - Excel", "sec": 1540 },
+    { "app": "EXCEL", "title": "ISMS 資產清冊.xlsx - Excel", "sec": 900 },
+    { "app": "LINE", "title": "王○明", "sec": 420 },
+    { "app": "LINE", "title": "家人群組", "sec": 380 },
+    { "app": "chrome", "title": "YouTube - Lo-fi 讀書音樂 - Google Chrome", "sec": 2100 },
+    { "app": "chrome", "title": "momo購物網 - 機械鍵盤 - Google Chrome", "sec": 510 },
+    { "app": "electron", "title": "projectA", "sec": 1880 },
+    { "app": "explorer", "title": "下載", "sec": 240 },
+    { "app": "Notion", "title": "從電腦桌面端開始吧！", "sec": 600 }
+  ],
+  "blocked": 14,
+  "idleSec": 5400,
+  "samples": 0
+}

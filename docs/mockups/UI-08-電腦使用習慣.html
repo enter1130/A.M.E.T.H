@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：電腦使用習慣</title>
+<style>
+.hbrow .min{color:var(--ink-3);font-variant-numeric:tabular-nums;font-size:12px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--fill);border-radius:999px;padding:3px 10px;font-size:12px}
+.chip.fix{color:var(--ink-3)}
+.chip.add{border:0;color:var(--ink-3);cursor:pointer;height:24px;padding:0 9px;font:12px var(--sans)}.chip.add:hover{background:var(--fill-2);color:var(--ink)}
+.chip.add.on{padding:0 4px 0 10px;box-shadow:0 0 0 2px var(--focus)}.chip.add input{border:0;background:transparent;color:var(--ink);font:12px var(--sans);outline:0;width:110px;height:22px}.chip button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;font-size:13px;padding:0 0 0 2px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#34C759;margin-right:6px;vertical-align:1px}.dot.p{background:#FF9F0A}
+</style>
+<link rel="stylesheet" href="apple.css">
+</head>
+<body>
+<div class="page">
+  <h1>電腦使用習慣 → 長期記憶</h1>
+  <p class="sub">2026-11-30 第二版（<a href="../提案-PC%20使用習慣感知與%20Mastra%20長期記憶管線架構設計.md">提案</a>）。從 UI-07 複製，<b>只改「長期記憶」這一頁</b>：多一個開關「<b>從電腦使用習慣學習</b>」，在哪個個人檔案打開就記到哪裡；電腦只有一份紀錄，<b>一次只有一個個人檔案能開</b>（用右上角切到「私人」試試）。細節放在下一層「電腦使用習慣 ›」。<b>預設關閉</b>；開啟後每 3 秒記下最前面的程式和視窗標題（閒置不算），每天整理一次，用這個個人檔案的模型整理，<b>直接寫進長期記憶</b>，整理完就刪掉當天的紀錄。系統匣選單不變。主視窗外框是舊的，只看設定頁。</p>
+  <div class="bar">
+    <span class="lab">模式</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+  </div>
+
+  <div class="desk">
+    <div class="win" id="win">
+      <div class="top">
+        <span class="ttl">projectA</span><span class="sp"></span>
+        <div class="pull" id="pull">
+          <button id="pbtn" aria-haspopup="menu" aria-label="切換個人檔案"><span class="av" id="pav"></span><span id="pname"></span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button>
+          <div class="menu" id="pmenu" role="menu"></div>
+        </div>
+      </div>
+
+      <div class="body">
+        <aside class="side">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>搜尋對話</div>
+          <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新對話</button>
+          <div id="threads"></div>
+          <button class="foot" id="gear" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
+        </aside>
+        <section class="chat">
+          <div class="chead"><b id="ctitle"></b><span>11/25（二）</span><span class="model" id="model"></span></div>
+          <div class="msgs" id="msgs"></div>
+          <div class="composer">
+            <button class="att" aria-label="附件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
+            <input placeholder="輸入訊息…" aria-label="輸入訊息">
+            <button class="send" aria-label="送出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+          </div>
+        </section>
+      </div>
+
+      <div class="settings">
+        <nav class="scat" id="scat"></nav>
+        <div class="scon" id="scon"></div>
+      </div>
+      <div class="alert-bg" id="pickBg"><div class="picker" role="dialog" aria-labelledby="pickT">
+        <div class="pk-hd"><b id="pickT">選擇資料夾</b><span class="pk-note">模擬系統視窗；正式版用 Windows / macOS 內建的</span></div>
+        <div class="pk-addr"><span>位置</span><input type="text" id="pkPath" placeholder="輸入路徑，或在下面點選"></div>
+        <div class="pk-list" id="pkList"></div>
+        <div class="pk-ft"><button class="btn" id="pkNo">取消</button><button class="btn pri" id="pkYes">選擇資料夾</button></div>
+      </div></div>
+      <div class="alert-bg" id="alertBg"><div class="alert" role="alertdialog" aria-labelledby="alertT"><b id="alertT"></b><p id="alertP"></p><div class="row"><button id="alertNo">取消</button><button class="del" id="alertYes">刪除</button></div></div></div>
+    </div>
+  </div>
+  <p class="fine">強調色只改介面（主要按鈕、選取、提問氣泡）；懸浮球維持白色造型。有白字的填色（按鈕、提問氣泡、選取列、頭像）淺色和深色模式都用較深的色，讓白字看得清楚；文字連結在深色模式用較亮的色。</p>
+</div>
+
+<script>
+const COLORS=[['藍','#0071E3','#0A84FF'],['紫','#8E44C9','#BF5AF2'],['綠','#248A3D','#30D158'],['橘','#C93400','#FF9F0A'],['粉','#C2185B','#FF375F'],['青','#0E7C8F','#40C8E0']];
+const P=[
+  {name:'工作',nick:'王經理',type:'工作',color:0,use:{c:0,m:'claude-sonnet-4-5'},img:true,think:false,
+   threads:[['今天','報價單總金額','總金額是 NT$ 128,400'],['今天','週報草稿','本週完成報價系統上線'],['本週','整理下載資料夾','已依類型分成文件、圖片']],
+   msgs:[['u','幫我整理這個月的報價單'],['a','好的，我先看看「文件／報價」資料夾，找到 6 份報價單。']],
+   mem:'- 部門：業務部\n- 報價幣別：新台幣\n- 週報：每週五 17:00 前交給主管\n- 回答偏好：條列重點\n- 常用工具：Excel、Outlook、Teams\n\n最近在做什麼：\n- 11/28：整理第四季報價、準備展示會\n- 11/29：寫週報、回覆客戶詢價',folders:[{n:'文件',path:'C:\\Users\\me\\Documents'},{n:'下載',path:'C:\\Users\\me\\Downloads'}],mcpOn:['GitHub','Notion','GitHub（遠端）'],rem:[{t:'11/24（一）15:00',c:'回覆客戶的報價問題',from:'報價單總金額',missed:true},{t:'11/26（三）10:00',c:'確認展示會場地',from:'週報草稿'},{t:'11/28（五）17:00',c:'交週報',from:'週報草稿'}]},
+  {name:'私人',nick:'小明',type:'私人',color:2,use:{c:1,m:'gpt-4.1'},img:true,think:false,
+   threads:[['今天','下週末去哪裡','可以考慮陽明山'],['本週','京都三天行程','第一天建議先去清水寺'],['本週','健身菜單','每週三次，每次 40 分鐘']],
+   msgs:[['u','下週末去哪裡走走？'],['a','可以考慮陽明山，下週末天氣晴，早上去人比較少。']],
+   mem:'- 住在：台北\n- 回答偏好：簡短\n- 興趣：爬山、看展',folders:[{n:'圖片',path:'C:\\Users\\me\\Pictures'}],mcpOn:['網頁搜尋','Notion','GitHub（遠端）'],rem:[{t:'11/27（四）20:00',c:'繳電話費',from:'下週末去哪裡'}]},
+];
+const HB={on:false,to:0,sub:false,time:'18:00',paused:false,open:false,last:'昨天 18:00',kw:['Steam','私人信箱'],today:[['EXCEL','第四季報價.xlsx - Excel',86],['OUTLOOK','收件匣 - Outlook',42],['ms-teams','業務部 週會 | Microsoft Teams',38],['chrome','經濟部 展覽資訊 - Google Chrome',25],['LINE','陳○華',9],['explorer','下載',4]]};
+const S={cur:0,dark:false,cat:'profile',appear:'system',steps:20,login:false,logsMsg:false,remGo:'',memEdit:false,memSaved:false,mmode:'json',mjson:'',mparsed:null,mcpEdit:null,mdraft:null,mkeyEdit:false,fErr:'',pvEdit:null,draft:null,keyEdit:false,test:null,madv:false};
+/* 共用的 LLM 提供者（API Key、網址、標頭只設定一次） */
+const CONN=[{n:'Anthropic',pv:'Anthropic',key:1},{n:'OpenAI',pv:'OpenAI',key:1},{n:'本機 Ollama',pv:'Ollama',url:'http://localhost:11434/v1',key:0}];
+const $=id=>document.getElementById(id);
+const ac=p=>COLORS[p.color][S.dark?2:1];
+/* 白字填色一律用較深的色（深色模式也是），文字連結才用亮色 */
+const fc=p=>COLORS[p.color][1];
+const CK='<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+/* 設定分類：單色線條圖示（自繪，不用 SF Symbols） */
+const IC={
+  profile:['<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/>'],
+  model:['<path d="M4 6h16v10H8l-4 4z"/>'],
+  providers:['<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>'],
+  folders:['<path d="M3 7h6l2 2h10v10H3z"/>'],
+  mcp:['<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>'],
+  memory:['<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>'],
+  reminders:['<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+  general:['<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'],
+};
+const CATS=[['profile','個人檔案',false],['model','模型',true],['folders','授權資料夾',true],['mcp','MCP 伺服器',true],['memory','長期記憶',true],['reminders','任務',true],['providers','LLM 提供者',false],['general','一般',false]];
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+IC[k][0]+'</svg>';
+
+function renderMain(){
+  const p=P[S.cur],c=ac(p),r=document.documentElement.style;
+  r.setProperty('--accent',c);r.setProperty('--accent-fill',fc(p));r.setProperty('--accent-hover',fc(p));
+  r.setProperty('--accent-soft','color-mix(in srgb,'+c+' 12%,transparent)');r.setProperty('--focus','color-mix(in srgb,'+c+' 45%,transparent)');
+  $('pav').style.background=fc(p);$('pav').textContent=p.name.slice(0,1);$('pname').textContent=p.name;
+  $('pmenu').innerHTML=P.map((x,i)=>'<div class="mi" data-i="'+i+'">'+CK.replace('class="ck"','class="ck'+(i===S.cur?'':' no')+'"')+'<span class="av" style="background:'+fc(x)+';width:18px;height:18px;font-size:10px">'+x.name.slice(0,1)+'</span>'+x.name+'<small>'+x.type+'</small></div>').join('')+
+    '<div class="msep"></div><div class="mi" data-go="add"><span class="ck no"></span>新增個人檔案…</div><div class="mi" data-go="manage"><span class="ck no"></span>管理個人檔案…</div>';
+  let g='';$('threads').innerHTML=p.threads.map((t,i)=>{const h=t[0]!==g?'<div class="grp">'+t[0]+'</div>':'';g=t[0];return h+'<div class="th'+(i===0?' cur':'')+'"><b>'+t[1]+'</b><small>'+t[2]+'</small></div>'}).join('');
+  $('ctitle').textContent=p.threads[0][1];$('model').textContent=CONN[p.use.c]?p.use.m:'尚未選擇模型';
+  $('msgs').innerHTML=p.msgs.map(m=>'<div class="'+m[0]+'">'+m[1]+'</div>').join('');
+}
+const DESC={profile:'這個個人檔案的名稱、稱呼、類型和強調色。',model:'這個個人檔案對話時用的模型。',providers:'API Key 和連線，所有個人檔案共用。',folders:'助理只能讀寫這裡列出的資料夾，包含子資料夾。',mcp:'外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',memory:'助理在對話中記住的事，這個個人檔案的所有對話共用。',reminders:'時間到會用系統通知你。第一版的任務是提醒：在對話中說「下午 3 點提醒我開會」就能建立。',general:'所有個人檔案共用。'};
+const PV_COMMON=['OpenAI','Anthropic','Google','OpenRouter','Ollama','OpenAI 相容（自訂網址）'];
+const PV_MORE=['DeepSeek','Groq','Mistral','xAI'];
+const MODELS={OpenAI:['gpt-4.1','gpt-4.1-mini','o4-mini'],Anthropic:['claude-sonnet-4-5','claude-opus-4-1','claude-haiku-4-5'],Google:['gemini-2.5-pro','gemini-2.5-flash'],OpenRouter:['openrouter/auto'],Ollama:['llama3.1','qwen2.5'],DeepSeek:['deepseek-chat'],Groq:['llama-3.3-70b'],Mistral:['mistral-large'],xAI:['grok-4']};
+const IMG={'claude-sonnet-4-5':'能','claude-opus-4-1':'能','claude-haiku-4-5':'能','gpt-4.1':'能','gpt-4.1-mini':'能','o4-mini':'能','gemini-2.5-pro':'能','gemini-2.5-flash':'能'};
+const PRICE={'claude-sonnet-4-5':[3,15],'claude-opus-4-1':[15,75],'claude-haiku-4-5':[1,5],'gpt-4.1':[2,8],'gpt-4.1-mini':[0.4,1.6],'o4-mini':[1.1,4.4]};
+const RELEASE={'claude-sonnet-4-5':'2025/09/29','claude-opus-4-1':'2025/08/05','claude-haiku-4-5':'2025/10/15','gpt-4.1':'2025/04/14','gpt-4.1-mini':'2025/04/14','o4-mini':'2025/04/16'};
+const THINK={'claude-sonnet-4-5':1,'claude-opus-4-1':1,'claude-haiku-4-5':1,'o4-mini':1,'gemini-2.5-pro':1,'gemini-2.5-flash':1};
+const ICO={img:'<path d="M4 5h16v14H4z"/><circle cx="9" cy="10" r="1.6"/><path d="M20 16l-5-5-8 8"/>',think:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>'};
+const cap=(k,name,state)=>'<div class="gr cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+ICO[k]+'</svg><span class="lbl">'+name+'</span>'+state+'</div>';
+/* 這個模型能做到的事：卡片清單（資料來自 Mastra；判斷不出來時讓使用者勾） */
+function CAPS(p){const m=p.use.m,im=IMG[m];
+  /* 能力統一做成開關：支援→可切換；不支援→灰色不能開；判斷不出來→預設關、可以自己開。關掉就真的不用。 */
+  const sup={img:im,think:THINK[m]?'能':im?'不能':undefined};
+  const row=(k,name)=>{const s=sup[k],on=p[k];
+    const note=s==='不能'?'<small>這個模型不支援</small>':s===undefined?'<small>判斷不出來，確定支援再打開</small>':'';
+    return cap(k,name+note,'<button class="switch'+(on&&s!=='不能'?' on':'')+(s==='不能'?' dis':'')+'" data-capsw="'+k+'"'+(s==='不能'?' disabled':'')+' aria-label="'+name+'"></button>')};
+  const pr=PRICE[m],rd=RELEASE[m];
+  return '<div class="group">'+row('img','看圖片')+row('think','深度思考')+'</div>'+(pr||rd?'<div class="group">'+(pr?'<div class="gr"><span class="lbl">價格<small>每百萬 token，美元</small></span><span class="val">輸入 $'+pr[0]+' · 輸出 $'+pr[1]+'</span></div>':'')+(rd?'<div class="gr"><span class="lbl">發布日期</span><span class="val">'+rd+'</span></div>':'')+'</div>':'')}
+const needUrl=pv=>pv==='Ollama'||pv==='OpenAI 相容（自訂網址）';
+const usedBy=i=>P.filter(x=>x.use.c===i).map(x=>'「'+x.name+'」');
+const BACK=(t,id)=>'<button class="back" id="'+id+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>'+t+'</button>';
+function pvEditor(){
+  const isNew=S.pvEdit==='new',L=isNew?S.draft:CONN[S.pvEdit];
+  const opts=a=>a.map(v=>'<option'+(v===L.pv?' selected':'')+'>'+v+'</option>').join('');
+  let h=BACK('LLM 提供者','backPv')+'<h3>'+(isNew?'新增提供者':L.n)+'</h3><p class="hint">所有個人檔案共用。</p>';
+  h+='<div class="group">'+
+    '<div class="gr"><span class="lbl">提供者</span><select id="lpv"><optgroup label="常用">'+opts(PV_COMMON)+'</optgroup><optgroup label="更多提供者">'+opts(PV_MORE)+'</optgroup></select></div>'+
+    '<div class="gr"><span class="lbl">名稱</span><input type="text" id="lname" maxlength="20" value="'+L.n+'"></div>'+
+    (needUrl(L.pv)?'<div class="gr"><span class="lbl">網址</span><input type="text" id="lurl" value="'+(L.url||'')+'" placeholder="https://…/v1"></div>':'')+
+  '</div>';
+  /* API Key 和測試連線放在同一列；結果顯示在標籤下方 */
+  const sub=S.test==='run'?'<small>測試中…</small>':S.test==='ok'?'<small class="okt">連線成功（0.8 秒）</small>':S.test==='bad'?'<small class="err">API Key 未設定或無效</small>':'';
+  const right=L.pv==='Ollama'?'<span class="val">不需要</span>':L.key&&!S.keyEdit?'<span class="val">已設定</span><button class="lnk" id="lkeyChange">更換…</button>':'<input type="password" id="lkey" placeholder="貼上 API Key">';
+  const hint=sub||(L.pv!=='Ollama'&&!(L.key&&!S.keyEdit)?'<small>只能寫入，存檔後看不到</small>':'');
+  const keyRow='<div class="gr"><span class="lbl">API Key'+hint+'</span>'+right+'<button class="btn sm" id="ltest">測試連線</button></div>';
+  h+='<div class="group">'+keyRow+(L.pv==='OpenAI 相容（自訂網址）'?'<div class="gr"><span class="lbl">額外 HTTP 標頭<small>進階，選填</small></span><span class="val">未設定</span>'+CHEV+'</div>':'')+'</div>';
+  if(isNew)h+='<div class="frm"><button class="btn" id="lcancel">取消</button><button class="btn pri" id="lsave">新增</button></div>';
+  else{const u=usedBy(S.pvEdit);h+='<div class="group">'+(u.length
+    ?'<div class="gr danger off"><span class="lbl">刪除這個提供者…<small>'+u.join('、')+'正在使用，先換成別的模型</small></span></div>'
+    :'<div class="gr danger" id="ldel">刪除這個提供者…</div>')+'</div>';}
+  return h;
+}
+const FOLDER_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg>';
+/* mockup 用：模擬「系統選擇資料夾」選到的位置，示範各種檢查結果 */
+const PICKS=[{n:'專案資料',path:'D:\\專案資料'},{n:'發票',path:'C:\\Users\\me\\Documents\\發票'},{n:'C:\\',path:'C:\\'},{n:'Windows',path:'C:\\Windows'},{n:'projectA',path:'C:\\Users\\me\\AppData\\Roaming\\projectA'}];
+function checkFolder(p,x){
+  if(/^[A-Z]:\\$/.test(x.path))return x.path+' 是整個磁碟，不能授權，請選裡面的資料夾';
+  if(/^C:\\(Windows|Program Files)/i.test(x.path))return '「'+x.n+'」是系統資料夾，不能授權';
+  if(/AppData\\Roaming\\projectA/.test(x.path))return '「'+x.n+'」是 App 自己的資料夾，不能授權';
+  const in_=p.folders.find(y=>x.path.startsWith(y.path+'\\')||x.path===y.path);
+  if(in_)return '「'+x.n+'」已經包含在「'+in_.n+'」裡';
+  return '';
+}
+function openPicker(){S.fErr='';renderSettings();$('pkPath').value='';$('pkList').innerHTML=PICKS.map(x=>'<div class="pk-row" data-pk="'+x.path.replace(/"/g,'&quot;')+'">'+FOLDER_IC+'<span>'+x.path+'</span></div>').join('');$('pickBg').classList.add('on');$('pkPath').focus()}
+function closePicker(){$('pickBg').classList.remove('on')}
+$('pkList').addEventListener('click',e=>{const r=e.target.closest('[data-pk]');if(!r)return;$('pkList').querySelectorAll('.pk-row').forEach(x=>x.classList.toggle('on',x===r));$('pkPath').value=r.dataset.pk});
+$('pkNo').onclick=closePicker;
+$('pkYes').onclick=()=>{let path=$('pkPath').value.trim();if(!path)return;let n;
+  if(/^[A-Za-z]:[\\\/]?$/.test(path)){path=path.slice(0,2)+'\\';n=path}else{path=path.replace(/[\\\/]+$/,'');n=path.split(/[\\\/]/).pop()}
+  const x={n,path};closePicker();S.fErr=checkFolder(P[S.cur],x);if(!S.fErr)P[S.cur].folders.push(x);renderSettings()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePicker();if(e.key==='Enter'&&$('pickBg').classList.contains('on'))$('pkYes').click()});
+/* 共用的 MCP 伺服器（指令、網址、機密資料只填一次） */
+const MCPS=[
+ {n:'GitHub',type:'local',cmd:'npx -y @modelcontextprotocol/server-github',auth:'key',key:'GITHUB_TOKEN',set:1,st:'ok',tools:['建立 issue','搜尋程式碼','讀取檔案','建立 PR'],appr:true},
+ {n:'網頁搜尋',type:'url',url:'https://mcp.example.com/search',auth:'key',key:'Authorization',set:1,st:'ok',tools:['搜尋網頁','讀取網頁'],appr:false},
+ {n:'Notion',type:'url',url:'https://mcp.notion.com/mcp',auth:'oauth',login:{'工作':{st:'ok',user:'wang@company.com'}},st:'ok',tools:['搜尋頁面','讀取頁面','建立頁面'],appr:true},
+ {n:'GitHub（遠端）',type:'url',url:'https://api.githubcopilot.com/mcp/',auth:'oauth',login:{'工作':{st:'expired',user:'wang-company'},'私人':{st:'ok',user:'xiaoming'}},st:'ok',tools:['搜尋程式碼','建立 issue'],appr:true}];
+const PLUG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/></svg>';
+const myLogin=m=>(m.login||{})[P[S.cur].name];
+const authProblem=m=>m.auth!=='oauth'?'':!myLogin(m)?'需要登入':myLogin(m).st==='wait'?'':myLogin(m).st!=='ok'?'登入已過期，需要重新登入':'';
+const mcpStatus=(m,on)=>!on?'<small>這個個人檔案沒有啟用</small>':authProblem(m)?'<small class="err">'+authProblem(m)+'</small>':m.st==='ok'?'<small class="okt">已連線 · '+m.tools.length+' 個工具</small>':m.st==='run'?'<small>連線中…</small>':'<small class="err">錯誤：'+m.err+'</small>';
+/* 工具權限：允許（直接執行）、詢問（每次先問）、拒絕（助理看不到） */
+const PERM=[['allow','允許'],['ask','詢問'],['deny','拒絕']];
+MCPS.forEach(m=>m.tools=m.tools.map(n=>({n,p:m.appr?'ask':'allow'})));
+const permSeg=(attr,cur)=>'<div class="seg sm">'+PERM.map(x=>'<button '+attr+'="'+x[0]+'" class="'+(x[0]===cur?'on':'')+'">'+x[1]+'</button>').join('')+'</div>';
+const JSON_EG='{\n  "mcpServers": {\n    "github": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-github"],\n      "env": { "GITHUB_TOKEN": "ghp_..." }\n    }\n  }\n}';
+/* 解析貼上的 JSON：支援 {"mcpServers":{...}}、{"名稱":{...}}，或單一伺服器 {"command":...} */
+function parseMcpJson(txt){
+  let o;try{o=JSON.parse(txt)}catch(_){return {err:'不是正確的 JSON，請檢查括號和逗號'}}
+  if(o&&o.mcpServers)o=o.mcpServers;
+  if(o&&(o.command||o.url))o={'新的伺服器':o};
+  const list=Object.entries(o||{}).filter(([,v])=>v&&(v.command||v.url)).map(([k,v])=>{const sec=v.env||v.headers||{};const keys=Object.keys(sec);
+    return {n:k,auth:keys.length?'key':'none',type:v.command?'local':'url',cmd:v.command?[v.command].concat(v.args||[]).join(' '):'',url:v.url||'',key:keys.join('、'),set:keys.length?1:0,st:'run',tools:[],appr:true}});
+  return list.length?{list}:{err:'找不到伺服器設定：需要 command（本機程式）或 url（網址）'};
+}
+/* 驗證方式：不需要／API Key（環境變數或標頭，原本就有）／登入（OAuth，MCP 標準，只有網址類型） */
+const AUTH_OPTS=local=>[['none','不需要'],['key',local?'環境變數（API Key、Token）':'HTTP 標頭（API Key、Token）']].concat(local?[]:[['oauth','在瀏覽器登入（OAuth）']]);
+function authGroup(m,local,isNew){
+  const a=m.auth||'none',pn=P[S.cur].name;
+  let h='<div class="group"><div class="gr"><span class="lbl">驗證方式</span><select id="mauth">'+AUTH_OPTS(local).map(o=>'<option value="'+o[0]+'"'+(o[0]===a?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>';
+  if(a==='key'){const kname=local?'環境變數':'HTTP 標頭';
+    h+='<div class="gr"><span class="lbl">'+kname+'<small>'+(m.set&&!S.mkeyEdit?m.key+' · 只能寫入，存檔後看不到':'機密資料，例如 '+(local?'GITHUB_TOKEN':'Authorization'))+'</small></span>'+
+     (m.set&&!S.mkeyEdit?'<span class="val">已設定</span><button class="lnk" id="mkeyChange">更換…</button>':'<input type="text" id="mkeyName" class="kname" placeholder="名稱" value="'+(m.key||'')+'"><input type="password" id="mkeyVal" placeholder="值">')+'</div>';}
+  if(a==='oauth'&&!isNew){
+    const l=myLogin(m);
+    const st=!l?'<small>還沒登入</small>':l.st==='ok'?'<small class="okt">已登入 · '+l.user+'</small>':l.st==='wait'?'<small>正在等待瀏覽器登入…登入完成會自動回到這裡</small>':'<small class="err">'+l.user+' · 登入已過期</small>';
+    h+='<div class="gr"><span class="lbl">在「'+pn+'」登入'+st+'</span>'+(l&&l.st==='ok'?'<button class="btn sm" id="moaOut">登出</button>':l&&l.st==='wait'?'<button class="btn sm" id="moaCancel">取消</button>':'<button class="btn sm pri" id="moaIn">'+(l?'重新登入…':'在瀏覽器登入…')+'</button>')+'</div>';}
+  if(a==='oauth')h+='<div class="gr link" id="madv">'+(S.madv?'隱藏進階設定':'進階設定…')+'</div>'+
+      (S.madv?'<div class="gr"><span class="lbl">用戶端 ID<small>伺服器要求預先註冊用戶端時才填</small></span><input type="text" id="moaClient" placeholder="不填：用 App 內建的" value="'+(m.oaClient||'')+'"></div>':'');
+  h+='</div>';
+  if(a==='oauth')h+='<p class="gnote">'+(isNew?'新增後到這個伺服器的頁面登入。':'')+'登入網址和權限由伺服器決定（MCP 標準）。伺服器設定所有個人檔案共用，<b>登入跟著個人檔案</b>：在「工作」和「私人」可以登入不同帳號。</p>';
+  return h;
+}
+function mcpEditor(p){
+  const isNew=S.mcpEdit==='new',m=isNew?S.mdraft:MCPS[S.mcpEdit],local=m.type==='local';
+  let h=BACK('MCP 伺服器','backMcp')+'<h3>'+(isNew?'新增伺服器':m.n)+'</h3><p class="hint">所有個人檔案共用。</p>';
+  if(isNew){
+    h+='<div class="segrow"><div class="seg" id="mmode"><button data-v="json" class="'+(S.mmode==='json'?'on':'')+'">貼上 JSON</button><button data-v="form" class="'+(S.mmode==='form'?'on':'')+'">逐項填寫</button></div></div>';
+    if(S.mmode==='json'){
+      const r=S.mparsed;
+      h+='<div class="group"><div class="gr col"><textarea id="mjson" spellcheck="false" placeholder="'+JSON_EG.replace(/"/g,'&quot;')+'">'+(S.mjson||'')+'</textarea>'+
+        (r&&r.err?'<small class="ferr">'+r.err+'</small>':'')+'<small>可以一次貼好幾個伺服器；env、headers 裡的值會加密保存。</small></div></div>';
+      if(r&&r.list){
+        if(r.list.some(x=>x.type==='local'))h+='<div class="warn">裡面有本機程式，會在你的電腦上執行，請確認來源可信。需要先安裝 Node.js 或 Python。</div>';
+        h+='<div class="group">'+r.list.map(x=>'<div class="gr cap">'+PLUG+'<span class="lbl">'+x.n+'<small>'+(x.type==='local'?x.cmd:x.url)+(x.key?' · 機密：'+x.key:'')+'</small></span></div>').join('')+'</div>';
+        h+='<div class="frm"><button class="btn" id="mcancel">取消</button><button class="btn pri" id="mimport">新增 '+r.list.length+' 個伺服器</button></div>';
+      }else h+='<div class="frm"><button class="btn" id="mcancel">取消</button><button class="btn pri" id="mparse">檢查</button></div>';
+      return h;
+    }
+    if(local)h+='<div class="warn">這會在你的電腦上執行一個程式，請確認來源可信。需要先安裝 Node.js 或 Python。</div>';
+  }
+  h+='<div class="group">'+
+    '<div class="gr"><span class="lbl">名稱</span><input type="text" id="mname" maxlength="20" placeholder="例如：GitHub" value="'+m.n+'"></div>'+
+    '<div class="gr"><span class="lbl">類型</span><div class="seg" id="mtype"><button data-v="local" class="'+(local?'on':'')+'">本機程式</button><button data-v="url" class="'+(!local?'on':'')+'">網址</button></div></div>'+
+    (local?'<div class="gr"><span class="lbl">指令</span><input type="text" id="mcmd" class="wide" placeholder="例如：npx -y @modelcontextprotocol/server-github" value="'+(m.cmd||'')+'"></div>'
+          :'<div class="gr"><span class="lbl">網址</span><input type="text" id="murl" class="wide" placeholder="https://…" value="'+(m.url||'')+'"></div>')+
+  '</div>';
+  h+=authGroup(m,local,isNew);
+  if(isNew){h+='<p class="gnote">新增後會自動連線，連上後可以設定每個工具要允許、詢問或拒絕（預設詢問）。</p><div class="frm"><button class="btn" id="mcancel">取消</button><button class="btn pri" id="msave">新增</button></div>';return h}
+  h+='<div class="group"><div class="gr"><span class="lbl">狀態'+mcpStatus(m,true)+'</span><button class="btn sm" id="mretry">重新連線</button></div></div>';
+  if(m.tools.length){
+    const all=m.tools.every(x=>x.p===m.tools[0].p)?m.tools[0].p:'';
+    h+='<div class="group"><div class="gr"><span class="lbl">全部工具<small>允許：直接執行 · 詢問：每次先問你 · 拒絕：助理看不到</small></span>'+permSeg('data-tall',all)+'</div>'+
+      m.tools.map((x,i)=>'<div class="gr tool"><span class="lbl">'+x.n+'</span>'+permSeg('data-tp'+i,x.p)+'</div>').join('')+'</div>';
+  }
+  h+='<div class="group"><div class="gr danger" id="mdel">刪除這個伺服器…</div></div>';
+  return h;
+}
+function hbGroup(){const on=HB.on&&HB.to===S.cur,other=HB.on&&HB.to!==S.cur;
+  return '<div class="group"><div class="gr"><span class="lbl">從電腦使用習慣學習<small>'+(other?'目前記到「'+P[HB.to].name+'」；打開會改成記到這裡':on?'每天 '+HB.time+' 整理一次；「最近在做什麼」只留最近 3 天，其他內容不會被蓋掉':'預設關閉。從你用的程式和視窗標題，每天整理一次寫進這份記憶')+'</small></span><button class="switch'+(on?' on':'')+'" id="hbSw" aria-label="從電腦使用習慣學習"></button></div>'+
+    (on?'<div class="gr row" id="hbGo"><span class="lbl"><span class="dot'+(HB.paused?' p':'')+'"></span>'+(HB.paused?'已暫停，11:30 恢復':'收集中')+'<small>電腦使用習慣 · 上次整理：'+HB.last+'</small></span>'+CHEV+'</div>':'')+'</div>'}
+function hbPage(){const p=P[S.cur],esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  let h=BACK('長期記憶','hbBack')+'<h3>電腦使用習慣</h3><p class="hint">每天整理一次，寫進「'+p.name+'」的長期記憶。整台電腦只有一份，一次只記到一個個人檔案。</p>';
+  h+='<div class="group">'+
+    '<div class="gr"><span class="lbl"><span class="dot'+(HB.paused?' p':'')+'"></span>'+(HB.paused?'已暫停，11:30 恢復':'收集中')+'<small>上次整理：'+HB.last+'</small></span><button class="btn sm" id="hbPause">'+(HB.paused?'恢復收集':'暫停 1 小時')+'</button></div>'+
+    '<div class="gr"><span class="lbl">每天整理<small>那時電腦沒開，就在下次開機後整理</small></span><select id="hbTime">'+['12:00','18:00','21:00'].map(t=>'<option'+(t===HB.time?' selected':'')+'>'+t+'</option>').join('')+'</select></div></div>';
+  h+='<div class="group"><div class="gr row" id="hbOpen"><span class="lbl">今天收集到的內容<small>'+HB.today.length+' 項 · 整理時送給「'+p.name+'」的模型，整理完就刪掉</small></span>'+CHEV.replace('class="chev"','class="chev" style="transform:rotate('+(HB.open?90:0)+'deg)"')+'</div>'+
+    (HB.open?HB.today.map((t,i)=>'<div class="gr hbrow"><span class="lbl">'+esc(t[1])+'<small>'+t[0]+'</small></span><span class="min">'+t[2]+' 分</span><button class="act" data-hbrm="'+i+'">移除</button></div>').join('')+(HB.today.length?'':'<div class="gr"><span class="lbl val">今天還沒有收集到內容</span></div>'):'')+'</div>';
+  h+='<div class="group"><div class="gr"><span class="lbl">不記錄<small>程式名稱或標題含有這些字就不記；灰色是內建的</small></span></div><div class="chips">'+
+    ['密碼管理器','網路銀行','無痕視窗'].map(k=>'<span class="chip fix">'+k+'</span>').join('')+
+    HB.kw.map((k,i)=>'<span class="chip">'+esc(k)+'<button data-kwrm="'+i+'" aria-label="移除 '+esc(k)+'">×</button></span>').join('')+
+    (HB.adding?'<span class="chip add on"><input type="text" id="kwIn" placeholder="例如：LINE" aria-label="新增不記錄的字"></span>':'<button class="chip add" id="kwAdd" aria-label="新增不記錄的字">'+PLUS+'</button>')+'</div></div>';
+  return h}
+const PLUS='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+document.addEventListener('keydown',e=>{if(e.target.id!=='kwIn')return;
+  if(e.key==='Enter'){const v=e.target.value.trim();if(v&&!HB.kw.includes(v))HB.kw.push(v);renderSettings();$('kwIn').focus()}
+  else if(e.key==='Escape'){HB.adding=false;renderSettings()}});
+document.addEventListener('focusout',e=>{if(e.target.id==='kwIn'&&HB.adding){setTimeout(()=>{if(document.activeElement&&document.activeElement.id==='kwIn')return;HB.adding=false;if(S.cat==='memory'&&HB.sub)renderSettings()},0)}});
+function renderSettings(){
+  const p=P[S.cur];
+  $('scat').innerHTML='<button class="item acct'+(S.cat==='profile'?' on':'')+'" data-c="profile"><span class="av" style="background:'+fc(p)+'">'+p.name.slice(0,1)+'</span><span class="who"><b>'+p.name+'</b><small>個人檔案</small></span></button>'+
+    CATS.slice(1).map(c=>(c[0]==='providers'?'<div class="sep"></div>':'')+'<button class="item'+(c[0]===S.cat?' on':'')+'" data-c="'+c[0]+'">'+icon(c[0])+c[1]+'</button>').join('')+
+    '<button class="foot on" id="gear2">'+$('gear').innerHTML+'</button>';
+  const c=CATS.find(x=>x[0]===S.cat);
+  const head='<button class="back" id="backChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>對話</button><h3>'+c[1]+'</h3><p class="hint">'+DESC[c[0]]+'</p>';
+  let body='';
+  if(S.cat==='profile'){
+    const e=p;
+    body='<div class="group"><div class="gr phead"><span class="av" style="background:'+fc(e)+'">'+e.name.slice(0,1)+'</span><span class="lbl"><b>'+e.name+'</b><small>'+e.type+' · 個人檔案</small></span></div></div>'+
+      '<div class="group">'+
+      '<div class="gr"><span class="lbl">名稱<small class="err" id="ferr"></small></span><input type="text" id="fname" maxlength="20" value="'+e.name+'"></div>'+
+      '<div class="gr"><span class="lbl">怎麼稱呼你<small>新對話打招呼和助理稱呼你時用，可以不填</small></span><input type="text" id="fnick" maxlength="20" placeholder="例如：小明" value="'+(e.nick||'')+'"></div>'+
+      '<div class="gr"><span class="lbl">類型</span><div class="seg" id="typeSeg">'+['工作','私人','其他'].map(v=>'<button data-v="'+v+'" class="'+(v===e.type?'on':'')+'">'+v+'</button>').join('')+'</div></div>'+
+      '<div class="gr"><span class="lbl">強調色</span><div class="swatches" id="sw">'+COLORS.map((cc,i)=>'<button aria-label="'+cc[0]+'" title="'+cc[0]+'" data-i="'+i+'" class="'+(i===e.color?'on':'')+'" style="background:'+cc[1]+'"></button>').join('')+'</div></div>'+
+      '</div><div class="group">'+(P.length>1?'<div class="gr danger" id="delP">刪除個人檔案…</div>':'<div class="gr danger off"><span class="lbl">刪除個人檔案…<small>至少要保留一個個人檔案</small></span></div>')+'</div>';
+  }else if(S.cat==='model'){
+    const im=IMG[p.use.m]||'不知道';
+    body=CONN.length?'<div class="group"><div class="gr"><span class="lbl">模型<small>'+(CONN[p.use.c]?CONN[p.use.c].n:'')+'</small></span><select id="usel">'+CONN.map((c,i)=>'<optgroup label="'+c.n+'">'+(MODELS[c.pv]||[]).map(m=>'<option value="'+i+'|'+m+'"'+(i===p.use.c&&m===p.use.m?' selected':'')+'>'+m+'</option>').join('')+'</optgroup>').join('')+'</select></div>'+
+      '</div>'+CAPS(p)+''
+      :'<div class="group"><div class="gr"><span class="lbl val">還沒有 LLM 提供者</span></div><div class="gr link" id="goPv">新增提供者…</div></div>';
+  }else if(S.cat==='providers'){
+    if(S.pvEdit!==null){$('scon').innerHTML=pvEditor();return}
+    body='<div class="group">'+CONN.map((c,i)=>{return '<div class="gr row" data-pv="'+i+'"><span class="lbl">'+c.n+'<small>'+(c.pv==='Ollama'?'本機，不需要 API Key':c.key?'API Key 已設定':'API Key 未設定')+'</small></span>'+CHEV+'</div>'}).join('')+'<div class="gr link" id="addPv">新增提供者…</div></div>';
+  }else if(S.cat==='folders'){
+    body='<div class="group">'+(p.folders.length?p.folders.map((x,i)=>'<div class="gr cap">'+FOLDER_IC+'<span class="lbl">'+x.n+'<small>'+x.path+'</small></span><button class="act" data-rmf="'+i+'">移除</button></div>').join(''):'<div class="gr"><span class="lbl val">還沒有授權任何資料夾，助理不能讀寫你的檔案</span></div>')+
+      '<div class="gr link" id="addF"><span class="lbl">加入資料夾…'+(S.fErr?'<small class="ferr">'+S.fErr+'</small>':'')+'</span></div></div>';
+  }else if(S.cat==='mcp'){
+    if(S.mcpEdit!==null){$('scon').innerHTML=mcpEditor(p);return}
+    body='<div class="group">'+(MCPS.length?MCPS.map((m,i)=>{const on=p.mcpOn.includes(m.n);return '<div class="gr row cap" data-mcp="'+i+'">'+PLUG+'<span class="lbl">'+m.n+mcpStatus(m,on)+'</span><button class="switch'+(on?' on':'')+'" data-mon="'+i+'" aria-label="在這個個人檔案啟用"></button>'+CHEV+'</div>'}).join(''):'<div class="gr"><span class="lbl val">還沒有 MCP 伺服器</span></div>')+'<div class="gr link" id="addMcp">新增伺服器…</div></div>';
+  }else if(S.cat==='memory'){
+    if(HB.sub){$('scon').innerHTML=hbPage();return}
+    const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    if(S.memEdit){body='<div class="group"><div class="gr col"><textarea id="memText" class="memta" spellcheck="false">'+esc(p.mem)+'</textarea><small>助理之後的對話都會參考這段內容。</small></div></div><div class="frm"><button class="btn" id="memCancel">取消</button><button class="btn pri" id="memSave">儲存</button></div>'}
+    else body=(p.mem.trim()?'<div class="group"><div class="gr memtxt">'+esc(p.mem)+'</div><div class="gr link" id="memEdit">編輯…</div></div>'+hbGroup()+'<div class="group"><div class="gr danger" id="memClear">清除記憶…</div></div>'
+      :'<div class="group"><div class="gr"><span class="lbl val">助理還沒記住任何事。對話中提到你的資訊（例如住哪裡、偏好）時，它會自動記下來。</span></div><div class="gr link" id="memEdit">編輯…</div></div>')+(p.mem.trim()?'':hbGroup())+(S.memSaved?'<p class="gnote okt">已儲存</p>':'');
+  }else if(S.cat==='reminders'){
+    const BELL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg>';
+    const missed=p.rem.filter(r=>r.missed),wait=p.rem.filter(r=>!r.missed);
+    const row=r=>{const i=p.rem.indexOf(r);return '<div class="gr row cap'+(r.missed?' missed':'')+'" data-rgo="'+i+'" title="打開「'+r.from+'」">'+BELL+'<span class="lbl">'+r.c+'<small>'+(r.missed?'<span class="badt">錯過了</span> · ':'')+'提醒 · '+r.t+' · 來自「'+r.from+'」</small></span>'+(r.missed?'<button class="lnk" data-rok="'+i+'">知道了</button>':'<button class="act" data-rcx="'+i+'">取消</button>')+'</div>'};
+    body=(missed.length?'<div class="group">'+missed.map(row).join('')+'</div>':'')+
+      '<div class="group">'+(wait.length?wait.map(row).join(''):'<div class="gr"><span class="lbl val">沒有等待中的任務</span></div>')+'</div>'+
+      (S.remGo?'<p class="gnote">（mockup）正式版會切到對話「'+S.remGo+'」</p>':'');
+  }else{
+    const st=S.steps;body='<div class="group"><div class="gr"><span class="lbl">外觀<small>跟隨系統時，Windows / macOS 切換深色模式會自動跟著換</small></span><div class="seg" id="appSeg">'+[['system','跟隨系統'],['light','淺色'],['dark','深色']].map(x=>'<button data-ap="'+x[0]+'" class="'+(S.appear===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div></div></div><div class="group"><div class="gr"><span class="lbl">步數上限<small>每次回答最多呼叫幾次 LLM，5～50，預設 20；下一則訊息生效</small></span><div class="stepper"><button id="stMinus" aria-label="減少"'+(st<=5?' disabled':'')+'>−</button><span>'+st+'</span><button id="stPlus" aria-label="增加"'+(st>=50?' disabled':'')+'>＋</button></div></div>'+'<div class="gr"><span class="lbl">開機自動啟動<small>關掉視窗後 App 會留在系統匣，任務照常通知</small></span><button class="switch'+(S.login?' on':'')+'" id="loginSw" aria-label="開機自動啟動"></button></div></div>'+'<div class="group"><div class="gr"><span class="lbl">日誌<small>回報問題時使用；不含對話內容和 API Key</small></span><button class="btn sm" id="openLogs">打開日誌資料夾</button></div></div>'+'<div class="group"><div class="gr"><span class="lbl">版本</span><span class="val">projectA 0.1.0</span></div><div class="gr"><span class="lbl">作業系統</span><span class="val">Windows 11</span></div></div>'+(S.logsMsg?'<p class="gnote">（mockup）正式版會用檔案總管打開日誌資料夾</p>':'');
+  }
+  $('scon').innerHTML=head+body+'';
+}
+function render(){renderMain();if($('win').classList.contains('set'))renderSettings()}
+function openSettings(cat){if(cat)S.cat=cat;$('win').classList.add('set');$('gear').classList.add('on');renderSettings()}
+function closeSettings(){$('win').classList.remove('set');$('gear').classList.remove('on')}
+function closeMenu(){$('pmenu').classList.remove('on');$('pbtn').classList.remove('open')}
+$('pbtn').onclick=e=>{e.stopPropagation();$('pmenu').classList.toggle('on');$('pbtn').classList.toggle('open')};
+$('pmenu').addEventListener('click',e=>{const it=e.target.closest('.mi');if(!it)return;closeMenu();
+  if(it.dataset.i!==undefined){S.cur=+it.dataset.i;S.memEdit=false;HB.sub=false;S.memSaved=false;S.mcpEdit=null;S.pvEdit=null;render()}
+  else if(it.dataset.go==='add'){const used=P.map(x=>x.color);P.push({name:'新的個人檔案',type:'其他',color:[0,1,2,3,4,5].find(i=>!used.includes(i))??0,use:{c:0,m:'claude-sonnet-4-5'},img:true,think:false,threads:[['今天','新對話','']],msgs:[],mem:'',folders:[],mcpOn:[],rem:[]});S.cur=P.length-1;renderMain();openSettings('profile');const n=$('fname');n.focus();n.select()}
+  else openSettings('profile')});
+document.addEventListener('click',e=>{if(!e.target.closest('.pull'))closeMenu()});
+$('gear').onclick=()=>$('win').classList.contains('set')?closeSettings():openSettings();
+$('scat').addEventListener('click',e=>{if(e.target.closest('#gear2')){closeSettings();return}const b=e.target.closest('.item');if(b){S.remGo='';S.memEdit=false;S.memSaved=false;S.cat=b.dataset.c;HB.sub=false;S.pvEdit=null;S.mcpEdit=null;S.fErr='';renderSettings()}});
+$('scon').addEventListener('click',e=>{
+  if(e.target.closest('#backChat')){closeSettings();return}
+  if(e.target.closest('#hbSw')){const p=P[S.cur];if(HB.on&&HB.to===S.cur){HB.on=false;renderSettings();return}
+    const move=HB.on;askDelete(move?'改成記到「'+p.name+'」？':'開始從電腦使用習慣學習？',move?'之後的整理會寫進「'+p.name+'」的長期記憶；「'+P[HB.to].name+'」已經記住的內容不會刪掉。':'App 會記下最前面的程式和視窗標題，每天整理一次寫進「'+p.name+'」的長期記憶。整理時會把當天的紀錄送給它使用的模型，整理完就刪掉。',()=>{HB.on=true;HB.to=S.cur;renderSettings()},move?'改成記到這裡':'開啟');$('alertYes').className='';$('alertYes').style.color='var(--accent)';return}
+  if(e.target.closest('#hbGo')){HB.sub=true;renderSettings();return}
+  if(e.target.closest('#hbBack')){HB.sub=false;renderSettings();return}
+  if(e.target.closest('#hbPause')){HB.paused=!HB.paused;renderSettings();return}
+  if(e.target.closest('#hbOpen')){HB.open=!HB.open;renderSettings();return}
+  const hbrm=e.target.closest('[data-hbrm]');if(hbrm){HB.today.splice(+hbrm.dataset.hbrm,1);renderSettings();return}
+  const kwrm=e.target.closest('[data-kwrm]');if(kwrm){HB.kw.splice(+kwrm.dataset.kwrm,1);renderSettings();return}
+  if(e.target.closest('#kwAdd')){HB.adding=true;renderSettings();$('kwIn').focus();return}
+  if(e.target.closest('#madv')){S.madv=!S.madv;renderSettings();return}
+  /* 登入（OAuth）：記在目前的個人檔案 */
+  if(e.target.closest('#moaIn')){const m=MCPS[S.mcpEdit],pn=P[S.cur].name,old=(m.login||{})[pn];m.login=m.login||{};m.login[pn]={st:'wait',user:old?old.user:''};renderSettings();setTimeout(()=>{const l=m.login[pn];if(!l||l.st!=='wait')return;m.login[pn]={st:'ok',user:l.user||(P[S.cur].type==='私人'?'xiaoming':'wang@company.com')};if(!m.tools.length)m.tools=[{n:'（登入後取得的工具）',p:'ask'}];m.st='ok';renderSettings()},1500);return}
+  if(e.target.closest('#moaCancel')){const m=MCPS[S.mcpEdit],pn=P[S.cur].name;if(m.login[pn].user)m.login[pn].st='expired';else delete m.login[pn];renderSettings();return}
+  if(e.target.closest('#moaOut')){const m=MCPS[S.mcpEdit];delete m.login[P[S.cur].name];renderSettings();return}
+  const sw=e.target.closest('#sw button');if(sw){P[S.cur].color=+sw.dataset.i;render();return}
+  const ty=e.target.closest('#typeSeg button');if(ty){P[S.cur].type=ty.dataset.v;render();return}
+  if(e.target.closest('#delP')){askDelete();return}
+  const ap=e.target.closest('[data-ap]');if(ap){S.appear=ap.dataset.ap;const v=S.appear==='system'?((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'):S.appear;$('themeSeg').querySelector('button[data-v="'+v+'"]').click();return}
+  if(e.target.closest('#stMinus')){S.steps=Math.max(5,S.steps-1);renderSettings();return}
+  if(e.target.closest('#stPlus')){S.steps=Math.min(50,S.steps+1);renderSettings();return}
+  if(e.target.closest('#loginSw')){S.login=!S.login;renderSettings();return}
+  if(e.target.closest('#openLogs')){S.logsMsg=true;renderSettings();return}
+  const rcx=e.target.closest('[data-rcx]');if(rcx){P[S.cur].rem.splice(+rcx.dataset.rcx,1);S.remGo='';renderSettings();return}
+  const rok=e.target.closest('[data-rok]');if(rok){P[S.cur].rem.splice(+rok.dataset.rok,1);S.remGo='';renderSettings();return}
+  const rgo=e.target.closest('[data-rgo]');if(rgo){S.remGo=P[S.cur].rem[+rgo.dataset.rgo].from;renderSettings();return}
+  if(e.target.closest('#memEdit')){S.memEdit=true;S.memSaved=false;renderSettings();const x=$('memText');x.focus();x.setSelectionRange(x.value.length,x.value.length);return}
+  if(e.target.closest('#memCancel')){S.memEdit=false;renderSettings();return}
+  if(e.target.closest('#memSave')){P[S.cur].mem=$('memText').value;S.memEdit=false;S.memSaved=true;renderSettings();return}
+  if(e.target.closest('#memClear')){askDelete('清除「'+P[S.cur].name+'」的記憶？','助理會忘記所有記住的事，無法復原。',()=>{P[S.cur].mem='';S.memSaved=false;renderSettings()},'清除');return}
+  const mon=e.target.closest('[data-mon]');if(mon){const p=P[S.cur],n=MCPS[+mon.dataset.mon].n;p.mcpOn=p.mcpOn.includes(n)?p.mcpOn.filter(x=>x!==n):p.mcpOn.concat(n);renderSettings();return}
+  const mrow=e.target.closest('[data-mcp]');if(mrow){S.mcpEdit=+mrow.dataset.mcp;S.madv=false;S.mkeyEdit=false;renderSettings();return}
+  if(e.target.closest('#addMcp')){S.mmode='json';S.mjson='';S.mparsed=null;S.mcpEdit='new';S.madv=false;S.mdraft={n:'',type:'local',cmd:'',auth:'none',key:'',set:0,st:'run',tools:[],appr:true};S.mkeyEdit=false;renderSettings();return}
+  if(e.target.closest('#backMcp')||e.target.closest('#mcancel')){S.mcpEdit=null;renderSettings();return}
+  const mt=e.target.closest('#mtype button');if(mt){const m=S.mcpEdit==='new'?S.mdraft:MCPS[S.mcpEdit];m.type=mt.dataset.v;m.key='';m.set=0;if(m.type==='local'&&m.auth==='oauth')m.auth='none';renderSettings();return}
+  if(e.target.closest('#mkeyChange')){S.mkeyEdit=true;renderSettings();return}
+  const mm=e.target.closest('#mmode button');if(mm){S.mmode=mm.dataset.v;renderSettings();return}
+  if(e.target.closest('#mparse')){S.mjson=$('mjson').value;S.mparsed=parseMcpJson(S.mjson);renderSettings();return}
+  if(e.target.closest('#mimport')){const L=S.mparsed.list;L.forEach(d=>{MCPS.push(d);P[S.cur].mcpOn.push(d.n)});S.mcpEdit=null;renderSettings();setTimeout(()=>{L.forEach(d=>{d.st='ok';d.tools=[{n:'（連線後取得的工具）',p:'ask'}]});renderSettings()},800);return}
+  const ta=e.target.closest('[data-tall]');if(ta){MCPS[S.mcpEdit].tools.forEach(x=>x.p=ta.dataset.tall);renderSettings();return}
+  const tp=[...e.target.attributes||[]].find(a=>/^data-tp\d+$/.test(a.name));if(tp){MCPS[S.mcpEdit].tools[+tp.name.slice(7)].p=tp.value;renderSettings();return}
+  if(e.target.closest('#mappr')){const m=S.mcpEdit==='new'?S.mdraft:MCPS[S.mcpEdit];m.appr=!m.appr;renderSettings();return}
+  if(e.target.closest('#mretry')){const m=MCPS[S.mcpEdit];m.st='run';renderSettings();setTimeout(()=>{if(m.n==='Notion'){m.st='err'}else m.st='ok';renderSettings()},700);return}
+  if(e.target.closest('#msave')){const d=S.mdraft;d.n=d.n||'新的伺服器';if($('mkeyVal')&&$('mkeyVal').value){d.key=$('mkeyName').value||d.key;d.set=1}MCPS.push(d);P[S.cur].mcpOn.push(d.n);S.mcpEdit=null;renderSettings();setTimeout(()=>{d.st='ok';d.tools=[{n:'（連線後取得的工具）',p:'ask'}];renderSettings()},800);return}
+  if(e.target.closest('#mdel')){const i=S.mcpEdit,n=MCPS[i].n;askDelete('刪除「'+n+'」？','所有個人檔案都會移除它，機密資料也會刪除。',()=>{MCPS.splice(i,1);P.forEach(x=>x.mcpOn=x.mcpOn.filter(y=>y!==n));S.mcpEdit=null;render()});return}
+  const rmf=e.target.closest('[data-rmf]');if(rmf){P[S.cur].folders.splice(+rmf.dataset.rmf,1);S.fErr='';renderSettings();return}
+  if(e.target.closest('#addF')){openPicker();return}
+  const csw=e.target.closest('[data-capsw]');if(csw){if(!csw.disabled){const k=csw.dataset.capsw;P[S.cur][k]=!P[S.cur][k];renderSettings()}return}
+  if(e.target.closest('#goPv')){S.cat='providers';S.pvEdit=null;renderSettings();return}
+  const row=e.target.closest('[data-pv]');if(row){S.pvEdit=+row.dataset.pv;S.keyEdit=false;S.test=null;renderSettings();return}
+  if(e.target.closest('#addPv')){S.pvEdit='new';S.draft={n:'Anthropic',pv:'Anthropic',key:0};S.keyEdit=false;S.test=null;renderSettings();return}
+  if(e.target.closest('#backPv')||e.target.closest('#lcancel')){S.pvEdit=null;renderSettings();return}
+  if(e.target.closest('#lkeyChange')){S.keyEdit=true;renderSettings();$('lkey').focus();return}
+  if(e.target.closest('#ltest')){const L=S.pvEdit==='new'?S.draft:CONN[S.pvEdit];if($('lkey')&&$('lkey').value){L.key=1;S.keyEdit=false}const ok=L.pv==='Ollama'||L.key;S.test='run';renderSettings();setTimeout(()=>{S.test=ok?'ok':'bad';renderSettings()},600);return}
+  if(e.target.closest('#lsave')){const d=S.draft;if($('lkey')&&$('lkey').value)d.key=1;CONN.push(d);S.pvEdit=null;render();return}
+  if(e.target.closest('#ldel')){const i=S.pvEdit;askDelete('刪除「'+CONN[i].n+'」？','API Key 也會一起刪除，無法復原。',()=>{CONN.splice(i,1);P.forEach(x=>{if(x.use.c>i)x.use.c--});S.pvEdit=null;render()});return}
+  const tg=e.target.closest('.switch');if(tg)tg.classList.toggle('on');
+});
+/* 名稱：不能空白、不能跟其他個人檔案同名；不合格時顯示紅字，不套用 */
+$('scon').addEventListener('change',e=>{if(e.target.id==='hbTime'){HB.time=e.target.value;renderSettings();return}const p=P[S.cur];
+  if(e.target.id==='mauth'){const m=S.mcpEdit==='new'?S.mdraft:MCPS[S.mcpEdit];m.auth=e.target.value;S.mkeyEdit=false;renderSettings();return}
+  if(e.target.id==='usel'){const [c,m]=e.target.value.split('|');p.use={c:+c,m};p.img=IMG[m]==='能';p.think=false;render();return}
+  if(e.target.id==='limg'){p.chk=e.target.checked;return}
+  if(S.pvEdit===null)return;const L=S.pvEdit==='new'?S.draft:CONN[S.pvEdit];
+  if(e.target.id==='lpv'){const old=L.pv;L.pv=e.target.value;L.key=0;S.keyEdit=false;if(!L.n||L.n===old)L.n=L.pv==='Ollama'?'本機 Ollama':L.pv;if(L.pv==='Ollama')L.url='http://localhost:11434/v1';S.test=null;renderSettings()}
+  if(e.target.id==='lkey'&&e.target.value&&S.pvEdit!=='new'){L.key=1;S.keyEdit=false;renderSettings()}});
+$('scon').addEventListener('input',e=>{
+  if(S.mcpEdit!==null&&e.target.id==='moaClient'){const m=S.mcpEdit==='new'?S.mdraft:MCPS[S.mcpEdit];m.oaClient=e.target.value;return}
+  if(S.mcpEdit!==null){if(e.target.id==='mjson'){S.mjson=e.target.value;if(S.mparsed){S.mparsed=null;const v=e.target.value,pos=e.target.selectionStart;renderSettings();const x=$('mjson');x.value=v;x.focus();x.setSelectionRange(pos,pos)}return}const m=S.mcpEdit==='new'?S.mdraft:MCPS[S.mcpEdit];if(e.target.id==='mname')m.n=e.target.value;if(e.target.id==='mcmd')m.cmd=e.target.value;if(e.target.id==='murl')m.url=e.target.value;return}
+  if(S.pvEdit!==null){const L=S.pvEdit==='new'?S.draft:CONN[S.pvEdit];if(e.target.id==='lname')L.n=e.target.value;if(e.target.id==='lurl')L.url=e.target.value;return}
+  if(e.target.id==='fnick'){P[S.cur].nick=e.target.value.trim();return}
+  if(e.target.id!=='fname')return;
+  const v=e.target.value,n=v.trim(),pos=e.target.selectionStart;
+  const msg=!n?'名稱不能空白':P.some((x,i)=>i!==S.cur&&x.name===n)?'已經有叫「'+n+'」的個人檔案':'';
+  if(!msg){P[S.cur].name=n;renderMain();renderSettings();const f=$('fname');f.value=v;f.focus();f.setSelectionRange(pos,pos)}
+  $('ferr').textContent=msg;});
+/* 刪除：確認對話框，說清楚會一起刪掉什麼 */
+let onYes=null;
+function askDelete(title,text,fn,btn){$('alertYes').className='del';$('alertYes').style.color='';$('alertYes').textContent=btn||'刪除';const p=P[S.cur];
+  $('alertT').textContent=title||'刪除「'+p.name+'」？';$('alertP').textContent=text||'對話、記憶和設定都會刪除，無法復原。';
+  onYes=fn||(()=>{P.splice(S.cur,1);S.cur=0;render()});
+  $('alertBg').classList.add('on');$('alertNo').focus()}
+$('alertNo').onclick=()=>$('alertBg').classList.remove('on');
+$('alertYes').onclick=()=>{$('alertBg').classList.remove('on');onYes&&onYes()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('alertBg').classList.remove('on')});
+$('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.dark=b.dataset.v==='dark';document.documentElement.dataset.theme=b.dataset.v;
+  $('themeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()});
+if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)$('themeSeg').querySelector('button[data-v="dark"]').click();
+render();openSettings('memory');
+{const h=location.hash.slice(1);const pm=/^p(\d+)/.exec(h);if(pm){S.cur=+pm[1];render()}const r=h.replace(/^p\d+/,'');
+ if(/^mcp\d+$/.test(r)){S.mcpEdit=+r.slice(3);renderSettings()}}
+</script>
+</body>
+</html>

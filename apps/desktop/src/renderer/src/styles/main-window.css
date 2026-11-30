@@ -1261,3 +1261,131 @@ img.thumb {
   border-radius: 8px;
   cursor: pointer;
 }
+
+/* ---------- Skill：打 / 的清單、輸入欄前面的標籤、有欄位的表單（10 §8、UI-06） ---------- */
+.slashpop {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 64px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 8px 24px rgba(0, 0, 0, 0.14);
+  z-index: 6;
+}
+[data-theme='dark'] .slashpop {
+  background: color-mix(in srgb, var(--group) 96%, transparent);
+}
+.slashpop .sgrp {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  padding: 4px 8px 2px;
+}
+.slashpop .sopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.slashpop .sopt svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-3);
+}
+.slashpop .sopt b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.slashpop .sopt small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.slashpop .sopt.on {
+  background: var(--accent-soft);
+}
+.slashpop .sempty {
+  padding: 8px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.skchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  align-self: center;
+  height: 26px;
+  padding: 0 4px 0 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.skchip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 4px;
+}
+.alert-bg .alert.skform {
+  width: 360px;
+  text-align: left;
+}
+.skform p {
+  color: var(--ink-3);
+}
+.skfld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.skfld input,
+.skfld select,
+.skfld textarea {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--ink);
+  font: 13px var(--sans);
+  padding: 0 10px;
+  outline: 0;
+}
+.skfld textarea {
+  height: 72px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.skfld input:focus,
+.skfld select:focus,
+.skfld textarea:focus {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.skerr {
+  display: block;
+  color: var(--danger);
+  margin-bottom: 8px;
+}

@@ -20,6 +20,10 @@ export const TOOL_LABELS: Record<string, string> = {
   // MCP 工具很多時（09 §14）：Mastra 的工具搜尋，模型先搜尋、載入才使用
   search_tools: '搜尋工具',
   load_tool: '載入工具',
+  // Skill（第二版，09 §17）：Mastra 原生的三個工具
+  skill: '使用 Skill',
+  skill_read: '讀 Skill 的參考檔',
+  skill_search: '搜尋 Skill',
 };
 /** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
 export const DANGER_TOOLS = ['deleteFiles'];
@@ -40,6 +44,13 @@ export function setMcpServers(list: { prefix: string; name: string }[]): void {
   mcpServers = [...list].sort((a, b) => b.prefix.length - a.prefix.length);
 }
 const mcpOf = (name: string) => mcpServers.find((m) => name.startsWith(m.prefix + '_'));
+
+/** Skill 的中文名稱（模型看到的是內部名稱 skill-7f3a） */
+let skillNames = new Map<string, string>();
+export function setSkillNames(list: { id: string; name: string }[]): void {
+  skillNames = new Map(list.map((x) => [x.id, x.name]));
+}
+const skillName = (id: unknown) => skillNames.get(String(id ?? '')) ?? String(id ?? '');
 
 export function toolLabel(name: string): string {
   const m = mcpOf(name);
@@ -81,6 +92,12 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
       return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';
     case 'listReminders':
       return Array.isArray(r.reminders) ? `${r.reminders.length} 個等待中` : '';
+    case 'skill':
+      return skillName(a.name);
+    case 'skill_read':
+      return `${skillName(a.skillName)}：${base(a.path)}`;
+    case 'skill_search':
+      return `「${String(a.query ?? '')}」`;
     case 'search_tools':
       return `「${String(a.query ?? '')}」${Array.isArray(r.results) ? ` · 找到 ${r.results.length} 個` : ''}`;
     case 'load_tool': {

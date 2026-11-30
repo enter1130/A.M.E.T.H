@@ -1,0 +1,198 @@
+// 對話裡用 Skill（第二版，10 §8、UI-06）：輸入欄打 / 出現清單 → 選了之後輸入欄前面一個標籤；有欄位的跳出表單
+// 主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill 會跟著 chat.send 送出（09 §17 決定 ① A）
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { SkillSummary } from '@projecta/shared';
+import { api } from '../state';
+import { IcSkill } from './icons';
+import { setSkillNames } from './toolText';
+
+/** 填好的欄位 → 提問的內容（提問氣泡只放你填的和寫的，10 §8） */
+function compose(skill: SkillSummary, values: Record<string, string>, extra: string): string {
+  const lines = skill.fields
+    .filter((f) => values[f.label]?.trim())
+    .map((f) => `${f.label}：${values[f.label]!.trim()}`);
+  const body = [...lines, extra.trim()].filter(Boolean).join('\n');
+  return body || `使用「${skill.name}」`;
+}
+
+export function useSkillPicker(sendNow: (text: string, skillId: string) => void) {
+  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
+  const [chosen, setChosen] = useState<SkillSummary | null>(null);
+  const [form, setForm] = useState<{ skill: SkillSummary; values: Record<string, string>; err: string } | null>(null);
+  const [folders, setFolders] = useState<string[]>([]);
+
+  // 這個個人檔案啟用的 Skill；步驟顯示中文名稱也用這份
+  const load = () =>
+    void api.skills.list().then(
+      (l) => {
+        setSkillNames(l.map((x) => ({ id: x.id, name: x.name })));
+        setSkills(l.filter((x) => x.enabled));
+      },
+      () => {},
+    );
+  useEffect(load, []);
+
+  const items = menu
+    ? skills.filter((x) => !menu.q || (x.name + x.description).toLowerCase().includes(menu.q.toLowerCase()))
+    : [];
+
+  const pick = (sk: SkillSummary) => {
+    setMenu(null);
+    if (sk.fields.length) {
+      if (sk.fields.some((f) => f.type === 'folder')) void api.folders.list().then(setFolders, () => {});
+      setForm({ skill: sk, values: {}, err: '' });
+    } else setChosen(sk);
+  };
+
+  /** 輸入欄改變：開頭是 / 就打開清單（還沒選 Skill 時） */
+  const onText = (v: string) => {
+    if (!chosen && v.startsWith('/') && !v.includes('\n')) {
+      if (!menu) load();
+      setMenu({ q: v.slice(1).trim(), i: 0 });
+    } else if (menu) setMenu(null);
+  };
+
+  /** 清單開著時的按鍵：上下選、Enter 選、Esc 關；有處理回傳 true（輸入欄就不送出） */
+  const onKey = (e: React.KeyboardEvent, clearText: () => void): boolean => {
+    if (!menu) {
+      // 標籤在、輸入欄空的時候按 Backspace：拿掉標籤
+      if (e.key === 'Backspace' && chosen && !(e.currentTarget as HTMLTextAreaElement).value) {
+        setChosen(null);
+        return true;
+      }
+      return false;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = items.length || 1;
+      setMenu({ ...menu, i: (menu.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n });
+      return true;
+    }
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      const sk = items[menu.i];
+      if (sk) {
+        clearText();
+        pick(sk);
+      }
+      return true;
+    }
+    if (e.key === 'Escape') {
+      setMenu(null);
+      return true;
+    }
+    return false;
+  };
+
+  /** 送出時：有選 Skill 就組好提問、帶上內部名稱，然後拿掉標籤 */
+  const take = (text: string): { text: string; skillId?: string } => {
+    if (!chosen) return { text };
+    const r = { text: compose(chosen, {}, text), skillId: chosen.id };
+    setChosen(null);
+    return r;
+  };
+
+  const menuEl = menu && (
+    <div className="slashpop" role="listbox" aria-label="Skill">
+      <div className="sgrp">Skill</div>
+      {items.length ? (
+        items.map((sk, i) => (
+          <div
+            key={sk.id}
+            role="option"
+            aria-selected={i === menu.i}
+            className={'sopt' + (i === menu.i ? ' on' : '')}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              pick(sk);
+            }}
+          >
+            <IcSkill />
+            <b>{sk.name}</b>
+            <small>{sk.description.split('\n')[0]}</small>
+          </div>
+        ))
+      ) : (
+        <div className="sempty">
+          {skills.length ? '沒有符合的 Skill' : '這個個人檔案還沒有啟用的 Skill（設定 → Skill）'}
+        </div>
+      )}
+    </div>
+  );
+
+  const chipEl = chosen && (
+    <span className="skchip" title={chosen.description}>
+      Skill：{chosen.name}
+      <button aria-label="不用這個 Skill" onClick={() => setChosen(null)}>
+        ✕
+      </button>
+    </span>
+  );
+
+  const start = () => {
+    if (!form) return;
+    const miss = form.skill.fields.find((f) => f.required && !form.values[f.label]?.trim());
+    if (miss) return setForm({ ...form, err: `請填「${miss.label}」` });
+    sendNow(compose(form.skill, form.values, ''), form.skill.id);
+    setForm(null);
+  };
+  const formEl =
+    form &&
+    createPortal(
+      <div className="alert-bg on" onKeyDown={(e) => e.key === 'Escape' && setForm(null)}>
+        <div className="alert skform" role="dialog" aria-label={`使用 Skill：${form.skill.name}`}>
+          <b>使用 Skill：{form.skill.name}</b>
+          <p>{form.skill.description}</p>
+          {form.skill.fields.map((f, i) => {
+            const v = form.values[f.label] ?? '';
+            const set = (x: string) => setForm({ ...form, values: { ...form.values, [f.label]: x }, err: '' });
+            return (
+              <label key={f.label} className="skfld">
+                <span>
+                  {f.label}
+                  {f.required ? '' : '（選填）'}
+                </span>
+                {f.type === 'multiline' ? (
+                  <textarea autoFocus={i === 0} value={v} onChange={(e) => set(e.target.value)} />
+                ) : f.type === 'select' ? (
+                  <select value={v} onChange={(e) => set(e.target.value)}>
+                    <option value="">請選擇</option>
+                    {(f.options ?? []).map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </select>
+                ) : f.type === 'folder' ? (
+                  <select value={v} onChange={(e) => set(e.target.value)}>
+                    <option value="">{folders.length ? '選一個授權資料夾' : '還沒有授權資料夾'}</option>
+                    {folders.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    autoFocus={i === 0}
+                    type={f.type === 'date' ? 'date' : 'text'}
+                    value={v}
+                    onChange={(e) => set(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && start()}
+                  />
+                )}
+              </label>
+            );
+          })}
+          {form.err && <small className="skerr">{form.err}</small>}
+          <div className="row">
+            <button onClick={() => setForm(null)}>取消</button>
+            <button className="ok" onClick={start}>
+              開始
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+
+  return { chosen, onText, onKey, take, menuEl, chipEl, formEl };
+}

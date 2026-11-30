@@ -406,7 +406,7 @@ export function useAppState() {
 
   /** 每個對話最後一次送出的附件路徑：重試時一起再送（只記在這次開著的 App） */
   const lastPaths = useRef<Record<string, string[]>>({});
-  const send = async (text: string, paths: string[] = []) => {
+  const send = async (text: string, paths: string[] = [], skill?: string) => {
     const threadId = currentRef.current;
     const sentAt = Date.now();
     if (threadId)
@@ -418,6 +418,7 @@ export function useAppState() {
       text,
       ...(threadId ? { threadId } : {}),
       ...(paths.length ? { attachments: paths } : {}),
+      ...(skill ? { skill } : {}),
     });
     lastPaths.current[r.threadId] = paths;
     const att = r.attachments ?? [];

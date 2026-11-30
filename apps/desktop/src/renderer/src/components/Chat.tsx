@@ -12,6 +12,7 @@ import { Bot } from './Bot';
 import { IcAlert, IcChev, IcClip, IcFile, IcDown, IcPlus, IcSend, IcSidebar, IcStop } from './icons';
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
+import { useSkillPicker } from './SkillPicker';
 import { savedFile } from './toolText';
 
 const CATEGORY_TEXT: Record<string, string> = {
@@ -385,7 +386,13 @@ export function useChatBox(
   const busyRun = s.currentRuns.find((r) => r.started);
   const busy = s.currentRuns.length > 0;
   // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
-  const has = !!text.trim();
+  // Skill（打 / 選）：有欄位的表單按「開始」直接送出
+  const sp = useSkillPicker((v, skillId) => {
+    setText('');
+    opts.onSent?.();
+    void doSend(v, [], skillId);
+  });
+  const has = !!text.trim() || !!sp.chosen;
   const blocked = s.status !== 'running' || !s.llmReady;
   const showStop = busy && !has && !!busyRun;
 
@@ -428,7 +435,7 @@ export function useChatBox(
   useEffect(grow, [text]);
 
   /** 送出；送不出（例如附件太大）時，把附件放回附件球，不用重新選 */
-  const doSend = async (value: string, picked: Picked[] = []) => {
+  const doSend = async (value: string, picked: Picked[] = [], skillId?: string) => {
     if (!value.trim() || blocked) return;
     setErr('');
     stick(true); // 送出（含重試）時一定跳到最新（2026-11-30）
@@ -436,6 +443,7 @@ export function useChatBox(
       await s.send(
         value,
         picked.map((f) => f.path),
+        skillId,
       );
     } catch (e) {
       setErr((e as Error).message);
@@ -445,13 +453,14 @@ export function useChatBox(
   const submit = () => {
     if (showStop && busyRun) return s.stop(busyRun.runId);
     if (!has) return;
-    const v = text;
+    // 選了 Skill（打 /）：提問組好、帶上內部名稱（10 §8、09 §17）
+    const { text: v, skillId } = sp.take(text);
     const picked = files;
     setText('');
     setFiles([]);
     setPopOpen(false);
     opts.onSent?.();
-    void doSend(v, picked);
+    void doSend(v, picked, skillId);
   };
   /** 重試：同一則提問的附件一起再送（只有這次開著的 App 送出的才記得） */
   const retry = (value: string) =>
@@ -674,29 +683,33 @@ export function useChatBox(
     );
 
   const attpop = (
-    <div
-      className={'attpop' + (popOpen ? ' on' : '')}
-      role="menu"
-      style={opts.panel ? undefined : { bottom: (composerRef.current?.offsetHeight ?? 44) + 20 }}
-    >
-      <div>
-        {files.map((f, i) => (
-          <div key={f.path} className="fr">
-            <IcFile />
-            <span title={f.name}>{f.name}</span>
-            <small>{f.size ? fileSize(f.size) : ''}</small>
-            <button aria-label={`移除 ${f.name}`} onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}>
-              ✕
-            </button>
-          </div>
-        ))}
+    <>
+      {sp.menuEl}
+      {sp.formEl}
+      <div
+        className={'attpop' + (popOpen ? ' on' : '')}
+        role="menu"
+        style={opts.panel ? undefined : { bottom: (composerRef.current?.offsetHeight ?? 44) + 20 }}
+      >
+        <div>
+          {files.map((f, i) => (
+            <div key={f.path} className="fr">
+              <IcFile />
+              <span title={f.name}>{f.name}</span>
+              <small>{f.size ? fileSize(f.size) : ''}</small>
+              <button aria-label={`移除 ${f.name}`} onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="msep" />
+        <div className="mi" role="menuitem" onClick={openPicker}>
+          <IcPlus />
+          上傳附件
+        </div>
       </div>
-      <div className="msep" />
-      <div className="mi" role="menuitem" onClick={openPicker}>
-        <IcPlus />
-        上傳附件
-      </div>
-    </div>
+    </>
   );
 
   const agstEl = <div className={'agst' + (agst ? ' on' : '')}>{agst}</div>;
@@ -731,15 +744,28 @@ export function useChatBox(
           e.target.value = '';
         }}
       />
+      {sp.chipEl}
       <textarea
         ref={inRef}
         rows={1}
         value={text}
         disabled={noLlm}
-        placeholder={noLlm ? '設定好 LLM 才能輸入' : files.length && opts.panel ? '這個檔案要問什麼？' : '輸入訊息…'}
+        placeholder={
+          noLlm
+            ? '設定好 LLM 才能輸入'
+            : sp.chosen
+              ? '補充說明（選填）'
+              : files.length && opts.panel
+                ? '這個檔案要問什麼？'
+                : '輸入訊息…'
+        }
         aria-label="輸入訊息"
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          sp.onText(e.target.value);
+        }}
         onKeyDown={(e) => {
+          if (sp.onKey(e, () => setText(''))) return;
           // Enter 送出、Shift+Enter 換行；輸入法選字時按 Enter 不送出
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();

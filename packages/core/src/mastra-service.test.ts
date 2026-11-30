@@ -610,3 +610,46 @@ describe('電腦使用習慣（09 §16）', () => {
     expect(m).toContain('電腦使用習慣：\n- 常用 VS Code');
   });
 });
+
+describe('Skill（第二版，09 §17）', () => {
+  const skillDir = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-'));
+    const d = path.join(root, 'skill-7f3a');
+    fs.mkdirSync(d);
+    fs.writeFileSync(
+      path.join(d, 'SKILL.md'),
+      '---\nname: skill-7f3a\ndescription: "使用者要寫週報時使用"\nmetadata: {"displayName":"整理週報"}\n---\n\n# 整理週報\n照三段整理。\n',
+    );
+    return d;
+  };
+  const lastReq = () => llm.requests.filter((x) => x.body.stream).at(-1)!.body;
+  const sys = () => JSON.stringify((lastReq().messages as { role: string }[]).filter((m) => m.role === 'system'));
+  const toolNames = () => ((lastReq().tools ?? []) as { function: { name: string } }[]).map((t) => t.function.name);
+
+  it('啟用的 Skill：原生的清單附在指示裡、有 skill 工具；沒啟用就沒有', async () => {
+    const { send } = makeQueue();
+    await send('你好', { skills: [skillDir()] } as Partial<AgentChatSendArgs>);
+    expect(sys()).toContain('skill-7f3a');
+    expect(toolNames()).toEqual(expect.arrayContaining(['skill', 'skill_read']));
+    await send('你好');
+    expect(toolNames()).not.toContain('skill');
+  });
+
+  it('打 / 指定：這次的指示多一句請它啟用（決定 ① A）；沒指定時沒有這句', async () => {
+    const { send } = makeQueue();
+    const d = skillDir();
+    await send('這週做了報價系統', { skills: [d], skill: { id: 'skill-7f3a', name: '整理週報' } } as Partial<AgentChatSendArgs>);
+    expect(sys()).toContain('使用者這次指定了 Skill「整理週報」（skill-7f3a）：請先用 skill 工具啟用它');
+    await send('你好', { skills: [d] } as Partial<AgentChatSendArgs>);
+    expect(sys()).not.toContain('使用者這次指定了 Skill');
+  });
+
+  it('模型啟用 Skill：拿到做法（Mastra 的 skill 工具）', async () => {
+    const { send } = makeQueue();
+    const r = await send(`TOOLCALLS ${JSON.stringify([{ name: 'skill', args: { name: 'skill-7f3a' } }])}`, {
+      skills: [skillDir()],
+    } as Partial<AgentChatSendArgs>);
+    const res = r.ev.find((e) => e.type === 'toolResult');
+    expect(JSON.stringify(res)).toContain('照三段整理');
+  });
+});

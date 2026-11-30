@@ -29,6 +29,7 @@ import {
 } from '@projecta/shared';
 import { authOf, type McpStore } from './store/mcp.js';
 import type { ActivityControl } from './activity-control.js';
+import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
 import {
   AttachmentError,
@@ -68,6 +69,8 @@ export interface HandlerDeps {
   openExternal: (url: string) => Promise<void>;
   /** 電腦使用習慣（09 §16） */
   activity: ActivityControl;
+  /** Skill（第二版，09 §17） */
+  skills: SkillStore;
   /** MCP 伺服器設定（07 §7） */
   mcp: McpStore;
   /** Agent 最後回報的伺服器狀態 */
@@ -155,6 +158,14 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         folders: cfg.folders(),
         // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
         mcpServers: cfg.mcpEnabled().filter((id) => d.mcp.has(id)),
+        // 這個個人檔案啟用的 Skill（07 §5.9）；打 / 指定的要是啟用的
+        ...(() => {
+          const enabled = cfg.skillsEnabled();
+          const paths = d.skills.paths(enabled);
+          if (!a.skill) return paths.length ? { skills: paths } : {};
+          if (!enabled.includes(a.skill)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
+          return { skills: paths, skill: { id: a.skill, name: d.skills.get(a.skill).name } };
+        })(),
         appDataDir: d.userData,
       };
       let r: ChatSendResult;

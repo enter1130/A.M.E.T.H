@@ -246,4 +246,8 @@ export interface AgentChatSendArgs {
   attachments?: { path: string; name: string; kind: AttachmentInfo['kind']; file: string }[];
   /** 這個個人檔案啟用的 MCP 伺服器 ID（07 §7.3：Agent 只把這些伺服器的工具交給這次回答） */
   mcpServers?: string[];
+  /** 這個個人檔案啟用的 Skill（SKILL.md 資料夾的路徑，Main 附上；07 §5.9、09 §17） */
+  skills?: string[];
+  /** 使用者打 / 指定的 Skill（內部名稱、中文名稱）：這次的指示加一句請它啟用（09 §17 決定 ① A） */
+  skill?: { id: string; name: string };
 }

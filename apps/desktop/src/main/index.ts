@@ -42,6 +42,7 @@ import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
 import { ActivityControl } from './activity-control.js';
+import { SkillStore } from './store/skills.js';
 import { createForegroundReader } from './foreground.js';
 import { createTray, trayIcon } from './tray.js';
 import { Ball } from './ball.js';
@@ -394,6 +395,9 @@ app.whenReady().then(async () => {
   // 電腦醒來：睡眠中到點的照常通知（09 §9 決定 ②）
   powerMonitor.on('resume', () => scheduler.reschedule());
 
+  // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
+  const skills = new SkillStore(path.join(userData, 'skills'));
+
   // 電腦使用習慣（09 §16）：預設關閉；打開的話收集前景視窗、每天整理寫進記憶（只有 Windows）
   const activity = new ActivityControl({
     cfg,
@@ -450,6 +454,7 @@ app.whenReady().then(async () => {
     showInFolder: (p) => shell.showItemInFolder(p),
     openExternal: (url) => shell.openExternal(url),
     activity,
+    skills,
     onChatSent: (s) => {
       const r = liveRuns.get(s.runId) ?? { events: [] };
       liveRuns.set(s.runId, { ...r, sent: s });

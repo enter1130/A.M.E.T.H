@@ -336,12 +336,20 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
  * 已知限制：同一個對話裡先看過圖、再關掉，gemma 會相信對話紀錄而不是這句（放在問題前面也一樣，實測 2026-11-26）。
  * 授權資料夾由工具 getAuthorizedFolders 提供；行為的限制在程式和工具裡做，不寫成規則塞進這裡
  */
-export function runInstructions(nickname: string, now = new Date(), vision = true): string {
+export function runInstructions(
+  nickname: string,
+  now = new Date(),
+  vision = true,
+  skill?: { id: string; name: string },
+): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(now);
   const lines = [INSTRUCTIONS, `現在時間：${time}（時區 ${tz}）。`];
   if (nickname.trim()) lines.push(`使用者希望你稱呼他「${nickname.trim()}」。`);
   lines.push(vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「模型」打開「看圖片」）。');
+  // 使用者打 / 指定的 Skill：只有這次加一句（09 §17 決定 ① A，技術驗證 18：gemma 照做）
+  if (skill)
+    lines.push(`使用者這次指定了 Skill「${skill.name}」（${skill.id}）：請先用 skill 工具啟用它，照它的做法回答。`);
   return lines.join('\n');
 }
 
@@ -389,7 +397,7 @@ export class MastraService {
     this.debugTools = !!o.debugTools;
   }
 
-  private agentFor(llm: LlmConfig, tools: Record<string, unknown> = {}, startedAt?: number): Agent {
+  private agentFor(llm: LlmConfig, tools: Record<string, unknown> = {}, startedAt?: number, skills?: string[]): Agent {
     const agent = new Agent({
       id: 'assistant',
       name: 'assistant',
@@ -397,6 +405,8 @@ export class MastraService {
       model: createModel(llm, this.onModelCall, startedAt),
       memory: this.memory,
       tools: { ...tools, ...(this.debugTools ? { ping: PING_TOOL } : {}) } as never,
+      // Skill（09 §17）：原樣使用 Mastra 的 skills（SKILL.md 路徑）；它自己附上清單和 skill / skill_read / skill_search 工具
+      ...(skills?.length ? { skills } : {}),
     });
     // Mastra 自己的日誌會把整個請求（含對話內容）印到主控台，關掉（spikes/10 發現）
     agent.__setLogger(noopLogger);
@@ -465,7 +475,7 @@ export class MastraService {
     const tools = { ...fileTools, ...taskTools, ...(searchMcp ? {} : mcpTools) };
     // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
-    const stream = await this.agentFor(llm, tools, startedAt).stream(input as never, {
+    const stream = await this.agentFor(llm, tools, startedAt, args.skills).stream(input as never, {
       // 載入過的工具從對話紀錄判斷（storage: 'context'）：同一個對話載入過就不用再載，重開 App 後也還在
       // 可用工具清單（injectCatalog，2026-11-30）：指示裡附上 MCP 工具的名稱和短說明，模型才知道有哪些可以載入（不然它會以為不需要工具）
       ...(searchMcp
@@ -481,7 +491,7 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, new Date(), llm.vision),
+      instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill),
       maxSteps: args.maxSteps,
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12）

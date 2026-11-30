@@ -32,6 +32,8 @@ export interface ChatSendArgs {
   text: string;
   /** 附件的檔案路徑（07 §4；畫面用 app.pathForFile 取得），最多 5 個 */
   attachments?: string[];
+  /** 打 / 指定的 Skill（內部名稱；要在這個個人檔案啟用，09 §17） */
+  skill?: string;
 }
 
 export interface ChatSendResult {

@@ -505,6 +505,7 @@ app.whenReady().then(async () => {
     onAlertClicked: () => {
       if (lastAlert) void switchToTask(lastAlert);
     },
+    onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
   });
   ball.create();
   ball.setMainOpen(win.isVisible());

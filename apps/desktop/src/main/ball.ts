@@ -21,6 +21,8 @@ export interface BallDeps {
   load: (win: BrowserWindow) => void;
   /** 點了正在跳的球（提醒到點） */
   onAlertClicked: () => void;
+  /** 頁面載入完成（含重新載入）：送目前的狀態過去，跟主視窗一樣；不然畫面停在預設的「助理重新啟動中」 */
+  onLoaded: (win: BrowserWindow) => void;
 }
 
 const displays = (): Display[] =>
@@ -114,6 +116,7 @@ export class Ball {
     win.webContents.on('will-navigate', (ev) => ev.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('did-finish-load', () => {
+      this.d.onLoaded(win);
       if (!this.suppressed) this.reveal();
     });
     this.d.load(win);

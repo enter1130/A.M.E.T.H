@@ -449,6 +449,16 @@ app.whenReady().then(async () => {
       const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
+    pickSkillFile: async () => {
+      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      const opts = {
+        title: '選擇要匯入的 SKILL.md',
+        properties: ['openFile' as const],
+        filters: [{ name: 'SKILL.md', extensions: ['md'] }],
+      };
+      const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
     allowFolderArg: DEV || SELFTEST,
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),

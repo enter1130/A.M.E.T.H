@@ -11,6 +11,7 @@ import {
   IcGeneral,
   IcImage,
   IcMcp,
+  IcSkill,
   IcMemory,
   IcModel,
   IcProviders,
@@ -18,6 +19,7 @@ import {
 } from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
+import { SkillsPage } from './Skills';
 import { ActivityPage } from './Activity';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
@@ -34,7 +36,7 @@ const DESC = {
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
 };
-type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'tasks' | 'providers' | 'general';
+type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 
 export function Settings({ s }: { s: AppState }) {
@@ -71,6 +73,10 @@ export function Settings({ s }: { s: AppState }) {
         <button className={'item' + (v.cat === 'mcp' ? ' on' : '')} onClick={() => go('mcp')}>
           <IcMcp />
           MCP 伺服器
+        </button>
+        <button className={'item' + (v.cat === 'skills' ? ' on' : '')} onClick={() => go('skills')}>
+          <IcSkill />
+          Skill
         </button>
         <button className={'item' + (v.cat === 'memory' ? ' on' : '')} onClick={() => go('memory')}>
           <IcMemory />
@@ -135,6 +141,7 @@ export function Settings({ s }: { s: AppState }) {
             <FolderList key={s.profile?.id} />
           </>
         )}
+        {v.cat === 'skills' && <SkillsPage key={s.profile?.id} s={s} back={back} />}
         {v.cat === 'mcp' && !v.edit && (
           <>
             {back}

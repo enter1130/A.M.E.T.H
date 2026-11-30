@@ -4,6 +4,7 @@ import type {
   ChatSendArgs,
   ChatSendResult,
   ChatSent,
+  SkillDraft,
   LiveRunEvents,
   ModelChoice,
   ProfileUpdate,
@@ -61,6 +62,8 @@ export interface HandlerDeps {
   userData: string;
   /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
   pickFolder: () => Promise<string | null>;
+  /** 打開系統的選檔視窗選 SKILL.md（Skill 匯入）；取消回傳 null */
+  pickSkillFile: () => Promise<string | null>;
   /** 開發時：folders.add 可以直接給路徑（畫面測試用，CDP 操作不了系統視窗）；打包後是 false */
   allowFolderArg: boolean;
   /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
@@ -338,6 +341,46 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       await host.request('mcp.logout', t);
     },
     // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
+    // ---- Skill（第二版，07 §5.9、10 §8） ----
+    'skills.list': () => {
+      const on = new Set(cfg.skillsEnabled());
+      return d.skills.list().map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        fields: s.fields,
+        imported: !!s.importedFrom,
+        enabled: on.has(s.id),
+      }));
+    },
+    'skills.get': (id) => d.skills.get(str(id, 'Skill')),
+    'skills.save': (a) => {
+      const x = (a ?? {}) as { draft?: SkillDraft; id?: unknown };
+      if (!x.draft || typeof x.draft !== 'object') throw new UserError('Skill 的內容不正確');
+      const isNew = typeof x.id !== 'string' || !x.id;
+      const id = d.skills.save(x.draft, isNew ? undefined : String(x.id));
+      // 新增的在建立它的個人檔案自動啟用，其他個人檔案預設關閉（09 §17 決定 ④）
+      if (isNew) cfg.setSkillEnabled(id, true);
+      log.info(isNew ? '新增 Skill' : '修改 Skill'); // 不記名稱和內容
+      return id;
+    },
+    'skills.delete': (id) => {
+      const sid = str(id, 'Skill');
+      d.skills.delete(sid);
+      cfg.removeSkillEverywhere(sid);
+      log.info('刪除 Skill');
+    },
+    'skills.setEnabled': (a) => {
+      const x = (a ?? {}) as { id?: unknown; enabled?: unknown };
+      const sid = str(x.id, 'Skill');
+      d.skills.get(sid); // 確認存在
+      cfg.setSkillEnabled(sid, x.enabled === true);
+    },
+    'skills.pickImport': async () => {
+      const file = await d.pickSkillFile();
+      return file ? d.skills.readImport(file) : null;
+    },
+
     // ---- 電腦使用習慣（09 §16） ----
     'activity.get': () => d.activity.info(),
     'activity.set': (u) => {

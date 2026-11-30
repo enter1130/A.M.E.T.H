@@ -1,3 +1,4 @@
+import type { SkillDetail, SkillDraft, SkillSummary } from './skills.js';
 import type { ActivityInfo, ActivityItem } from './activity.js';
 // 畫面用的介面 window.<PRODUCT.apiName>（docs/03 §2）
 // 照 03 §2 逐步開放：第 1 階段 chat、app；第 2 階段加 threads、providers、profiles、一般設定
@@ -127,6 +128,17 @@ export interface AppApi {
     get(): Promise<string>;
     update(text: string): Promise<void>;
   };
+  /** Skill（第二版，07 §5.9、10 §8、UI-06）：所有個人檔案共用，開關只影響目前的個人檔案 */
+  skills: {
+    list(): Promise<SkillSummary[]>;
+    get(id: string): Promise<SkillDetail>;
+    /** 新增（沒給 id，自動在目前的個人檔案啟用）或修改；回傳內部名稱 */
+    save(draft: SkillDraft, id?: string): Promise<string>;
+    delete(id: string): Promise<void>;
+    setEnabled(id: string, enabled: boolean): Promise<void>;
+    /** 匯入：打開系統的選檔視窗選 SKILL.md，讀成草稿給畫面確認；取消回傳 null */
+    pickImport(): Promise<{ draft: SkillDraft; skipped: number } | null>;
+  };
   /** 電腦使用習慣（09 §16、UI-08）：設定頁「長期記憶」的開關和下一層 */
   activity: {
     get(): Promise<ActivityInfo>;
@@ -247,6 +259,12 @@ export const RENDERER_FUNCTIONS = [
   'mcp.logout',
   'memory.get',
   'memory.update',
+  'skills.list',
+  'skills.get',
+  'skills.save',
+  'skills.delete',
+  'skills.setEnabled',
+  'skills.pickImport',
   'activity.get',
   'activity.set',
   'activity.today',

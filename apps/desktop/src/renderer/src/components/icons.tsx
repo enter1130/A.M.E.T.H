@@ -161,6 +161,20 @@ export const IcMcp = () => (
     <path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3" />
   </S>
 );
+/** Skill（UI-06） */
+export const IcSkill = () => (
+  <S>
+    <path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z" />
+    <path d="M9 9h6M9 13h4" />
+  </S>
+);
+/** 參考檔 */
+export const IcDoc = () => (
+  <S>
+    <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />
+    <path d="M14 3v5h5" />
+  </S>
+);
 /** 長期記憶（UI-03） */
 export const IcMemory = () => (
   <S>

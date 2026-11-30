@@ -1743,3 +1743,39 @@ button:focus-visible {
   width: 110px;
   height: 22px;
 }
+
+/* ---------- Skill（第二版，10 §8、UI-06） ---------- */
+.stag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  vertical-align: 1px;
+}
+.gr .lbl small.one {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gr textarea.sk {
+  font: 13px/1.6 var(--sans);
+  min-height: 200px;
+}
+.gr textarea.sk.sm {
+  min-height: 64px;
+}
+.gr.skf {
+  gap: 8px;
+}
+.gr.skf input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.gnote.err {
+  color: var(--danger);
+}

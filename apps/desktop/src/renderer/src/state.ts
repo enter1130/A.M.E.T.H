@@ -91,7 +91,7 @@ export type View =
   | { page: 'chat' }
   | {
       page: 'settings';
-      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'memory' | 'tasks' | 'providers' | 'general';
+      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
       edit?: string | 'new';
     };
 

@@ -576,3 +576,37 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
     }
   });
 });
+
+describe('電腦使用習慣（09 §16）', () => {
+  it('當天摘要：呼叫模型一次，指示要求寫出專案名稱，統計放在使用者訊息；回傳模型的文字', async () => {
+    const before = llm.requests.length;
+    const text = await svc.summarizeActivity({ llm: cfg(), kind: 'day', input: '日期：2026-11-30\n各程式：Code 40 分' });
+    expect(text.length).toBeGreaterThan(0);
+    const reqs = llm.requests.slice(before);
+    expect(reqs.length).toBe(1);
+    const body = JSON.stringify(reqs[0]!.body.messages);
+    expect(body).toContain('寫出專案、主題或文件的名稱');
+    expect(body).toContain('各程式：Code 40 分');
+    expect(reqs[0]!.body.tools).toBeUndefined();
+  });
+
+  it('模型出錯：丟出中文的錯誤訊息（Main 顯示在狀態列）', async () => {
+    await expect(svc.summarizeActivity({ llm: cfg({ model: 'err-500' }), kind: 'week', input: 'x' })).rejects.toThrow(
+      /[一-龥]/,
+    );
+  }, 30_000);
+
+  it('換掉記憶的兩段：使用者寫的內容不動，兩段照 Main 給的正本', async () => {
+    await svc.updateMemory('act-a', '- 住在新竹\n- 偏好簡短回答');
+    await svc.writeActivityMemory({ resourceId: 'act-a', habits: ['常用 VS Code'], recent: ['11/30：開發 projectA'] });
+    expect(await svc.getMemory('act-a')).toBe(
+      '- 住在新竹\n- 偏好簡短回答\n\n電腦使用習慣：\n- 常用 VS Code\n\n最近在做什麼：\n- 11/30：開發 projectA',
+    );
+    // 模型在對話中把兩段改掉了：照正本寫回來
+    await svc.updateMemory('act-a', '- 住在新竹\n- 偏好簡短回答\n- 新記的事');
+    await svc.writeActivityMemory({ resourceId: 'act-a', habits: ['常用 VS Code'], recent: ['11/30：開發 projectA'] });
+    const m = await svc.getMemory('act-a');
+    expect(m).toContain('- 新記的事');
+    expect(m).toContain('電腦使用習慣：\n- 常用 VS Code');
+  });
+});

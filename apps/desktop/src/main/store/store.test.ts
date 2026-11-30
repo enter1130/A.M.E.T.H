@@ -144,3 +144,19 @@ describe('設定（profiles、providers、settings）', () => {
     expect(b.getSettings()).toEqual({ maxSteps: 30, onboarded: true, appearance: 'system', launchAtLogin: false });
   });
 });
+
+describe('電腦使用習慣的設定（09 §16）', () => {
+  it('預設沒有；打開後記住；關鍵字去重、去空白；重開還在', () => {
+    const { cfg } = open();
+    expect(cfg.getSettings().activity).toBeUndefined();
+    const pid = cfg.currentProfileId;
+    const a = cfg.setActivity({ enabled: true, profileId: pid, keywords: [' LINE ', 'LINE', '', '薪資'] });
+    expect(a).toEqual({ enabled: true, profileId: pid, time: '18:00', keywords: ['LINE', '薪資'] });
+    expect(open().cfg.getSettings().activity).toEqual(a);
+  });
+  it('不存在的個人檔案、不在選項裡的時間：拒絕', () => {
+    const { cfg } = open();
+    expect(() => cfg.setActivity({ profileId: 'nope' })).toThrow('找不到這個個人檔案');
+    expect(() => cfg.setActivity({ time: '03:00' })).toThrow('時間不正確');
+  });
+});

@@ -2,6 +2,10 @@
 // 第 2 階段只有一個預設個人檔案「我的」；多個個人檔案在第 4 階段
 import path from 'node:path';
 import {
+  ACTIVITY_KEYWORD_LEN,
+  ACTIVITY_KEYWORDS_MAX,
+  ACTIVITY_TIMES,
+  type ActivitySettings,
   ACCENT_COLORS,
   isCustomKind,
   PROFILE_NAME_MAX,
@@ -95,6 +99,7 @@ export class ConfigStore {
       ...(s.ballPosition && Number.isFinite(s.ballPosition.x) && Number.isFinite(s.ballPosition.y)
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
+      ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
     };
   }
 
@@ -342,8 +347,11 @@ export class ConfigStore {
   }
 
   /** chat.send：目前個人檔案選的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
-  llmForChat(): LlmConfig {
-    const m = this.current().model;
+  /** 對話（目前的個人檔案）或指定的個人檔案（電腦使用習慣整理，09 §16）用的模型 */
+  llmForChat(profileId?: string): LlmConfig {
+    const prof = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    if (!prof) throw new UserError('找不到這個個人檔案');
+    const m = prof.model;
     const p = m && this.providers.find((x) => x.id === m.providerId);
     if (!m || !p) throw new UserError('還沒設定 LLM');
     if (this.secrets.unavailable) throw new UserError('目前無法讀取系統的加密功能，請重新啟動 App 再試');
@@ -405,6 +413,17 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
+  /** 電腦使用習慣的設定（09 §16）：打開、記到哪個個人檔案、整理時間、不記錄的關鍵字 */
+  setActivity(u: Partial<ActivitySettings>): ActivitySettings {
+    const cur = this.settings.activity ?? { enabled: false, profileId: this.currentProfileId, time: '18:00', keywords: [] };
+    if (u.profileId !== undefined && !this.profiles.profiles.some((p) => p.id === u.profileId)) throw new UserError('找不到這個個人檔案');
+    if (u.time !== undefined && !(ACTIVITY_TIMES as readonly string[]).includes(u.time)) throw new UserError('時間不正確');
+    const next = cleanActivity({ ...cur, ...u });
+    this.settings.activity = next;
+    writeJson(this.f.settings, this.settings);
+    return { ...next, keywords: [...next.keywords] };
+  }
+
   setMaxSteps(n: number): void {
     if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1]) throw new UserError('超出範圍');
     this.settings.maxSteps = n;
@@ -430,4 +449,19 @@ function sanitizeHeaders(h: unknown): Record<string, string> {
     if (/^[A-Za-z0-9-]+$/.test(name) && typeof v === 'string' && v.trim()) out[name] = v.trim();
   }
   return out;
+}
+
+/** 設定檔裡的電腦使用習慣：型別、範圍不對的改成預設；關鍵字去重、去空白、限制數量和長度 */
+function cleanActivity(a: Partial<ActivitySettings>): ActivitySettings {
+  const keywords = [
+    ...new Set((Array.isArray(a.keywords) ? a.keywords : []).map((k) => String(k).trim().slice(0, ACTIVITY_KEYWORD_LEN))),
+  ]
+    .filter(Boolean)
+    .slice(0, ACTIVITY_KEYWORDS_MAX);
+  return {
+    enabled: a.enabled === true,
+    profileId: typeof a.profileId === 'string' ? a.profileId : '',
+    time: (ACTIVITY_TIMES as readonly string[]).includes(String(a.time)) ? String(a.time) : '18:00',
+    keywords,
+  };
 }

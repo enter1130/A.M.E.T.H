@@ -132,6 +132,22 @@ const handlers: Record<string, Handler> = {
     if (typeof a?.text !== 'string') throw new Error('記憶的內容不正確');
     return svc.updateMemory(need(a.resourceId, 'resourceId'), a.text);
   },
+  // 電腦使用習慣（09 §16）：Main 排程、保留正本；這裡只呼叫模型、換掉記憶的兩段
+  'activity.summarize': (args) => {
+    const a = args as { llm?: LlmConfig; kind?: string; input?: unknown };
+    if (!a?.llm || (a.kind !== 'day' && a.kind !== 'week') || typeof a.input !== 'string')
+      throw new Error('參數不正確');
+    return svc.summarizeActivity({ llm: a.llm, kind: a.kind, input: a.input });
+  },
+  'activity.writeMemory': (args) => {
+    const a = args as WithResource & { habits?: unknown; recent?: unknown };
+    const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+    return svc.writeActivityMemory({
+      resourceId: need(a.resourceId, 'resourceId'),
+      habits: list(a.habits),
+      recent: list(a.recent),
+    });
+  },
 };
 
 // 測試用的功能：只有 Main 用 AGENT_DEBUG=1 啟動時才有（開發和自動測試用；正式版沒有）

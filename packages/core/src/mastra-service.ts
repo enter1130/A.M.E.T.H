@@ -30,6 +30,9 @@ import {
   type ThreadMessage,
   type ThreadPart,
   type ThreadSummary,
+  HABITS_HEADING,
+  RECENT_HEADING,
+  writeSection,
 } from '@projecta/shared';
 import type { Runner } from './chat-queue.js';
 import { createFileTools, createTaskTools, MAX_CHARS, readText } from '@projecta/tools';
@@ -80,6 +83,12 @@ const TITLE_INSTRUCTIONS =
   '根據使用者的第一則訊息，用繁體中文產生 4～12 個字的對話標題。只回標題本身，不要標點、引號或說明。';
 /** 模型產生的標題超過這個長度就當作失敗（gemma 有時把回答當成標題，2026-11-30），改用第一則提問的開頭 */
 export const TITLE_MAX = 30;
+/** 電腦使用習慣：當天摘要（09 §16；技術驗證 16：要寫出專案或主題名稱，太籠統沒用） */
+const ACTIVITY_DAY_INSTRUCTIONS =
+  '根據使用者今天的電腦使用統計，用繁體中文寫兩三句今天在做什麼：寫出專案、主題或文件的名稱，不寫人名和帳號。只回這段文字。';
+/** 電腦使用習慣：每週整理長期習慣 */
+const ACTIVITY_WEEK_INSTRUCTIONS =
+  '根據使用者最近幾天在做什麼，用繁體中文整理出最多 5 條長期的使用習慣（常用的工具、做事方式、主要的工作內容）。每條一行，用「- 」開頭，只回條列。';
 const STOPPED_MARK = '（已停止）';
 /** Mastra 按停止時代替工具存的結果開頭（spikes/12） */
 const ABORTED_PREFIX = 'Tool execution was aborted';
@@ -680,6 +689,45 @@ export class MastraService {
   async updateMemory(resourceId: string, text: string): Promise<void> {
     if (text.length > MEMORY_MAX_CHARS) throw new Error(`記憶最多 ${MEMORY_MAX_CHARS.toLocaleString()} 個字`);
     await this.memory.updateWorkingMemory({ threadId: '', resourceId, workingMemory: text.trim() });
+  }
+
+  // ---- 電腦使用習慣（09 §16）：Main 保留正本、決定寫什麼；Agent 只呼叫模型、換掉記憶裡的兩段 ----
+
+  /**
+   * 呼叫模型一次（沒有工具、不存對話紀錄）：day＝當天在做什麼（兩三句），week＝長期習慣（最多 5 條）。
+   * 失敗丟出已分類的錯誤（04 §6 的訊息），Main 顯示在狀態列
+   */
+  async summarizeActivity(args: { llm: LlmConfig; kind: 'day' | 'week'; input: string }): Promise<string> {
+    const agent = new Agent({
+      id: 'activity',
+      name: 'activity',
+      instructions: args.kind === 'day' ? ACTIVITY_DAY_INSTRUCTIONS : ACTIVITY_WEEK_INSTRUCTIONS,
+      model: createModel(args.llm, this.onModelCall),
+    });
+    agent.__setLogger(noopLogger);
+    const providerOptions = reasoningOptions(args.llm);
+    try {
+      const r = await agent.generate(args.input, {
+        maxSteps: 1,
+        modelSettings: { maxOutputTokens: 1_024, frequencyPenalty: FREQUENCY_PENALTY },
+        abortSignal: AbortSignal.timeout(120_000),
+        ...(providerOptions ? { providerOptions } : {}),
+      });
+      const text = r.text.trim();
+      if (!text) throw new Error('模型沒有回覆內容');
+      return text;
+    } catch (err) {
+      const c = classifyError(err, { secrets: [args.llm.apiKey, ...Object.values(args.llm.headers ?? {})] });
+      throw new Error(c.message, { cause: err });
+    }
+  }
+
+  /** 換掉記憶裡「電腦使用習慣」「最近在做什麼」兩段（Main 給的正本）；其他內容不動 */
+  async writeActivityMemory(args: { resourceId: string; habits: string[]; recent: string[] }): Promise<void> {
+    let m = await this.getMemory(args.resourceId);
+    m = writeSection(m, HABITS_HEADING, args.habits);
+    m = writeSection(m, RECENT_HEADING, args.recent);
+    await this.updateMemory(args.resourceId, m);
   }
 
   // ---- 對話紀錄（03 §2.3） ----

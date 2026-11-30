@@ -30,7 +30,7 @@ const SKIP_TITLE = [/tool output \(/i, /^$/];
 const clean = (t) =>
   t
     .replace(/ 和其他 \d+ 個頁面/, '')
-    .replace(/ - [^-]+ - Microsoft​? Edge$/, '')
+    .replace(/ - [^-]+ - Microsoft Edge$/, '')
     .replace(/ - (Microsoft Edge|Google Chrome|Visual Studio Code)$/, '')
     .trim();
 const merged = new Map();

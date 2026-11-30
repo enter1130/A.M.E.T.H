@@ -1,3 +1,4 @@
+import type { ActivitySettings } from './activity.js';
 // 第 2 階段：對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
 
 // ---- 對話紀錄（threads） ----
@@ -212,6 +213,8 @@ export interface AppSettings {
   ballHidden?: boolean;
   /** 懸浮球：拖過的位置（球中心，螢幕座標 DIP；09 §10 決定 ③） */
   ballPosition?: { x: number; y: number };
+  /** 電腦使用習慣（09 §16）：沒有＝從來沒打開過 */
+  activity?: ActivitySettings;
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----

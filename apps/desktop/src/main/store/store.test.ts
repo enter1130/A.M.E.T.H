@@ -160,3 +160,20 @@ describe('電腦使用習慣的設定（09 §16）', () => {
     expect(() => cfg.setActivity({ time: '03:00' })).toThrow('時間不正確');
   });
 });
+
+describe('Skill 的啟用（07 §5.9：共用、每個個人檔案自己啟用）', () => {
+  it('啟用、停用只影響那個個人檔案；刪除 Skill 時所有個人檔案一起移除；重開還在', () => {
+    const { cfg } = open();
+    const a = cfg.currentProfileId;
+    const b = cfg.createProfile({ name: '私人', type: 'personal', color: 'green' } as never);
+    cfg.setSkillEnabled('skill-aaaa', true);
+    cfg.setSkillEnabled('skill-bbbb', true);
+    cfg.setSkillEnabled('skill-aaaa', true, b);
+    expect(cfg.skillsEnabled()).toEqual(['skill-aaaa', 'skill-bbbb']);
+    expect(cfg.skillsEnabled(b)).toEqual(['skill-aaaa']);
+    cfg.setSkillEnabled('skill-bbbb', false);
+    cfg.removeSkillEverywhere('skill-aaaa');
+    expect(open().cfg.skillsEnabled(a)).toEqual([]);
+    expect(open().cfg.skillsEnabled(b)).toEqual([]);
+  });
+});

@@ -8,3 +8,4 @@ export * from './markdown.js';
 export * from './mcp.js';
 export * from './tasks.js';
 export * from './activity.js';
+export * from './skills.js';

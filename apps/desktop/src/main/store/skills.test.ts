@@ -1,0 +1,99 @@
+// Skill 的存放（第二版，09 §17 步驟 2）：SKILL.md 讀寫、檢查、匯入、刪除；存好的 Mastra 讀得到
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { resolveAgentSkills } from '@mastra/core/skills';
+import type { SkillDraft } from '@projecta/shared';
+import { SkillStore } from './skills.js';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+const tmp = () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-'));
+  dirs.push(d);
+  return d;
+};
+
+const weekly: SkillDraft = {
+  name: '整理週報',
+  description: '使用者要寫週報、整理這週做了什麼時使用：照三段整理',
+  instructions: '# 整理週報\n1. 依「本週完成」「進行中」「下週計畫」三段整理。',
+  fields: [
+    { label: '哪一週', type: 'text', required: true },
+    { label: '格式', type: 'select', required: false, options: ['條列', '段落'] },
+  ],
+  references: [{ file: '範本.md', text: '## 本週完成\n- …' }],
+};
+
+describe('Skill 的存放', () => {
+  it('新增：自動產生內部名稱、寫 SKILL.md 和參考檔；讀回來一樣', () => {
+    const s = new SkillStore(tmp());
+    const id = s.save(weekly);
+    expect(id).toMatch(/^skill-[0-9a-f]{4}$/);
+    const d = s.get(id);
+    expect(d).toMatchObject({ id, name: '整理週報', description: weekly.description, fields: weekly.fields });
+    expect(d.instructions).toBe(weekly.instructions);
+    expect(d.references).toEqual(weekly.references);
+    expect(s.list().map((x) => x.id)).toEqual([id]);
+  });
+
+  it('存好的 Mastra 讀得到（原生的 skills 用路徑）：名稱、描述、做法', async () => {
+    const s = new SkillStore(tmp());
+    const id = s.save(weekly);
+    const ws = resolveAgentSkills(s.paths([id]));
+    const list = await ws.list();
+    expect(list.map((x) => x.name)).toEqual([id]);
+    const full = await ws.get(list[0]!.path ?? id);
+    expect(full?.instructions).toContain('本週完成');
+  });
+
+  it('修改：參考檔照新的清單，多的刪掉', () => {
+    const s = new SkillStore(tmp());
+    const id = s.save(weekly);
+    s.save({ ...weekly, name: '週報', references: [{ file: '注意.txt', text: '不要寫太長' }] }, id);
+    const d = s.get(id);
+    expect(d.name).toBe('週報');
+    expect(d.references).toEqual([{ file: '注意.txt', text: '不要寫太長' }]);
+  });
+
+  it('檢查：名稱、什麼時候用、做法不能空白；參考檔只收 .md、.txt；選項至少一個', () => {
+    const s = new SkillStore(tmp());
+    expect(() => s.save({ ...weekly, name: ' ' })).toThrow('請填 Skill 的名稱');
+    expect(() => s.save({ ...weekly, description: '' })).toThrow('什麼時候用');
+    expect(() => s.save({ ...weekly, instructions: '' })).toThrow('請填做法');
+    expect(() => s.save({ ...weekly, references: [{ file: 'run.ps1', text: 'x' }] })).toThrow('只收 .md、.txt');
+    expect(() => s.save({ ...weekly, fields: [{ label: '格式', type: 'select', required: false, options: [] }] })).toThrow(
+      '至少要有一個選項',
+    );
+    expect(() => s.save({ ...weekly, instructions: 'x'.repeat(20_001) })).toThrow('做法最多');
+  });
+
+  it('匯入：讀 SKILL.md 和同資料夾的 .md、.txt；腳本不帶（決定 ⑤）；原本的名稱當中文名稱', () => {
+    const src = path.join(tmp(), 'pdf-review');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'SKILL.md'), '---\nname: pdf-review\ndescription: Use when reviewing PDFs\n---\n\nRead the PDF first.\n');
+    fs.writeFileSync(path.join(src, 'checklist.md'), '- page numbers');
+    fs.writeFileSync(path.join(src, 'run.py'), 'print(1)');
+    fs.writeFileSync(path.join(src, 'helper.sh'), 'echo');
+    const s = new SkillStore(tmp());
+    const { draft, skipped } = s.readImport(path.join(src, 'SKILL.md'));
+    expect(draft).toMatchObject({ name: 'pdf-review', description: 'Use when reviewing PDFs', importedFrom: 'pdf-review' });
+    expect(draft.references.map((r) => r.file)).toEqual(['checklist.md']);
+    expect(skipped).toBe(2);
+    const id = s.save(draft);
+    expect(s.get(id).importedFrom).toBe('pdf-review');
+    expect(() => s.readImport(path.join(src, 'checklist.md'))).toThrow('請選 SKILL.md');
+  });
+
+  it('刪除；不合格式的內部名稱一律找不到（不能用 ../ 跑到別的資料夾）', () => {
+    const s = new SkillStore(tmp());
+    const id = s.save(weekly);
+    s.delete(id);
+    expect(s.list()).toEqual([]);
+    expect(() => s.get('../secrets')).toThrow('找不到這個 Skill');
+    expect(s.paths(['../x', id])).toEqual([]);
+  });
+});

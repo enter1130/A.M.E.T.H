@@ -35,6 +35,8 @@ interface StoredProfile extends Profile {
   folders?: string[];
   /** 啟用的 MCP 伺服器 ID（07 §7.2：伺服器共用，每個個人檔案用開關選） */
   mcpServers?: string[];
+  /** 啟用的 Skill（內部名稱，07 §5.9：Skill 共用、每個個人檔案自己啟用） */
+  skills?: string[];
 }
 interface ProfilesFile {
   currentId: string;
@@ -247,6 +249,27 @@ export class ConfigStore {
   /** 刪除伺服器：所有個人檔案一起移除 */
   removeMcpEverywhere(serverId: string): void {
     for (const p of this.profiles.profiles) p.mcpServers = (p.mcpServers ?? []).filter((x) => x !== serverId);
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  // ---- Skill（第二版，07 §5.9）：共用、每個個人檔案自己啟用，跟 MCP 伺服器一樣 ----
+  skillsEnabled(profileId?: string): string[] {
+    const p = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    return [...(p?.skills ?? [])];
+  }
+
+  setSkillEnabled(skillId: string, enabled: boolean, profileId?: string): void {
+    const p = (profileId ? this.profiles.profiles.find((x) => x.id === profileId) : undefined) ?? this.current();
+    const set = new Set(p.skills ?? []);
+    if (enabled) set.add(skillId);
+    else set.delete(skillId);
+    p.skills = [...set];
+    writeJson(this.f.profiles, this.profiles);
+  }
+
+  /** 刪除 Skill：所有個人檔案一起移除 */
+  removeSkillEverywhere(skillId: string): void {
+    for (const p of this.profiles.profiles) p.skills = (p.skills ?? []).filter((x) => x !== skillId);
     writeJson(this.f.profiles, this.profiles);
   }
 

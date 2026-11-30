@@ -27,6 +27,12 @@ const SHELL_CLASSES = new Set([
   'XamlExplorerHostIslandWindow',
 ]);
 
+/**
+ * 蓋滿螢幕但不算「有程式全螢幕」的程式：截圖（Win+Shift+S）的畫面。類別是很多內建程式都會用的 XamlWindow，所以看程式名稱
+ * （2026-11-30 實測：SnippingTool.exe；舊版 Windows 是 ScreenClippingHost.exe）。不排除的話截圖時球會藏起來，截不到球
+ */
+const OVERLAY_APPS = new Set(['snippingtool.exe', 'screenclippinghost.exe']);
+
 /** 載入 Windows API（koffi）；不是 Windows 或載入失敗回傳 null（球就不自動隱藏） */
 export async function createDetector(): Promise<(() => FullscreenState) | null> {
   if (process.platform !== 'win32') return null;
@@ -34,6 +40,33 @@ export async function createDetector(): Promise<(() => FullscreenState) | null> 
   const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
   const user32 = koffi.load('user32.dll');
   const dwmapi = koffi.load('dwmapi.dll');
+  const kernel32 = koffi.load('kernel32.dll');
+  const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(void* h, _Out_ uint32* pid)');
+  const OpenProcess = kernel32.func('void* __stdcall OpenProcess(uint32 access, bool inherit, uint32 pid)');
+  const QueryFullProcessImageNameW = kernel32.func(
+    'bool __stdcall QueryFullProcessImageNameW(void* h, uint32 flags, _Out_ uint8_t* buf, _Inout_ uint32* size)',
+  );
+  const CloseHandle = kernel32.func('bool __stdcall CloseHandle(void* h)');
+  /** 視窗的程式名稱（小寫，例如 snippingtool.exe）；只在蓋滿螢幕時才查 */
+  const exeOf = (h: unknown): string => {
+    const pid = [0];
+    GetWindowThreadProcessId(h, pid);
+    const hp = OpenProcess(0x1000, false, pid[0] as number); // PROCESS_QUERY_LIMITED_INFORMATION
+    if (!hp) return '';
+    try {
+      const b = Buffer.alloc(1024);
+      const size = [512];
+      if (!QueryFullProcessImageNameW(hp, 0, b, size)) return '';
+      return (
+        b
+          .toString('utf16le', 0, (size[0] as number) * 2)
+          .split('\\')
+          .pop() ?? ''
+      ).toLowerCase();
+    } finally {
+      CloseHandle(hp);
+    }
+  };
   const RECT = koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
   const MONITORINFO = koffi.struct('MONITORINFO', {
     cbSize: 'uint32',
@@ -68,6 +101,7 @@ export async function createDetector(): Promise<(() => FullscreenState) | null> 
     GetMonitorInfoW(MonitorFromWindow(hwnd, 2), mi);
     const m = mi.rcMonitor;
     const full = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+    if (full && OVERLAY_APPS.has(exeOf(hwnd))) return { full: false, monitor: m, cls };
     return { full, monitor: m, cls };
   };
 }

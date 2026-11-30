@@ -40,6 +40,7 @@ const api: AppApi = {
     stop: (runId) => invoke('chat.stop', { runId }),
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
     onSent: (handler) => subscribe<ChatSent>(CHANNELS.chatSent, handler),
+    live: () => invoke('chat.live'),
     respondApproval: (toolCallId, decision) => invoke('chat.respondApproval', { toolCallId, decision }),
   },
   mcp: {
@@ -59,6 +60,14 @@ const api: AppApi = {
   memory: {
     get: () => invoke('memory.get'),
     update: (text) => invoke('memory.update', text),
+  },
+  activity: {
+    get: () => invoke('activity.get'),
+    set: (u) => invoke('activity.set', u),
+    today: () => invoke('activity.today'),
+    remove: (app, title) => invoke('activity.remove', { app, title }),
+    pause: (on) => invoke('activity.pause', on),
+    onChanged: (handler) => subscribe<void>(CHANNELS.activityChanged, handler),
   },
   ball: {
     setInteractive: (on) => invoke('ball.setInteractive', on),

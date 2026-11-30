@@ -69,6 +69,8 @@ export interface LiveRun {
   provider: string;
   model: string;
   finished?: FinishReason;
+  /** 收到的最後一個流水號：載入時補上的和即時收到的可能重複，舊的略過 */
+  lastSeq?: number;
 }
 
 /** 回答結束後記下的提示（步數上限、思考幾秒、錯誤詳細資訊），重新讀紀錄後接在那則回答下面 */
@@ -182,6 +184,19 @@ export function useAppState() {
     const offEvent = api.chat.onEvent((e) => onEvent(e));
     // 另一個視窗送出的提問（主視窗 ↔ 懸浮球小面板）：馬上畫出提問氣泡，排隊中的也看得到
     const offSent = api.chat.onSent((s) => setRuns((rs) => withSent(rs, s, Date.now())));
+    // 進行中的回答：這個畫面是後來才載入的（例如懸浮球重新建立）也接得上；先訂閱再補，重複的靠流水號略過
+    void api.chat.live().then(
+      (list) => {
+        for (const r of list) {
+          if (r.sent) {
+            const sent = r.sent;
+            setRuns((rs) => withSent(rs, sent, Date.now()));
+          }
+          for (const e of r.events) onEvent(e);
+        }
+      },
+      () => {},
+    );
     // 伺服器狀態改變（連線中 → 已連線／錯誤）：重讀清單（工具數量、前綴）
     const offMcp = api.mcp.onStatusChanged(() => void loadMcp());
     // 換個人檔案、改名稱或顏色：重讀設定、對話清單、MCP（目前的對話由 onCurrentChanged 換）
@@ -211,6 +226,7 @@ export function useAppState() {
     const now = Date.now();
     setRuns((rs) => {
       let r = rs.find((x) => x.runId === e.runId);
+      if (r && e.seq <= (r.lastSeq ?? 0)) return rs;
       if (!r) {
         if (e.type !== 'start') return rs;
         r = {
@@ -231,6 +247,7 @@ export function useAppState() {
       }
       const u: LiveRun = {
         ...r,
+        lastSeq: e.seq,
         parts: r.parts.map((p) => (p.kind === 'tools' ? { ...p, steps: p.steps.map((x) => ({ ...x })) } : { ...p })),
       };
       const last = u.parts.at(-1);

@@ -26,6 +26,7 @@ import {
   fmtTaskTime,
   type AppInfo,
   type ChatEvent,
+  type ChatSent,
   type McpStatus,
   type NavigateTo,
   type Task,
@@ -40,6 +41,8 @@ import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
+import { ActivityControl } from './activity-control.js';
+import { createForegroundReader } from './foreground.js';
 import { createTray, trayIcon } from './tray.js';
 import { Ball } from './ball.js';
 import { createDetector, onBallScreen } from './fullscreen.js';
@@ -115,9 +118,21 @@ const broadcast = (channel: string, payload: unknown) => {
 };
 /** 正在進行和排隊中的回答（結束 App 前要確認，提案-懸浮球 §5） */
 const activeRuns = new Set<string>();
+/**
+ * 進行中的回答：送出通知和到目前為止的事件（回答結束就清掉）。畫面載入或重新載入時用 chat.live 補上，
+ * 才接得上正在進行的回答（2026-11-30 使用者回報：懸浮球重新建立後，小面板看不到主視窗正在跑的回答）
+ */
+const liveRuns = new Map<string, { sent?: ChatSent; events: ChatEvent[] }>();
 host.on('event', (e: ChatEvent) => {
   if (e.type === 'start') activeRuns.add(e.runId);
-  if (e.type === 'finish') activeRuns.delete(e.runId);
+  if (e.type === 'finish') {
+    activeRuns.delete(e.runId);
+    liveRuns.delete(e.runId);
+  } else {
+    const r = liveRuns.get(e.runId) ?? { events: [] };
+    r.events.push(e);
+    liveRuns.set(e.runId, r);
+  }
   broadcast(CHANNELS.chatEvent, e);
 });
 host.on('status', (s) => {
@@ -378,7 +393,36 @@ app.whenReady().then(async () => {
   };
   // 電腦醒來：睡眠中到點的照常通知（09 §9 決定 ②）
   powerMonitor.on('resume', () => scheduler.reschedule());
-  beforeQuit = () => scheduler.holdToMissed();
+
+  // 電腦使用習慣（09 §16）：預設關閉；打開的話收集前景視窗、每天整理寫進記憶（只有 Windows）
+  const activity = new ActivityControl({
+    cfg,
+    log,
+    userData,
+    read: createForegroundReader(),
+    idleSec: () => powerMonitor.getSystemIdleTime(),
+    // 助理自己的視窗不記
+    ownPids: () => new Set(app.getAppMetrics().map((m) => m.pid)),
+    summarize: async (llm, kind, input) =>
+      (await host.request('activity.summarize', { llm, kind, input }, 180_000)) as string,
+    writeMemory: async (resourceId, habits, recent) => {
+      await host.request('activity.writeMemory', { resourceId, habits, recent });
+    },
+    onChange: () => broadcast(CHANNELS.activityChanged, null),
+  });
+  // Agent 運作後才開始（整理要呼叫 Agent）；睡眠醒來看看要不要補整理
+  let activityStarted = false;
+  host.on('status', (st) => {
+    if (st === 'running' && !activityStarted) {
+      activityStarted = true;
+      activity.start();
+    }
+  });
+  powerMonitor.on('resume', () => activity.resume());
+  beforeQuit = () => {
+    scheduler.holdToMissed();
+    activity.stop();
+  };
 
   handlers = createHandlers({
     host,
@@ -405,7 +449,13 @@ app.whenReady().then(async () => {
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
     openExternal: (url) => shell.openExternal(url),
-    onChatSent: (s) => broadcast(CHANNELS.chatSent, s),
+    activity,
+    onChatSent: (s) => {
+      const r = liveRuns.get(s.runId) ?? { events: [] };
+      liveRuns.set(s.runId, { ...r, sent: s });
+      broadcast(CHANNELS.chatSent, s);
+    },
+    liveRuns: () => [...liveRuns.values()],
     tasks,
     onTasksChanged,
     applyLaunchAtLogin: (on) => {

@@ -198,11 +198,9 @@ export class Ball {
   }
 
   hiddenDone(): void {
-    // 整個關掉（下次顯示時重新建立）
-    if (this.suppressed && this.win && !this.win.isDestroyed()) {
-      this.win.destroy();
-      this.win = null;
-    }
+    // 只隱藏、不關掉視窗：關掉再重新建立，畫面會接不上正在進行的回答（2026-11-30 使用者回報：截圖後小面板跟主視窗脫鉤；
+    // 原本 11/27 寫成整個關掉）。出現時 reveal() 直接顯示
+    if (this.suppressed && this.win && !this.win.isDestroyed()) this.win.hide();
   }
 
   setHidden(hidden: boolean): void {

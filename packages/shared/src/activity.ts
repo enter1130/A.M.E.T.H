@@ -197,3 +197,20 @@ export function addRecent(items: readonly string[], day: string, summary: string
   const year = (x: string) => (key(x) >= 1200 && Number(day.slice(5, 7)) <= 2 ? -1 : 0);
   return [...others, `${label}：${text}`].sort((a, b) => year(a) - year(b) || key(a) - key(b)).slice(-RECENT_DAYS);
 }
+
+/** 設定頁讀到的狀態（activity.get） */
+export interface ActivityInfo {
+  /** 這台電腦支援嗎（目前只有 Windows） */
+  available: boolean;
+  /** 沒打開過是 null */
+  settings: ActivitySettings | null;
+  /** 記到的個人檔案名稱 */
+  profileName?: string;
+  /** 正在收集（打開了、沒暫停） */
+  collecting: boolean;
+  /** 暫停到什麼時候 */
+  pausedUntil?: number;
+  /** 上次整理成功 / 失敗 */
+  lastOk?: number;
+  lastError?: { at: number; message: string };
+}

@@ -18,6 +18,7 @@ import {
 } from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
+import { ActivityPage } from './Activity';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
 import { colorOf, GeneralPage, ProfilePage } from './Profiles';
@@ -146,14 +147,15 @@ export function Settings({ s }: { s: AppState }) {
         {v.cat === 'mcp' && v.edit && v.edit !== 'new' && (
           <McpEditor key={v.edit} s={s} id={v.edit} onBack={() => go('mcp')} />
         )}
-        {v.cat === 'memory' && (
+        {v.cat === 'memory' && !v.edit && (
           <>
             {back}
             <h3>長期記憶</h3>
             <p className="hint">{DESC.memory}</p>
-            <MemoryPage s={s} />
+            <MemoryPage s={s} onActivity={() => go('memory', 'activity')} />
           </>
         )}
+        {v.cat === 'memory' && v.edit === 'activity' && <ActivityPage s={s} onBack={() => go('memory')} />}
         {v.cat === 'providers' && !v.edit && (
           <>
             {back}

@@ -1,3 +1,4 @@
+import type { ActivityInfo, ActivityItem } from './activity.js';
 // 畫面用的介面 window.<PRODUCT.apiName>（docs/03 §2）
 // 照 03 §2 逐步開放：第 1 階段 chat、app；第 2 階段加 threads、providers、profiles、一般設定
 import type { ChatEvent } from './events.js';
@@ -48,6 +49,12 @@ export interface ChatSent {
   attachments?: AttachmentInfo[];
 }
 
+/** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */
+export interface LiveRunEvents {
+  sent?: ChatSent;
+  events: ChatEvent[];
+}
+
 export interface AppInfo {
   name: string;
   version: string;
@@ -65,6 +72,8 @@ export interface AppApi {
     onEvent(handler: (event: ChatEvent) => void): Unsubscribe;
     /** 任何一個視窗送出提問後（包含自己）；另一個視窗靠這個顯示提問氣泡和排隊中的提問 */
     onSent(handler: (sent: ChatSent) => void): Unsubscribe;
+    /** 進行中的回答：畫面載入（或重新載入）時拿來補上，之後再接著收新的事件（流水號重複的略過） */
+    live(): Promise<LiveRunEvents[]>;
     /** 回覆「需要確認」（04 §5）：允許 / 一律允許（只在這個對話）/ 拒絕 */
     respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny'): Promise<void>;
   };
@@ -115,6 +124,19 @@ export interface AppApi {
   memory: {
     get(): Promise<string>;
     update(text: string): Promise<void>;
+  };
+  /** 電腦使用習慣（09 §16、UI-08）：設定頁「長期記憶」的開關和下一層 */
+  activity: {
+    get(): Promise<ActivityInfo>;
+    /** 打開時記到目前的個人檔案（在別的個人檔案打開就是改記到這裡）；關掉時刪掉統計 */
+    set(u: { enabled?: boolean; time?: string; keywords?: string[] }): Promise<ActivityInfo>;
+    /** 今天收集到的（程式、標題、秒數） */
+    today(): Promise<ActivityItem[]>;
+    /** 移除：今天不再記這個視窗、不送出 */
+    remove(app: string, title: string): Promise<void>;
+    /** 暫停 1 小時 / 恢復 */
+    pause(on: boolean): Promise<ActivityInfo>;
+    onChanged(handler: () => void): Unsubscribe;
   };
   /** 懸浮球視窗專用（09 §10）：主視窗的頁面不能呼叫 */
   ball: {
@@ -193,6 +215,7 @@ export const RENDERER_FUNCTIONS = [
   'chat.send',
   'chat.stop',
   'chat.respondApproval',
+  'chat.live',
   'folders.list',
   'folders.add',
   'folders.remove',
@@ -222,6 +245,11 @@ export const RENDERER_FUNCTIONS = [
   'mcp.logout',
   'memory.get',
   'memory.update',
+  'activity.get',
+  'activity.set',
+  'activity.today',
+  'activity.remove',
+  'activity.pause',
   'tasks.list',
   'tasks.cancel',
   'profiles.list',
@@ -266,6 +294,7 @@ export const CHANNELS = {
   profilesChanged: 'profiles:changed',
   appearance: 'app:appearance',
   tasksChanged: 'tasks:changed',
+  activityChanged: 'activity:changed',
   navigate: 'app:navigate',
   ballPeek: 'ball:peek',
   ballAt: 'ball:at',

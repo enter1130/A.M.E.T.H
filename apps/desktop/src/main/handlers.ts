@@ -4,6 +4,7 @@ import type {
   ChatSendArgs,
   ChatSendResult,
   ChatSent,
+  LiveRunEvents,
   ModelChoice,
   ProfileUpdate,
   ProviderInput,
@@ -27,6 +28,7 @@ import {
   type McpStatus,
 } from '@projecta/shared';
 import { authOf, type McpStore } from './store/mcp.js';
+import type { ActivityControl } from './activity-control.js';
 import type { TaskStore } from './store/tasks.js';
 import {
   AttachmentError,
@@ -46,6 +48,8 @@ export interface HandlerDeps {
   log: Logger;
   /** 送出了一則提問：通知所有視窗（chat.onSent，03 §2） */
   onChatSent: (sent: ChatSent) => void;
+  /** 進行中的回答（chat.live）：送出通知和到目前為止的事件 */
+  liveRuns: () => LiveRunEvents[];
   /** 目前的對話改變時通知所有視窗（03 §7） */
   onCurrentThreadChanged: (threadId: string | null) => void;
   /** 個人檔案清單或目前的個人檔案改變時通知所有視窗（profiles.onChanged） */
@@ -62,6 +66,8 @@ export interface HandlerDeps {
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
   openExternal: (url: string) => Promise<void>;
+  /** 電腦使用習慣（09 §16） */
+  activity: ActivityControl;
   /** MCP 伺服器設定（07 §7） */
   mcp: McpStore;
   /** Agent 最後回報的伺服器狀態 */
@@ -173,6 +179,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.onChatSent({ runId: r.runId, threadId: r.threadId, text, ...(shown.length ? { attachments: shown } : {}) });
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
+    'chat.live': () => d.liveRuns(),
     'chat.stop': (args) => host.request('chat.stop', args),
     'chat.respondApproval': (args) => {
       const a = args as { toolCallId?: string; decision?: string };
@@ -320,6 +327,22 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       await host.request('mcp.logout', t);
     },
     // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
+    // ---- 電腦使用習慣（09 §16） ----
+    'activity.get': () => d.activity.info(),
+    'activity.set': (u) => {
+      const a = (u ?? {}) as { enabled?: unknown; time?: unknown; keywords?: unknown };
+      return d.activity.set({
+        ...(typeof a.enabled === 'boolean' ? { enabled: a.enabled } : {}),
+        ...(typeof a.time === 'string' ? { time: a.time } : {}),
+        ...(Array.isArray(a.keywords) ? { keywords: a.keywords.map(String) } : {}),
+      });
+    },
+    'activity.today': () => d.activity.today(),
+    'activity.remove': (a) => {
+      const x = (a ?? {}) as { app?: unknown; title?: unknown };
+      d.activity.remove(String(x.app ?? ''), String(x.title ?? ''));
+    },
+    'activity.pause': (on) => d.activity.pause(on === true),
     'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
     'memory.update': (text) => {
       if (typeof text !== 'string') throw new UserError('記憶的內容不正確');
@@ -404,6 +427,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       // Agent：停止它的回答、刪它的對話、清空記憶（09 §8 決定 ③）；Main：刪附件、移除、切到剩下的第一個
       const r = (await host.request('profiles.purge', { resourceId: pid }, 60_000)) as { threadIds?: string[] };
       d.mcp.deleteAuthForProfile(pid); // 它在 MCP 伺服器的登入（09 §13）
+      d.activity.profileDeleted(pid); // 電腦使用習慣記到它的話就關掉、刪資料（09 §16 決定 ⑥）
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
       const wasCurrent = cfg.currentProfileId === pid;
       cfg.removeProfile(pid);

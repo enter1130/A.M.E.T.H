@@ -530,6 +530,14 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
       const r1 = await send('一般問題', over);
       expect(toolsSent()).toEqual(expect.arrayContaining(['search_tools', 'load_tool', 'getAuthorizedFolders']));
       expect(toolsSent().some((n) => n.startsWith('fake_'))).toBe(false);
+      // 可用工具清單（injectCatalog）：指示裡有 MCP 工具的名稱和短說明，模型才知道有哪些可以載入
+      const system = JSON.stringify(
+        (llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as { role: string }[]).filter(
+          (m) => m.role === 'system',
+        ),
+      );
+      expect(system).toContain('fake_echo');
+      expect(system).toContain('回聲');
       const script = `TOOLCALLS ${JSON.stringify([
         { name: 'search_tools', args: { query: 'echo 回聲' } },
         { name: 'load_tool', args: { toolName: 'fake_echo' } },

@@ -446,10 +446,16 @@ export class MastraService {
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
     const stream = await this.agentFor(llm, tools, startedAt).stream(input as never, {
       // 載入過的工具從對話紀錄判斷（storage: 'context'）：同一個對話載入過就不用再載，重開 App 後也還在
+      // 可用工具清單（injectCatalog，2026-11-30）：指示裡附上 MCP 工具的名稱和短說明，模型才知道有哪些可以載入（不然它會以為不需要工具）
       ...(searchMcp
         ? {
             inputProcessors: [
-              new ToolSearchProcessor({ tools: mcpTools as never, search: { topK: 5 }, storage: 'context' }),
+              new ToolSearchProcessor({
+                tools: mcpTools as never,
+                search: { topK: 5 },
+                storage: 'context',
+                injectCatalog: true,
+              }),
             ],
           }
         : {}),

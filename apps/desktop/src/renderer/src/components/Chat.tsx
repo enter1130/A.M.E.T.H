@@ -47,13 +47,20 @@ export function holdPartialLine(text: string): string {
 function Think({ text, live, sec }: { text: string; live: boolean; sec?: number }) {
   const [open, setOpen] = useState(live);
   useEffect(() => setOpen(live), [live]);
+  // 思考中最多 4 行：新的字從下面出現，舊的往上推（2026-11-30 使用者要求）；想完點開看完整內容
+  const tb = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (live && tb.current) tb.current.scrollTop = tb.current.scrollHeight;
+  }, [live, text]);
   return (
     <div className={'think' + (live ? ' live open' : open ? ' open' : '')}>
       <div className="th0" onClick={() => !live && setOpen(!open)}>
         <span>{live ? '思考中…' : sec ? `已思考 ${sec} 秒` : '已思考'}</span>
         {!live && <IcChev />}
       </div>
-      <div className="tb">{text}</div>
+      <div className="tb" ref={tb}>
+        {text}
+      </div>
     </div>
   );
 }
@@ -381,18 +388,33 @@ export function useChatBox(
   const showStop = busy && !has && !!busyRun;
 
   // 新內容：停在最下面時自動往下捲；往上捲就不捲，右下角出現「↓」
+  // 2026-11-30 使用者回報：回答一直在更新時往上捲會被拉回去。原因：state 還沒更新前，下一次畫面更新又把它捲到底。
+  // 改成用 ref 記「要不要跟著最新」：使用者往上捲（scrollTop 變小）就馬上停；捲回最下面才恢復
+  const follow = useRef(true);
+  const lastTop = useRef(0);
+  const stick = (on: boolean) => {
+    follow.current = on;
+    setAtBottom(on);
+  };
   useLayoutEffect(() => {
     const el = msgsRef.current;
-    if (el && atBottom) el.scrollTop = el.scrollHeight;
+    if (el && follow.current) {
+      el.scrollTop = el.scrollHeight;
+      lastTop.current = el.scrollTop;
+    }
   });
   useEffect(() => {
-    setAtBottom(true);
+    stick(true);
     setErr('');
     inRef.current?.focus();
   }, [s.current]);
   const onScroll = () => {
     const el = msgsRef.current;
-    if (el) setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (el.scrollTop < lastTop.current - 1) stick(false);
+    else if (near) stick(true);
+    lastTop.current = el.scrollTop;
   };
 
   const grow = () => {
@@ -407,6 +429,7 @@ export function useChatBox(
   const doSend = async (value: string, picked: Picked[] = []) => {
     if (!value.trim() || blocked) return;
     setErr('');
+    stick(true); // 送出（含重試）時一定跳到最新（2026-11-30）
     try {
       await s.send(
         value,

@@ -1,16 +1,13 @@
-/* 小面板自己一個視窗（09 §18）：不透明、大小剛好是面板（2026-12-01 從透明視窗改過來）；圓角和陰影交給 Windows。
-   Main 把視窗放好位置：面板的右緣（往右展開時是左緣）在球心、輸入膠囊的中心對齊球心；球是另一個透明視窗，浮在膠囊的一端 */
+/* 小面板自己一個視窗（09 §18）：透明；面板固定放在視窗裡，四周留 40px 給陰影和展開的回彈（ball-geometry.ts PANEL_MARGIN）。
+   Main 把視窗放好位置：面板的右緣（往右展開時是左緣）在球心、輸入膠囊的中心對齊球心；球是另一個視窗，浮在膠囊的一端 */
 html,
 body,
 #root {
   margin: 0;
   width: 100%;
   height: 100%;
+  background: transparent;
   overflow: hidden;
-  background: var(--surface);
-}
-[data-theme='dark'] body {
-  background: #232325;
 }
 .fb.pw {
   position: relative;
@@ -20,38 +17,9 @@ body,
 .fb.pw .stack,
 .fb.pw.up .stack,
 .fb.pw.lt .stack {
-  left: 0;
-  top: 0;
+  left: 40px;
+  top: 40px;
   right: auto;
   bottom: auto;
-  width: 100%;
-  height: 100%;
-}
-/* 面板撐滿視窗：圓角和陰影由 Windows 畫 */
-.fb.pw .pnl {
-  height: 100%;
-  border-radius: 0;
-  box-shadow: none;
-}
-/* 展開：視窗本身不能伸縮，改成內容淡入（0.15 秒）；收起時一樣淡出 */
-.fb.pw .pnl,
-.fb.pw .composer,
-.fb.pw .composer > * {
-  transform: none;
-  transition: opacity 0.15s ease-out;
-}
-.fb.pw:not(.on) .pnl,
-.fb.pw:not(.on) .composer {
-  opacity: 0;
-}
-.fb.pw.on .pnl,
-.fb.pw.on .composer,
-.fb.pw.on .composer > * {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .fb.pw .pnl,
-  .fb.pw .composer {
-    transition: none;
-  }
+  height: 452px;
 }

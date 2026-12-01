@@ -205,18 +205,18 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
     navigate(page === 'settings' ? { page: 'settings' } : { page: 'chat' });
   },
   // 懸浮球視窗專用（下面再檢查是不是球的視窗送來的）
-  'ball.setInteractive': (on) => ball?.setInteractive(on === true),
+  'ball.press': (down) => ball?.press(down === true),
   'ball.dragStart': () => ball?.dragStart(),
-  'ball.dragEnd': () => ball?.dragEnd() ?? { moved: false },
-  'ball.alertClicked': () => ball?.alertClicked(),
-  'ball.hidden': () => ball?.hiddenDone(),
-  'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false, panel: false },
-  'ball.togglePanel': () => ball?.togglePanel(),
+  'ball.dragEnd': () => ball?.dragEnd(),
+  'ball.click': () => ball?.click(),
+  'ball.getView': () => ball?.getView(),
   'ball.menu': () => ball?.menu(),
   'ball.dropFiles': (paths) =>
     ball?.dropFiles(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []),
-  // 小面板的視窗專用（09 §18）
-  'panel.closed': () => ball?.panelClosed(),
+  // 小面板的視窗專用（09 §18、§20）
+  'panel.ready': (seq) => typeof seq === 'number' && ball?.panelReady(seq),
+  'panel.closed': (seq) => typeof seq === 'number' && ball?.panelClosed(seq),
+  'panel.requestClose': () => ball?.panelRequestClose(),
   'panel.setState': (s) => {
     const o = (s ?? {}) as { typing?: unknown; sent?: unknown };
     ball?.panelInput({
@@ -646,7 +646,7 @@ app.whenReady().then(async () => {
   });
   ball.create();
   ball.setMainOpen(win.isVisible());
-  // 其他 App 全螢幕時自動隱藏（09 §10 6c；只有 Windows）：每 0.5 秒看最前面的視窗是不是蓋滿球所在的螢幕；小面板開著時不藏
+  // 其他 App 全螢幕時自動隱藏（09 §10 6c；只有 Windows）：每 0.5 秒看最前面的視窗是不是蓋滿球所在的螢幕；小面板開著時不藏（狀態機決定，ball-state.ts）
   let fsDetectOk = false;
   /** 最後一次偵測的結果（自動測試看得到） */
   let fsLast: unknown = null;
@@ -658,7 +658,7 @@ app.whenReady().then(async () => {
       fsDetectOk = true;
       log.info('全螢幕偵測已啟動');
       setInterval(() => {
-        if (!ball || ball.panelOpen || fsPaused) return;
+        if (!ball || fsPaused) return;
         try {
           const st = detect();
           const hide = onBallScreen(st, ball.center);

@@ -20,28 +20,68 @@ export interface Point {
 /** 球的直徑（桌面上 60px，2026-11-27 使用者決定：80px 太大、48px 太小；animations.html 的 80px 等比例縮小；展開小面板時也是 60px） */
 export const BALL = 60;
 /**
- * 球的視窗（透明、點穿）：固定 360×200、球在正中間，**永遠不改大小**（09 §18、spikes/19）。
- * 原本球和小面板同一個 900×900 的視窗，拖動時要換成小視窗、放開再換回來；Windows 改透明視窗大小要重新準備整塊畫面，
- * 球會透明 76～172 毫秒（2026-12-01 使用者回報拖動開始時閃一下）。小面板改成自己一個視窗後，球的視窗只要放得下球的動畫：
- * 左右各留 130px 給「出現 / 隱藏」從旁邊滾進來（ball.css rollInA），上下留給抓起、落地、跳動、影子。
- * 偷看時視窗一大半在螢幕外，Windows 不會推回來（spikes/19 B）
+ * 球的視窗（透明、點穿）：固定 160×140、球心在 (80, 70)，**永遠不改大小**（改透明視窗的大小會閃，09 §18、spikes/19）。
+ * 技術驗證 22：球的動畫畫到離球心左 75、右 50、上 65、下 40，這個大小放得下；「出現 / 隱藏」從旁邊滾進來改成 Main 移動視窗（rollOffset）。
+ * 偷看、滾進滾出時視窗一部分在螢幕外，Windows 不會推回來（spikes/19 B）；每次移動都用 setBounds 帶固定寬高（只 setPosition 大小會跑掉）
  */
-export const BALL_WIN = { width: 360, height: 200 };
+export const BALL_WIN = { width: 160, height: 140 };
+export const BALL_IN_WIN = { x: 80, y: 70 };
 export function ballWindow(c: Point): Rect {
   return {
-    x: Math.round(c.x - BALL_WIN.width / 2),
-    y: Math.round(c.y - BALL_WIN.height / 2),
+    x: Math.round(c.x - BALL_IN_WIN.x),
+    y: Math.round(c.y - BALL_IN_WIN.y),
     ...BALL_WIN,
   };
 }
 
+/** 滾進來（ball.css 原本的 rollInA，1.3 秒）：Main 照這條曲線移動視窗，畫面只播臉和身體的翻滾（技術驗證 22） */
+export const ROLL_MS = 1300;
+function bezier(x1: number, y1: number, x2: number, y2: number) {
+  const cx = 3 * x1,
+    bx = 3 * (x2 - x1) - cx,
+    ax = 1 - cx - bx;
+  const cy = 3 * y1,
+    by = 3 * (y2 - y1) - cy,
+    ay = 1 - cy - by;
+  return (x: number) => {
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const fx = ((ax * t + bx) * t + cx) * t - x;
+      const dx = (3 * ax * t + 2 * bx) * t + cx;
+      if (Math.abs(fx) < 1e-5 || !dx) break;
+      t -= fx / dx;
+    }
+    return ((ay * t + by) * t + cy) * t;
+  };
+}
+const EASE = bezier(0.25, 0.1, 0.25, 1);
+const EASE_OUT = bezier(0, 0, 0.58, 1);
+/** rollInA 的關鍵影格：0% 130px →（ease）66.7% -6px →（ease-out）83.3% 3px →（ease）100% 0 */
+const ROLL_KEYS: [number, number, (x: number) => number][] = [
+  [0, 130, EASE],
+  [0.667, -6, EASE_OUT],
+  [0.833, 3, EASE],
+  [1, 0, EASE],
+];
+/** 滾進來進度 p（0→1）時，球離 home 多遠（往滾進來的那一邊）；隱藏是倒著走：rollOffset(1 − p) */
+export function rollOffset(p: number): number {
+  const q = Math.min(1, Math.max(0, p));
+  for (let i = 0; i < ROLL_KEYS.length - 1; i++) {
+    const [a, va, fn] = ROLL_KEYS[i]!;
+    const [b, vb] = ROLL_KEYS[i + 1]!;
+    if (q <= b) return va + (vb - va) * fn((q - a) / (b - a));
+  }
+  return 0;
+}
+
 /**
- * 小面板的視窗（09 §18 決定 ③）：不透明、大小剛好是面板（陰影和圓角交給 Windows，2026-12-01 從透明視窗改過來）、建好藏著，點球時放到球旁邊。
+ * 小面板的視窗（09 §18 決定 ③）：透明、固定大小、建好藏著，點球時放到球旁邊。
  * 版面照 UI-05：面板 360×452（panel.css .stack / .pnl），輸入膠囊（44px、離面板底 8px）的中心對齊球心：
- * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（球在上半部：面板頂邊 = 球心 − 30，往下展開）
+ * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（球在上半部：面板頂邊 = 球心 − 30，往下展開）。
+ * 視窗四周多留 PANEL_MARGIN 給陰影和展開時的回彈
  */
 export const PANEL = { width: 360, height: 452 };
-export const PANEL_MARGIN = 0;
+export const PANEL_MARGIN = 40;
 export function panelLayout(c: Point, displays: Display[]): { win: Rect; up: boolean; left: boolean } {
   const up = inUpperHalf(c, displays);
   const left = rollSide(c, displays) === 'left';

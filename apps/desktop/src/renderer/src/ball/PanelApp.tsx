@@ -1,5 +1,6 @@
 // 懸浮球的小面板（10 §7、UI-05；09 §18：自己一個視窗）：標題列（個人檔案、目前對話的標題、＋新對話）、目前的對話、送不出的提示、輸入膠囊、附件清單
-// Main 放好位置再顯示（不改大小）：展開 / 收起的伸縮動畫在這裡播，收起動畫播完才請 Main 藏起視窗
+// 開關由 Main 決定（09 §20）：Main 放好位置、顯示視窗、送「展開」（帶編號），這裡畫好就回報 panel.ready；
+// 收起：Main 送「收起」，淡出播完回報 panel.closed，Main 才藏起視窗。Esc、點到別的地方只是請 Main 收起（panel.requestClose）
 import { useEffect, useRef, useState } from 'react';
 import { getApi } from '@projecta/shared';
 import { useChatBox } from '../components/Chat';
@@ -8,8 +9,8 @@ import { ProfileMenu, useAccent } from '../components/Profiles';
 import { useAppState } from '../state';
 
 const api = getApi();
-/** 收起的淡出（0.15 秒）播完，Main 才把視窗藏起來 */
-const CLOSE_MS = 160;
+/** 收起動畫（彈性伸展反過來）播完，Main 才把視窗藏起來 */
+const CLOSE_MS = 450;
 const basename = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 export function PanelApp() {
@@ -22,7 +23,8 @@ export function PanelApp() {
   const [pm, setPm] = useState(false);
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const close = (instant = false) => {
+  /** Main 說收起：淡出播完回報（instant：不播，Main 已經藏起視窗） */
+  const close = (seq: number, instant: boolean) => {
     if (closing.current) clearTimeout(closing.current);
     closing.current = null;
     setOpen(false);
@@ -30,13 +32,15 @@ export function PanelApp() {
     if (instant) return;
     closing.current = setTimeout(() => {
       closing.current = null;
-      void api.panel.closed();
+      void api.panel.closed(seq);
     }, CLOSE_MS);
   };
+  /** 請 Main 收起（Esc、點到別的地方） */
+  const requestClose = () => void api.panel.requestClose();
 
   const box = useChatBox(s, {
     panel: true,
-    onIdleEscape: () => close(),
+    onIdleEscape: requestClose,
     // 送出：球播紙飛機射出
     onSent: () => void api.panel.setState({ sent: true }),
     onOpenSettings: () => void api.app.openMainWindow('settings'),
@@ -48,12 +52,14 @@ export function PanelApp() {
   // ---- Main：展開（往哪邊）、收起、拖到球上的檔案 ----
   useEffect(() => {
     const offOpen = api.panel.onOpen((o) => {
-      if (!o.open) return close(o.instant);
+      if (!o.open) return close(o.seq, o.instant);
       if (closing.current) clearTimeout(closing.current);
       closing.current = null;
       setUp(o.up);
       setLt(o.left);
       setOpen(true);
+      // 畫好下一格再回報（Main 收到才算展開，09 §20 #1）
+      requestAnimationFrame(() => requestAnimationFrame(() => void api.panel.ready(o.seq)));
       // 設定可能在主視窗改過（例如剛設定好 LLM）：展開時重讀
       void latest.current.s.refreshConfig();
       setTimeout(() => latest.current.box.inRef.current?.focus(), 350);
@@ -80,7 +86,7 @@ export function PanelApp() {
       if (e.key !== 'Escape' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
       if (pm) return setPm(false);
       if (box.busyRun) s.stop(box.busyRun.runId);
-      else close();
+      else requestClose();
     };
     const clickOut = (e: MouseEvent) => {
       if (pm && !(e.target as HTMLElement).closest('.phd')) setPm(false);
@@ -88,7 +94,7 @@ export function PanelApp() {
     // 視窗失去焦點（點到別的 App、桌面、主視窗）：收起；選附件的系統視窗開著時不算。
     // 點球不會讓這裡失去焦點（球的視窗不搶焦點，spikes/19），點球由球決定收起
     const blur = () => {
-      if (!box.picking.current) close();
+      if (!box.picking.current) requestClose();
     };
     window.addEventListener('keydown', key);
     document.addEventListener('click', clickOut);

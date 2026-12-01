@@ -22,6 +22,19 @@ import { attachmentsDir } from './attachments.js';
 import type { TaskScheduler } from './scheduler.js';
 import type { TaskStore } from './store/tasks.js';
 import type { Ball } from './ball.js';
+import { createRequire } from 'node:module';
+
+/** 視窗裡 Chromium 接滑鼠的子視窗（Chrome_RenderWidgetHostHWND）顯示著嗎（只有 Windows；技術驗證 22） */
+function inputChildVisible(win: BrowserWindow): boolean | 'no-child' {
+  const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
+  const user32 = koffi.load('user32.dll');
+  const FindWindowExW = user32.func('intptr_t __stdcall FindWindowExW(intptr_t p, intptr_t after, str16 cls, str16 title)');
+  const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr_t h)');
+  const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
+  const child = FindWindowExW(hwnd, 0, 'Chrome_RenderWidgetHostHWND', null) as number;
+  if (!child) return 'no-child';
+  return IsWindowVisible(child) as boolean;
+}
 
 interface Ctx {
   host: AgentHost;
@@ -172,10 +185,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'app.onAppearanceChanged',
     'tasks.onChanged',
     'app.onNavigate',
-    'ball.onPeek',
-    'ball.onAlert',
-    'ball.onShow',
-    'ball.onPanel',
+    'ball.onView',
     'panel.onOpen',
     'panel.onFiles',
     'chat.onSent',
@@ -1644,8 +1654,8 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   // 前一段最後的回答播的「完成」等它播完
   for (let i = 0; i < 40 && (await stateOf()) !== 'idle'; i++) await wait(100);
   // 6a-1. 球的視窗：透明、置頂、不在工作列；主視窗不能呼叫 ball.*
-  const fromMain = await t.callErr('ball.setInteractive(true)');
-  const fromBall = await bjs<string>(`${API}.ball.setInteractive(false).then(() => '', (e) => e.message)`);
+  const fromMain = await t.callErr('ball.getView()');
+  const fromBall = await bjs<string>(`${API}.ball.getView().then(() => '', (e) => e.message)`);
   check(
     '6a-1. 懸浮球視窗：置頂、不在工作列；主視窗不能呼叫 ball.*，球的視窗可以；出現的動畫播完就拿掉',
     bw.isAlwaysOnTop() &&
@@ -1703,13 +1713,13 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   ctx.ball.alert();
   await wait(200);
   const jumping = await stateOf();
-  await bjs(`${API}.ball.alertClicked()`);
+  await bjs(`${API}.ball.click()`);
   await wait(200);
   const stopped = await stateOf();
   // 點了也展開小面板（另一個視窗，09 §18）；小面板的視窗才能呼叫 panel.*，球的不行
   const pw = ctx.ball.panelWin!;
   const panelShown = ctx.ball.state().panel && pw.isVisible();
-  const panelFromBall = await bjs<string>(`${API}.panel.closed().then(() => '', (e) => e.message)`);
+  const panelFromBall = await bjs<string>(`${API}.panel.requestClose().then(() => '', (e) => e.message)`);
   ctx.ball.closePanel(true);
   await wait(200);
   check(
@@ -1743,6 +1753,28 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       { 偵測載入: ctx.fsDetectOk, 最前面的視窗: seen?.cls, 藏起來毫秒: hidMs, 回來毫秒: backMs },
     );
     await wait(1_500);
+  }
+
+  // 6a-7. 藏起再顯示幾次之後還收得到滑鼠（技術驗證 22：backgroundThrottling: false 會讓 Chromium 接滑鼠的子視窗一直藏著，
+  // 11/27 起「用一陣子就點不到」的原因）。用 Windows API 直接看那個子視窗，不靠送假的滑鼠事件（假事件不經過 Windows，量不到）
+  if (process.platform === 'win32') {
+    for (let i = 0; i < 3; i++) {
+      ctx.ball.setHidden(true);
+      await wait(1_600);
+      ctx.ball.setHidden(false);
+      await wait(1_600);
+    }
+    const bwin = ctx.ball.win!;
+    const pwin = ctx.ball.panelWin!;
+    const child = inputChildVisible(bwin);
+    check(
+      '6a-7. 球藏起再顯示 3 次：接滑鼠的子視窗還在（點得到）；兩個視窗都沒關掉 backgroundThrottling',
+      child === true &&
+        ctx.ball.state().visible &&
+        bwin.webContents.getBackgroundThrottling() &&
+        pwin.webContents.getBackgroundThrottling(),
+      { 子視窗顯示: child, 狀態: ctx.ball.state() },
+    );
   }
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）

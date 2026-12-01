@@ -4,6 +4,7 @@
 // - 每個事件之後都跑一次 reconcile：照「現在該是什麼樣子」補做（該藏就藏、該出現就出現、該偷看就滑過去），
 //   不在各處加判斷（以前補丁互相打架的原因，09 §20 #4 #5 #8）
 // - 同一時間只有一件事在搬球：motion 只有一格（滑動、滾進滾出、拖動），換一件之前先停掉上一件
+import type { BallView, PanelOpen } from '@projecta/shared';
 import {
   homeCenter,
   keepOnScreen,
@@ -69,22 +70,8 @@ export interface BallModel {
 }
 
 /** 球的頁面要畫的（每次都整份送，頁面重新載入也是送這一份，09 §20 #3） */
-export interface BallView {
-  peek: Side | null;
-  alert: boolean;
-  panel: boolean;
-  typing: boolean;
-  sent: number;
-  show: { visible: boolean; from: Side; n: number };
-}
-
-export interface PanelOpenMsg {
-  seq: number;
-  open: boolean;
-  up: boolean;
-  left: boolean;
-  instant: boolean;
-}
+export type { BallView };
+type PanelOpenMsg = PanelOpen;
 
 export type BallEvent =
   | { t: 'ballLoaded' }

@@ -161,34 +161,30 @@ export interface AppApi {
   };
   /** 懸浮球視窗專用（09 §10）：主視窗的頁面不能呼叫 */
   ball: {
-    /** 游標在球上：接收滑鼠；離開：點穿到後面的視窗 */
-    setInteractive(on: boolean): Promise<void>;
-    /** 拖曳：開始時記下游標和視窗的距離，之後 Main 跟著游標移動視窗；放開時記住位置 */
+    /** 按住球 / 放開（Main 判斷點穿用：按住時一直接收滑鼠，09 §20） */
+    press(down: boolean): Promise<void>;
+    /** 拖曳：開始時記下游標和球的距離，之後 Main 跟著游標移動視窗；放開時記住位置 */
     dragStart(): Promise<void>;
-    dragEnd(): Promise<{ moved: boolean }>;
-    /** 點了正在跳的球（提醒到點）：停下來，切到那個提醒的對話 */
-    alertClicked(): Promise<void>;
-    /** 頁面開好時問一次目前的狀態（Main 在頁面還沒訂閱前送的事件會漏掉） */
-    getState(): Promise<{ peek: 'left' | 'right' | null; alert: boolean; panel: boolean }>;
-    /** 點球：展開 / 收起小面板（小面板是另一個視窗，09 §18） */
-    togglePanel(): Promise<void>;
+    dragEnd(): Promise<void>;
+    /** 點一下球（沒拖動）：正在跳就停、切到那個提醒的對話、展開小面板；不然展開 / 收起小面板（Main 決定） */
+    click(): Promise<void>;
+    /** 頁面開好時問一次目前的狀態（之後的變化由 onView 送來） */
+    getView(): Promise<BallView>;
     /** 右鍵：系統的右鍵選單（開啟主頁面、新對話、設定，09 §18 決定 ②） */
     menu(): Promise<void>;
     /** 檔案拖到球上：展開小面板、放進附件 */
     dropFiles(paths: string[]): Promise<void>;
-    /** 隱藏動畫播完：Main 才把視窗藏起來 */
-    hidden(): Promise<void>;
-    /** Main → 球：偷看（左 / 右）或回原位（null）、提醒到點、出現 / 隱藏、小面板的狀態 */
-    onPeek(handler: (side: 'left' | 'right' | null) => void): Unsubscribe;
-    onAlert(handler: (on: boolean) => void): Unsubscribe;
-    onShow(handler: (show: { visible: boolean; from: 'left' | 'right' }) => void): Unsubscribe;
-    /** 小面板開著、有字還沒送出（球播「打字中」）、剛送出（球播「射出」） */
-    onPanel(handler: (p: BallPanelState) => void): Unsubscribe;
+    /** Main → 球：整份狀態（偷看、提醒、小面板、出現 / 隱藏），有變才送 */
+    onView(handler: (v: BallView) => void): Unsubscribe;
   };
   /** 懸浮球的小面板視窗專用（09 §18）：主視窗和球的頁面不能呼叫 */
   panel: {
-    /** 收起動畫播完：Main 才把視窗藏起來 */
-    closed(): Promise<void>;
+    /** 展開好了（帶 Main 送來的編號；Main 收到才算展開，09 §20 #1） */
+    ready(seq: number): Promise<void>;
+    /** 收起動畫播完（帶編號）：Main 才把視窗藏起來 */
+    closed(seq: number): Promise<void>;
+    /** 請 Main 收起（Esc、點到別的地方） */
+    requestClose(): Promise<void>;
     /** 輸入中 / 送出：Main 轉給球 */
     setState(s: { typing?: boolean; sent?: boolean }): Promise<void>;
     /** Main → 面板：展開（往哪邊）或收起（instant：不播動畫，例如開始拖球） */
@@ -321,16 +317,16 @@ export const RENDERER_FUNCTIONS = [
   'app.setMaxSteps',
   'app.setLaunchAtLogin',
   'app.openMainWindow',
-  'ball.setInteractive',
+  'ball.press',
   'ball.dragStart',
   'ball.dragEnd',
-  'ball.alertClicked',
-  'ball.hidden',
-  'ball.getState',
-  'ball.togglePanel',
+  'ball.click',
+  'ball.getView',
   'ball.menu',
   'ball.dropFiles',
+  'panel.ready',
   'panel.closed',
+  'panel.requestClose',
   'panel.setState',
 ] as const;
 export type RendererFunction = (typeof RENDERER_FUNCTIONS)[number];
@@ -348,27 +344,33 @@ export const CHANNELS = {
   tasksChanged: 'tasks:changed',
   activityChanged: 'activity:changed',
   navigate: 'app:navigate',
-  ballPeek: 'ball:peek',
-  ballAlert: 'ball:alert',
-  ballShow: 'ball:show',
-  ballPanel: 'ball:panel',
+  ballView: 'ball:view',
   panelOpen: 'panel:open',
   panelFiles: 'panel:files',
 } as const;
 
-/** 小面板的狀態（Main → 球） */
-export interface BallPanelState {
-  open: boolean;
+/** Main → 球的頁面：整份狀態（09 §20：Main 是唯一的來源，頁面只照著畫） */
+export interface BallView {
+  /** 偷看（躲在左 / 右邊）；null：在原位 */
+  peek: 'left' | 'right' | null;
+  /** 提醒到點，一直跳 */
+  alert: boolean;
+  /** 小面板開著 */
+  panel: boolean;
+  /** 小面板有字還沒送出（球播「打字中」） */
   typing: boolean;
-  /** 剛送出（每送出一次加一，球播「射出」） */
+  /** 送出幾次（每送出一次加一，球播「射出」） */
   sent: number;
+  /** 出現 / 隱藏：n 變了才重播（從 from 那一邊滾） */
+  show: { visible: boolean; from: 'left' | 'right'; n: number };
 }
-/** Main → 小面板：展開（球在上半部 → up：往下展開；在左半邊 → left：往右展開）或收起 */
+/** Main → 小面板：展開（球在上半部 → up：往下展開；在左半邊 → left：往右展開）或收起；seq 回報時帶回來 */
 export interface PanelOpen {
+  seq: number;
   open: boolean;
   up: boolean;
   left: boolean;
-  instant?: boolean;
+  instant: boolean;
 }
 
 /** Main 要畫面打開的地方 */

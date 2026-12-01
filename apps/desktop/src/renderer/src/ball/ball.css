@@ -1,4 +1,4 @@
-/* 懸浮球的視窗（09 §10、§18）：透明、固定 360×200、球在正中間 (180, 100)，永遠不改大小（改透明視窗的大小會閃）；小面板是另一個視窗（panel-window.css）；右鍵選單用系統的；動畫本身在 anim.css（animations.html 原封不動） */
+/* 懸浮球的視窗（09 §10、§18、§20）：透明、固定 160×140、球心在 (80, 70)，永遠不改大小（改透明視窗的大小會閃；技術驗證 22）；小面板是另一個視窗（panel-window.css）；右鍵選單用系統的；動畫本身在 anim.css（animations.html 原封不動） */
 html,
 body,
 #root {
@@ -12,8 +12,8 @@ body,
 /* 桌面上的球是 60px（2026-11-27 使用者決定：80px 太大、48px 太小）：animations.html 的 80px 球整顆等比例縮成 0.75 倍，動畫數值不變 */
 .stagebox {
   position: absolute;
-  left: 140px;
-  top: 60px;
+  left: 40px;
+  top: 30px;
   width: 80px;
   height: 80px;
   transform: scale(0.75);
@@ -234,11 +234,8 @@ body,
   animation-play-state: paused !important;
 }
 
-/* ---- 出現 / 隱藏（animations.html show-b 的 rollIn / rollB / rollF / rollH 前 36%：滾進來、停下晃一下）；隱藏反向播放 ---- */
-.appear .unit,
-.appear .shadow {
-  animation: rollInA 1.3s both;
-}
+/* ---- 出現 / 隱藏（animations.html show-b 的 rollIn / rollB / rollF / rollH 前 36%：滾進來、停下晃一下）；隱藏反向播放
+   從旁邊滾進來的位移由 Main 移動視窗（ball-geometry.ts rollOffset，照 rollInA 的曲線；技術驗證 22），這裡只播臉和身體的翻滾 ---- */
 .appear .body {
   animation: rollBA 1.3s both;
 }
@@ -248,10 +245,6 @@ body,
 .appear .hl {
   animation: rollHA 1.3s both;
 }
-.vanish .unit,
-.vanish .shadow {
-  animation: rollInA 1.3s reverse both;
-}
 .vanish .face {
   animation: rollFA 1.3s reverse both;
 }
@@ -260,21 +253,6 @@ body,
 }
 .from-left {
   --roll: -1;
-}
-@keyframes rollInA {
-  0% {
-    transform: translateX(calc(130px * var(--roll, 1)));
-  }
-  66.7% {
-    transform: translateX(calc(-6px * var(--roll, 1)));
-    animation-timing-function: ease-out;
-  }
-  83.3% {
-    transform: translateX(calc(3px * var(--roll, 1)));
-  }
-  100% {
-    transform: none;
-  }
 }
 @keyframes rollBA {
   0%,

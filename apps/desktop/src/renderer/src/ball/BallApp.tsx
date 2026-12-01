@@ -1,15 +1,16 @@
-// 懸浮球（提案-懸浮球 §1、§3、§4、§5；09 §10、§18）：球本身、10 種動畫、點穿、拖曳、偷看、拖檔案進來
+// 懸浮球（提案-懸浮球 §1、§3、§4、§5；09 §10、§18、§20）：球本身、10 種動畫、拖曳、拖檔案進來
+// 狀態（偷看、提醒、小面板、出現 / 隱藏）全部由 Main 送來（ball.onView），這裡只照著畫；點穿由 Main 判斷游標（技術驗證 22）
 // 小面板是另一個視窗（PanelApp.tsx），右鍵選單用系統的（09 §18 決定 ②③）；點球、右鍵、拖進來的檔案都交給 Main
 import { useEffect, useRef, useState } from 'react';
-import { attachmentKind, getApi } from '@projecta/shared';
+import { attachmentKind, getApi, type BallView } from '@projecta/shared';
 import { useAccent } from '../components/Profiles';
 import { useAppState } from '../state';
 import { STATES, type BallState } from './fx';
 import { AgentMood, ONCE } from './mood';
 
 const api = getApi();
-/** 球的中心在視窗裡的位置：視窗固定 360×200、球在正中間（ball-geometry.ts BALL_WIN） */
-const C = { x: 180, y: 100 };
+/** 球的中心在視窗裡的位置：視窗固定 160×140（ball-geometry.ts BALL_WIN、BALL_IN_WIN） */
+const C = { x: 80, y: 70 };
 /** 吸入檔案：播到張嘴吸氣那一刻（3.4 秒的 62%）停住 */
 const INHALE_HOLD_MS = 2_100;
 const INHALE_MS = 3_400;
@@ -24,33 +25,31 @@ export function BallApp() {
   const [mood, setMood] = useState<'idle' | 'work' | 'confirm'>('idle');
   /** 播一輪的動畫（完成、失敗）、拖檔案的動畫：蓋過 mood */
   const [once, setOnce] = useState<BallState | null>(null);
-  const [alerting, setAlerting] = useState(false);
   const [hold, setHold] = useState(false);
-  const [peek, setPeek] = useState<'left' | 'right' | null>(null);
-  const [land, setLand] = useState(false);
-  // 一開始就是「出現」：視窗還藏著時看不到；Main 在頁面載入好之前送的「出現」可能收不到（n：每次重新播）
-  // 出現的動畫播完要拿掉（不然球換狀態重畫時又滾一次，使用者錄到的「左右橫移」，2026-11-27）
-  const showSeq = useRef(0);
-  const [show, setShow] = useState<{ cls: 'appear' | 'vanish' | 'gone' | ''; from: 'left' | 'right'; n: number }>({
-    cls: 'appear',
-    from: window.screenX + C.x < screen.availWidth / 2 ? 'left' : 'right',
-    n: 0,
+  /** Main 送來的整份狀態 */
+  const [v, setV] = useState<BallView>({
+    peek: null,
+    alert: false,
+    panel: false,
+    typing: false,
+    sent: 0,
+    show: { visible: false, from: 'right', n: 0 },
   });
+  const [land, setLand] = useState(false);
+  /** 出現 / 隱藏的動畫（show.n 變了才播；播完拿掉，不然球換狀態重畫時又滾一次，2026-11-27） */
+  const [roll, setRoll] = useState<'appear' | 'vanish' | ''>('');
   const [press, setPress] = useState(false);
   /** 按住球：抓起來（壓一下再提著）；放開：回彈（putdown，mockup 懸浮球-06 的 C） */
-  const [dragging, setDragging] = useState(false);
   const [drop, setDrop] = useState(false);
   const [grab, setGrab] = useState(false);
-  /** 小面板（另一個視窗）：開著、有字還沒送出（打字中）；展開 / 收起時球壓一下；送出時射出 */
-  const [panel, setPanel] = useState({ open: false, typing: false });
+  /** 小面板展開 / 收起時球壓一下；送出時射出 */
   const [sq, setSq] = useState(false);
   const [shoot, setShoot] = useState(false);
 
   const moodRef = useRef(new AgentMood());
   const onceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const interactive = useRef(false);
   const dropping = useRef(false);
-  const sentRef = useRef(0);
+  const prev = useRef<BallView | null>(null);
 
   const onBall = (x: number, y: number) => Math.hypot(x - C.x, y - C.y) <= 32;
 
@@ -66,11 +65,33 @@ export function BallApp() {
   };
 
   // ---- Main 和 Agent 的事件 ----
-  // 一開始的「出現」播完也拿掉
-  useEffect(() => {
-    const t = setTimeout(() => setShow((p) => (p.cls === 'appear' && p.n === 0 ? { ...p, cls: '' } : p)), 1_300);
-    return () => clearTimeout(t);
-  }, []);
+  /** Main 送來新的狀態：跟上一份比，該播的動畫播一下（落地、壓一下、射出、出現 / 隱藏） */
+  const onView = (nv: BallView) => {
+    const p = prev.current;
+    prev.current = nv;
+    setV(nv);
+    if (!p) {
+      if (nv.show.visible) playRoll('appear');
+      return;
+    }
+    if (p.peek && !nv.peek) {
+      setLand(true);
+      setTimeout(() => setLand(false), 500);
+    }
+    if (p.panel !== nv.panel) squash();
+    if (nv.sent > p.sent) {
+      setShoot(true);
+      setTimeout(() => setShoot(false), SHOOT_MS);
+    }
+    if (nv.show.n !== p.show.n) playRoll(nv.show.visible ? 'appear' : 'vanish');
+  };
+  const rollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playRoll = (r: 'appear' | 'vanish') => {
+    if (rollTimer.current) clearTimeout(rollTimer.current);
+    setRoll(r);
+    // 出現播完拿掉；隱藏的最後一格留著（視窗接著被藏起來，下次出現會換掉）
+    if (r === 'appear') rollTimer.current = setTimeout(() => setRoll(''), 1_300);
+  };
 
   useEffect(() => {
     const offEv = api.chat.onEvent((e) => {
@@ -84,74 +105,15 @@ export function BallApp() {
         setMood('idle');
       }
     });
-    const offPeek = api.ball.onPeek((side) => {
-      setPeek(side);
-      if (!side) {
-        setLand(true);
-        setTimeout(() => setLand(false), 500);
-      }
-    });
-    const offAlert = api.ball.onAlert(setAlerting);
-    // 小面板的狀態：展開 / 收起時壓一下；送出一次射出一次
-    const offPanel = api.ball.onPanel((p) => {
-      setPanel((prev) => {
-        if (prev.open !== p.open) squash();
-        return { open: p.open, typing: p.typing };
-      });
-      if (p.sent > sentRef.current) {
-        setShoot(true);
-        setTimeout(() => setShoot(false), SHOOT_MS);
-      }
-      sentRef.current = p.sent;
-    });
-    // 訂閱之前 Main 送的會漏掉：問一次目前的狀態
-    api.ball.getState().then(
-      (st) => {
-        setPeek(st.peek);
-        setAlerting(st.alert);
-        setPanel((p) => ({ ...p, open: st.panel }));
-      },
-      () => {},
-    );
-    const offShow = api.ball.onShow(({ visible, from }) => {
-      // 第幾次出現 / 隱藏：隱藏動畫播完前又被叫出來（例如截圖、全螢幕很快結束），舊的「設成已消失」就不能再做
-      // （2026-11-30 使用者截圖後球消失：視窗還在，球停在已消失）
-      const seq = ++showSeq.current;
-      setShow((p) => ({ cls: visible ? 'appear' : 'vanish', from, n: p.n + 1 }));
-      if (visible) {
-        setTimeout(() => setShow((p) => (p.cls === 'appear' ? { ...p, cls: '' } : p)), 1_300);
-      }
-      if (!visible)
-        setTimeout(() => {
-          if (showSeq.current !== seq) return;
-          setShow((p) => ({ cls: 'gone', from, n: p.n }));
-          void api.ball.hidden();
-        }, 1_300);
-    });
+    const offView = api.ball.onView(onView);
+    // 訂閱之前 Main 送的會漏掉：問一次目前的狀態（頁面重新載入也是，09 §20 #3）
+    api.ball.getView().then((nv) => !prev.current && onView(nv), () => {});
     return () => {
       offEv();
       offStatus();
-      offPeek();
-      offAlert();
-      offShow();
-      offPanel();
+      offView();
     };
   }, []);
-
-  // ---- 點穿：游標在球上才接收滑鼠（spikes/01：拖檔案時也要判斷） ----
-  const setInteractive = (on: boolean) => {
-    if (interactive.current === on) return;
-    interactive.current = on;
-    void api.ball.setInteractive(on);
-  };
-  useEffect(() => {
-    const move = (e: MouseEvent) => {
-      if (dragging) return;
-      setInteractive(onBall(e.clientX, e.clientY));
-    };
-    window.addEventListener('mousemove', move);
-    return () => window.removeEventListener('mousemove', move);
-  }, [dragging]);
 
   // ---- 拖曳和點擊：按住移動超過 4px 才算拖曳（Main 跟著游標移動視窗；小面板開著就先收起） ----
   const down = useRef<{ x: number; y: number; started: boolean } | null>(null);
@@ -160,7 +122,8 @@ export function BallApp() {
     // 抓住外層（不會因為換狀態重畫而不見），不然拖到一半就失去滑鼠
     e.currentTarget.setPointerCapture(e.pointerId);
     down.current = { x: e.screenX, y: e.screenY, started: false };
-    if (panel.open) return;
+    void api.ball.press(true);
+    if (v.panel) return;
     // 一按下就抓起來（mockup 懸浮球-06 的 C）：壓一下、提起來、眼睛睜大；按住時一直提著
     setDrop(false);
     setGrab(true);
@@ -172,7 +135,6 @@ export function BallApp() {
       d.started = true;
       setDrop(false);
       setGrab(true);
-      setDragging(true);
       void api.ball.dragStart();
     }
   };
@@ -180,20 +142,19 @@ export function BallApp() {
     const d = down.current;
     down.current = null;
     if (!d) return;
-    if (!panel.open || d.started) {
+    void api.ball.press(false);
+    if (!v.panel || d.started) {
       // 放開：落地回彈、笑眼一下（點一下沒拖也一樣，因為已經提起來了）
       setGrab(false);
       setDrop(true);
       setTimeout(() => setDrop(false), 830);
     }
     if (d.started) {
-      setDragging(false);
       await api.ball.dragEnd();
       return;
     }
-    // 點一下：正在跳（提醒到點）→ 停下來、展開小面板顯示那個提醒的對話；不然就展開 / 收起小面板
-    if (alerting) await api.ball.alertClicked();
-    else await api.ball.togglePanel();
+    // 點一下：正在跳就停、切到那個提醒的對話、展開小面板；不然展開 / 收起小面板（Main 決定）
+    await api.ball.click();
   };
 
   // ---- 拖檔案到球上（§3）：支援的 → 吸入、停在吸氣，放開吞下 → 收進小面板的附件球（收著就展開，6b 決定 ②）；不支援的 → 搖頭 ----
@@ -206,7 +167,6 @@ export function BallApp() {
   useEffect(() => {
     const over = (e: DragEvent) => {
       const hit = onBall(e.clientX, e.clientY);
-      setInteractive(hit);
       if (!hit) {
         if (!dropping.current && (once === 'inhale' || once === 'reject')) leave();
         return;
@@ -261,15 +221,15 @@ export function BallApp() {
   }, [once, hold]);
 
   // 球的狀態：提醒到點 > 播一輪的 > 送出（紙飛機射出）> 回答的狀態 > 小面板有字還沒送出（紙飛機繞圈）> 待機
-  const state: BallState = alerting
+  const state: BallState = v.alert
     ? 'alert'
-    : (once ?? (shoot ? 'shoot' : mood !== 'idle' ? mood : panel.typing ? 'typing' : 'idle'));
+    : (once ?? (shoot ? 'shoot' : mood !== 'idle' ? mood : v.typing ? 'typing' : 'idle'));
   const st = STATES[state];
   const wrap = [
     'fb',
-    show.cls,
-    show.from === 'left' ? 'from-left' : '',
-    peek ? `peek-${peek}` : '',
+    roll,
+    v.show.from === 'left' ? 'from-left' : '',
+    v.peek ? `peek-${v.peek}` : '',
     land ? 'land' : '',
     press ? 'press' : '',
     drop ? 'putdown' : '',
@@ -296,7 +256,7 @@ export function BallApp() {
       }}
     >
       <div
-        key={show.n}
+        key={v.show.n}
         className="stagebox"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

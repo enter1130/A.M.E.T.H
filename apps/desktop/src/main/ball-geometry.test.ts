@@ -7,6 +7,7 @@ import {
   rollSide,
   keepOnScreen,
   ballWindow,
+  rollOffset,
   panelLayout,
   BALL_WIN,
   PANEL,
@@ -45,12 +46,26 @@ describe('懸浮球的位置', () => {
     expect(homeCenter(undefined, [main], main)).toEqual(defaultCenter(main));
   });
 
-  it('球的視窗：固定 360×200、球在正中間，到哪裡都不改大小（拖動、偷看、跨螢幕都一樣，09 §18）', () => {
-    expect(ballWindow({ x: 700, y: 400 })).toEqual({ x: 520, y: 300, width: BALL_WIN.width, height: BALL_WIN.height });
+  it('球的視窗：固定 160×140、球心在 (80, 70)，到哪裡都不改大小（拖動、偷看、跨螢幕都一樣；技術驗證 22）', () => {
+    expect(ballWindow({ x: 700, y: 400 })).toEqual({ x: 620, y: 330, width: 160, height: 140 });
     const p = peekTarget({ x: 1400, y: 500 }, [main]);
     const w = ballWindow(p.center);
-    expect(w.width).toBe(360);
-    expect(w.x + 180).toBe(Math.round(p.center.x));
+    expect(w.width).toBe(BALL_WIN.width);
+    expect(w.x + 80).toBe(Math.round(p.center.x));
+  });
+
+  it('滾進來的曲線照 rollInA：從 130 開始、滾過頭到 -6、彈回 3、停在 0', () => {
+    expect(rollOffset(0)).toBe(130);
+    expect(rollOffset(0.667)).toBeCloseTo(-6, 5);
+    expect(rollOffset(0.833)).toBeCloseTo(3, 5);
+    expect(rollOffset(1)).toBe(0);
+    // 中間是連續的、單調往前（0～66.7%）
+    let prev = 131;
+    for (let p = 0; p <= 0.667; p += 0.01) {
+      const v = rollOffset(p);
+      expect(v).toBeLessThanOrEqual(prev);
+      prev = v;
+    }
   });
 
   it('小面板：球在右下 → 往上、往左展開；面板右緣在球心、底邊在球心下 30（膠囊中心對齊球心）', () => {
@@ -76,10 +91,10 @@ describe('懸浮球的位置', () => {
     const c = { x: 900, y: 420 };
     const l = panelLayout(c, [laptop, above]);
     expect(l.up).toBe(false);
-    expect(l.win.y).toBe(0);
-    expect(l.win.y + l.win.height).toBeLessThanOrEqual(752);
+    expect(l.win.y + PANEL_MARGIN).toBe(0);
+    expect(l.win.y + PANEL_MARGIN + PANEL.height).toBeLessThanOrEqual(752);
     // 放得下的時候不動（膠囊對齊球心）
-    expect(panelLayout({ x: 900, y: 600 }, [laptop, above]).win.y).toBe(600 + 30 - PANEL.height);
+    expect(panelLayout({ x: 900, y: 600 }, [laptop, above]).win.y + PANEL_MARGIN).toBe(600 + 30 - PANEL.height);
   });
 });
 

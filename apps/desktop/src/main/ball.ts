@@ -184,6 +184,7 @@ export class Ball {
 
   private reveal(): void {
     if (!this.win || this.win.isDestroyed()) return;
+    this.d.log.info('懸浮球出現', { wasVisible: this.win.isVisible() }); // 暫時的紀錄（2026-12-01）
     this.win.showInactive();
     this.send(CHANNELS.ballShow, { visible: true, from: rollSide(this.at, displays()) });
     // 主視窗開著：出現後再去邊緣偷看
@@ -200,7 +201,10 @@ export class Ball {
   hiddenDone(): void {
     // 只隱藏、不關掉視窗：關掉再重新建立，畫面會接不上正在進行的回答（2026-11-30 使用者回報：截圖後小面板跟主視窗脫鉤；
     // 原本 11/27 寫成整個關掉）。出現時 reveal() 直接顯示
-    if (this.suppressed && this.win && !this.win.isDestroyed()) this.win.hide();
+    if (this.suppressed && this.win && !this.win.isDestroyed()) {
+      this.d.log.info('懸浮球藏起來', { tray: this.hidden, fullscreen: this.fsHidden }); // 暫時的紀錄（2026-12-01）
+      this.win.hide();
+    }
   }
 
   setHidden(hidden: boolean): void {
@@ -258,6 +262,8 @@ export class Ball {
   // ---- 點穿、焦點 ----
   setInteractive(on: boolean): void {
     if (!this.win || this.win.isDestroyed()) return;
+    // 暫時的紀錄（2026-12-01 查「懸浮球點不到、拖不動」，查到原因就拿掉）
+    this.d.log.info('懸浮球點穿', { on, visible: this.win.isVisible() });
     if (on) this.win.setIgnoreMouseEvents(false);
     else this.win.setIgnoreMouseEvents(true, { forward: true });
   }
@@ -313,9 +319,10 @@ export class Ball {
   private moveHidden(next: BallLayout): void {
     if (!this.win || this.win.isDestroyed()) return;
     this.win.setOpacity(0);
+    this.hiddenAt = Date.now(); // 暫時的紀錄（2026-12-01 查拖動開始時閃一下）
     if (this.reveal0) clearTimeout(this.reveal0);
     // 畫面沒回覆（例如還在載入）也要顯示回來
-    this.reveal0 = setTimeout(() => this.atApplied(), 300);
+    this.reveal0 = setTimeout(() => this.atApplied(true), 300);
     this.layout = next;
     this.win.setBounds(next.win);
     this.send(CHANNELS.ballAt, { ...next.ball, ack: true });
@@ -323,7 +330,11 @@ export class Ball {
   private reveal0: ReturnType<typeof setTimeout> | null = null;
 
   /** 畫面已經把球移到新位置：顯示回來 */
-  atApplied(): void {
+  private hiddenAt = 0;
+  atApplied(timeout = false): void {
+    // 暫時的紀錄（2026-12-01 查拖動開始時閃一下）：透明了多久、是畫面回覆還是等到上限
+    if (this.hiddenAt) this.d.log.info('懸浮球換視窗', { ms: Date.now() - this.hiddenAt, timeout, peek: this.peeking ?? '' });
+    this.hiddenAt = 0;
     if (this.reveal0) clearTimeout(this.reveal0);
     this.reveal0 = null;
     if (this.win && !this.win.isDestroyed()) this.win.setOpacity(1);

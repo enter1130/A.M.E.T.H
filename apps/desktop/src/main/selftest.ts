@@ -1566,8 +1566,8 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   await wait(200);
   check(
     '6a-4. 提醒到點：球一直跳；點球就停、展開小面板（另一個視窗）；球的視窗不能呼叫 panel.*',
-    jumping === 'alert' && stopped === 'idle' && panelShown && /不允許/.test(panelFromBall) && !pw.isVisible(),
-    { 到點: jumping, 點了: stopped, 面板展開: panelShown, 球呼叫panel: panelFromBall, 收起後: pw.isVisible() },
+    jumping === 'alert' && stopped === 'idle' && panelShown && /不允許/.test(panelFromBall) && !ctx.ball.state().panel,
+    { 到點: jumping, 點了: stopped, 面板展開: panelShown, 球呼叫panel: panelFromBall, 收起後: ctx.ball.state().panel },
   );
 
   // 6c-1. 其他 App 全螢幕時自動隱藏：偵測有在跑（讀得到最前面的視窗）、藏起來 → 滾回來的流程正常。

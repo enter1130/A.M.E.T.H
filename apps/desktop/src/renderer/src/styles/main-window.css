@@ -1397,3 +1397,25 @@ img.thumb {
 .think .tb.skdoc > div + div {
   margin-top: 8px;
 }
+
+/* 存成 Skill 的確認卡（09 §17 步驟 6、UI-06）：名稱、什麼時候用、做法都可以改 */
+.tsteps .st .card.skdraft {
+  width: min(480px, 100%);
+  max-width: 480px;
+  margin-top: 6px;
+}
+.card.skdraft b {
+  margin-bottom: 10px;
+}
+.card.skdraft .skfld textarea {
+  height: 140px;
+}
+.card.skdraft .skfld textarea.sm {
+  height: 52px;
+}
+.card.skdraft p {
+  margin: 0 0 8px;
+}
+.card.skdraft p.warnt {
+  color: var(--warn-ink);
+}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { RemoteTaskStatus } from '@projecta/shared';
 import { IcChev } from './icons';
+import { SkillDraftCard } from './SkillDraftCard';
 import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
 export interface StepView {
@@ -114,11 +115,19 @@ function Step({
       {s.state === 'run' && s.remote?.status === 'working' && <RemoteLine since={s.remote.since} />}
       {s.state === 'bad' && !decided && <div className="note">已交給助理處理</div>}
       {/* 回覆後：一行結果小字（10 §2） */}
-      {decided === 'deny' && <span className="result no">你拒絕了這個操作</span>}
-      {decided === 'allow' && <span className="result">已允許這一次</span>}
+      {decided === 'deny' && (
+        <span className="result no">{s.toolName === 'skill_create' ? '已取消，沒有存' : '你拒絕了這個操作'}</span>
+      )}
+      {decided === 'allow' && (
+        <span className="result">{s.toolName === 'skill_create' ? '已儲存' : '已允許這一次'}</span>
+      )}
+      {/* 存成 Skill（09 §17 步驟 6）：可以改的確認卡，按「儲存」先存好才回覆 */}
+      {s.state === 'wait' && s.approval && onRespond && s.toolName === 'skill_create' && (
+        <SkillDraftCard args={s.args} onDone={(d) => onRespond(s.toolCallId, d)} />
+      )}
       {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
       {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}
-      {s.state === 'wait' && s.approval && onRespond && (
+      {s.state === 'wait' && s.approval && onRespond && s.toolName !== 'skill_create' && (
         <div className="card">
           <span className="k">需要確認</span>
           <b>{s.approval.reason}</b>

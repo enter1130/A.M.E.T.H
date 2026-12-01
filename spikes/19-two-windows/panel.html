@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden;
+    font: 14px -apple-system, 'Segoe UI', 'Microsoft JhengHei', sans-serif; }
+  /* 面板：圓角、陰影；展開時從靠近球的角伸出來 */
+  .p { position: absolute; inset: 12px; border-radius: 16px; background: #1c1c1e; color: #f5f5f7;
+       box-shadow: 0 8px 30px rgba(0,0,0,.35); padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; }
+  .p.in { animation: grow .25s cubic-bezier(.16,1,.3,1) both; }
+  @keyframes grow { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+  textarea { flex: none; height: 60px; border: 0; border-radius: 10px; background: rgba(120,120,128,.24); color: inherit; padding: 8px; font: inherit; resize: none; }
+  small { color: #98989d; }
+</style>
+</head>
+<body>
+<div class="p" id="p">
+  <b>小面板（技術驗證 19）</b>
+  <small>固定大小的獨立視窗。點球收起、點別處收起；這裡可以打字（取得焦點）。</small>
+  <div style="flex:1"></div>
+  <textarea placeholder="打字試試"></textarea>
+</div>
+<script>
+  const { ipcRenderer } = require('electron');
+  const p = document.getElementById('p');
+  ipcRenderer.on('open', (_e, { down, right }) => {
+    p.style.transformOrigin = `${right ? 'left' : 'right'} ${down ? 'top' : 'bottom'}`;
+    p.classList.remove('in'); void p.offsetWidth; p.classList.add('in');
+    document.querySelector('textarea').focus();
+  });
+</script>
+</body>
+</html>

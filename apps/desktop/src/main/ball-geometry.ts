@@ -20,53 +20,52 @@ export interface Point {
 /** 球的直徑（桌面上 60px，2026-11-27 使用者決定：80px 太大、48px 太小；animations.html 的 80px 等比例縮小；展開小面板時也是 60px） */
 export const BALL = 60;
 /**
- * 球的視窗（透明、點穿）：最大 900×900，展開小面板也不改大小（透明視窗改大小在 Windows 會閃，2026-11-27 使用者回報）。
- * 視窗一定整個放在球所在的螢幕裡（2026-11-30）：原本固定 900×900、球在正中間，螢幕比 900 小（例如 1920×1200 縮放 150% 只有 800 高）
- * 或球在角落時，視窗會伸出螢幕、壓到別的螢幕，Windows 會自己把它縮小，面板就跟球分開（使用者回報）。
- * 所以球不一定在視窗正中間：Main 算好球在視窗裡的位置（layoutFor 的 ball）告訴畫面
+ * 球的視窗（透明、點穿）：固定 360×200、球在正中間，**永遠不改大小**（09 §18、spikes/19）。
+ * 原本球和小面板同一個 900×900 的視窗，拖動時要換成小視窗、放開再換回來；Windows 改透明視窗大小要重新準備整塊畫面，
+ * 球會透明 76～172 毫秒（2026-12-01 使用者回報拖動開始時閃一下）。小面板改成自己一個視窗後，球的視窗只要放得下球的動畫：
+ * 左右各留 130px 給「出現 / 隱藏」從旁邊滾進來（ball.css rollInA），上下留給抓起、落地、跳動、影子。
+ * 偷看時視窗一大半在螢幕外，Windows 不會推回來（spikes/19 B）
  */
-export const WIN_W = 900;
-export const WIN_H = 900;
-/** 球在視窗裡的位置（視窗左上角起算） */
-export interface BallLayout {
-  win: Rect;
-  ball: Point;
+export const BALL_WIN = { width: 360, height: 200 };
+export function ballWindow(c: Point): Rect {
+  return {
+    x: Math.round(c.x - BALL_WIN.width / 2),
+    y: Math.round(c.y - BALL_WIN.height / 2),
+    ...BALL_WIN,
+  };
+}
+
+/**
+ * 小面板的視窗（09 §18 決定 ③）：固定大小、建好藏著，點球時放到球旁邊。
+ * 版面照 UI-05：面板 360×452（panel.css .stack / .pnl），輸入膠囊（44px、離面板底 8px）的中心對齊球心：
+ * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（球在上半部：面板頂邊 = 球心 − 30，往下展開）。
+ * 視窗四周多留 PANEL_MARGIN 給陰影和展開時的回彈
+ */
+export const PANEL = { width: 360, height: 452 };
+export const PANEL_MARGIN = 40;
+export function panelLayout(c: Point, displays: Display[]): { win: Rect; up: boolean; left: boolean } {
+  const up = inUpperHalf(c, displays);
+  const left = rollSide(c, displays) === 'left';
+  const sx = left ? c.x : c.x - PANEL.width;
+  const sy = up ? c.y - 30 : c.y + 30 - PANEL.height;
+  return {
+    win: {
+      x: Math.round(sx - PANEL_MARGIN),
+      y: Math.round(sy - PANEL_MARGIN),
+      width: PANEL.width + PANEL_MARGIN * 2,
+      height: PANEL.height + PANEL_MARGIN * 2,
+    },
+    up,
+    left,
+  };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-
-/**
- * 拖曳中的視窗：只包住球的小方塊（球在正中間），拖曳中只搬視窗、球在視窗裡的位置不變。
- * 原因（2026-11-30 使用者回報）：
- * - 大視窗跨在兩個縮放比例不同的螢幕上時，Electron 用「視窗大部分所在的螢幕」換算位置，不是球所在的螢幕，球會偏離游標；小視窗永遠跟著球在同一個螢幕
- * - 偷看時球心在大視窗邊上，直接拖會一路被裁掉一半；小視窗球一定在正中間
- * 大小留給抓起、落地的動畫（球 60px）
- */
-export const DRAG_WIN = 200;
-export function dragLayout(c: Point): BallLayout {
-  const h = DRAG_WIN / 2;
-  return { win: { x: Math.round(c.x) - h, y: Math.round(c.y) - h, width: DRAG_WIN, height: DRAG_WIN }, ball: { x: h, y: h } };
-}
 
 /** 第一次出現：工作區右下角，離邊緣 24px */
 export const MARGIN = 24;
 /** 偷看時露出 45% */
 export const PEEK_SHOW = 0.45;
-
-/**
- * 球的中心在 c 時，視窗放哪裡、球在視窗裡的哪裡：
- * 視窗大小是 900×900 和球所在螢幕的工作區（扣掉工作列）取比較小的；盡量讓球在正中間，碰到工作區邊就停在邊上（不伸出去），球改成偏一邊。
- * 用工作區不用整個螢幕：實測 Windows 會把視窗縮到工作區的高度（1920×1200、150% 要求 800 高，實際變 752，2026-11-30）
- * 偷看時球的中心在螢幕外一點點：視窗貼齊螢幕邊，球畫在視窗邊上，超出的部分本來就看不到
- */
-export function layoutFor(c: Point, displays: Display[]): BallLayout {
-  const b = displayOf(c, displays).workArea;
-  const width = Math.min(WIN_W, b.width);
-  const height = Math.min(WIN_H, b.height);
-  const x = Math.round(clamp(c.x - width / 2, b.x, b.x + b.width - width));
-  const y = Math.round(clamp(c.y - height / 2, b.y, b.y + b.height - height));
-  return { win: { x, y, width, height }, ball: { x: Math.round(c.x) - x, y: Math.round(c.y) - y } };
-}
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 

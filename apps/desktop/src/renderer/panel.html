@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- 只能載入自己 App 的內容（docs/08 §1）；開發時 Vite 的熱更新要用 ws -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: app-attachment:; font-src 'self' data:; connect-src 'self' ws://localhost:*"
+    />
+    <title></title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/ball/panel-main.tsx"></script>
+  </body>
+</html>

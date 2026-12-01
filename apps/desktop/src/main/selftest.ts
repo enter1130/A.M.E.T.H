@@ -172,6 +172,11 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'ball.onPeek',
     'ball.onAlert',
     'ball.onShow',
+    'ball.onPanel',
+    'panel.onOpen',
+    'panel.onFiles',
+    'chat.onSent',
+    'activity.onChanged',
   ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',
@@ -1553,10 +1558,17 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   await bjs(`${API}.ball.alertClicked()`);
   await wait(200);
   const stopped = await stateOf();
-  check('6a-4. 提醒到點：球一直跳；點球就停', jumping === 'alert' && stopped === 'idle', {
-    到點: jumping,
-    點了: stopped,
-  });
+  // 點了也展開小面板（另一個視窗，09 §18）；小面板的視窗才能呼叫 panel.*，球的不行
+  const pw = ctx.ball.panelWin!;
+  const panelShown = ctx.ball.state().panel && pw.isVisible();
+  const panelFromBall = await bjs<string>(`${API}.panel.closed().then(() => '', (e) => e.message)`);
+  ctx.ball.closePanel(true);
+  await wait(200);
+  check(
+    '6a-4. 提醒到點：球一直跳；點球就停、展開小面板（另一個視窗）；球的視窗不能呼叫 panel.*',
+    jumping === 'alert' && stopped === 'idle' && panelShown && /不允許/.test(panelFromBall) && !pw.isVisible(),
+    { 到點: jumping, 點了: stopped, 面板展開: panelShown, 球呼叫panel: panelFromBall, 收起後: pw.isVisible() },
+  );
 
   // 6c-1. 其他 App 全螢幕時自動隱藏：偵測有在跑（讀得到最前面的視窗）、藏起來 → 滾回來的流程正常。
   // 不用「開一個全螢幕視窗」測：使用者正在用電腦時，Windows 不讓背景的程式搶到最前面，測試視窗不會是前景（2026-11-27 試過）；真的全螢幕交給使用者試

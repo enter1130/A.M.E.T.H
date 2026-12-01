@@ -25,12 +25,15 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react()],
-    // 兩個頁面：主視窗、懸浮球（09 §10）
+    // 開發時畫面的伺服器用 5174（5173 留給使用者別的專案，2026-12-01）
+    server: { port: 5174, strictPort: true },
+    // 三個頁面：主視窗、懸浮球、懸浮球的小面板（09 §10、§18）
     build: {
       rolldownOptions: {
         input: {
           index: resolve(import.meta.dirname, 'src/renderer/index.html'),
           ball: resolve(import.meta.dirname, 'src/renderer/ball.html'),
+          panel: resolve(import.meta.dirname, 'src/renderer/panel.html'),
         },
       },
     },

@@ -162,14 +162,17 @@ host.on('status', (s) => {
 // 只接受自己 App 的頁面：開發時是 electron-vite 的網址，打包後是 out/renderer/index.html
 const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
 const rendererFile = path.join(import.meta.dirname, '../renderer/index.html');
-/** 懸浮球的頁面（09 §10） */
+/** 懸浮球和小面板的頁面（09 §10、§18：兩個視窗） */
 const ballFile = path.join(import.meta.dirname, '../renderer/ball.html');
+const panelFile = path.join(import.meta.dirname, '../renderer/panel.html');
 function isOwnPage(e: IpcMainInvokeEvent): boolean {
   const url = e.senderFrame?.url ?? '';
   if (rendererUrl && url.startsWith(rendererUrl)) return true;
   try {
     const p = path.normalize(decodeURIComponent(new URL(url).pathname).replace(/^\/(\w:)/, '$1'));
-    return new URL(url).protocol === 'file:' && (p === path.normalize(rendererFile) || p === path.normalize(ballFile));
+    return (
+      new URL(url).protocol === 'file:' && [rendererFile, ballFile, panelFile].some((f) => p === path.normalize(f))
+    );
   } catch {
     return false;
   }
@@ -198,14 +201,24 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   },
   // 懸浮球視窗專用（下面再檢查是不是球的視窗送來的）
   'ball.setInteractive': (on) => ball?.setInteractive(on === true),
-  'ball.setFocusable': (on) => ball?.setFocusable(on === true),
   'ball.dragStart': () => ball?.dragStart(),
   'ball.dragEnd': () => ball?.dragEnd() ?? { moved: false },
   'ball.alertClicked': () => ball?.alertClicked(),
   'ball.hidden': () => ball?.hiddenDone(),
-  'ball.setPanel': (open) => ball?.setPanel(open === true) ?? { up: false, left: false },
-  'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false, at: { x: 450, y: 450 } },
-  'ball.atApplied': () => ball?.atApplied(),
+  'ball.getState': () => ball?.pageState() ?? { peek: null, alert: false, panel: false },
+  'ball.togglePanel': () => ball?.togglePanel(),
+  'ball.menu': () => ball?.menu(),
+  'ball.dropFiles': (paths) =>
+    ball?.dropFiles(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []),
+  // 小面板的視窗專用（09 §18）
+  'panel.closed': () => ball?.panelClosed(),
+  'panel.setState': (s) => {
+    const o = (s ?? {}) as { typing?: unknown; sent?: unknown };
+    ball?.panelInput({
+      ...(typeof o.typing === 'boolean' ? { typing: o.typing } : {}),
+      ...(o.sent === true ? { sent: true } : {}),
+    });
+  },
 };
 
 // ---- 主視窗：按 ✕ 只是隱藏，App 留在系統匣繼續計時（07 §5.7） ----
@@ -276,8 +289,11 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
   }
   if (!(RENDERER_FUNCTIONS as readonly string[]).includes(fn))
     return { ok: false, error: { code: 'notAllowed', message: '不允許的功能' } };
-  // ball.* 只有懸浮球的視窗能用（主視窗不能移動球、改點穿）
-  if (fn.startsWith('ball.') && e.sender !== ball?.win?.webContents)
+  // ball.* 只有球的視窗能用、panel.* 只有小面板的視窗能用（主視窗不能移動球、改點穿）
+  if (
+    (fn.startsWith('ball.') && e.sender !== ball?.win?.webContents) ||
+    (fn.startsWith('panel.') && e.sender !== ball?.panelWin?.webContents)
+  )
     return { ok: false, error: { code: 'notAllowed', message: '不允許的功能' } };
   try {
     const handler = mainHandlers[fn] ?? handlers[fn];
@@ -564,15 +580,20 @@ app.whenReady().then(async () => {
     cfg,
     log,
     preload: path.join(import.meta.dirname, '../preload/index.cjs'),
-    load: (w) => {
-      if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, '/ball.html'));
-      else void w.loadFile(ballFile);
+    load: (w, page) => {
+      if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, `/${page}.html`));
+      else void w.loadFile(page === 'ball' ? ballFile : panelFile);
     },
     // 點正在跳的球：切到那個提醒的對話（6b 起會展開小面板顯示）
     onAlertClicked: () => {
       if (lastAlert) void switchToTask(lastAlert);
     },
     onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
+    openMain: (page) => {
+      showMain();
+      navigate({ page });
+    },
+    newChat: () => handlers['threads.setCurrent']?.(null),
   });
   ball.create();
   ball.setMainOpen(win.isVisible());

@@ -667,6 +667,23 @@ describe('Skill（第二版，09 §17）', () => {
     expect(JSON.stringify(res)).toContain('照三段整理');
   });
 
+  it('任務執行的對話（09 §19）：先建好，固定標題不被蓋掉，清單帶著任務', async () => {
+    const { send } = makeQueue();
+    const task = { id: 'task-abc', name: '週報', at: '2026-12-04T08:00:00.000Z', title: '週報（12/4）' };
+    const r = await send('整理這週的週報', {
+      threadId: 'thread-task-1',
+      resourceId: 'tk',
+      task,
+    } as Partial<AgentChatSendArgs>);
+    expect(r.ev.at(-1)?.type).toBe('finish');
+    const list = await svc.listThreads('tk');
+    expect(list[0]).toMatchObject({
+      id: 'thread-task-1',
+      title: '週報（12/4）',
+      task: { id: 'task-abc', name: '週報', at: task.at },
+    });
+  });
+
   it('從對話存成 Skill（步驟 6）：一直有 skill_create；跳確認卡（危險等級），按了才回報已存，取消就回報取消', async () => {
     const { send, events } = makeQueue();
     const draft = { name: '報價單計算', description: '要算報價單時使用', instructions: '1. 加總\n2. 加 5% 稅' };

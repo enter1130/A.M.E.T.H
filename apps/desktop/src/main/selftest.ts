@@ -20,6 +20,7 @@ import { FAKE_REPLY, FAKE_TITLE, startFakeLlm } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { attachmentsDir } from './attachments.js';
 import type { TaskScheduler } from './scheduler.js';
+import type { TaskStore } from './store/tasks.js';
 import type { Ball } from './ball.js';
 
 interface Ctx {
@@ -31,6 +32,8 @@ interface Ctx {
   /** 自動測試時的系統通知：記下來，不真的跳出（click 等於點通知） */
   notes: { title: string; body: string; click: () => void }[];
   scheduler: TaskScheduler;
+  /** 任務的保存（任務第二版的檢查用） */
+  tasks: TaskStore;
   tray: Tray;
   ball: Ball;
   /** 全螢幕偵測載入成功（Windows） */
@@ -1470,6 +1473,36 @@ async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     st.launchAtLogin === true && (app.isPackaged || sys === false),
     { 設定: st.launchAtLogin, 系統: sys },
   );
+
+  // 19-3. 讓助理做事（任務第二版，09 §19 步驟 3）：時間到 → Main 開新對話（固定標題、記任務）照 chat.send 送出 → 做完記一筆、通知；
+  // 不靠任何視窗（主視窗沒在看這個對話）
+  {
+    const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    const notesBefore = ctx.notes.length;
+    const task = ctx.tasks.save(pid, null, {
+      name: '自動測試任務',
+      trigger: { kind: 'once', at: new Date(Date.now() + 1_500).toISOString() },
+      action: { kind: 'run', prompt: '任務的指令' },
+    });
+    ctx.scheduler.reschedule();
+    const t0 = Date.now();
+    while (ctx.tasks.get(task.id)?.runs?.[0]?.status !== 'done' && Date.now() - t0 < 20_000) await wait(150);
+    const run = ctx.tasks.get(task.id)?.runs?.[0];
+    const list = await t.call<{ id: string; title: string; task?: { id: string } }[]>('threads.list()');
+    const th = list.find((x) => x.id === run?.threadId);
+    const note = ctx.notes.slice(notesBefore).find((n) => n.title.startsWith('任務完成：自動測試任務'));
+    if (run?.threadId) created.add(run.threadId);
+    ctx.tasks.remove(task.id, pid);
+    check(
+      '19-3. 讓助理做事：時間到開新對話（標題「名稱（月/日）」、記著任務）、跑完記「完成」、發「任務完成」通知；不靠視窗',
+      run?.status === 'done' &&
+        !!th &&
+        /^自動測試任務（\d+\/\d+）$/.test(th.title) &&
+        th.task?.id === task.id &&
+        !!note,
+      { 執行紀錄: run, 對話標題: th?.title, 通知: note?.title },
+    );
+  }
 
   // 收尾：刪掉這段的對話；留一個「關掉 App 時還沒到點」的提醒，重開後檢查「錯過」（phaseRestart）
   const rm = await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '關掉時還沒到' } }]));

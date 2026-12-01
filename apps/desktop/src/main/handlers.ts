@@ -44,6 +44,17 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** 任務執行送出的內容（task-runner.ts → tasks.startRun） */
+export interface StartTaskRun {
+  profileId: string;
+  text: string;
+  skillId?: string;
+  allow?: string[];
+  /** 新對話（時間到的任務）：固定標題、記任務；任務卡在目前的對話裡跑就不帶，改帶 threadId */
+  task?: AgentChatSendArgs['task'];
+  threadId?: string;
+}
+
 export interface HandlerDeps {
   host: AgentHost;
   cfg: ConfigStore;
@@ -117,6 +128,32 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     return r.real;
   };
   const resourceId = () => cfg.currentProfile().id;
+
+  /**
+   * 送給 Agent 的一次回答（03 §4）：模型、步數上限、稱呼、授權資料夾、MCP、Skill 都用這個個人檔案的。
+   * 對話用目前的個人檔案；任務執行用任務所屬的個人檔案（09 §19）。打 / 指定或任務指定的 Skill 要是啟用的
+   */
+  const agentArgs = (profileId: string, threadId: string, text: string, skillId?: string): AgentChatSendArgs => {
+    const llm = cfg.llmForChat(profileId);
+    const enabled = cfg.skillsEnabled(profileId);
+    const paths = d.skills.paths(enabled);
+    if (skillId && !enabled.includes(skillId)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
+    return {
+      threadId,
+      text,
+      resourceId: profileId,
+      llm,
+      maxSteps: cfg.getSettings().maxSteps,
+      nickname: cfg.nickname(profileId),
+      folders: cfg.folders(profileId),
+      // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
+      mcpServers: cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)),
+      // 這個個人檔案啟用的 Skill（07 §5.9）
+      ...(paths.length ? { skills: paths } : {}),
+      ...(skillId ? { skill: { id: skillId, name: d.skills.get(skillId).name } } : {}),
+      appDataDir: d.userData,
+    };
+  };
   /** OAuth 的對象：目前個人檔案、有啟用的 OAuth 伺服器 */
   const oauthTarget = (serverId: unknown) => {
     const id = str(serverId, '伺服器');
@@ -137,40 +174,19 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const text = typeof a?.text === 'string' ? a.text : '';
       // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
       if (!text.trim()) throw new UserError('請輸入問題');
-      // Main 附上：選的模型和 Key（03 §4）、步數上限（03 §6）、稱呼（10 §6.5）；還沒設定 LLM 就在這裡擋下，不建立對話
-      const llm = cfg.llmForChat();
-      const profile = cfg.currentProfile();
       // 對話 ID：畫面送來的先檢查格式（之後拿來當附件資料夾名稱）；新對話由 Main 產生（附件要先複製到這個對話的資料夾）
       if (a.threadId && !THREAD_ID_RE.test(a.threadId)) throw new UserError('對話 ID 不正確');
       const threadId = a.threadId || newThreadId();
+      // Main 附上目前個人檔案的設定；還沒設定 LLM 就在這裡擋下，不建立對話
+      const base = agentArgs(cfg.currentProfile().id, threadId, text, a.skill || undefined);
       const attachments = (() => {
         try {
-          return prepareAttachments(a.attachments, threadId, d.userData, llm.vision);
+          return prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
         } catch (e) {
           throw e instanceof AttachmentError ? new UserError(e.message) : e;
         }
       })();
-      const req: AgentChatSendArgs = {
-        threadId,
-        text,
-        ...(attachments.length ? { attachments } : {}),
-        resourceId: profile.id,
-        llm,
-        maxSteps: cfg.getSettings().maxSteps,
-        nickname: profile.nickname,
-        folders: cfg.folders(),
-        // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
-        mcpServers: cfg.mcpEnabled().filter((id) => d.mcp.has(id)),
-        // 這個個人檔案啟用的 Skill（07 §5.9）；打 / 指定的要是啟用的
-        ...(() => {
-          const enabled = cfg.skillsEnabled();
-          const paths = d.skills.paths(enabled);
-          if (!a.skill) return paths.length ? { skills: paths } : {};
-          if (!enabled.includes(a.skill)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
-          return { skills: paths, skill: { id: a.skill, name: d.skills.get(a.skill).name } };
-        })(),
-        appDataDir: d.userData,
-      };
+      const req: AgentChatSendArgs = { ...base, ...(attachments.length ? { attachments } : {}) };
       let r: ChatSendResult;
       try {
         r = (await host.request('chat.send', req)) as ChatSendResult;
@@ -200,6 +216,19 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
     'chat.live': () => d.liveRuns(),
+    // 任務執行（09 §19 決定 ②，不開放給畫面）：照 chat.send 的路送出，用任務所屬的個人檔案；新對話先建好（固定標題、任務），帶預先允許
+    'tasks.startRun': async (arg) => {
+      const o = arg as StartTaskRun;
+      const threadId = o.threadId ?? newThreadId();
+      const req: AgentChatSendArgs = {
+        ...agentArgs(o.profileId, threadId, o.text, o.skillId),
+        ...(o.allow?.length ? { allow: o.allow } : {}),
+        ...(o.task ? { task: o.task } : {}),
+      };
+      const r = (await host.request('chat.send', req)) as ChatSendResult;
+      d.onChatSent({ runId: r.runId, threadId: r.threadId, text: o.text, ...(req.skill ? { skill: req.skill } : {}) });
+      return r;
+    },
     'chat.stop': (args) => host.request('chat.stop', args),
     'chat.respondApproval': (args) => {
       const a = args as { toolCallId?: string; decision?: string };

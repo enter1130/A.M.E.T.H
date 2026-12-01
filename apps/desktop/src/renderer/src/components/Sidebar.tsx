@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThreadSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcGear, IcPencil, IcSearch, IcTrash } from './icons';
+import { IcGear, IcPencil, IcSearch, IcTasks, IcTrash } from './icons';
 import { colorOf, ProfileMenu } from './Profiles';
 
 const DAY = 864e5;
@@ -159,6 +159,12 @@ export function Sidebar({ s }: { s: AppState }) {
                 }}
               >
                 <b>
+                  {/* 任務執行開的對話：前面一個時鐘（07 §5.9 ③、UI-06） */}
+                  {t.task && (
+                    <span className="tclock" title="任務自動執行">
+                      <IcTasks />
+                    </span>
+                  )}
                   {pending ? (
                     <span className="pend">{t.title || '新對話'}</span>
                   ) : (

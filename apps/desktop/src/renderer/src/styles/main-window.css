@@ -1419,3 +1419,25 @@ img.thumb {
 .card.skdraft p.warnt {
   color: var(--warn-ink);
 }
+
+/* 任務執行開的對話（09 §19、UI-06）：清單前面的時鐘、對話最上面一行 */
+.tclock svg {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  color: var(--ink-3);
+}
+.tline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 6px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.tline svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}

@@ -15,6 +15,8 @@ export interface AskArgs {
   level: ToolLevel;
   /** 確認卡的標題，例如「搬移 4 個項目」 */
   reason: string;
+  /** 這次回答預先允許的工具（任務執行，09 §19 決定 ③）：只對需確認等級的有用 */
+  allow?: readonly string[];
   signal: AbortSignal;
   /** 送出事件（這次回答的） */
   out: (body: ChatEventBody) => void;
@@ -37,6 +39,7 @@ export class ApprovalGate {
     if (a.level === 'safe') return 'allow';
     if (a.signal.aborted) return 'stopped';
     if (a.level === 'confirm' && this.always.get(a.threadId)?.has(a.toolName)) return 'allow';
+    if (a.level === 'confirm' && a.allow?.includes(a.toolName)) return 'allow';
     return new Promise<GateResult>((resolve) => {
       const onAbort = () => {
         // 等的時候按停止：不送「使用者已回覆」，直接由回答收尾（04 §7）

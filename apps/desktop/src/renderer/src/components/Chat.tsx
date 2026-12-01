@@ -4,12 +4,13 @@ import {
   ATTACHMENT_EXTS,
   ATTACHMENT_MAX_COUNT,
   attachmentKind,
+  fmtTaskTime,
   type AttachmentInfo,
   type ThreadMessage,
 } from '@projecta/shared';
 import { api, type AnswerNote, type AppState, type LiveRun } from '../state';
 import { Bot } from './Bot';
-import { IcAlert, IcChev, IcClip, IcFile, IcDown, IcPlus, IcSend, IcSidebar, IcStop } from './icons';
+import { IcAlert, IcChev, IcClip, IcFile, IcDown, IcPlus, IcSend, IcSidebar, IcStop, IcTasks } from './icons';
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
 import { useSkillPicker } from './SkillPicker';
@@ -707,6 +708,18 @@ export function useChatBox(
       hello
     ) : (
       <>
+        {/* 任務執行開的對話：最上面一行「任務「名稱」· 12/4（五）16:00 自動執行」（UI-06） */}
+        {(() => {
+          const tk = s.threads.find((x) => x.id === s.current)?.task;
+          return (
+            tk && (
+              <div className="tline">
+                <IcTasks />
+                任務「{tk.name}」· {fmtTaskTime(tk.at)} 自動執行{tk.makeup ? '（補做）' : ''}
+              </div>
+            )
+          );
+        })()}
         {s.messages.map(renderStored)}
         {s.runs.filter((r) => r.threadId === s.current).map(renderLive)}
         {/* 出錯但紀錄裡沒有那則回答（例如 Agent 當掉）：錯誤接在最後 */}

@@ -14,6 +14,18 @@ export interface ThreadSummary {
   /** 建立這個對話時用的模型（右鍵選單「資訊」） */
   provider?: string;
   model?: string;
+  /** 任務執行開的對話（09 §19）：清單那一列前面有時鐘圖示、對話最上面一行「任務「名稱」· 時間 自動執行」 */
+  task?: ThreadTask;
+}
+
+/** 任務執行開的對話記在 Mastra 對話 metadata 的任務資訊 */
+export interface ThreadTask {
+  id: string;
+  name: string;
+  /** 這次執行的時間（ISO） */
+  at: string;
+  /** 錯過了、補做的 */
+  makeup?: boolean;
 }
 
 /** 回答裡照順序的內容（10 §2：文字和工具照實際發生的順序穿插） */
@@ -250,4 +262,8 @@ export interface AgentChatSendArgs {
   skills?: string[];
   /** 使用者打 / 指定的 Skill（內部名稱、中文名稱）：這次的指示加一句請它啟用（09 §17 決定 ① A） */
   skill?: { id: string; name: string };
+  /** 任務執行（09 §19 決定 ③）：你不在電腦前時不用問就可以做的工具（只對需確認等級的有用，危險的照樣問） */
+  allow?: string[];
+  /** 任務執行（09 §19 決定 ②）：新對話先建好（固定標題，metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20） */
+  task?: ThreadTask & { title: string };
 }

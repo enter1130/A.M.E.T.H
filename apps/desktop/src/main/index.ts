@@ -44,6 +44,7 @@ import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
+import { TaskRunner } from './task-runner.js';
 import { ActivityControl } from './activity-control.js';
 import { SkillStore } from './store/skills.js';
 import { createForegroundReader } from './foreground.js';
@@ -405,6 +406,8 @@ app.whenReady().then(async () => {
       ball?.alert();
       log.info('提醒到點', { count: due.length });
     },
+    // 讓助理做事到點（或補做）：交給任務執行，一次一個（09 §19 決定 ②）
+    run: (t, o) => runner.enqueue(t, o.makeup),
     onChanged: tasksChanged,
   });
   const onTasksChanged = () => {
@@ -413,6 +416,28 @@ app.whenReady().then(async () => {
   };
   // 電腦醒來：睡眠中到點的照常通知（09 §9 決定 ②）
   powerMonitor.on('resume', () => scheduler.reschedule());
+  // 任務執行（09 §19）：用任務所屬個人檔案的設定開新對話；點通知打開那個對話
+  const runner = new TaskRunner({
+    store: tasks,
+    start: (o) => handlers['tasks.startRun']!(o) as Promise<{ runId: string; threadId: string }>,
+    stop: (runId) => host.request('chat.stop', { runId }),
+    notify: (title, body, open) => {
+      const other =
+        open.profileId !== cfg.currentProfileId
+          ? cfg.listProfiles().find((p) => p.id === open.profileId)?.name
+          : undefined;
+      showNote(
+        other ? `${title}（${other}）` : title,
+        body,
+        () => void openTask({ profileId: open.profileId, threadId: open.threadId ?? null } as Task),
+      );
+    },
+    onChanged: tasksChanged,
+    log,
+    ready: () => host.status === 'running',
+  });
+  host.on('event', (e: ChatEvent) => runner.onEvent(e));
+  host.on('status', (s) => (s === 'running' ? runner.agentUp() : runner.agentDown()));
 
   // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
   const skills = new SkillStore(path.join(userData, 'skills'));
@@ -444,6 +469,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => activity.resume());
   beforeQuit = () => {
     scheduler.holdToMissed();
+    runner.shutdown();
     activity.stop();
   };
 
@@ -672,6 +698,7 @@ app.whenReady().then(async () => {
       debug: (fn) => host.request(fn),
       notes: selftestNotes,
       scheduler,
+      tasks,
       tray,
       ball,
       fsDetectOk,

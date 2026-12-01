@@ -30,6 +30,7 @@ import {
   type ThreadMessage,
   type ThreadPart,
   type ThreadSummary,
+  type ThreadTask,
   HABITS_HEADING,
   RECENT_HEADING,
   writeSection,
@@ -422,7 +423,15 @@ export class MastraService {
       ...(isCustomKind(llm.kind) ? { customUrl: llm.url ?? '' } : {}),
     });
     const providerOptions = reasoningOptions(llm);
+    // 任務執行的新對話（09 §19）：先建好（固定標題、metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20）
+    if (args.task && !(await this.memory.getThreadById({ threadId }))) {
+      const { title, ...task } = args.task;
+      await this.memory.createThread({ threadId, resourceId: args.resourceId, title, metadata: { task } });
+    }
     const before = await this.messageIds(threadId, args.resourceId);
+    // 確認：這次回答的工具都走同一個；任務執行時帶著預先允許的工具（09 §19 決定 ③）
+    const ask = (a: Omit<Parameters<ApprovalGate['ask']>[0], 'threadId' | 'signal' | 'out'>) =>
+      this.gate.ask({ ...a, threadId, signal, out, ...(args.allow?.length ? { allow: args.allow } : {}) });
     // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
@@ -442,7 +451,7 @@ export class MastraService {
       folders: args.folders ?? [],
       appDataDir: args.appDataDir,
       signal,
-      ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+      ask,
       trash: async (paths) => {
         if (!this.bridge) throw new Error('無法使用資源回收筒');
         await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
@@ -452,21 +461,21 @@ export class MastraService {
     // 提醒（07 §5.3）：保存和計時在 Main；附上送出訊息的個人檔案和對話
     const taskTools = createTaskTools({
       signal,
-      ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+      ask,
       request: async (fn, a) => {
         if (!this.bridge) throw new Error('目前無法使用提醒');
         return this.bridge.request(fn, { ...a, resourceId: args.resourceId, threadId });
       },
     });
     // 從對話存成 Skill（09 §17 步驟 6）：一直都有，按「儲存」才存（畫面走 skills.save）
-    const skillTools = createSkillTools({ signal, ask: (a) => this.gate.ask({ ...a, threadId, signal, out }) });
+    const skillTools = createSkillTools({ signal, ask });
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
     const mcpTools =
       this.mcp?.toolsFor(
         args.mcpServers ?? [],
         {
           signal,
-          ask: (a) => this.gate.ask({ ...a, threadId, signal, out }),
+          ask,
           track,
         },
         args.resourceId,
@@ -767,6 +776,7 @@ export class MastraService {
         preview: withoutMath(String(m.preview ?? '')).trim(),
         ...(m.provider ? { provider: String(m.provider) } : {}),
         ...(m.model ? { model: String(m.model) } : {}),
+        ...(m.task && typeof m.task === 'object' ? { task: m.task as ThreadTask } : {}),
       };
     });
   }

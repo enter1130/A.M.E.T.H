@@ -128,6 +128,11 @@ export class ConfigStore {
     return p;
   }
 
+  /** 這個個人檔案希望怎麼稱呼（任務執行用任務所屬的個人檔案，09 §19） */
+  nickname(profileId: string): string {
+    return this.profiles.profiles.find((x) => x.id === profileId)?.nickname ?? '';
+  }
+
   listProfiles(): ProfileSummary[] {
     return this.profiles.profiles.map((p) => ({ id: p.id, name: p.name, type: p.type, color: p.color }));
   }

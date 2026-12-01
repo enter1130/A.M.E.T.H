@@ -1504,6 +1504,121 @@ async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     );
   }
 
+  // 19-4. 對話中建立任務（09 §19 步驟 4）：助理叫 createTask → 畫面上的「建立任務」卡帶出內容（讀確認機制送來的，不是工具的原始參數；
+  // 12/01 使用者試用時卡片沒帶出內容，單元測試沒測到畫面接起來這段）→ 按「建立」才存
+  {
+    const args = {
+      name: '每週整理',
+      schedule: 'weekly',
+      time: '16:00',
+      weekdays: [5],
+      action: 'run',
+      text: '整理這週的週報',
+    };
+    type Card = { kind?: string; time?: string; days?: string[]; what?: string; text?: string };
+    const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    const before = ctx.tasks.listFor(pid).length;
+    const page0 = await t.js<string>("document.querySelector('.settings') ? '設定頁' : '對話頁'");
+    // 自動測試的主視窗一直停在設定精靈（前面都不靠畫面）：結束精靈、重新載入，對話頁才會畫出回答和卡片
+    await t.call('app.finishOnboarding()');
+    ctx.win.webContents.reload();
+    await t.ready();
+    const r = await t.send(script([{ name: 'createTask', args }]));
+    created.add(r.threadId);
+    const t0 = Date.now();
+    let card = null as Card | null;
+    while (!card && Date.now() - t0 < 10_000) {
+      card = await t.js<Card | null>(`(() => {
+        const c = document.querySelector('.tkdraft');
+        if (!c) return null;
+        return {
+          kind: c.querySelector('[aria-label="重複"] button.on')?.textContent,
+          time: c.querySelector('input[type="time"]')?.value,
+          days: [...c.querySelectorAll('.days button.on')].map((b) => b.textContent),
+          what: c.querySelector('[aria-label="做什麼"] button.on')?.textContent,
+          text: c.querySelector('textarea')?.value,
+        };
+      })()`);
+      if (!card) await wait(100);
+    }
+    // 找不到卡片：記下畫面當時的樣子（看的是哪個對話、有哪些步驟和卡片），再把確認回掉，不拖累後面的檢查
+    const seen = card
+      ? null
+      : await t.js<unknown>(`(() => ({
+          steps: [...document.querySelectorAll('.st .nm')].map((x) => x.textContent),
+          cards: [...document.querySelectorAll('.card')].map((x) => x.className),
+          title: document.querySelector('.chd b, header b')?.textContent ?? null,
+          text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300),
+          u: [...document.querySelectorAll('.u')].map((x) => x.textContent).slice(-3),
+        }))()`);
+    const current = await t.call<string | null>('threads.getCurrent()');
+    if (card) await t.js(`document.querySelector('.tkdraft .btn.pri')?.click()`);
+    else {
+      const ask = (await t.eventsOf(r.runId)).find((e) => e.type === 'approvalRequired');
+      if (ask?.type === 'approvalRequired')
+        await t.call(`chat.respondApproval(${JSON.stringify(ask.toolCallId)}, 'deny')`);
+    }
+    await t.untilFinish(r.runId);
+    const saved = ctx.tasks.listFor(pid).find((x) => x.name === '每週整理');
+    // 建好之後問助理：「查看提醒和任務」要查得到這個任務（2026-12-01 使用者問「有哪些任務」，查詢工具只回單次提醒）
+    const listed = saved ? results((await runWith(script([{ name: 'listReminders', args: {} }]))).ev)[0] : undefined;
+    const inList = ((listed?.reminders ?? []) as { id: string; type?: string; time?: string }[]).find(
+      (x) => x.id === saved?.id,
+    );
+    if (saved) ctx.tasks.remove(saved.id, pid);
+    check(
+      '19-4b. 建好的任務，助理用「查看提醒和任務」查得到（類型「任務」、時間「每週五 16:00」）',
+      inList?.type === '任務' && inList.time === '每週五 16:00',
+      { 查到: inList ?? listed },
+    );
+    check(
+      '19-4. 對話中建立任務：「建立任務」卡帶出內容（每週五 16:00、讓助理做事、指令），按「建立」才存',
+      card?.kind === '每週' &&
+        card.time === '16:00' &&
+        JSON.stringify(card.days) === '["五"]' &&
+        card.what === '讓助理做事' &&
+        card.text === '整理這週的週報' &&
+        !!saved &&
+        saved.trigger.kind === 'weekly' &&
+        ctx.tasks.listFor(pid).length === before,
+      { 卡片: card, 存了: saved?.trigger, 畫面: seen, 目前的對話是這次的: current === r.threadId, 送出前在: page0 },
+    );
+  }
+
+  // 19-5. 任務卡（09 §19 決定 ⑤）：手動的任務用 chat.send 帶任務 ID、不寫補充 → 提問是「執行「名稱」」、
+  // 主視窗畫面上回答最上面「執行任務：名稱」、執行紀錄記「完成」、重開對話讀得回來
+  {
+    const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    const card = ctx.tasks.save(pid, null, {
+      name: '卡片測試',
+      trigger: { kind: 'manual' },
+      action: { kind: 'run', prompt: '任務卡的指令' },
+    });
+    const r = await t.call<{ runId: string; threadId: string }>(
+      `chat.send(${JSON.stringify({ text: '', task: card.id })})`,
+    );
+    created.add(r.threadId);
+    await t.untilFinish(r.runId);
+    await wait(300);
+    const line = await t.js<string | null>(
+      `[...document.querySelectorAll('.think .th0 span')].map((x) => x.textContent).find((x) => x.startsWith('執行任務：')) ?? null`,
+    );
+    const msgs = await t.call<{ role: string; text: string; taskCard?: { name: string } }[]>(
+      `threads.get(${JSON.stringify(r.threadId)})`,
+    );
+    const run = ctx.tasks.get(card.id)?.runs?.[0];
+    ctx.tasks.remove(card.id, pid);
+    check(
+      '19-5. 任務卡：在目前的對話裡跑，提問「執行「名稱」」、畫面上「執行任務：名稱」、記一筆完成、重開對話讀得回來',
+      msgs[0]?.text === '執行「卡片測試」' &&
+        line === '執行任務：卡片測試' &&
+        run?.status === 'done' &&
+        run.threadId === r.threadId &&
+        msgs.find((m) => m.role === 'assistant')?.taskCard?.name === '卡片測試',
+      { 提問: msgs[0]?.text, 畫面: line, 執行紀錄: run, 紀錄裡: msgs.find((m) => m.role === 'assistant')?.taskCard },
+    );
+  }
+
   // 收尾：刪掉這段的對話；留一個「關掉 App 時還沒到點」的提醒，重開後檢查「錯過」（phaseRestart）
   const rm = await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '關掉時還沒到' } }]));
   ctx.scheduler.stop(); // 這次不讓它響
@@ -1599,7 +1714,7 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   await wait(200);
   check(
     '6a-4. 提醒到點：球一直跳；點球就停、展開小面板（另一個視窗）；球的視窗不能呼叫 panel.*',
-    jumping === 'alert' && stopped === 'idle' && panelShown && /不允許/.test(panelFromBall) && !ctx.ball.state().panel,
+    jumping === 'alert' && stopped === 'idle' && panelShown && /不允許/.test(panelFromBall) && !ctx.ball.state().panel && !pw.isVisible(),
     { 到點: jumping, 點了: stopped, 面板展開: panelShown, 球呼叫panel: panelFromBall, 收起後: ctx.ball.state().panel },
   );
 

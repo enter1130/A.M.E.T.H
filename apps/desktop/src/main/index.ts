@@ -24,6 +24,7 @@ import {
   PRODUCT,
   RENDERER_FUNCTIONS,
   fmtTaskTime,
+  fmtTrigger,
   isReminder,
   taskName,
   type Reminder,
@@ -437,6 +438,8 @@ app.whenReady().then(async () => {
     ready: () => host.status === 'running',
   });
   host.on('event', (e: ChatEvent) => runner.onEvent(e));
+  // 上次結束時還在執行的任務：記失敗並通知（接不回來）
+  runner.recover();
   host.on('status', (s) => (s === 'running' ? runner.agentUp() : runner.agentDown()));
 
   // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
@@ -476,6 +479,8 @@ app.whenReady().then(async () => {
   handlers = createHandlers({
     host,
     cfg,
+    runTask: (t) => runner.enqueue(t),
+    trackTaskCard: (t, runId, threadId) => runner.trackCard(t, runId, threadId),
     mcp,
     mcpStatus: (id, profileId) =>
       (profileId ? mcpStatuses.get(`${id}|${profileId}`) : undefined) ?? mcpStatuses.get(id),
@@ -544,12 +549,23 @@ app.whenReady().then(async () => {
         log.info('建立提醒');
         return { id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
       }
-      // 對話中的提醒工具只管單次提醒（重複的、讓助理做事的是任務，09 §19 決定 ①）
+      // 對話中建立提醒只建單次提醒（重複的、讓助理做事的用 createTask，09 §19 決定 ①）
+      // 查看：等待中的單次提醒和任務（重複的、手動的、讓助理做事的；2026-12-01 使用者問「有哪些任務」時只看得到提醒）
       if (fn === 'tasks.list')
         return tasks
           .listFor(rid)
-          .filter((t): t is Reminder => t.status === 'pending' && isReminder(t))
-          .map((t) => ({ id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text }));
+          .filter((t) => t.status === 'pending')
+          .map((t) =>
+            isReminder(t)
+              ? { id: t.id, type: '提醒', time: fmtTaskTime(t.trigger.at), text: t.action.text }
+              : {
+                  id: t.id,
+                  type: '任務',
+                  time: fmtTrigger(t.trigger) + (t.paused ? '（已暫停）' : ''),
+                  text: taskName(t),
+                  what: t.action.kind === 'remind' ? '只提醒' : '讓助理做事',
+                },
+          );
       if (fn === 'tasks.cancel') {
         const id = String(ta?.id ?? '');
         const r = tasks.get(id);
@@ -646,6 +662,9 @@ app.whenReady().then(async () => {
         try {
           const st = detect();
           const hide = onBallScreen(st, ball.center);
+          // 暫時的紀錄（2026-12-01 查「按了快捷鍵之後小面板出不來」）：藏起來 / 叫回來的那一刻，最前面是哪一類視窗（只有類別名稱）
+          const prev = (fsLast as { hide?: boolean } | null)?.hide ?? false;
+          if (hide !== prev) log.info('懸浮球全螢幕偵測', { hide, cls: st.cls ?? '' });
           fsLast = { ...st, hide, center: ball.center };
           ball.setFsHidden(hide);
         } catch (e) {

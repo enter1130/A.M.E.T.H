@@ -31,6 +31,7 @@ import {
   type ThreadPart,
   type ThreadSummary,
   type ThreadTask,
+  type TaskCardInfo,
   HABITS_HEADING,
   RECENT_HEADING,
   writeSection,
@@ -342,6 +343,7 @@ export function runInstructions(
   now = new Date(),
   vision = true,
   skill?: { id: string; name: string },
+  taskCard?: { name: string; prompt: string },
 ): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(now);
@@ -351,6 +353,8 @@ export function runInstructions(
   // 使用者打 / 指定的 Skill：只有這次加一句（09 §17 決定 ① A，技術驗證 18：gemma 照做）
   if (skill)
     lines.push(`使用者這次指定了 Skill「${skill.name}」（${skill.id}）：請先用 skill 工具啟用它，照它的做法回答。`);
+  // 任務卡（09 §19 決定 ⑤）：指令不放進提問（提問氣泡只放使用者補充的話），只有這次加一句
+  if (taskCard) lines.push(`使用者這次執行任務「${taskCard.name}」，照這段指令做：\n${taskCard.prompt}`);
   return lines.join('\n');
 }
 
@@ -502,7 +506,7 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill),
+      instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill, args.taskCard),
       maxSteps: args.maxSteps,
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12）
@@ -665,6 +669,11 @@ export class MastraService {
       const base = fixes.get(last.id) ?? last.content;
       fixes.set(last.id, { ...base, metadata: { ...base.metadata, hiddenTools: hidden } });
     }
+    // 任務卡（09 §19 決定 ⑤）：記在這次的回答上，開啟對話時回答最上面一行「執行任務：名稱 ›」
+    if (args.taskCard && last) {
+      const base = fixes.get(last.id) ?? last.content;
+      fixes.set(last.id, { ...base, metadata: { ...base.metadata, taskCard: args.taskCard } });
+    }
     if (stopped && last) {
       const parts = [...((fixes.get(last.id) ?? last.content).parts ?? [])];
       const i = parts.map((p) => p.type).lastIndexOf('text');
@@ -804,6 +813,8 @@ export class MastraService {
         if (att?.attachments.length) msg.attachments = att.attachments;
         if (reasoning) msg.reasoning = reasoning;
         if (stopped) msg.stopped = true;
+        const tc = m.content.metadata?.taskCard as TaskCardInfo | undefined;
+        if (m.role === 'assistant' && tc?.name) msg.taskCard = tc;
         // 有工具時，照順序列出文字、思考、工具（10 §2）
         const hiddenTools = (m.content.metadata?.hiddenTools ?? []) as HiddenTool[];
         if (m.role === 'assistant' && (parts.some((p) => p.type === 'tool-invocation') || hiddenTools.length)) {

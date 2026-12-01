@@ -16,6 +16,7 @@ import {
   type ProfileSummary,
   type ProviderInfo,
   type RemoteTaskStatus,
+  type TaskCardInfo,
   type ThreadMessage,
   type ThreadSummary,
 } from '@projecta/shared';
@@ -51,6 +52,8 @@ export interface LiveRun {
   userText: string;
   /** 打 / 指定的 Skill（回答一開始就顯示「使用了 Skill：名稱」，10 §8） */
   skill?: { id: string; name: string };
+  /** 打 / 選的任務卡（回答一開始就顯示「執行任務：名稱」，09 §19 決定 ⑤） */
+  taskCard?: TaskCardInfo;
   /** 這則提問的附件（顯示在提問氣泡上方） */
   attachments?: AttachmentInfo[];
   /** 送出的時間：用來把存好的訊息和進行中的回答分開 */
@@ -408,7 +411,7 @@ export function useAppState() {
 
   /** 每個對話最後一次送出的附件路徑：重試時一起再送（只記在這次開著的 App） */
   const lastPaths = useRef<Record<string, string[]>>({});
-  const send = async (text: string, paths: string[] = [], skill?: string) => {
+  const send = async (text: string, paths: string[] = [], skill?: string, task?: string) => {
     const threadId = currentRef.current;
     const sentAt = Date.now();
     if (threadId)
@@ -421,6 +424,7 @@ export function useAppState() {
       ...(threadId ? { threadId } : {}),
       ...(paths.length ? { attachments: paths } : {}),
       ...(skill ? { skill } : {}),
+      ...(task ? { task } : {}),
     });
     lastPaths.current[r.threadId] = paths;
     const att = r.attachments ?? [];

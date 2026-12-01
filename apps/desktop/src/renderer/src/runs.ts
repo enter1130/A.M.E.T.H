@@ -5,7 +5,11 @@ import type { LiveRun } from './state';
 
 export function withSent(runs: LiveRun[], s: ChatSent, sentAt: number): LiveRun[] {
   const att = s.attachments ?? [];
-  const extra = { ...(att.length ? { attachments: att } : {}), ...(s.skill ? { skill: s.skill } : {}) };
+  const extra = {
+    ...(att.length ? { attachments: att } : {}),
+    ...(s.skill ? { skill: s.skill } : {}),
+    ...(s.taskCard ? { taskCard: s.taskCard } : {}),
+  };
   const has = runs.find((x) => x.runId === s.runId);
   if (has)
     return runs.map((x) =>

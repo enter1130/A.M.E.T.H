@@ -15,7 +15,16 @@ import type {
   Appearance,
   ProfileInput,
 } from '@projecta/shared';
-import { isExecutable, isReminder, localPath, TASK_PREALLOW, webLink, type TaskDraft } from '@projecta/shared';
+import {
+  dueAt,
+  isExecutable,
+  localPath,
+  TASK_PREALLOW,
+  taskName,
+  webLink,
+  type Task,
+  type TaskDraft,
+} from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
@@ -32,6 +41,7 @@ import { authOf, type McpStore } from './store/mcp.js';
 import type { ActivityControl } from './activity-control.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
+import { taskPrompt } from './task-runner.js';
 import {
   AttachmentError,
   attachmentsDir,
@@ -56,6 +66,10 @@ export interface StartTaskRun {
 }
 
 export interface HandlerDeps {
+  /** 任務馬上執行一次（task-runner 的排隊） */
+  runTask: (t: Task) => void;
+  /** 任務卡在對話裡跑：記一筆執行、追蹤結束（task-runner） */
+  trackTaskCard: (t: Task, runId: string, threadId: string) => void;
   host: AgentHost;
   cfg: ConfigStore;
   log: Logger;
@@ -171,14 +185,21 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     // ---- 對話 ----
     'chat.send': async (args) => {
       const a = args as ChatSendArgs;
-      const text = typeof a?.text === 'string' ? a.text : '';
+      // 任務卡（09 §19 決定 ⑤）：打 / 選的任務，在目前的對話裡跑；補充的話可以空白（提問氣泡寫「執行「名稱」」）
+      const card = a?.task ? d.tasks.get(String(a.task)) : undefined;
+      if (a?.task && (!card || card.profileId !== cfg.currentProfile().id || card.status !== 'pending'))
+        throw new UserError('找不到這個任務，可能已經刪除了');
+      if (card && card.action.kind !== 'run') throw new UserError('只提醒的任務不能在對話裡執行');
+      const typed = typeof a?.text === 'string' ? a.text : '';
+      const text = card && !typed.trim() ? `執行「${taskName(card)}」` : typed;
       // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
       if (!text.trim()) throw new UserError('請輸入問題');
       // 對話 ID：畫面送來的先檢查格式（之後拿來當附件資料夾名稱）；新對話由 Main 產生（附件要先複製到這個對話的資料夾）
       if (a.threadId && !THREAD_ID_RE.test(a.threadId)) throw new UserError('對話 ID 不正確');
       const threadId = a.threadId || newThreadId();
       // Main 附上目前個人檔案的設定；還沒設定 LLM 就在這裡擋下，不建立對話
-      const base = agentArgs(cfg.currentProfile().id, threadId, text, a.skill || undefined);
+      const cardSkill = card?.action.kind === 'run' ? card.action.skill?.id : undefined;
+      const base = agentArgs(cfg.currentProfile().id, threadId, text, cardSkill ?? (a.skill || undefined));
       const attachments = (() => {
         try {
           return prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
@@ -186,7 +207,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
           throw e instanceof AttachmentError ? new UserError(e.message) : e;
         }
       })();
-      const req: AgentChatSendArgs = { ...base, ...(attachments.length ? { attachments } : {}) };
+      const taskCard = card ? { id: card.id, name: taskName(card), prompt: taskPrompt(card) } : undefined;
+      const req: AgentChatSendArgs = {
+        ...base,
+        ...(attachments.length ? { attachments } : {}),
+        ...(taskCard ? { taskCard, ...(card?.allow?.length ? { allow: card.allow } : {}) } : {}),
+      };
       let r: ChatSendResult;
       try {
         r = (await host.request('chat.send', req)) as ChatSendResult;
@@ -212,7 +238,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         text,
         ...(shown.length ? { attachments: shown } : {}),
         ...(req.skill ? { skill: req.skill } : {}),
+        ...(taskCard ? { taskCard } : {}),
       });
+      // 任務卡也記一筆執行（設定頁「最近執行」），結束時由任務執行那邊更新狀態
+      if (card) d.trackTaskCard(card, r.runId, r.threadId);
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
     'chat.live': () => d.liveRuns(),
@@ -442,21 +471,19 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const rid = resourceId();
       const threads = (await host.request('threads.list', { resourceId: rid }).catch(() => null)) as
         { id: string; title: string }[] | null;
-      // 設定頁「任務」的新畫面在 09 §19 步驟 5；在那之前照舊只列單次提醒
-      return d.tasks
-        .listFor(rid)
-        .filter(isReminder)
-        .map((t) => {
-          const th = threads?.find((x) => x.id === t.threadId);
-          return {
-            id: t.id,
-            text: t.action.text,
-            at: t.trigger.at,
-            status: t.status === 'missed' ? 'missed' : 'pending',
-            threadId: t.threadId,
-            ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
-          };
-        });
+      // 單次提醒、重複的、手動的、讓助理做事的都列（09 §19 步驟 5）；task 是完整的內容
+      return d.tasks.listFor(rid).map((t) => {
+        const th = threads?.find((x) => x.id === t.threadId);
+        return {
+          id: t.id,
+          text: taskName(t),
+          at: dueAt(t) ?? '',
+          task: t,
+          status: t.status === 'missed' ? 'missed' : 'pending',
+          threadId: t.threadId,
+          ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
+        };
+      });
     },
     // 新增或修改任務（09 §19）：目前的個人檔案；新增時記下建立它的對話；預先允許只收清單上的（需確認等級）
     'tasks.save': (arg) => {
@@ -472,6 +499,24 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.onTasksChanged();
       log.info(o.id ? '修改任務' : '新增任務');
       return t.id;
+    },
+    'tasks.setPaused': (arg) => {
+      const o = (arg ?? {}) as { id?: unknown; paused?: unknown };
+      d.tasks.setPaused(str(o.id, '任務'), resourceId(), o.paused === true);
+      d.onTasksChanged();
+    },
+    'tasks.remove': (id) => {
+      d.tasks.remove(str(id, '任務'), resourceId());
+      d.onTasksChanged();
+      log.info('刪除任務');
+    },
+    // 馬上執行一次（不影響排程）：只有讓助理做事的，開新對話跟時間到一樣；手動的任務卡在對話裡跑（步驟 6）
+    'tasks.runNow': (id) => {
+      const t = d.tasks.get(str(id, '任務'));
+      if (!t || t.profileId !== resourceId() || t.status !== 'pending')
+        throw new UserError('找不到這個任務，可能已經刪除了');
+      if (t.action.kind !== 'run') throw new UserError('只提醒的任務不能馬上執行');
+      d.runTask(t);
     },
     'tasks.cancel': (id) => {
       d.tasks.cancel(str(id, '任務'), resourceId());

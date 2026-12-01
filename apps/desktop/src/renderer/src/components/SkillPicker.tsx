@@ -1,10 +1,11 @@
-// 對話裡用 Skill（第二版，10 §8、UI-06）：輸入欄打 / 出現清單 → 選了之後輸入欄前面一個標籤；有欄位的跳出表單
-// 主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill 會跟著 chat.send 送出（09 §17 決定 ① A）
+// 對話裡用 Skill 和任務卡（第二版，10 §8、UI-06）：輸入欄打 / 出現清單（Skill 一組、任務一組）→ 選了之後輸入欄前面一個標籤；
+// 有欄位的 Skill 跳出表單。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
+// （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { SkillSummary } from '@projecta/shared';
+import { fmtTrigger, type SkillSummary, type TaskInfo } from '@projecta/shared';
 import { api } from '../state';
-import { IcSkill } from './icons';
+import { IcSkill, IcTasks } from './icons';
 import { setSkillNames } from './toolText';
 
 /** 填好的欄位 → 提問的內容（提問氣泡只放你填的和寫的，10 §8） */
@@ -20,6 +21,10 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
   const [chosen, setChosen] = useState<SkillSummary | null>(null);
+  /** 選了的任務卡 */
+  const [card, setCard] = useState<TaskInfo | null>(null);
+  /** 可以在對話裡跑的任務：讓助理做事的（手動的、定時的都可以） */
+  const [tasks, setTasks] = useState<TaskInfo[]>([]);
   const [form, setForm] = useState<{ skill: SkillSummary; values: Record<string, string>; err: string } | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
 
@@ -32,11 +37,29 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
       },
       () => {},
     );
-  useEffect(load, []);
+  const loadTasks = () =>
+    void api.tasks.list().then(
+      (l) => setTasks(l.filter((t) => t.status === 'pending' && t.task.action.kind === 'run')),
+      () => {},
+    );
+  useEffect(() => {
+    load();
+    loadTasks();
+  }, []);
 
-  const items = menu
-    ? skills.filter((x) => !menu.q || (x.name + x.description).toLowerCase().includes(menu.q.toLowerCase()))
-    : [];
+  const q = menu?.q.toLowerCase() ?? '';
+  const skillItems = menu ? skills.filter((x) => !q || (x.name + x.description).toLowerCase().includes(q)) : [];
+  const taskItems = menu ? tasks.filter((t) => !q || t.text.toLowerCase().includes(q)) : [];
+  /** 上下鍵在兩組之間連著走：先 Skill 再任務 */
+  const items: ({ kind: 'skill'; sk: SkillSummary } | { kind: 'task'; t: TaskInfo })[] = [
+    ...skillItems.map((sk) => ({ kind: 'skill' as const, sk })),
+    ...taskItems.map((t) => ({ kind: 'task' as const, t })),
+  ];
+  const choose = (it: (typeof items)[number]) => {
+    if (it.kind === 'skill') return pick(it.sk);
+    setMenu(null);
+    setCard(it.t);
+  };
 
   const pick = (sk: SkillSummary) => {
     setMenu(null);
@@ -48,8 +71,11 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
 
   /** 輸入欄改變：開頭是 / 就打開清單（還沒選 Skill 時） */
   const onText = (v: string) => {
-    if (!chosen && v.startsWith('/') && !v.includes('\n')) {
-      if (!menu) load();
+    if (!chosen && !card && v.startsWith('/') && !v.includes('\n')) {
+      if (!menu) {
+        load();
+        loadTasks();
+      }
       setMenu({ q: v.slice(1).trim(), i: 0 });
     } else if (menu) setMenu(null);
   };
@@ -58,8 +84,9 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
   const onKey = (e: React.KeyboardEvent, clearText: () => void): boolean => {
     if (!menu) {
       // 標籤在、輸入欄空的時候按 Backspace：拿掉標籤
-      if (e.key === 'Backspace' && chosen && !(e.currentTarget as HTMLTextAreaElement).value) {
+      if (e.key === 'Backspace' && (chosen || card) && !(e.currentTarget as HTMLTextAreaElement).value) {
         setChosen(null);
+        setCard(null);
         return true;
       }
       return false;
@@ -72,10 +99,10 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
     }
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      const sk = items[menu.i];
-      if (sk) {
+      const it = items[menu.i];
+      if (it) {
         clearText();
-        pick(sk);
+        choose(it);
       }
       return true;
     }
@@ -86,49 +113,80 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
     return false;
   };
 
-  /** 送出時：有選 Skill 就組好提問、帶上內部名稱，然後拿掉標籤 */
-  const take = (text: string): { text: string; skillId?: string } => {
+  /** 送出時：有選 Skill 就組好提問、帶上內部名稱；選了任務卡就帶任務 ID（提問是補充的話，可以空白）；然後拿掉標籤 */
+  const take = (text: string): { text: string; skillId?: string; taskId?: string } => {
+    if (card) {
+      setCard(null);
+      return { text, taskId: card.id };
+    }
     if (!chosen) return { text };
     const r = { text: compose(chosen, {}, text), skillId: chosen.id };
     setChosen(null);
     return r;
   };
 
+  const opt = (i: number, key: string, icon: React.ReactNode, name: string, sub: string) => (
+    <div
+      key={key}
+      role="option"
+      aria-selected={i === menu?.i}
+      className={'sopt' + (i === menu?.i ? ' on' : '')}
+      onMouseDown={(e) => {
+        e.preventDefault();
+        choose(items[i]!);
+      }}
+    >
+      {icon}
+      <b>{name}</b>
+      <small>{sub}</small>
+    </div>
+  );
   const menuEl = menu && (
-    <div className="slashpop" role="listbox" aria-label="Skill">
+    <div className="slashpop" role="listbox" aria-label="Skill 和任務">
       <div className="sgrp">Skill</div>
-      {items.length ? (
-        items.map((sk, i) => (
-          <div
-            key={sk.id}
-            role="option"
-            aria-selected={i === menu.i}
-            className={'sopt' + (i === menu.i ? ' on' : '')}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              pick(sk);
-            }}
-          >
-            <IcSkill />
-            <b>{sk.name}</b>
-            <small>{sk.description.split('\n')[0]}</small>
-          </div>
-        ))
+      {skillItems.length ? (
+        skillItems.map((sk, i) => opt(i, sk.id, <IcSkill />, sk.name, sk.description.split('\n')[0] ?? ''))
       ) : (
         <div className="sempty">
           {skills.length ? '沒有符合的 Skill' : '這個個人檔案還沒有啟用的 Skill（設定 → Skill）'}
         </div>
       )}
+      {/* 任務卡（09 §19 決定 ⑤）：手動的、定時的「讓助理做事」任務；在目前的對話裡跑 */}
+      {taskItems.length > 0 && (
+        <>
+          <div className="sgrp">任務</div>
+          {taskItems.map((t, j) =>
+            opt(
+              skillItems.length + j,
+              t.id,
+              <IcTasks />,
+              t.text,
+              t.task.trigger.kind === 'manual'
+                ? '手動 · 在這個對話裡執行'
+                : `${fmtTrigger(t.task.trigger)} · 馬上執行一次`,
+            ),
+          )}
+        </>
+      )}
     </div>
   );
 
-  const chipEl = chosen && (
-    <span className="skchip" title={chosen.description}>
-      Skill：{chosen.name}
-      <button aria-label="不用這個 Skill" onClick={() => setChosen(null)}>
+  const chipEl = card ? (
+    <span className="skchip" title="在目前的對話裡執行這個任務">
+      任務：{card.text}
+      <button aria-label="不執行這個任務" onClick={() => setCard(null)}>
         ✕
       </button>
     </span>
+  ) : (
+    chosen && (
+      <span className="skchip" title={chosen.description}>
+        Skill：{chosen.name}
+        <button aria-label="不用這個 Skill" onClick={() => setChosen(null)}>
+          ✕
+        </button>
+      </span>
+    )
   );
 
   const start = () => {
@@ -194,5 +252,5 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
       document.body,
     );
 
-  return { chosen, onText, onKey, take, menuEl, chipEl, formEl };
+  return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, formEl };
 }

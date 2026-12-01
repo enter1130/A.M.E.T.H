@@ -44,7 +44,9 @@ export function taskPrompt(t: Task): string {
   if (t.action.kind !== 'run') return '';
   const values = t.action.skill?.values ?? {};
   const lines = Object.entries(values).map(([k, v]) => `${k}：${v}`);
-  return [...lines, t.action.prompt].join('\n');
+  // 指定了 Skill、沒寫補充：照 Skill 的做法做（跟打 / 選 Skill 沒寫字一樣，10 §8）
+  const prompt = t.action.prompt || (t.action.skill ? '請照指定的 Skill 做' : '');
+  return [...lines, prompt].filter(Boolean).join('\n');
 }
 
 /** 通知寫回答的第一行：拿掉 Markdown 符號、跳過空行 */
@@ -134,8 +136,35 @@ export class TaskRunner {
     }
   }
 
-  /** Agent 的事件（index.ts 轉進來）：只看正在跑的那一次 */
+  /** 任務卡在對話裡跑的（09 §19 決定 ⑤）：回答 ID → 哪個任務、哪一次；你就在電腦前，不發完成通知 */
+  private readonly cards = new Map<string, { taskId: string; at: string }>();
+
+  /** 任務卡送出了：記一筆執行，之後看事件更新狀態 */
+  trackCard(task: Task, runId: string, threadId: string): void {
+    const at = new Date(this.now()).toISOString();
+    this.cards.set(runId, { taskId: task.id, at });
+    this.d.store.addRun(task.id, { at, threadId, status: 'running' });
+    this.d.onChanged();
+  }
+
+  /** Agent 的事件（index.ts 轉進來）：任務卡的那幾次、正在跑的那一次 */
   onEvent(e: ChatEvent): void {
+    const card = this.cards.get(e.runId);
+    if (card) {
+      const set = (status: TaskRun['status']) => {
+        this.d.store.updateRun(card.taskId, card.at, { status });
+        this.d.onChanged();
+      };
+      if (e.type === 'approvalRequired') set('waiting');
+      else if (e.type === 'userResponded') set('running');
+      else if (e.type === 'finish') {
+        set(
+          e.reason === 'complete' || e.reason === 'stepLimit' ? 'done' : e.reason === 'stopped' ? 'stopped' : 'failed',
+        );
+        this.cards.delete(e.runId);
+      }
+      return;
+    }
     const c = this.cur;
     if (!c || !c.runId || e.runId !== c.runId) return;
     const name = taskName(c.task) + (c.makeup ? '（補做）' : '');
@@ -193,6 +222,25 @@ export class TaskRunner {
     );
     this.d.log.warn('任務中斷：Agent 停了');
     this.cur = null;
+    this.d.onChanged();
+  }
+
+  /**
+   * App 啟動時：上次結束（或當掉、被直接關掉）時還在執行 / 等你確認的那次，接不回來 → 記失敗並通知一次
+   * （2026-12-01 任務跑到一半 App 重開，紀錄一直停在「執行中」、只留下空的對話）
+   */
+  recover(): void {
+    for (const t of this.d.store.listAll())
+      for (const r of t.runs ?? [])
+        if (r.status === 'running' || r.status === 'waiting') {
+          this.d.store.updateRun(t.id, r.at, { status: 'failed' });
+          this.d.notify(
+            `任務沒有做完：${taskName(t)}${r.makeup ? '（補做）' : ''}`,
+            'App 結束時還在執行，這次沒有做完',
+            r.threadId ? { profileId: t.profileId, threadId: r.threadId } : { profileId: t.profileId },
+          );
+          this.d.log.warn('任務上次沒有做完');
+        }
     this.d.onChanged();
   }
 

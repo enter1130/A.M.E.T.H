@@ -1442,75 +1442,80 @@ img.thumb {
   flex: none;
 }
 
-/* 建立任務的確認卡（09 §19 步驟 4、UI-06）：沿用「新增 Skill」卡的欄位樣式 */
-.card.tkdraft .skfld textarea.sm {
+
+/* 任務的表單（09 §19、UI-06）：Apple 設定頁的分組列；設定頁和對話中的「建立任務」卡共用 */
+.tkform .group + .group {
+  margin-top: 12px;
+}
+.tkform .gr textarea.sm {
+  width: 100%;
   height: 64px;
 }
-.tkrow {
-  display: flex;
-  gap: 6px;
+.tkform .gr select.sm,
+.tkform .gr input[type='time'],
+.tkform .gr input[type='datetime-local'] {
+  flex: none;
 }
-.tkrow > * {
-  flex: 1;
-  min-width: 0;
-}
-.tkdays {
+.days {
   display: flex;
   gap: 4px;
-  margin-top: 6px;
 }
-.tkdays button {
-  flex: 1;
+.days button {
+  width: 30px;
   height: 28px;
   border: 0;
   border-radius: 7px;
   background: var(--fill);
-  color: var(--ink-2);
+  color: var(--ink);
   font: 13px var(--sans);
   cursor: pointer;
 }
-.tkdays button.on {
-  background: var(--accent);
+.days button.on {
+  background: var(--accent-fill, var(--accent));
   color: #fff;
   font-weight: 600;
 }
-.tkdays button:focus-visible {
+.days button:focus-visible {
   box-shadow: 0 0 0 3px var(--focus);
   outline: 0;
 }
-.tknote {
+.gr.dis,
+.gr.dis .chk {
   color: var(--ink-3);
-  font-size: 11.5px;
-  margin-top: 4px;
+  cursor: default;
 }
-.tkchk {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  margin-bottom: 8px;
-}
-.tkchk input {
-  accent-color: var(--accent);
-}
-.tkallow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-}
-.tkallow .tkchk {
-  margin-bottom: 2px;
-}
-/* 建立任務：「做什麼」的分段控制撐滿一列，內容框兩行高 */
-.tkseg {
-  display: flex;
-  align-self: stretch;
-  margin-bottom: 6px;
-}
-.tkseg button {
+.gr .sp {
   flex: 1;
 }
-.card.tkdraft .skfld textarea.sm {
-  height: 52px;
+.gr .act2 {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* 對話裡的「建立任務」卡：卡片本身就是一張卡，裡面的分組改成扁平（不要卡片裡再一層卡片），只留細線分隔 */
+.card.tkdraft {
+  width: min(520px, 100%);
+  max-width: 520px;
+}
+.card.tkdraft .tkform .group {
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+}
+.card.tkdraft .tkform .group + .group {
+  margin-top: 0;
+  border-top: 0.5px solid var(--line-soft);
+}
+.card.tkdraft .tkform .gr {
+  padding-left: 0;
+  padding-right: 0;
+}
+.card.tkdraft .tkform .gr input.wide {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+/* 指令 / 補充說明：三行高就好（2026-12-01 使用者覺得太大） */
+.tkform .gr textarea.sm {
+  height: 60px;
+  min-height: 60px;
 }

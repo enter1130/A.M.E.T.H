@@ -1,12 +1,12 @@
 // 懸浮球（提案-懸浮球 §1、§5、§6；09 §10、§18）：球和小面板是兩個視窗
 // - 球的視窗：透明、無邊框、不在工作列、screen-saver 層級置頂、不搶焦點、點穿（畫面判斷游標在球上才接收滑鼠，spikes/01）；
 //   固定 360×200 永遠不改大小（改透明視窗的大小會閃，09 §18、spikes/19）
-// - 小面板的視窗：固定大小、一直顯示著（收起時內容透明、點穿；藏起來再 show() 會畫不出來，2026-12-01），點球時放到球旁邊、取消點穿（不改大小）；對話在這個視窗，所以球藏起來、重建都不影響正在進行的回答
+// - 小面板的視窗：不透明、固定大小（剛好是面板），建好藏著，點球時放到球旁邊再顯示（不改大小；透明視窗在 App 裡時好時壞，2026-12-01 改成不透明）；對話在這個視窗，所以球藏起來、重建都不影響正在進行的回答
 // - 球藏起來時整個視窗關掉、出現時重新建立：同一個點穿的視窗藏過再出現，會收得到滑鼠移動、卻收不到按下（拖不動、點不到），
 //   2026-11-27 用真的滑鼠測出來；11/30 為了對話不脫鉤改成只藏，12/01 又點不到，小面板分出去後改回關掉
 // - 移動一律 setBounds 帶固定寬高（setPosition 每移一次大 1px，spikes/02-06）
 // - 主視窗打開 → 滑到最近的邊緣偷看；關掉 / 縮到工作列 → 跳回原位
-import { BrowserWindow, Menu, screen } from 'electron';
+import { BrowserWindow, Menu, nativeTheme, screen } from 'electron';
 import { CHANNELS, type BallPanelState, type PanelOpen } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import {
@@ -39,6 +39,9 @@ export interface BallDeps {
   /** 右鍵選單「新對話」：切到新對話（接著展開小面板） */
   newChat: () => Promise<unknown> | unknown;
 }
+
+/** 小面板視窗的底色（跟 panel.css .pnl 一樣：淺色 --surface、深色 #232325） */
+const panelBg = () => (nativeTheme.shouldUseDarkColors ? '#232325' : '#ffffff');
 
 const displays = (): Display[] =>
   screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea }));
@@ -141,22 +144,41 @@ export class Ball {
   }
 
   /**
-   * 小面板的視窗：建好就一直顯示著，收起時內容是透明的（PanelApp 沒有 .on）、滑鼠穿過去；可以取得焦點（要打字）。
-   * 不用 hide / show：在 App 裡，透明視窗藏著再 show() 會「有跳出來、卻是透明的」（2026-12-01 使用者回報；用洋紅色量螢幕證實，
-   * 連最簡單的頁面也一樣，畫面沒有送到螢幕上），一直顯示著就正常（技術驗證 19 第 3、4 段）
+   * 小面板的視窗：**不透明**、大小剛好是面板，圓角和陰影交給 Windows；建好藏著，展開時 show、收起時 hide；可以取得焦點（要打字）。
+   * 原本是透明視窗（面板畫在一大塊透明區域裡），在 App 裡時好時壞：Windows 和 Electron 都說開著、螢幕上卻什麼都沒有
+   * （2026-12-01 使用者回報兩次，用 Electron 的螢幕擷取證實；藏著再顯示、一直顯示著都會發生，驗證程式重現不出來、原因不明）
+   * → 換掉透明這一層（技術驗證 19 第 3、4 段）。懸浮球照舊是透明視窗，疊在輸入膠囊那一端
    */
   private createPanel(): void {
     if (this.panelWin && !this.panelWin.isDestroyed()) return;
     const l = panelLayout(this.home, displays());
-    const win = new BrowserWindow({ ...common(this.d.preload), ...l.win, focusable: true });
+    const win = new BrowserWindow({
+      ...l.win,
+      frame: false,
+      resizable: false,
+      skipTaskbar: true,
+      ...(process.platform === 'win32' ? { type: 'toolbar' as const } : {}),
+      hasShadow: true,
+      alwaysOnTop: true,
+      show: false,
+      focusable: true,
+      backgroundColor: panelBg(),
+      webPreferences: {
+        preload: this.d.preload,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+      },
+    });
     win.setAlwaysOnTop(true, 'screen-saver');
     win.webContents.on('will-navigate', (ev) => ev.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('did-finish-load', () => this.d.onLoaded(win));
-    win.webContents.once('did-finish-load', () => {
-      win.setIgnoreMouseEvents(true);
-      win.showInactive();
-    });
+    // 淺色 / 深色換了：視窗的底色跟著換（頁面還沒畫好前、視窗邊緣看得到）
+    const onTheme = () => !win.isDestroyed() && win.setBackgroundColor(panelBg());
+    nativeTheme.on('updated', onTheme);
+    win.on('closed', () => nativeTheme.off('updated', onTheme));
     this.d.load(win, 'panel');
     this.panelWin = win;
   }
@@ -274,9 +296,7 @@ export class Ball {
     }
     const l = panelLayout(this.home, displays());
     pw.setBounds(l.win);
-    pw.setIgnoreMouseEvents(false);
-    // 頁面還沒載入好（剛建立）時還沒顯示
-    if (!pw.isVisible()) pw.showInactive();
+    pw.show();
     pw.focus();
     // 球浮在面板的輸入膠囊前面（UI-05）
     this.win.moveTop();
@@ -292,12 +312,9 @@ export class Ball {
     if (instant) this.panelClosed();
   }
 
-  /** 面板的收起動畫播完（或不播）：內容已經透明，視窗改回點穿、交出焦點（不 hide，見 createPanel）；主視窗開著就再躲回邊緣 */
+  /** 面板的收起動畫播完（或不播）：藏起面板視窗；主視窗開著就再躲回邊緣 */
   panelClosed(): void {
-    if (this.panelWin && !this.panelWin.isDestroyed()) {
-      this.panelWin.setIgnoreMouseEvents(true);
-      this.panelWin.blur();
-    }
+    if (this.panelWin && !this.panelWin.isDestroyed()) this.panelWin.hide();
     if (!this.panel.open) return;
     this.setPanelState({ open: false, typing: false });
     this.updatePeek();

@@ -46,7 +46,7 @@ export function createTaskTools(env: TaskToolEnv) {
     }),
     listReminders: createTool({
       id: 'listReminders',
-      description: '查看等待中的提醒（ID、時間、內容）。',
+      description: '查看等待中的提醒和任務（ID、類型、時間、內容）。任務只能請使用者到設定頁「任務」修改或刪除。',
       inputSchema: z.object({}),
       execute: () => call('tasks.list', {}).then((r) => (Array.isArray(r) ? { reminders: r } : r)),
     }),

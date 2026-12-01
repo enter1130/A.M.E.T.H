@@ -36,13 +36,12 @@ export function ballWindow(c: Point): Rect {
 }
 
 /**
- * 小面板的視窗（09 §18 決定 ③）：固定大小、建好藏著，點球時放到球旁邊。
+ * 小面板的視窗（09 §18 決定 ③）：不透明、大小剛好是面板（陰影和圓角交給 Windows，2026-12-01 從透明視窗改過來）、建好藏著，點球時放到球旁邊。
  * 版面照 UI-05：面板 360×452（panel.css .stack / .pnl），輸入膠囊（44px、離面板底 8px）的中心對齊球心：
- * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（球在上半部：面板頂邊 = 球心 − 30，往下展開）。
- * 視窗四周多留 PANEL_MARGIN 給陰影和展開時的回彈
+ * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（球在上半部：面板頂邊 = 球心 − 30，往下展開）
  */
 export const PANEL = { width: 360, height: 452 };
-export const PANEL_MARGIN = 40;
+export const PANEL_MARGIN = 0;
 export function panelLayout(c: Point, displays: Display[]): { win: Rect; up: boolean; left: boolean } {
   const up = inUpperHalf(c, displays);
   const left = rollSide(c, displays) === 'left';

@@ -151,6 +151,11 @@ export class TaskStore {
     this.save_();
   }
 
+  /** 全部的任務（全部個人檔案；啟動時找上次沒做完的執行） */
+  listAll(): readonly Task[] {
+    return this.tasks;
+  }
+
   get(id: string): Task | undefined {
     return this.tasks.find((t) => t.id === id);
   }
@@ -270,10 +275,11 @@ function cleanAction(a: TaskAction | undefined): TaskAction {
   }
   if (a?.kind === 'run') {
     const prompt = String(a.prompt ?? '').trim();
-    if (!prompt) throw new UserError('請填要助理做的事');
+    const id = typeof a.skill?.id === 'string' ? a.skill.id : '';
+    // 指定了 Skill：指令是選填的補充說明（照 Skill 的做法做就好）
+    if (!prompt && !id) throw new UserError('請填要助理做的事，或選一個 Skill');
     if (prompt.length > TASK_PROMPT_MAX)
       throw new UserError(`要助理做的事最多 ${TASK_PROMPT_MAX.toLocaleString()} 個字`);
-    const id = typeof a.skill?.id === 'string' ? a.skill.id : '';
     const values = Object.fromEntries(
       Object.entries(a.skill?.values ?? {}).filter(
         ([k, v]) => typeof k === 'string' && typeof v === 'string' && v.trim(),

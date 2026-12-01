@@ -6,6 +6,7 @@ import {
   attachmentKind,
   fmtTaskTime,
   type AttachmentInfo,
+  type TaskCardInfo,
   type ThreadMessage,
 } from '@projecta/shared';
 import { api, type AnswerNote, type AppState, type LiveRun } from '../state';
@@ -182,6 +183,8 @@ function Answer(props: {
   onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny') => void;
   /** 打 / 指定的 Skill：還沒呼叫 skill 工具前就顯示（10 §8） */
   skillIds?: string[];
+  /** 任務卡執行的回答：最上面一行「執行任務：名稱 ›」（09 §19 決定 ⑤） */
+  taskCard?: TaskCardInfo | undefined;
 }) {
   const n = props.note;
   // 沒有工具的回答：只有思考和文字
@@ -243,6 +246,7 @@ function Answer(props: {
     ) : null;
   return (
     <>
+      <TaskCardLine info={props.taskCard} />
       <SkillLine ids={skillIds} />
       {parts.map((p, i) =>
         p.kind === 'reasoning' ? (
@@ -323,6 +327,21 @@ function liveParts(r: LiveRun): ViewPart[] {
  * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」
  */
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
+
+/** 回答最上面「執行任務：名稱 ›」（09 §19 決定 ⑤，跟「使用了 Skill」同一種）；點開看任務的指令 */
+function TaskCardLine({ info }: { info?: TaskCardInfo | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!info) return null;
+  return (
+    <div className={'think' + (open ? ' open' : '')}>
+      <div className="th0" onClick={() => setOpen(!open)}>
+        <span>執行任務：{info.name}</span>
+        <IcChev />
+      </div>
+      <div className="tb skdoc">{info.prompt}</div>
+    </div>
+  );
+}
 
 /** 回答最上面「使用了 Skill：名稱 ›」（10 §8，跟附件那一行同一種樣子）；點開看做法 */
 function SkillLine({ ids }: { ids: string[] }) {
@@ -486,8 +505,9 @@ export function useChatBox(
   useEffect(grow, [text]);
 
   /** 送出；送不出（例如附件太大）時，把附件放回附件球，不用重新選 */
-  const doSend = async (value: string, picked: Picked[] = [], skillId?: string) => {
-    if (!value.trim() || blocked) return;
+  const doSend = async (value: string, picked: Picked[] = [], skillId?: string, taskId?: string) => {
+    // 任務卡可以不寫補充（提問氣泡寫「執行「名稱」」，Main 組）
+    if ((!value.trim() && !taskId) || blocked) return;
     setErr('');
     stick(true); // 送出（含重試）時一定跳到最新（2026-11-30）
     try {
@@ -495,6 +515,7 @@ export function useChatBox(
         value,
         picked.map((f) => f.path),
         skillId,
+        taskId,
       );
     } catch (e) {
       setErr((e as Error).message);
@@ -505,13 +526,13 @@ export function useChatBox(
     if (showStop && busyRun) return s.stop(busyRun.runId);
     if (!has) return;
     // 選了 Skill（打 /）：提問組好、帶上內部名稱（10 §8、09 §17）
-    const { text: v, skillId } = sp.take(text);
+    const { text: v, skillId, taskId } = sp.take(text);
     const picked = files;
     setText('');
     setFiles([]);
     setPopOpen(false);
     opts.onSent?.();
-    void doSend(v, picked, skillId);
+    void doSend(v, picked, skillId, taskId);
   };
   /** 重試：同一則提問的附件一起再送（只有這次開著的 App 送出的才記得） */
   const retry = (value: string) =>
@@ -606,6 +627,7 @@ export function useChatBox(
         {...(m.reasoning ? { reasoning: m.reasoning } : {})}
         {...(note ? { note } : {})}
         stopped={!!m.stopped}
+        {...(m.taskCard ? { taskCard: m.taskCard } : {})}
         {...(error ? { error } : {})}
         maxSteps={s.settings?.maxSteps ?? 20}
         onContinue={() => void doSend('繼續')}
@@ -641,6 +663,7 @@ export function useChatBox(
           text={r.answer}
           parts={liveParts(r)}
           {...(r.skill ? { skillIds: [r.skill.id] } : {})}
+          {...(r.taskCard ? { taskCard: r.taskCard } : {})}
           live={!r.finished}
           onRespond={(id, d) => void api.chat.respondApproval(id, d).catch(() => {})}
           stopped={r.finished === 'stopped'}

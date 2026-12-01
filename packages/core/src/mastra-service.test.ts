@@ -667,6 +667,20 @@ describe('Skill（第二版，09 §17）', () => {
     expect(JSON.stringify(res)).toContain('照三段整理');
   });
 
+  it('任務卡（09 §19 決定 ⑤）：指令只在這次的指示多一句（不在提問裡）；回答記著任務卡，開啟對話讀得回來', async () => {
+    const { send } = makeQueue();
+    const taskCard = { id: 'task-card1', name: '整理下載', prompt: '把下載資料夾依類型分類' };
+    const r = await send('只要這個月的', { resourceId: 'tc', taskCard } as Partial<AgentChatSendArgs>);
+    // sys() 是 JSON 字串：換行是「\n」兩個字元
+    expect(sys()).toContain('使用者這次執行任務「整理下載」，照這段指令做：\\n把下載資料夾依類型分類');
+    const msgs = (lastReq().messages as { role: string; content: unknown }[]).filter((m) => m.role === 'user');
+    expect(JSON.stringify(msgs)).not.toContain('把下載資料夾依類型分類');
+    const thread = await svc.getThread(r.threadId, 'tc');
+    expect(thread.find((m) => m.role === 'assistant')?.taskCard).toEqual(taskCard);
+    await send('你好', { threadId: r.threadId, resourceId: 'tc' } as Partial<AgentChatSendArgs>);
+    expect(sys()).not.toContain('使用者這次執行任務');
+  });
+
   it('任務執行的對話（09 §19）：先建好，固定標題不被蓋掉，清單帶著任務', async () => {
     const { send } = makeQueue();
     const task = { id: 'task-abc', name: '週報', at: '2026-12-04T08:00:00.000Z', title: '週報（12/4）' };

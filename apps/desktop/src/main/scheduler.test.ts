@@ -179,7 +179,7 @@ describe('任務（第二版）', () => {
     expect(() => store.save('p', null, { ...weekly, trigger: { kind: 'weekly', time: '16:00', days: [] } })).toThrow(
       '至少一天',
     );
-    expect(() => store.save('p', null, { ...weekly, action: { kind: 'run', prompt: '' } })).toThrow('要助理做的事');
+    expect(() => store.save('p', null, { ...weekly, action: { kind: 'run', prompt: '' } })).toThrow('請填要助理做的事，或選一個 Skill');
     const t = store.save('p', 't1', { ...weekly, trigger: { kind: 'weekly', time: '9:05', days: [5, 5] } as never });
     expect(t.trigger).toEqual({ kind: 'weekly', time: '09:05', days: [5] });
     const u = store.save('p', 't1', weekly);

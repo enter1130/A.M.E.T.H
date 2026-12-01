@@ -8,8 +8,8 @@ import { ProfileMenu, useAccent } from '../components/Profiles';
 import { useAppState } from '../state';
 
 const api = getApi();
-/** 收起動畫（彈性伸展反過來）播完，Main 才把視窗藏起來 */
-const CLOSE_MS = 450;
+/** 收起的淡出（0.15 秒）播完，Main 才把視窗藏起來 */
+const CLOSE_MS = 160;
 const basename = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 export function PanelApp() {

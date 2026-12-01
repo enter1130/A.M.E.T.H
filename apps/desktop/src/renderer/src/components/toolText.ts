@@ -14,7 +14,7 @@ export const TOOL_LABELS: Record<string, string> = {
   writeTextFile: '寫入文字檔',
   deleteFiles: '刪除',
   createReminder: '建立提醒',
-  listReminders: '查看提醒',
+  listReminders: '查看提醒和任務',
   cancelReminder: '取消提醒',
   ping: '測試工具',
   // MCP 工具很多時（09 §14）：Mastra 的工具搜尋，模型先搜尋、載入才使用

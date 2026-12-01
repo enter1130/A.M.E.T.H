@@ -192,6 +192,8 @@ export interface TaskInfo {
   threadId: string | null;
   /** 建立它的對話的標題；對話刪掉了是 null（「來自已刪除的對話」，09 §9 決定 ⑤）；讀不到（Agent 重新啟動中）時沒有 */
   threadTitle?: string | null;
+  /** 完整的任務（第二版：重複、手動、讓助理做事；設定頁清單和編輯用，09 §19 步驟 5） */
+  task: Task;
 }
 
 /** 提醒內容最多幾個字 */

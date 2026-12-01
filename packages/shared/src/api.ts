@@ -16,6 +16,7 @@ import type {
   ProviderInfo,
   ProviderInput,
   ProviderTestResult,
+  TaskCardInfo,
   ThreadMessage,
   ThreadSummary,
 } from './models.js';
@@ -35,6 +36,8 @@ export interface ChatSendArgs {
   attachments?: string[];
   /** 打 / 指定的 Skill（內部名稱；要在這個個人檔案啟用，09 §17） */
   skill?: string;
+  /** 打 / 選的任務卡（任務 ID，09 §19 決定 ⑤）：text 是補充的話，可以空白 */
+  task?: string;
 }
 
 export interface ChatSendResult {
@@ -52,6 +55,8 @@ export interface ChatSent {
   attachments?: AttachmentInfo[];
   /** 打 / 指定的 Skill：回答一開始就顯示「使用了 Skill：名稱」（10 §8） */
   skill?: { id: string; name: string };
+  /** 打 / 選的任務卡：回答一開始就顯示「執行任務：名稱」（09 §19 決定 ⑤） */
+  taskCard?: TaskCardInfo;
 }
 
 /** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */
@@ -198,6 +203,12 @@ export interface AppApi {
     cancel(taskId: string): Promise<void>;
     /** 新增（沒給 id）或修改任務：對話中的「建立任務」確認卡、設定頁（09 §19）；回傳任務 ID */
     save(draft: TaskDraft, id?: string): Promise<string>;
+    /** 暫停 / 繼續重複的任務（設定頁的開關） */
+    setPaused(id: string, paused: boolean): Promise<void>;
+    /** 刪除任務（設定頁） */
+    remove(id: string): Promise<void>;
+    /** 讓助理做事的任務馬上執行一次（不影響排程；開新對話，跟時間到一樣） */
+    runNow(id: string): Promise<void>;
     onChanged(handler: () => void): Unsubscribe;
   };
   profiles: {
@@ -288,6 +299,9 @@ export const RENDERER_FUNCTIONS = [
   'tasks.list',
   'tasks.cancel',
   'tasks.save',
+  'tasks.setPaused',
+  'tasks.remove',
+  'tasks.runNow',
   'profiles.list',
   'profiles.getCurrent',
   'profiles.setCurrent',

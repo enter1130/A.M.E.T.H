@@ -80,6 +80,15 @@ export interface ThreadMessage {
   stopped?: boolean;
   /** 回答出錯（給畫面顯示錯誤那一行） */
   error?: { category: string; message: string };
+  /** 這則回答是任務卡執行的（回答最上面一行「執行任務：名稱 ›」，09 §19 決定 ⑤） */
+  taskCard?: TaskCardInfo;
+}
+
+/** 任務卡（手動執行的任務）：名稱和指令（點開「執行任務：名稱 ›」看） */
+export interface TaskCardInfo {
+  id: string;
+  name: string;
+  prompt: string;
 }
 
 // ---- LLM 提供者（providers，所有個人檔案共用，06 §7） ----
@@ -264,6 +273,8 @@ export interface AgentChatSendArgs {
   skill?: { id: string; name: string };
   /** 任務執行（09 §19 決定 ③）：你不在電腦前時不用問就可以做的工具（只對需確認等級的有用，危險的照樣問） */
   allow?: string[];
+  /** 任務卡（09 §19 決定 ⑤）：在目前的對話裡跑；這次的指示加一句任務的指令，回答記著是哪個任務 */
+  taskCard?: TaskCardInfo;
   /** 任務執行（09 §19 決定 ②）：新對話先建好（固定標題，metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20） */
   task?: ThreadTask & { title: string };
 }

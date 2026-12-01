@@ -32,7 +32,7 @@ const DESC = {
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
-  tasks: '時間到會用系統通知你。第一版的任務是提醒：在對話中說「下午 3 點提醒我開會」就能建立。',
+  tasks: '時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。',
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
 };
@@ -109,14 +109,7 @@ export function Settings({ s }: { s: AppState }) {
             <ProfilePage s={s} fresh={v.edit === 'new'} />
           </>
         )}
-        {v.cat === 'tasks' && (
-          <>
-            {back}
-            <h3>任務</h3>
-            <p className="hint">{DESC.tasks}</p>
-            <TasksPage s={s} />
-          </>
-        )}
+        {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} back={back} />}
         {v.cat === 'general' && (
           <>
             {back}

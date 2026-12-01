@@ -137,6 +137,22 @@ describe('任務執行', () => {
     expect(notes.at(-1)).toMatch(/^任務失敗：週報｜助理重新啟動/);
   });
 
+  it('App 啟動時：上次還在執行、等你確認的那次記失敗並通知；做完的不動（2026-12-01 跑到一半 App 重開，一直停在執行中）', () => {
+    const { store, runner, notes } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    store.addRun(a.id, { at: 'x1', threadId: 'th-a', status: 'running' });
+    store.addRun(b.id, { at: 'x2', status: 'done' });
+    store.addRun(b.id, { at: 'x3', threadId: 'th-b', status: 'waiting', makeup: true });
+    runner.recover();
+    expect(store.get(a.id)?.runs?.[0]?.status).toBe('failed');
+    expect(store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['failed', 'done']);
+    expect(notes).toEqual([
+      '任務沒有做完：A｜App 結束時還在執行，這次沒有做完｜th-a',
+      '任務沒有做完：B（補做）｜App 結束時還在執行，這次沒有做完｜th-b',
+    ]);
+  });
+
   it('通知的第一行：拿掉 Markdown 符號、跳過空行', () => {
     expect(firstLine('\n\n## **本週完成**\n- a')).toBe('本週完成');
     expect(firstLine('1. 第一點')).toBe('第一點');

@@ -500,6 +500,11 @@ button:focus-visible {
   background: transparent;
   color: var(--accent);
 }
+/* 有「取消／儲存」的表單：刪除放同一列最左邊（Skill 編輯） */
+.frm .btn.del {
+  color: var(--danger);
+  margin-right: auto;
+}
 .typing {
   align-self: flex-start;
   display: flex;

@@ -181,7 +181,7 @@ function SkillEditor({
           <textarea
             className="sk sm"
             maxLength={SKILL_LIMITS.description}
-            placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。"
+            placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。做法寫在下面，不要寫在這裡"
             value={d.description}
             onChange={(e) => set({ description: e.target.value })}
           />
@@ -291,6 +291,11 @@ function SkillEditor({
 
       {err && <p className="gnote err">{err}</p>}
       <div className="frm">
+        {!isNew && (
+          <button className="btn txt del" onClick={() => setAskDel(true)}>
+            刪除這個 Skill…
+          </button>
+        )}
         <button className="btn" onClick={onDone}>
           取消
         </button>
@@ -298,13 +303,6 @@ function SkillEditor({
           {isNew ? (imported ? '匯入' : '新增') : '儲存'}
         </button>
       </div>
-      {!isNew && (
-        <div className="group">
-          <div className="gr danger" onClick={() => setAskDel(true)}>
-            刪除這個 Skill…
-          </div>
-        </div>
-      )}
       {createPortal(
         <div className={'alert-bg' + (askDel ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskDel(false)}>
           <div className="alert" role="alertdialog">

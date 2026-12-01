@@ -1,6 +1,6 @@
 ---
 name: weekly-report
-description: "使用者要寫週報、整理這週做了什麼時使用：照「本週完成、進行中、下週計畫」三段整理"
+description: "使用者要寫週報、整理這週做了什麼時使用"
 metadata: {"displayName":"整理週報"}
 ---
 

@@ -184,7 +184,7 @@ function Answer(props: {
 }) {
   const n = props.note;
   // 沒有工具的回答：只有思考和文字
-  const raw: ViewPart[] = props.parts ?? [
+  const parts: ViewPart[] = props.parts ?? [
     ...(props.reasoning
       ? [
           {
@@ -197,18 +197,15 @@ function Answer(props: {
       : []),
     ...(props.text ? [{ kind: 'text' as const, text: props.text }] : []),
   ];
-  // Skill（10 §8）：回答最上面一行「使用了 Skill：名稱 ›」；時間軸裡的「使用 Skill」那一步拿掉（讀參考檔的照留）
+  // Skill（10 §8）：回答最上面一行「使用了 Skill：名稱 ›」；時間軸裡的「使用 Skill」那一步也留著（拿掉會讓前後兩段思考黏在一起，2026-12-01 使用者決定）
   const skillIds = [
     ...new Set([
       ...(props.skillIds ?? []),
-      ...raw.flatMap((p) =>
+      ...parts.flatMap((p) =>
         p.kind === 'tools' ? p.steps.flatMap((x) => (x.toolName === 'skill' ? [skillIdOf(obj(x.args).name)] : [])) : [],
       ),
     ]),
   ].filter((x): x is string => !!x);
-  const parts = raw
-    .map((p) => (p.kind === 'tools' ? { ...p, steps: p.steps.filter((x) => x.toolName !== 'skill') } : p))
-    .filter((p) => p.kind !== 'tools' || p.steps.length);
   // 助理存好的檔案：回答結束後才放在最後面（進行中放最後會夾在還在長的步驟下面，2026-11-30 使用者回報）
   const files = (props.live ? [] : parts)
     .flatMap((p) =>

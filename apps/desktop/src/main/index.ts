@@ -24,6 +24,9 @@ import {
   PRODUCT,
   RENDERER_FUNCTIONS,
   fmtTaskTime,
+  isReminder,
+  taskName,
+  type Reminder,
   type AppInfo,
   type ChatEvent,
   type ChatSent,
@@ -395,7 +398,7 @@ app.whenReady().then(async () => {
       for (const t of due) {
         // 不是目前個人檔案的：加上名稱「提醒（私人）」
         const other = t.profileId !== cfg.currentProfileId ? names.get(t.profileId) : undefined;
-        showNote(other ? `提醒（${other}）` : '提醒', t.action.text, () => void openTask(t));
+        showNote(other ? `提醒（${other}）` : '提醒', taskName(t), () => void openTask(t));
       }
       // 懸浮球一直跳，直到點球或 1 分鐘（提案-懸浮球 §4）；點球打開最後到點的那個
       lastAlert = due.at(-1) ?? null;
@@ -515,13 +518,17 @@ app.whenReady().then(async () => {
         log.info('建立提醒');
         return { id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
       }
+      // 對話中的提醒工具只管單次提醒（重複的、讓助理做事的是任務，09 §19 決定 ①）
       if (fn === 'tasks.list')
         return tasks
           .listFor(rid)
-          .filter((t) => t.status === 'pending')
+          .filter((t): t is Reminder => t.status === 'pending' && isReminder(t))
           .map((t) => ({ id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text }));
       if (fn === 'tasks.cancel') {
-        const t = tasks.cancel(String(ta?.id ?? ''), rid);
+        const id = String(ta?.id ?? '');
+        const r = tasks.get(id);
+        if (r && !isReminder(r)) throw new Error('這是任務不是提醒，請使用者到設定頁「任務」刪除或暫停');
+        const t = tasks.cancel(id, rid) as Reminder;
         onTasksChanged();
         log.info('取消提醒');
         return { cancelled: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };

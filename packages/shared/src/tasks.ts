@@ -1,7 +1,35 @@
-// 任務（07 §5）：第一版只有提醒（單次定時＋只提醒）；資料用任務的結構，之後加其他類型不用重做
+// 任務（07 §5、§5.9）：第一版只有提醒（單次定時＋只提醒）；第二版（09 §19）加上重複、手動、讓助理做事
 
-/** 狀態：等待中 / 已提醒 / 錯過（App 沒開時到點）/ 已取消（含錯過的按「知道了」） */
+/**
+ * 狀態：等待中 / 已提醒（單次的到點了）/ 錯過（App 沒開時到點的單次提醒）/ 已取消（含錯過的按「知道了」）。
+ * 重複和手動的任務一直是「等待中」（下一次的時間另外記），刪除才拿掉
+ */
 export type TaskStatus = 'pending' | 'notified' | 'missed' | 'cancelled';
+
+/** 什麼時候（07 §5.9 ③）：單次、每天、工作日、每週（可多選星期，0 是星期日）、每月（沒有那一天就在最後一天）、手動（任務卡）；用電腦時區 */
+export type TaskTrigger =
+  | { kind: 'once'; at: string }
+  | { kind: 'daily'; time: string }
+  | { kind: 'weekdays'; time: string }
+  | { kind: 'weekly'; time: string; days: number[] }
+  | { kind: 'monthly'; time: string; day: number }
+  | { kind: 'manual' };
+
+/** 做什麼：只提醒；讓助理做事（一段指令，可以指定 Skill；Skill 有欄位時建立任務就先填好） */
+export type TaskAction =
+  | { kind: 'remind'; text: string }
+  | { kind: 'run'; prompt: string; skill?: { id: string; values?: Record<string, string> } };
+
+/** 一次執行的紀錄（設定頁「最近執行」，點了打開那次的對話） */
+export interface TaskRun {
+  /** 開始的時間 */
+  at: string;
+  /** 那次開的對話（只提醒沒有） */
+  threadId?: string;
+  status: 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'missed';
+  /** 錯過了、補做的那一次 */
+  makeup?: boolean;
+}
 
 /** tasks.json 裡的一筆（Main 保存） */
 export interface Task {
@@ -9,14 +37,106 @@ export interface Task {
   profileId: string;
   /** 建立這個任務的對話 */
   threadId: string | null;
-  /** 觸發方式：第一版只有單次（ISO 時間） */
-  trigger: { kind: 'once'; at: string };
-  /** 動作：第一版只有提醒 */
-  action: { kind: 'remind'; text: string };
+  /** 任務名稱（重複的、讓助理做事的才有；單次提醒用提醒內容） */
+  name?: string;
+  trigger: TaskTrigger;
+  action: TaskAction;
+  /** 你不在電腦前時不用問就可以做的工具（只能選需確認等級的，09 §19 決定 ③） */
+  allow?: string[];
+  /** 讓助理做事：做完要不要通知（失敗一律通知；預設要） */
+  notify?: boolean;
+  /** 暫停（重複的任務） */
+  paused?: boolean;
+  /** 重複的任務：下一次的時間（ISO）；單次看 trigger.at；手動、暫停沒有 */
+  next?: string | null;
+  /** 最近幾次的執行（新的在前，最多 TASK_RUNS_KEEP 次） */
+  runs?: TaskRun[];
   createdAt: string;
   status: TaskStatus;
   /** 狀態最後改變的時間（清掉 30 天前的已提醒、已取消用） */
   updatedAt: string;
+}
+
+/** 新增 / 修改任務的內容（設定頁、對話中的「建立任務」確認卡；Main 檢查後存） */
+export interface TaskDraft {
+  name: string;
+  trigger: TaskTrigger;
+  action: TaskAction;
+  allow?: string[];
+  notify?: boolean;
+}
+
+/** 最近執行留幾次 */
+export const TASK_RUNS_KEEP = 10;
+/** 任務名稱最多幾個字 */
+export const TASK_NAME_MAX = 30;
+/** 讓助理做事的指令最多幾個字 */
+export const TASK_PROMPT_MAX = 2_000;
+
+/** 單次提醒（第一版就有的；對話中的 createReminder / listReminders / cancelReminder 只管這種） */
+export type Reminder = Task & { trigger: { kind: 'once'; at: string }; action: { kind: 'remind'; text: string } };
+export const isReminder = (t: Task): t is Reminder => t.trigger.kind === 'once' && t.action.kind === 'remind';
+
+/** 任務的名稱：有名稱用名稱，單次提醒用提醒內容 */
+export const taskName = (t: Pick<Task, 'name' | 'action'>): string =>
+  t.name || (t.action.kind === 'remind' ? t.action.text : t.action.prompt.slice(0, TASK_NAME_MAX));
+
+/** 什麼時候到（計時用）：單次是設定的時間，重複的是下一次；手動、暫停是 null */
+export function dueAt(t: Pick<Task, 'trigger' | 'next' | 'paused'>): string | null {
+  if (t.trigger.kind === 'manual' || t.paused) return null;
+  return t.trigger.kind === 'once' ? t.trigger.at : (t.next ?? null);
+}
+
+/**
+ * 重複的任務：after 之後（不含）的下一次，電腦時區（09 §19 決定 ④）。
+ * 每月沒有那一天（例如 31 號）就在那個月的最後一天；單次、手動回傳 null
+ */
+export function nextRun(trigger: TaskTrigger, after: Date): Date | null {
+  if (trigger.kind === 'once' || trigger.kind === 'manual') return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(trigger.time);
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  const at = (y: number, mo: number, d: number) => new Date(y, mo, d, hh, mm, 0, 0);
+  // 從 after 那一天開始往後找（最多一年多一點，一定找得到）
+  for (let i = 0; i <= 400; i++) {
+    const day = new Date(after.getFullYear(), after.getMonth(), after.getDate() + i);
+    const y = day.getFullYear();
+    const mo = day.getMonth();
+    const d = day.getDate();
+    const wd = day.getDay();
+    const hit =
+      trigger.kind === 'daily' ||
+      (trigger.kind === 'weekdays' && wd >= 1 && wd <= 5) ||
+      (trigger.kind === 'weekly' && trigger.days.includes(wd)) ||
+      (trigger.kind === 'monthly' && d === Math.min(trigger.day, new Date(y, mo + 1, 0).getDate()));
+    if (!hit) continue;
+    const t = at(y, mo, d);
+    if (t.getTime() > after.getTime()) return t;
+  }
+  return null;
+}
+
+const WEEK_NAMES = '日一二三四五六';
+/** 介面上的「什麼時候」：每週五 16:00、工作日 09:00、每月 31 號 09:00、手動 */
+export function fmtTrigger(t: TaskTrigger): string {
+  switch (t.kind) {
+    case 'once':
+      return fmtTaskTime(t.at);
+    case 'daily':
+      return `每天 ${t.time}`;
+    case 'weekdays':
+      return `工作日 ${t.time}`;
+    case 'weekly':
+      return `每週${[...t.days]
+        .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+        .map((d) => WEEK_NAMES[d])
+        .join('、')} ${t.time}`;
+    case 'monthly':
+      return `每月 ${t.day} 號 ${t.time}`;
+    case 'manual':
+      return '手動';
+  }
 }
 
 /** 設定頁「任務」的一列（目前個人檔案的錯過和等待中，10 §4.6） */

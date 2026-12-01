@@ -15,7 +15,7 @@ import type {
   Appearance,
   ProfileInput,
 } from '@projecta/shared';
-import { isExecutable, localPath, webLink } from '@projecta/shared';
+import { isExecutable, isReminder, localPath, webLink } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
@@ -413,17 +413,21 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const rid = resourceId();
       const threads = (await host.request('threads.list', { resourceId: rid }).catch(() => null)) as
         { id: string; title: string }[] | null;
-      return d.tasks.listFor(rid).map((t) => {
-        const th = threads?.find((x) => x.id === t.threadId);
-        return {
-          id: t.id,
-          text: t.action.text,
-          at: t.trigger.at,
-          status: t.status === 'missed' ? 'missed' : 'pending',
-          threadId: t.threadId,
-          ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
-        };
-      });
+      // 設定頁「任務」的新畫面在 09 §19 步驟 5；在那之前照舊只列單次提醒
+      return d.tasks
+        .listFor(rid)
+        .filter(isReminder)
+        .map((t) => {
+          const th = threads?.find((x) => x.id === t.threadId);
+          return {
+            id: t.id,
+            text: t.action.text,
+            at: t.trigger.at,
+            status: t.status === 'missed' ? 'missed' : 'pending',
+            threadId: t.threadId,
+            ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
+          };
+        });
     },
     'tasks.cancel': (id) => {
       d.tasks.cancel(str(id, '任務'), resourceId());

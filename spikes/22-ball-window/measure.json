@@ -1,0 +1,199 @@
+{
+ "rows": [
+  {
+   "情況": "狀態：idle",
+   "left": 32,
+   "right": 31,
+   "up": 31,
+   "down": 40,
+   "frames": 44,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：typing",
+   "left": 51,
+   "right": 50,
+   "up": 31,
+   "down": 40,
+   "frames": 39,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：shoot",
+   "left": 53,
+   "right": 50,
+   "up": 65,
+   "down": 40,
+   "frames": 39,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：work",
+   "left": 33,
+   "right": 39,
+   "up": 40,
+   "down": 40,
+   "frames": 41,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：confirm",
+   "left": 34,
+   "right": 37,
+   "up": 41,
+   "down": 40,
+   "frames": 39,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：done",
+   "left": 33,
+   "right": 40,
+   "up": 39,
+   "down": 40,
+   "frames": 41,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：error",
+   "left": 35,
+   "right": 34,
+   "up": 40,
+   "down": 40,
+   "frames": 43,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：alert",
+   "left": 35,
+   "right": 34,
+   "up": 53,
+   "down": 40,
+   "frames": 42,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：inhale",
+   "left": 75,
+   "right": 37,
+   "up": 49,
+   "down": 40,
+   "frames": 42,
+   "failed": 0
+  },
+  {
+   "情況": "狀態：reject",
+   "left": 33,
+   "right": 33,
+   "up": 31,
+   "down": 40,
+   "frames": 41,
+   "failed": 0
+  },
+  {
+   "情況": "抓起（held）",
+   "left": 34,
+   "right": 33,
+   "up": 43,
+   "down": 40,
+   "frames": 17,
+   "failed": 0
+  },
+  {
+   "情況": "落地（putdown）",
+   "left": 35,
+   "right": 35,
+   "up": 38,
+   "down": 40,
+   "frames": 13,
+   "failed": 0
+  },
+  {
+   "情況": "壓一下（sq）",
+   "left": 35,
+   "right": 34,
+   "up": 31,
+   "down": 40,
+   "frames": 9,
+   "failed": 0
+  },
+  {
+   "情況": "右鍵按下（press）",
+   "left": 34,
+   "right": 33,
+   "up": 33,
+   "down": 40,
+   "frames": 10,
+   "failed": 0
+  },
+  {
+   "情況": "偷看（右邊）",
+   "left": 40,
+   "right": 31,
+   "up": 31,
+   "down": 40,
+   "frames": 46,
+   "failed": 0
+  },
+  {
+   "情況": "偷看（左邊）",
+   "left": 32,
+   "right": 39,
+   "up": 31,
+   "down": 31,
+   "frames": 45,
+   "failed": 0
+  },
+  {
+   "情況": "回原位（land）",
+   "left": 35,
+   "right": 33,
+   "up": 31,
+   "down": 40,
+   "frames": 9,
+   "failed": 0
+  },
+  {
+   "情況": "出現（從右邊滾進來）",
+   "left": 39,
+   "right": 121,
+   "up": 31,
+   "down": 40,
+   "frames": 17,
+   "failed": 0
+  },
+  {
+   "情況": "出現（從左邊滾進來）",
+   "left": 122,
+   "right": 33,
+   "up": 31,
+   "down": 40,
+   "frames": 17,
+   "failed": 0
+  },
+  {
+   "情況": "消失（往右滾出去）",
+   "left": 35,
+   "right": 127,
+   "up": 31,
+   "down": 40,
+   "frames": 17,
+   "failed": 0
+  },
+  {
+   "情況": "吸入檔案停住（hold）",
+   "left": 31,
+   "right": 127,
+   "up": 31,
+   "down": 40,
+   "frames": 32,
+   "failed": 0
+  }
+ ],
+ "all": {
+  "left": 122,
+  "right": 127,
+  "up": 65,
+  "down": 40
+ }
+}

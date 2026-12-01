@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<style id="appcss"></style>
+<style>
+  /* 技術驗證 22：視窗 160×140，球心在 (80, 70) */
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  .stagebox { left: 40px !important; top: 30px !important; }
+  /* 出現 / 消失：位移由 Main 移動視窗做，這裡只播球本身的翻滾（App 的 rollB / rollF / rollH） */
+  .appear .unit, .appear .shadow, .vanish .unit, .vanish .shadow { animation: none !important; }
+</style>
+</head>
+<body>
+<div id="fb" class="fb" style="width:100%;height:100%"></div>
+<script>
+  const { ipcRenderer } = require('electron');
+  window.onerror = (m) => console.error('錯誤：' + m);
+  for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'mousedown', 'mouseup', 'contextmenu', 'dragstart', 'dragenter']) document.addEventListener(t, (e) => console.log(t + ' ' + e.clientX + ',' + e.clientY), true);
+  const fs = require('fs');
+  const path = require('path');
+  // App 的樣式和球的畫法（跟 App 一樣）
+  const dir = path.resolve(__dirname, '../../apps/desktop/src/renderer/src/ball');
+  document.getElementById('appcss').textContent = ['anim.css', 'ball.css', 'panel.css']
+    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+    .join('\n');
+  const STATES = JSON.parse(fs.readFileSync(new URLSearchParams(location.search).get('states'), 'utf8'));
+  const fb = document.getElementById('fb');
+  let wrap = '';
+  const render = (st = 'idle') => {
+    const s = STATES[st];
+    fb.className = 'fb ' + wrap;
+    fb.innerHTML = '<div class="stagebox" id="sb"><div class="bot ' + s.cls + '"><div class="shadow"></div><div class="unit"><div class="body"><div class="hl"></div><div class="face"><div class="eyewrap"><div class="eyeset eyes"><i></i><i></i></div><div class="eyeset cv"><i></i><i></i></div><div class="eyeset hp"><i></i><i></i></div></div><b class="mouth"></b><b class="xm"></b>' + (s.face || '') + '</div></div><div class="fx">' + (s.fx || '') + '</div></div></div></div>';
+  };
+  render();
+  const setWrap = (w, ms) => {
+    wrap = w;
+    render();
+    if (ms) setTimeout(() => { wrap = ''; render(); }, ms);
+  };
+
+  // 出現 / 消失：翻滾的方向
+  ipcRenderer.on('roll', (_e, { visible, dir }) => {
+    setWrap((visible ? 'appear' : 'vanish') + (dir < 0 ? ' from-left' : ''), visible ? 1300 : 0);
+    // 量測：臉、身體實際的動畫和位置
+    const s0 = performance.now();
+    const probe = setInterval(() => {
+      const f = document.querySelector('.face'), b = document.querySelector('.body');
+      if (!f) return;
+      const cf = getComputedStyle(f), cb = getComputedStyle(b);
+      console.log('量測 ' + Math.round(performance.now() - s0) + 'ms 外層=' + fb.className + ' 臉動畫=' + cf.animationName + ' 臉=' + cf.transform + ' 身體動畫=' + cb.animationName + ' 臉x=' + Math.round(f.getBoundingClientRect().x));
+      if (performance.now() - s0 > 1300) clearInterval(probe);
+    }, 100);
+  });
+
+  // 按住、拖動、點一下（跟 App 一樣：移動超過 4px 才算拖）
+  const C = { x: 80, y: 70 };
+  const onBall = (x, y) => Math.hypot(x - C.x, y - C.y) <= 32;
+  let down = null;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !onBall(e.clientX, e.clientY)) return;
+    document.body.setPointerCapture(e.pointerId);
+    down = { x: e.screenX, y: e.screenY, started: false };
+    ipcRenderer.send('down');
+    setWrap('held');
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!down || down.started) return;
+    if (Math.hypot(e.screenX - down.x, e.screenY - down.y) > 4) {
+      down.started = true;
+      ipcRenderer.send('dragStart');
+    }
+  });
+  const up = () => {
+    if (!down) return;
+    const d = down;
+    down = null;
+    setWrap('putdown', 830);
+    ipcRenderer.send('up', d.started ? 'drag' : 'click');
+  };
+  document.addEventListener('pointerup', up);
+  document.addEventListener('lostpointercapture', up);
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!onBall(e.clientX, e.clientY)) return;
+    setWrap('press', 360);
+    ipcRenderer.send('menu');
+  });
+  // 拖檔案進來：在球上才收
+  document.addEventListener('dragover', (e) => {
+    if (onBall(e.clientX, e.clientY)) e.preventDefault();
+  });
+  document.addEventListener('drop', (e) => {
+    if (!onBall(e.clientX, e.clientY)) return;
+    e.preventDefault();
+    ipcRenderer.send('drop', e.dataTransfer?.files?.length ?? 0);
+  });
+</script>
+</body>
+</html>

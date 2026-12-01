@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, type BrowserWindow, type Tray } from 'electron';
+import { app, desktopCapturer, screen, type BrowserWindow, type Tray } from 'electron';
 import {
   PRODUCT,
   RENDERER_FUNCTIONS,
@@ -23,6 +23,43 @@ import type { TaskScheduler } from './scheduler.js';
 import type { TaskStore } from './store/tasks.js';
 import type { Ball } from './ball.js';
 import { createRequire } from 'node:module';
+
+/**
+ * 視窗真的畫在螢幕上嗎：把球的身體塗成洋紅色，用 Electron 的螢幕擷取（GDI 抓不到透明視窗）數視窗範圍裡的洋紅色像素
+ * （2026-12-01：球藏起再顯示後視窗在、收得到滑鼠，畫面卻是空的；只看「視窗開著」量不到）
+ */
+async function ballPaintedPixels(win: BrowserWindow): Promise<number> {
+  await win.webContents.executeJavaScript(
+    "document.querySelectorAll('.body').forEach((e) => e.style.setProperty('background', '#ff00ff', 'important'))",
+  );
+  await new Promise((r) => setTimeout(r, 300));
+  const b = win.getBounds();
+  const d = screen.getDisplayMatching(b);
+  const sf = d.scaleFactor;
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: Math.round(d.bounds.width * sf), height: Math.round(d.bounds.height * sf) },
+  });
+  const src = sources.find((x) => x.display_id === String(d.id)) ?? sources[0];
+  await win.webContents.executeJavaScript(
+    "document.querySelectorAll('.body').forEach((e) => e.style.removeProperty('background'))",
+  );
+  if (!src) return -1;
+  const img = src.thumbnail;
+  const { width, height } = img.getSize();
+  const bmp = img.toBitmap(); // BGRA
+  let n = 0;
+  const x0 = Math.max(0, Math.round((b.x - d.bounds.x) * sf));
+  const y0 = Math.max(0, Math.round((b.y - d.bounds.y) * sf));
+  const x1 = Math.min(width, Math.round((b.x - d.bounds.x + b.width) * sf));
+  const y1 = Math.min(height, Math.round((b.y - d.bounds.y + b.height) * sf));
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const i = (y * width + x) * 4;
+      if (bmp[i]! > 200 && bmp[i + 1]! < 60 && bmp[i + 2]! > 200) n++;
+    }
+  return n;
+}
 
 /** 視窗裡 Chromium 接滑鼠的子視窗（Chrome_RenderWidgetHostHWND）顯示著嗎（只有 Windows；技術驗證 22） */
 function inputChildVisible(win: BrowserWindow): boolean | 'no-child' {
@@ -1755,25 +1792,35 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     await wait(1_500);
   }
 
-  // 6a-7. 藏起再顯示幾次之後還收得到滑鼠（技術驗證 22：backgroundThrottling: false 會讓 Chromium 接滑鼠的子視窗一直藏著，
-  // 11/27 起「用一陣子就點不到」的原因）。用 Windows API 直接看那個子視窗，不靠送假的滑鼠事件（假事件不經過 Windows，量不到）
+  // 6a-7. 藏起再顯示幾次之後：真的畫在螢幕上、收得到滑鼠。
+  // 技術驗證 22：backgroundThrottling: false 會讓 Chromium 接滑鼠的子視窗一直藏著（11/27 起點不到）；拿掉之後 hide 再 showInactive 畫面是空的
+  // （2026-12-01），所以球藏起來就關掉、出現時重建。點不點得到用 Windows API 看子視窗（假的滑鼠事件不經過 Windows，量不到）；畫面用螢幕擷取量
   if (process.platform === 'win32') {
+    const shown = async () => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 8_000 && ctx.ball.state().vis !== 'shown') await wait(100);
+      return ctx.ball.state().vis === 'shown';
+    };
+    const painted: number[] = [];
     for (let i = 0; i < 3; i++) {
       ctx.ball.setHidden(true);
       await wait(1_600);
       ctx.ball.setHidden(false);
-      await wait(1_600);
+      await shown();
+      await wait(300);
+      painted.push(await ballPaintedPixels(ctx.ball.win!));
     }
     const bwin = ctx.ball.win!;
     const pwin = ctx.ball.panelWin!;
     const child = inputChildVisible(bwin);
     check(
-      '6a-7. 球藏起再顯示 3 次：接滑鼠的子視窗還在（點得到）；兩個視窗都沒關掉 backgroundThrottling',
-      child === true &&
+      '6a-7. 球藏起再顯示 3 次：每次都真的畫在螢幕上、接滑鼠的子視窗還在（點得到）；兩個視窗都沒關掉 backgroundThrottling',
+      painted.every((n) => n > 500) &&
+        child === true &&
         ctx.ball.state().visible &&
         bwin.webContents.getBackgroundThrottling() &&
         pwin.webContents.getBackgroundThrottling(),
-      { 子視窗顯示: child, 狀態: ctx.ball.state() },
+      { 洋紅像素: painted, 子視窗顯示: child, 狀態: ctx.ball.state() },
     );
   }
 

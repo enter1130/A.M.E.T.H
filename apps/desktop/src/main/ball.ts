@@ -3,7 +3,10 @@
 // - 球的視窗：透明、無邊框、不在工作列、screen-saver 層級置頂、不搶焦點；固定 160×140 永遠不改大小（技術驗證 22）
 // - 點穿：預設滑鼠穿過去；Main 每 40 毫秒看游標在不在球上（interactiveAt）才接收滑鼠，不靠畫面通知、不用 forward（技術驗證 22）
 // - 不設 backgroundThrottling: false：設了之後視窗藏起再顯示，Chromium 接滑鼠的子視窗會一直藏著，點不到、拖不動（技術驗證 22，
-//   11/27 起「用一陣子就點不到」的原因）；拿掉之後球藏起來只藏不關
+//   11/27 起「用一陣子就點不到」的原因）
+// - 球藏起來就關掉視窗、出現時重建：不設 backgroundThrottling: false 時，球的視窗 hide() 再 showInactive()，視窗在、收得到滑鼠，
+//   畫面卻沒畫出來（2026-12-01 系統匣隱藏再顯示後球不見，螢幕擷取證實）。重建的頁面載入好（ballLoaded）才滾出來，狀態從 Main 拿
+// - 小面板藏起、顯示照常（show() 拿焦點顯示，2026-12-01 使用者開關多次正常）；要保留對話，不能關掉
 // - 小面板的視窗：透明、固定大小（面板四周留 40px 給陰影和展開的回彈），收著時藏起來，展開時放到球旁邊顯示、拿焦點；對話在這個視窗，球藏起來不影響正在進行的回答
 // - 移動一律 setBounds 帶固定寬高（setPosition 會讓大小跑掉，spikes/02-06、22）
 import { app, BrowserWindow, Menu, screen } from 'electron';
@@ -101,7 +104,17 @@ export class Ball {
   /** 狀態機走一步，照著做 */
   private dispatch(ev: BallEvent): void {
     if (this.quitting) return;
+    // 暫時的紀錄（2026-12-01 查「打字時小面板收起、球跑到後面」）：事件種類和前後的狀態，不記內容；每一格的事件不記
+    const noisy = ev.t === 'at' || ev.t === 'dragMove';
+    const before = noisy ? '' : `${this.m.vis}/${this.m.panel}/${this.m.peek ?? '-'}`;
     const r = step(this.m, ev);
+    if (!noisy)
+      this.d.log.info('懸浮球事件', {
+        ev: ev.t,
+        before,
+        after: `${r.m.vis}/${r.m.panel}/${r.m.peek ?? '-'}`,
+        fx: r.fx.map((e) => e.t).join(','),
+      });
     this.m = r.m;
     this.run(r.fx);
   }
@@ -168,10 +181,15 @@ export class Ball {
         }, FRAME_MS);
         return;
       }
-      case 'hideBall':
-        if (this.alive(this.win)) this.win.hide();
-        this.setInteractive(false);
+      case 'hideBall': {
+        // 關掉視窗（見檔頭）；馬上告訴狀態機頁面不在了，要出現時重建
+        const w = this.win;
+        this.win = null;
+        this.interactive = false;
+        if (this.alive(w)) w.destroy();
+        this.dispatch({ t: 'ballGone' });
         return;
+      }
       case 'view':
         if (this.alive(this.win)) this.win.webContents.send(CHANNELS.ballView, view(this.m));
         return;

@@ -494,13 +494,15 @@ app.whenReady().then(async () => {
       broadcast(CHANNELS.appearance, a);
     },
     pickFolder: async () => {
-      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      // 父視窗固定用主視窗（選檔是從設定頁開的；不能拿到懸浮球或小面板的視窗）
+      const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null;
       const opts = { title: '選擇要授權的資料夾', properties: ['openDirectory' as const] };
       const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     pickSkillFile: async () => {
-      const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+      // 父視窗固定用主視窗（選檔是從設定頁開的；不能拿到懸浮球或小面板的視窗）
+      const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null;
       const opts = {
         title: '選擇要匯入的 SKILL.md',
         properties: ['openFile' as const],

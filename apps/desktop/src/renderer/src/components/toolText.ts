@@ -51,6 +51,10 @@ export function setSkillNames(list: { id: string; name: string }[]): void {
   skillNames = new Map(list.map((x) => [x.id, x.name]));
 }
 const skillName = (id: unknown) => skillNames.get(String(id ?? '')) ?? String(id ?? '');
+/** Skill 的中文名稱（「使用了 Skill：名稱」那一行用） */
+export const skillLabel = (id: string): string => skillName(id);
+/** skill 工具的參數 → 內部名稱（模型可能給名稱，也可能給 SKILL.md 的路徑） */
+export const skillIdOf = (v: unknown): string | null => /skill-[0-9a-f]{4,8}/.exec(String(v ?? ''))?.[0] ?? null;
 
 export function toolLabel(name: string): string {
   const m = mcpOf(name);

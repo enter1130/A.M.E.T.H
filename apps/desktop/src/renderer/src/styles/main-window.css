@@ -1389,3 +1389,11 @@ img.thumb {
   color: var(--danger);
   margin-bottom: 8px;
 }
+
+/* 「使用了 Skill：名稱 ›」點開的做法（10 §8） */
+.think .tb.skdoc {
+  white-space: pre-wrap;
+}
+.think .tb.skdoc > div + div {
+  margin-top: 8px;
+}

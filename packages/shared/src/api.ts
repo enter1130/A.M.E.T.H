@@ -50,6 +50,8 @@ export interface ChatSent {
   threadId: string;
   text: string;
   attachments?: AttachmentInfo[];
+  /** 打 / 指定的 Skill：回答一開始就顯示「使用了 Skill：名稱」（10 §8） */
+  skill?: { id: string; name: string };
 }
 
 /** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */

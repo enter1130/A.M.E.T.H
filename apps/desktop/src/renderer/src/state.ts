@@ -49,6 +49,8 @@ export interface LiveRun {
   runId: string;
   threadId: string;
   userText: string;
+  /** 打 / 指定的 Skill（回答一開始就顯示「使用了 Skill：名稱」，10 §8） */
+  skill?: { id: string; name: string };
   /** 這則提問的附件（顯示在提問氣泡上方） */
   attachments?: AttachmentInfo[];
   /** 送出的時間：用來把存好的訊息和進行中的回答分開 */

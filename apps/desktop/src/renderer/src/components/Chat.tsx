@@ -13,7 +13,7 @@ import { IcAlert, IcChev, IcClip, IcFile, IcDown, IcPlus, IcSend, IcSidebar, IcS
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
 import { useSkillPicker } from './SkillPicker';
-import { savedFile } from './toolText';
+import { savedFile, skillIdOf, skillLabel } from './toolText';
 
 const CATEGORY_TEXT: Record<string, string> = {
   llmNotConfigured: '未設定 LLM',
@@ -179,10 +179,12 @@ function Answer(props: {
   onRetry?: () => void;
   onSettings: () => void;
   onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny') => void;
+  /** 打 / 指定的 Skill：還沒呼叫 skill 工具前就顯示（10 §8） */
+  skillIds?: string[];
 }) {
   const n = props.note;
   // 沒有工具的回答：只有思考和文字
-  const parts: ViewPart[] = props.parts ?? [
+  const raw: ViewPart[] = props.parts ?? [
     ...(props.reasoning
       ? [
           {
@@ -195,6 +197,18 @@ function Answer(props: {
       : []),
     ...(props.text ? [{ kind: 'text' as const, text: props.text }] : []),
   ];
+  // Skill（10 §8）：回答最上面一行「使用了 Skill：名稱 ›」；時間軸裡的「使用 Skill」那一步拿掉（讀參考檔的照留）
+  const skillIds = [
+    ...new Set([
+      ...(props.skillIds ?? []),
+      ...raw.flatMap((p) =>
+        p.kind === 'tools' ? p.steps.flatMap((x) => (x.toolName === 'skill' ? [skillIdOf(obj(x.args).name)] : [])) : [],
+      ),
+    ]),
+  ].filter((x): x is string => !!x);
+  const parts = raw
+    .map((p) => (p.kind === 'tools' ? { ...p, steps: p.steps.filter((x) => x.toolName !== 'skill') } : p))
+    .filter((p) => p.kind !== 'tools' || p.steps.length);
   // 助理存好的檔案：回答結束後才放在最後面（進行中放最後會夾在還在長的步驟下面，2026-11-30 使用者回報）
   const files = (props.live ? [] : parts)
     .flatMap((p) =>
@@ -231,6 +245,7 @@ function Answer(props: {
     ) : null;
   return (
     <>
+      <SkillLine ids={skillIds} />
       {parts.map((p, i) =>
         p.kind === 'reasoning' ? (
           <Think key={i} text={p.text} live={p.live} {...(p.sec ? { sec: p.sec } : {})} />
@@ -309,6 +324,44 @@ function liveParts(r: LiveRun): ViewPart[] {
  * 附件：照 Skill 的做法放在助理那邊（10 §6.3，2026-11-26）——一行灰字「讀了附件：檔名 ›」，
  * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」
  */
+const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
+
+/** 回答最上面「使用了 Skill：名稱 ›」（10 §8，跟附件那一行同一種樣子）；點開看做法 */
+function SkillLine({ ids }: { ids: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [docs, setDocs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!open) return;
+    for (const id of ids)
+      if (docs[id] === undefined)
+        void api.skills.get(id).then(
+          (d) => setDocs((x) => ({ ...x, [id]: d.instructions })),
+          () => setDocs((x) => ({ ...x, [id]: '（這個 Skill 已經刪除）' })),
+        );
+  }, [open, ids.join(',')]);
+  if (!ids.length) return null;
+  return (
+    <div className={'think' + (open ? ' open' : '')}>
+      <div className="th0" onClick={() => setOpen(!open)}>
+        <span>
+          {ids.length === 1
+            ? `使用了 Skill：${skillLabel(ids[0]!)}`
+            : `使用了 ${ids.length} 個 Skill：${ids.map(skillLabel).join('、')}`}
+        </span>
+        <IcChev />
+      </div>
+      <div className="tb skdoc">
+        {ids.map((id) => (
+          <div key={id}>
+            {ids.length > 1 && <b>{skillLabel(id)}</b>}
+            <div>{docs[id] ?? '讀取中…'}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AttachLine({ items }: { items?: AttachmentInfo[] | undefined }) {
   const [open, setOpen] = useState(false);
   if (!items?.length) return null;
@@ -589,6 +642,7 @@ export function useChatBox(
         <Answer
           text={r.answer}
           parts={liveParts(r)}
+          {...(r.skill ? { skillIds: [r.skill.id] } : {})}
           live={!r.finished}
           onRespond={(id, d) => void api.chat.respondApproval(id, d).catch(() => {})}
           stopped={r.finished === 'stopped'}

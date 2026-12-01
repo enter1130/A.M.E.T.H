@@ -190,7 +190,13 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         ...(x.kind === 'image' ? { url: attachmentUrl(threadId, x.file) } : {}),
       }));
       // 每個視窗都畫出這則提問（主視窗和懸浮球小面板，2026-11-30）
-      d.onChatSent({ runId: r.runId, threadId: r.threadId, text, ...(shown.length ? { attachments: shown } : {}) });
+      d.onChatSent({
+        runId: r.runId,
+        threadId: r.threadId,
+        text,
+        ...(shown.length ? { attachments: shown } : {}),
+        ...(req.skill ? { skill: req.skill } : {}),
+      });
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
     'chat.live': () => d.liveRuns(),

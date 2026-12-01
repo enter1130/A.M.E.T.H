@@ -21,7 +21,7 @@ import type {
 } from './models.js';
 import type { McpParseResult, McpPermission, McpServerInfo, McpServerInput, McpStatus, McpToolInfo } from './mcp.js';
 import { PRODUCT } from './product.js';
-import type { TaskInfo } from './tasks.js';
+import type { TaskDraft, TaskInfo } from './tasks.js';
 
 /** Agent 的狀態（03 §5）：運作中、重新啟動中、無法啟動 */
 export type AgentStatus = 'running' | 'restarting' | 'failed';
@@ -196,6 +196,8 @@ export interface AppApi {
     list(): Promise<TaskInfo[]>;
     /** 取消等待中的；對錯過的就是「知道了」（使用者親手操作，不用確認） */
     cancel(taskId: string): Promise<void>;
+    /** 新增（沒給 id）或修改任務：對話中的「建立任務」確認卡、設定頁（09 §19）；回傳任務 ID */
+    save(draft: TaskDraft, id?: string): Promise<string>;
     onChanged(handler: () => void): Unsubscribe;
   };
   profiles: {
@@ -285,6 +287,7 @@ export const RENDERER_FUNCTIONS = [
   'activity.pause',
   'tasks.list',
   'tasks.cancel',
+  'tasks.save',
   'profiles.list',
   'profiles.getCurrent',
   'profiles.setCurrent',

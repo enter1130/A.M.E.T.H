@@ -35,7 +35,7 @@ export interface LiveStep {
   result?: unknown;
   truncated?: { originalLength: number };
   /** 需要確認：卡片標題；回覆後記下決定 */
-  approval?: { reason: string; decided?: 'allow' | 'allowAlways' | 'deny' };
+  approval?: { reason: string; args?: unknown; decided?: 'allow' | 'allowAlways' | 'deny' };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間（毫秒） */
   remote?: { status: RemoteTaskStatus; since: number };
 }
@@ -321,7 +321,7 @@ export function useAppState() {
           const st = step(e.toolCallId);
           if (st) {
             st.state = 'wait';
-            st.approval = { reason: e.reason };
+            st.approval = { reason: e.reason, args: e.args };
           }
           break;
         }

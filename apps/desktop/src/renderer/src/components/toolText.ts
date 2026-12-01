@@ -26,6 +26,8 @@ export const TOOL_LABELS: Record<string, string> = {
   skill_search: '搜尋 Skill',
   // 從對話存成 Skill（09 §17 步驟 6）
   skill_create: '新增 Skill',
+  // 對話中建立任務（09 §19 步驟 4）
+  createTask: '建立任務',
 };
 /** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
 export const DANGER_TOOLS = ['deleteFiles'];
@@ -104,6 +106,7 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
       return `${skillName(a.skillName)}：${base(a.path)}`;
     case 'skill_search':
       return `「${String(a.query ?? '')}」`;
+    case 'createTask':
     case 'skill_create':
       return String(a.name ?? '');
     case 'search_tools':

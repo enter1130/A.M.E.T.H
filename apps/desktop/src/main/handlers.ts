@@ -15,7 +15,7 @@ import type {
   Appearance,
   ProfileInput,
 } from '@projecta/shared';
-import { isExecutable, isReminder, localPath, webLink } from '@projecta/shared';
+import { isExecutable, isReminder, localPath, TASK_PREALLOW, webLink, type TaskDraft } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
@@ -457,6 +457,21 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
             ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
           };
         });
+    },
+    // 新增或修改任務（09 §19）：目前的個人檔案；新增時記下建立它的對話；預先允許只收清單上的（需確認等級）
+    'tasks.save': (arg) => {
+      const o = (arg ?? {}) as { draft?: TaskDraft; id?: unknown };
+      const ok = new Set(TASK_PREALLOW.map((x) => x.tool));
+      const draft = { ...(o.draft as TaskDraft), allow: (o.draft?.allow ?? []).filter((x) => ok.has(x)) };
+      const t = d.tasks.save(
+        resourceId(),
+        cfg.currentThread ?? null,
+        draft,
+        typeof o.id === 'string' ? o.id : undefined,
+      );
+      d.onTasksChanged();
+      log.info(o.id ? '修改任務' : '新增任務');
+      return t.id;
     },
     'tasks.cancel': (id) => {
       d.tasks.cancel(str(id, '任務'), resourceId());

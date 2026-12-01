@@ -1441,3 +1441,76 @@ img.thumb {
   height: 14px;
   flex: none;
 }
+
+/* 建立任務的確認卡（09 §19 步驟 4、UI-06）：沿用「新增 Skill」卡的欄位樣式 */
+.card.tkdraft .skfld textarea.sm {
+  height: 64px;
+}
+.tkrow {
+  display: flex;
+  gap: 6px;
+}
+.tkrow > * {
+  flex: 1;
+  min-width: 0;
+}
+.tkdays {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.tkdays button {
+  flex: 1;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font: 13px var(--sans);
+  cursor: pointer;
+}
+.tkdays button.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.tkdays button:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus);
+  outline: 0;
+}
+.tknote {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  margin-top: 4px;
+}
+.tkchk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-bottom: 8px;
+}
+.tkchk input {
+  accent-color: var(--accent);
+}
+.tkallow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.tkallow .tkchk {
+  margin-bottom: 2px;
+}
+/* 建立任務：「做什麼」的分段控制撐滿一列，內容框兩行高 */
+.tkseg {
+  display: flex;
+  align-self: stretch;
+  margin-bottom: 6px;
+}
+.tkseg button {
+  flex: 1;
+}
+.card.tkdraft .skfld textarea.sm {
+  height: 52px;
+}

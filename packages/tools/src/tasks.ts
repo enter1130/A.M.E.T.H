@@ -2,6 +2,7 @@
 // 建立、查看是安全；取消要確認（避免取消錯的那一筆），確認卡顯示內容和時間
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
+import { draftFromArgs } from '@projecta/shared';
 import type { FileToolEnv, GateResult } from './files.js';
 
 export interface TaskToolEnv {
@@ -15,6 +16,8 @@ export const TASK_TOOL_LEVELS = {
   createReminder: 'safe',
   listReminders: 'safe',
   cancelReminder: 'confirm',
+  // 建立任務（09 §19 決定 ①）：每次都跳「建立任務」確認卡，沒有「一律允許」
+  createTask: 'danger',
 } as const;
 
 type Pending = { id: string; time: string; text: string };
@@ -46,6 +49,38 @@ export function createTaskTools(env: TaskToolEnv) {
       description: '查看等待中的提醒（ID、時間、內容）。',
       inputSchema: z.object({}),
       execute: () => call('tasks.list', {}).then((r) => (Array.isArray(r) ? { reminders: r } : r)),
+    }),
+    // 重複的、或讓助理到時候做事的任務（09 §19 決定 ①）：跳「建立任務」確認卡（可以改），畫面按「建立」時走 tasks.save 存好才回覆允許
+    createTask: createTool({
+      id: 'createTask',
+      description:
+        '建立重複的任務，或讓助理到時候做一件事（單次提醒用 createReminder）。App 會跳出確認卡讓使用者修改、按「建立」，你直接呼叫即可。',
+      inputSchema: z.object({
+        name: z.string().describe('任務名稱，簡短'),
+        schedule: z
+          .enum(['once', 'daily', 'weekdays', 'weekly', 'monthly', 'manual'])
+          .describe('什麼時候：單次、每天、工作日、每週、每月、手動'),
+        time: z.string().optional().describe('時間 HH:mm；單次用 2026-12-05T16:00；手動不用'),
+        weekdays: z.array(z.number().int().min(0).max(6)).optional().describe('每週的星期幾，0 是星期日'),
+        monthDay: z.number().int().min(1).max(31).optional().describe('每月幾號'),
+        action: z.enum(['remind', 'run']).describe('remind：只提醒；run：讓助理做事'),
+        text: z.string().describe('提醒的內容，或要助理做的事'),
+        skill: z.string().optional().describe('要用的 Skill 的內部名稱（例如 skill-7f3a），沒有就不填'),
+        notify: z.boolean().optional().describe('做完要不要通知'),
+      }),
+      execute: async (input, ctx) => {
+        if (env.signal.aborted) return { error: '使用者已停止' };
+        const d: GateResult = await env.ask({
+          toolCallId: toolCallIdOf(ctx),
+          toolName: 'createTask',
+          args: draftFromArgs(input),
+          level: 'danger',
+          reason: `建立任務「${input.name}」`,
+        });
+        if (d === 'stopped') return { error: '使用者已停止' };
+        if (d === 'deny') return { error: '使用者取消了，沒有建立任務' };
+        return { ok: '使用者確認後已建立任務（內容可能在確認卡上改過）' };
+      },
     }),
     cancelReminder: createTool({
       id: 'cancelReminder',

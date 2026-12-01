@@ -66,6 +66,50 @@ export interface TaskDraft {
   notify?: boolean;
 }
 
+/**
+ * 「不用問就可以做的操作」可以選的（09 §19 決定 ③）：只有需確認等級的內建工具（07 §3.2）；
+ * 刪除是危險等級，一律會問，不能選
+ */
+export const TASK_PREALLOW: readonly { tool: string; label: string }[] = [
+  { tool: 'writeTextFile', label: '寫入文字檔' },
+  { tool: 'createFolder', label: '建立資料夾' },
+  { tool: 'moveFiles', label: '搬移 / 改名' },
+  { tool: 'copyFiles', label: '複製' },
+];
+
+/** 對話中的 createTask 工具的參數（攤平，gemma 比較好填，技術驗證 20） */
+export interface CreateTaskArgs {
+  name: string;
+  schedule: 'once' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'manual';
+  time?: string;
+  weekdays?: number[];
+  monthDay?: number;
+  action: 'remind' | 'run';
+  text: string;
+  skill?: string;
+  notify?: boolean;
+}
+
+/** createTask 的參數 → 任務的內容（確認卡上可以改，按「建立」才存） */
+export function draftFromArgs(a: CreateTaskArgs): TaskDraft {
+  const time = String(a.time ?? '');
+  const trigger: TaskTrigger =
+    a.schedule === 'once'
+      ? { kind: 'once', at: time }
+      : a.schedule === 'weekly'
+        ? { kind: 'weekly', time, days: a.weekdays ?? [] }
+        : a.schedule === 'monthly'
+          ? { kind: 'monthly', time, day: a.monthDay ?? 1 }
+          : a.schedule === 'manual'
+            ? { kind: 'manual' }
+            : { kind: a.schedule, time };
+  const action: TaskAction =
+    a.action === 'remind'
+      ? { kind: 'remind', text: a.text }
+      : { kind: 'run', prompt: a.text, ...(a.skill ? { skill: { id: a.skill } } : {}) };
+  return { name: a.name, trigger, action, notify: a.notify !== false };
+}
+
 /** 最近執行留幾次 */
 export const TASK_RUNS_KEEP = 10;
 /** 任務名稱最多幾個字 */

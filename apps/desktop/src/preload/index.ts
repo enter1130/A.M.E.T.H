@@ -103,6 +103,7 @@ const api: AppApi = {
   tasks: {
     list: () => invoke('tasks.list'),
     cancel: (taskId) => invoke('tasks.cancel', taskId),
+    save: (draft, id) => invoke('tasks.save', { draft, id }),
     onChanged: (handler) => subscribe<void>(CHANNELS.tasksChanged, handler),
   },
   folders: {

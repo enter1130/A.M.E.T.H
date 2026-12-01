@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import type { RemoteTaskStatus } from '@projecta/shared';
 import { IcChev } from './icons';
 import { SkillDraftCard } from './SkillDraftCard';
+import { TaskDraftCard } from './TaskDraftCard';
+
+/** 有自己的確認卡（內容可以改）的工具 */
+const OWN_CARD = ['skill_create', 'createTask'];
 import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
 export interface StepView {
@@ -13,7 +17,8 @@ export interface StepView {
   state: 'run' | 'ok' | 'bad' | 'wait' | 'stop';
   sec?: number;
   result?: unknown;
-  approval?: { reason: string; decided?: 'allow' | 'allowAlways' | 'deny' };
+  /** args：確認機制送來、要你確認的內容（工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣） */
+  approval?: { reason: string; args?: unknown; decided?: 'allow' | 'allowAlways' | 'deny' };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間 */
   remote?: { status: RemoteTaskStatus; since: number };
 }
@@ -116,18 +121,30 @@ function Step({
       {s.state === 'bad' && !decided && <div className="note">已交給助理處理</div>}
       {/* 回覆後：一行結果小字（10 §2） */}
       {decided === 'deny' && (
-        <span className="result no">{s.toolName === 'skill_create' ? '已取消，沒有存' : '你拒絕了這個操作'}</span>
+        <span className="result no">
+          {s.toolName === 'skill_create'
+            ? '已取消，沒有存'
+            : s.toolName === 'createTask'
+              ? '已取消，沒有建立'
+              : '你拒絕了這個操作'}
+        </span>
       )}
       {decided === 'allow' && (
-        <span className="result">{s.toolName === 'skill_create' ? '已儲存' : '已允許這一次'}</span>
+        <span className="result">
+          {s.toolName === 'skill_create' ? '已儲存' : s.toolName === 'createTask' ? '已建立' : '已允許這一次'}
+        </span>
       )}
       {/* 存成 Skill（09 §17 步驟 6）：可以改的確認卡，按「儲存」先存好才回覆 */}
       {s.state === 'wait' && s.approval && onRespond && s.toolName === 'skill_create' && (
-        <SkillDraftCard args={s.args} onDone={(d) => onRespond(s.toolCallId, d)} />
+        <SkillDraftCard args={s.approval.args ?? s.args} onDone={(d) => onRespond(s.toolCallId, d)} />
+      )}
+      {/* 建立任務（09 §19 步驟 4）：可以改的確認卡，按「建立」先存好才回覆 */}
+      {s.state === 'wait' && s.approval && onRespond && s.toolName === 'createTask' && (
+        <TaskDraftCard args={s.approval.args ?? s.args} onDone={(d) => onRespond(s.toolCallId, d)} />
       )}
       {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
       {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}
-      {s.state === 'wait' && s.approval && onRespond && s.toolName !== 'skill_create' && (
+      {s.state === 'wait' && s.approval && onRespond && !OWN_CARD.includes(s.toolName) && (
         <div className="card">
           <span className="k">需要確認</span>
           <b>{s.approval.reason}</b>

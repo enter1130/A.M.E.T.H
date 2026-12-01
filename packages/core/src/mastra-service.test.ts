@@ -67,7 +67,7 @@ function makeQueue() {
       await new Promise((x) => setTimeout(x, 50));
     return { ...r, ev: events.filter((e) => e.runId === r.runId) };
   };
-  return { send };
+  return { send, events };
 }
 
 const label = (e: ChatEvent) => (e.type === 'state' ? 'state:' + e.state : e.type);
@@ -237,7 +237,14 @@ describe('MastraService（假 LLM 伺服器）', () => {
   it('模型產生的標題太長（把回答當標題）：改用第一則提問；自己改的名稱再長也照用（2026-11-30）', async () => {
     const { send } = makeQueue();
     const r = await send('幫我整理報價單');
-    const mem = (svc as unknown as { memory: { getThreadById(a: object): Promise<{ metadata?: object } | null>; updateThread(a: object): Promise<unknown> } }).memory;
+    const mem = (
+      svc as unknown as {
+        memory: {
+          getThreadById(a: object): Promise<{ metadata?: object } | null>;
+          updateThread(a: object): Promise<unknown>;
+        };
+      }
+    ).memory;
     const meta = (await mem.getThreadById({ threadId: r.threadId }))?.metadata ?? {};
     const long = '我會透過 Wiki 進行精準檢索。您可以嘗試以下指令：直接問問題、搜尋特定主題';
     await mem.updateThread({ id: r.threadId, title: long, metadata: meta });
@@ -580,7 +587,11 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
 describe('電腦使用習慣（09 §16）', () => {
   it('當天摘要：呼叫模型一次，指示要求寫出專案名稱，統計放在使用者訊息；回傳模型的文字', async () => {
     const before = llm.requests.length;
-    const text = await svc.summarizeActivity({ llm: cfg(), kind: 'day', input: '日期：2026-11-30\n各程式：Code 40 分' });
+    const text = await svc.summarizeActivity({
+      llm: cfg(),
+      kind: 'day',
+      input: '日期：2026-11-30\n各程式：Code 40 分',
+    });
     expect(text.length).toBeGreaterThan(0);
     const reqs = llm.requests.slice(before);
     expect(reqs.length).toBe(1);
@@ -638,7 +649,10 @@ describe('Skill（第二版，09 §17）', () => {
   it('打 / 指定：這次的指示多一句請它啟用（決定 ① A）；沒指定時沒有這句', async () => {
     const { send } = makeQueue();
     const d = skillDir();
-    await send('這週做了報價系統', { skills: [d], skill: { id: 'skill-7f3a', name: '整理週報' } } as Partial<AgentChatSendArgs>);
+    await send('這週做了報價系統', {
+      skills: [d],
+      skill: { id: 'skill-7f3a', name: '整理週報' },
+    } as Partial<AgentChatSendArgs>);
     expect(sys()).toContain('使用者這次指定了 Skill「整理週報」（skill-7f3a）：請先用 skill 工具啟用它');
     await send('你好', { skills: [d] } as Partial<AgentChatSendArgs>);
     expect(sys()).not.toContain('使用者這次指定了 Skill');
@@ -651,5 +665,27 @@ describe('Skill（第二版，09 §17）', () => {
     } as Partial<AgentChatSendArgs>);
     const res = r.ev.find((e) => e.type === 'toolResult');
     expect(JSON.stringify(res)).toContain('照三段整理');
+  });
+
+  it('從對話存成 Skill（步驟 6）：一直有 skill_create；跳確認卡（危險等級），按了才回報已存，取消就回報取消', async () => {
+    const { send, events } = makeQueue();
+    const draft = { name: '報價單計算', description: '要算報價單時使用', instructions: '1. 加總\n2. 加 5% 稅' };
+    const answer = (d: 'allow' | 'deny') => {
+      const t = setInterval(() => {
+        const a = events.find((e) => e.type === 'approvalRequired' && e.toolName === 'skill_create');
+        if (a && a.type === 'approvalRequired' && svc.gate.respond(a.toolCallId, d)) clearInterval(t);
+      }, 20);
+    };
+    const call = `TOOLCALLS ${JSON.stringify([{ name: 'skill_create', args: draft }])}`;
+    answer('allow');
+    const r = await send(call);
+    expect(toolNames()).toContain('skill_create');
+    const ask = r.ev.find((e) => e.type === 'approvalRequired');
+    expect(ask).toMatchObject({ toolName: 'skill_create', args: draft, reason: '新增 Skill「報價單計算」' });
+    expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain('已存成 Skill');
+    events.length = 0;
+    answer('deny');
+    const r2 = await send(call);
+    expect(JSON.stringify(r2.ev.find((e) => e.type === 'toolResult'))).toContain('使用者取消了');
   });
 });

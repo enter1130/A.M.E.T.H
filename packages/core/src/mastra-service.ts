@@ -35,7 +35,7 @@ import {
   writeSection,
 } from '@projecta/shared';
 import type { Runner } from './chat-queue.js';
-import { createFileTools, createTaskTools, MAX_CHARS, readText } from '@projecta/tools';
+import { createFileTools, createSkillTools, createTaskTools, MAX_CHARS, readText } from '@projecta/tools';
 import { ApprovalGate } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
@@ -458,6 +458,8 @@ export class MastraService {
         return this.bridge.request(fn, { ...a, resourceId: args.resourceId, threadId });
       },
     });
+    // 從對話存成 Skill（09 §17 步驟 6）：一直都有，按「儲存」才存（畫面走 skills.save）
+    const skillTools = createSkillTools({ signal, ask: (a) => this.gate.ask({ ...a, threadId, signal, out }) });
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
     const mcpTools =
       this.mcp?.toolsFor(
@@ -472,7 +474,7 @@ export class MastraService {
     // MCP 工具很多時（09 §14、spikes/15）：用 Mastra 的工具搜尋，MCP 工具不直接送，模型需要時「搜尋 → 載入 → 使用」；
     // 內建工具一直看得到。工具少時照舊直接送（不用多兩次往返）
     const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;
-    const tools = { ...fileTools, ...taskTools, ...(searchMcp ? {} : mcpTools) };
+    const tools = { ...fileTools, ...taskTools, ...skillTools, ...(searchMcp ? {} : mcpTools) };
     // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
     const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
     const stream = await this.agentFor(llm, tools, startedAt, args.skills).stream(input as never, {

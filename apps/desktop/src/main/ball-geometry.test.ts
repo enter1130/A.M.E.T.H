@@ -69,6 +69,18 @@ describe('懸浮球的位置', () => {
     expect(l.win.x + PANEL_MARGIN).toBe(100);
     expect(l.win.y + PANEL_MARGIN).toBe(70);
   });
+
+  it('小面板限制在球所在螢幕的工作區裡（09 §20 #6）：矮螢幕往上展開不會伸到上面那台', () => {
+    const laptop = d(1, 0, 0, 1280, 800);
+    const above = d(2, 0, -864, 1536, 864);
+    const c = { x: 900, y: 420 };
+    const l = panelLayout(c, [laptop, above]);
+    expect(l.up).toBe(false);
+    expect(l.win.y).toBe(0);
+    expect(l.win.y + l.win.height).toBeLessThanOrEqual(752);
+    // 放得下的時候不動（膠囊對齊球心）
+    expect(panelLayout({ x: 900, y: 600 }, [laptop, above]).win.y).toBe(600 + 30 - PANEL.height);
+  });
 });
 
 describe('偷看', () => {

@@ -45,8 +45,10 @@ export const PANEL_MARGIN = 0;
 export function panelLayout(c: Point, displays: Display[]): { win: Rect; up: boolean; left: boolean } {
   const up = inUpperHalf(c, displays);
   const left = rollSide(c, displays) === 'left';
-  const sx = left ? c.x : c.x - PANEL.width;
-  const sy = up ? c.y - 30 : c.y + 30 - PANEL.height;
+  // 限制在球所在螢幕的工作區裡（09 §20 #6：螢幕矮時往上展開會伸到上面那台縮放比例不同的螢幕）；放不下就往內移，膠囊就不再對齊球心
+  const a = displayOf(c, displays).workArea;
+  const sx = clamp(left ? c.x : c.x - PANEL.width, a.x, a.x + a.width - PANEL.width);
+  const sy = clamp(up ? c.y - 30 : c.y + 30 - PANEL.height, a.y, a.y + a.height - PANEL.height);
   return {
     win: {
       x: Math.round(sx - PANEL_MARGIN),

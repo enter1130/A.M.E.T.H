@@ -203,7 +203,7 @@ function SkillEditor({
       <div className="group">
         <div className="gr col">
           <span>使用時要填的欄位</span>
-          <small>選填。從 / 選這個 Skill 時，會先跳出表單請你填；助理自己用到時，會在對話裡請你填。</small>
+          <small>選填。只有從 / 選這個 Skill 時會先跳出表單請你填；助理自己挑的時候看不到欄位，要它先問什麼請寫在做法裡。</small>
         </div>
         {d.fields.map((f, i) => (
           <div key={i} className="gr skf">

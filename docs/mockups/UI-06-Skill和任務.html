@@ -113,7 +113,7 @@
   <h2 style="margin-top:32px">⑤-2 對話裡</h2>
   <div class="bar">
     <span class="lab">情境</span>
-    <div class="seg" id="cSeg"><button data-v="slash" class="on">打 / 選</button><button data-v="chip">選了 Skill（沒有欄位）</button><button data-v="form">選了 Skill（有欄位：表單）</button><button data-v="used">使用了 Skill</button><button data-v="taskcard">手動執行任務卡</button><button data-v="saveskill">存成 Skill</button><button data-v="mktask">建立任務</button><button data-v="taskrun">任務執行的對話</button><button data-v="wait">任務等你確認</button></div>
+    <div class="seg" id="cSeg"><button data-v="slash" class="on">打 / 選</button><button data-v="chip">選了 Skill（沒有欄位）</button><button data-v="form">選了 Skill（有欄位：表單）</button><button data-v="used">使用了 Skill</button><button data-v="taskcard">手動執行任務卡</button><button data-v="saveskill">存成 Skill</button><button data-v="saved">存成 Skill（存好後）</button><button data-v="mktask">建立任務</button><button data-v="taskrun">任務執行的對話</button><button data-v="wait">任務等你確認</button></div>
   </div>
   <div class="desk desk2" id="desk2">
     <div class="win win2">
@@ -156,7 +156,7 @@ const I_BELL=SV('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'),I_RUN=SV
 /* ---------- 資料 ---------- */
 let SK=[
  {n:'整理週報',when:'使用者要寫週報、整理這週做了什麼時使用。',how:'1. 讀「文件／週報」裡上週的週報，照同樣格式。\n2. 整理這週對話和檔案裡的重點：完成事項、進行中、下週計畫。\n3. 寫成草稿，存成「週報_日期.md」。',refs:[['週報範本.md','2 KB']],on:true,
-  fields:[{n:'週報的週',t:'日期',req:true,hint:'選這週的任一天'},{n:'這週特別要寫的事',t:'多行文字',req:false}]},
+  fields:[{n:'週報的週',t:'日期',req:true},{n:'這週特別要寫的事',t:'多行文字',req:false}]},
  {n:'報價單彙總',when:'使用者要統計報價單金額、列出客戶排名時使用。',how:'1. 讀指定資料夾裡的報價單 PDF。\n2. 依客戶加總金額。\n3. 用表格列出前幾名，金額靠右。',refs:[],on:true,fields:[]},
  {n:'會議記錄整理',when:'使用者貼上會議逐字稿或筆記，要整理成會議記錄時使用。',how:'1. 列出出席者、決議、待辦（負責人、期限）。\n2. 待辦用條列。',refs:[],on:false,imported:true,scripts:true,fields:[]}];
 /* Skill 的「使用時要填的欄位」：存在 SKILL.md 的 metadata；類型：一行文字、多行文字、日期、選項、資料夾 */
@@ -189,7 +189,7 @@ function skillEditor(){
     '<div class="gr col"><span>什麼時候用</span><textarea id="skWhen" class="sm" placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。">'+esc(s.when)+'</textarea><small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small></div>'+
     '<div class="gr col"><span>做法</span><textarea id="skHow" class="md" placeholder="一步一步寫下怎麼做">'+esc(s.how)+'</textarea><small>可以用 Markdown；最多 20,000 字。</small></div></div>';
   const F=s.fields||(s.fields=[]);
-  h+='<div class="group"><div class="gr col"><span>使用時要填的欄位</span><small>選填。從 / 選這個 Skill 時，會先跳出表單請你填；助理自己用到時，會在對話裡請你填。</small></div>'+
+  h+='<div class="group"><div class="gr col"><span>使用時要填的欄位</span><small>選填。只有從 / 選這個 Skill 時會先跳出表單請你填；助理自己挑的時候看不到欄位，要它先問什麼請寫在做法裡。</small></div>'+
     F.map((f,i)=>'<div class="gr"><span class="lbl">'+esc(f.n)+'<small>'+f.t+' · '+(f.req?'必填':'選填')+(f.hint?' · '+esc(f.hint):'')+'</small></span><select class="sm" data-ft="'+i+'">'+FTYPES.map(x=>'<option'+(x===f.t?' selected':'')+'>'+x+'</option>').join('')+'</select><label class="chk"><input type="checkbox" data-freq="'+i+'"'+(f.req?' checked':'')+'>必填</label><button class="act" data-rmf2="'+i+'">移除</button></div>').join('')+
     '<div class="gr link" id="skField">加入欄位…</div></div>';
   h+='<div class="group">'+(s.refs.length?s.refs.map((r,i)=>'<div class="gr cap">'+I_FILE+'<span class="lbl">'+esc(r[0])+'<small>'+r[1]+'</small></span><button class="act" data-rmref="'+i+'">移除</button></div>').join(''):'<div class="gr"><span class="lbl val">沒有參考檔</span></div>')+
@@ -315,7 +315,11 @@ const SC2={
    '<div class="fl">名稱</div><div class="gr" style="padding:0"><input type="text" value="整理週報" style="height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;width:240px"></div>'+
    '<div class="fl">什麼時候用</div><textarea rows="2">使用者要寫週報、整理這週做了什麼時使用。</textarea>'+
    '<div class="fl">做法</div><textarea rows="4">1. 讀「文件／週報」裡上週的週報，照同樣格式。&#10;2. 整理這週對話和檔案裡的重點：完成事項、進行中、下週計畫。&#10;3. 寫成草稿，存成「週報_日期.md」。</textarea>'+
-   '<p class="note2">所有個人檔案共用，會在目前的個人檔案啟用。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">儲存</button></div></div>'},
+   '<p class="note2" style="color:var(--warn-ink,#B25000)">已經有同名的 Skill「整理週報」，儲存會另外新增一個。</p>'+
+   '<p class="note2">所有個人檔案共用，會在目前的個人檔案啟用。使用時要填的欄位和參考檔，存好後到 設定 → Skill 加。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">儲存</button></div></div>'},
+ saved:{t:'週報',h:'<div class="u">把剛才寫週報的做法存成 Skill</div>'+
+   '<span class="line" data-x>執行了 1 個步驟 · 18 秒 '+CH2+'</span><div class="tdetail" hidden>新增 Skill：整理週報 · 已儲存</div>'+
+   '<div class="a"><p>已經存成 Skill「整理週報」，在目前的個人檔案啟用了。之後輸入欄打 / 就能選。</p></div>'},
  mktask:{t:'週報',h:'<div class="u">每週五下午 4 點幫我整理週報，做完通知我</div>'+
    '<div class="card card2"><span class="k info">建立任務</span><b>週報草稿</b>'+
    '<div class="sumr"><span>什麼時候</span>每週五 16:00</div><div class="sumr"><span>做什麼</span>讓助理做事：整理這週的週報</div><div class="sumr"><span>使用 Skill</span>整理週報</div><div class="sumr"><span>做完通知</span>開</div>'+

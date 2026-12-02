@@ -41,6 +41,9 @@ const SCREENS =
   '<div class="noface"><svg viewBox="-12 -12 24 24" width="26" height="26"><path d="M -6 -6 L 6 6 M 6 -6 L -6 6" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg></div>' +
   '<div class="lock"><span class="tm">10<i>:</i>24</span><span class="dt"></span></div>' +
   `<div class="typing">${[1, 2, 3, 4, 5, 6].map((i) => `<i class="dot d${i}"></i>`).join('')}<i class="caret"></i></div>` +
+  // 送出：輸入框摺成的平面紙飛機＋飛過的虛線
+  '<svg class="splane" viewBox="-11 -8 22 16"><path class="pf ps" d="M -10 1 L 10 -7 L 3 7 L 0 2 Z" fill="#fff" stroke="#2f7fe0" stroke-width="1.2" stroke-linejoin="round"/><path class="ps" d="M 0 2 L 10 -7" fill="none" stroke="#2f7fe0" stroke-width="1"/></svg>' +
+  '<svg class="strail" viewBox="0 0 34 30"><path d="M 0 30 Q 14 26 32 2" fill="none" stroke="#2f7fe0" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round" pathLength="40"/></svg>' +
   '<span class="qface">?</span>' +
   '<div class="okface"><svg viewBox="-12 -12 24 24" width="28" height="28"><path d="M -7 0.5 L -2 5.5 L 7.5 -5" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
   `<div class="bsod"><svg class="bsodsvg" viewBox="0 0 56 44" preserveAspectRatio="xMidYMid slice">

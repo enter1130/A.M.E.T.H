@@ -1,6 +1,6 @@
 // 彩蛋「小愛」的元素和特效（09 §22；照 docs/mockups/懸浮球-07-電子幽靈.html，數值不改）
 // 產生的是固定的 SVG / HTML 字串（不含使用者的內容），用 innerHTML 放進球裡
-import { doc, doneStars, mark, type BallState } from '../fx';
+import { doc, doneStars, mark, PLANE, type BallState } from '../fx';
 
 const STAR = 'M0-10C.9-3 3-.9 10 0C3 .9.9 3 0 10C-.9 3-3 .9-10 0C-3-.9-.9-3 0-10Z';
 
@@ -40,17 +40,19 @@ export const FACE = '<div class="blush"><i></i><i></i></div>';
 /** 輸入中：繞著飛的小星光 */
 const ORB = `<div class="gorb"><svg viewBox="-11 -11 22 22" width="12" height="12"><path d="${STAR}"/></svg></div>`;
 
-/** 工作中：往上飄的小方塊 */
-const UP = (
+/** 工作中（在唱歌）：右邊、頭的高度冒出的音符，青色、粉紅交錯；r 往另一邊搖 */
+const NOTES = (
   [
-    [17, 52, 0],
-    [62, 48, 0.35],
-    [24, 40, 0.7],
-    [58, 58, 1.05],
-    [12, 60, 0.5],
+    [62, 22, 0, '♪', ''],
+    [68, 16, 0.7, '♫', 'p r'],
+    [58, 12, 1.4, '♪', 'p'],
+    [70, 26, 2.1, '♫', 'r'],
   ] as const
 )
-  .map(([x, y, d]) => `<span class="gup" style="left:${x}px;top:${y}px;animation-delay:${d}s"></span>`)
+  .map(
+    ([x, y, d, ch, c]) =>
+      `<span class="gnote ${c}" style="left:${x}px;top:${y}px;animation-delay:${d}s">${ch}</span>`,
+  )
   .join('');
 
 /** 被吸到頭頂上方阿列夫一的眼睛（40,-16）的小方塊 */
@@ -103,8 +105,9 @@ const SPIT =
 export const FX: Record<BallState, string> = {
   idle: '',
   typing: ORB,
-  shoot: ORB,
-  work: UP,
+  // 送出：小星光換成紙飛機射出（照白球）
+  shoot: PLANE,
+  work: NOTES,
   confirm: mark('q', '?'),
   done: doneStars(),
   error: DOOR,

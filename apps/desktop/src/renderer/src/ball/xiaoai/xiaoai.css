@@ -54,15 +54,25 @@
 @keyframes xa-orb{0%{offset-distance:0%;z-index:2;transform:scale(1)}49.9%{z-index:2;transform:scale(1)}
   50%{offset-distance:50%;z-index:0;transform:scale(.6)}99.9%{z-index:0;transform:scale(.6)}100%{offset-distance:100%;z-index:2;transform:scale(1)}}
 
-/* 工作中：不冒汗；輕輕左右晃、光環上一道亮光一直繞、發亮；身邊小方塊往上飄；偶爾故障閃 */
-.xiaoai .work-a .body{animation:xa-gWork .9s ease-in-out infinite}
-@keyframes xa-gWork{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-1.5deg)}75%{transform:translateY(-2px) rotate(1.5deg)}}
+/* 工作中＝在唱歌（2026-12-02 使用者）：閉著眼睛笑（^^）、沒有嘴巴；身體跟著節奏左右搖、頭歪來歪去；
+   右邊一直冒出音符（♪ ♫，青色、粉紅交錯）搖搖擺擺往上飄；光環上一道亮光一直繞、跟著拍子亮一下；偶爾故障閃 */
+.xiaoai .work-a .face{transform:none}
+.xiaoai .work-a .eyes{opacity:0}
+.xiaoai .work-a .hp{opacity:1}
+.xiaoai .work-a .mouth{display:none}
+.xiaoai .work-a .body{animation:xa-sing 1s ease-in-out infinite}
+@keyframes xa-sing{0%,100%{transform:rotate(-4deg) translateY(0)}25%{transform:rotate(0) translateY(-2px)}50%{transform:rotate(4deg) translateY(0)}75%{transform:rotate(0) translateY(-2px)}}
 .xiaoai .work-a .hrun{opacity:1;animation:xa-hRun .8s linear infinite}
-.xiaoai .work-a .hline{animation:xa-haloGlow 1.2s ease-in-out infinite}
+.xiaoai .work-a .hline{animation:xa-singHalo .5s ease-out infinite}
+@keyframes xa-singHalo{0%{stroke:#fff;stroke-width:2.6}60%,100%{stroke:#bffcff;stroke-width:1.6}}
 .xiaoai .work-a .glitch i{animation:xa-glitchRare 3.6s steps(1) infinite}
 @keyframes xa-glitchRare{0%,86%,90%,93%,100%{opacity:0}87%,92%{opacity:.75}}
-.xiaoai .gup{position:absolute;width:3px;height:3px;border-radius:.6px;background:#7df9ff;animation:xa-gup 1.4s ease-out infinite}
-@keyframes xa-gup{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-34px);opacity:0}}
+/* 音符（使用者：再高一些、流動一些）：從頭的高度冒出來，沿著彎彎的曲線一路搖擺往上飄得更高（約 60px），慢慢淡掉 */
+.xiaoai .gnote{position:absolute;font:700 12px/1 'Segoe UI Symbol','Segoe UI',sans-serif;color:#7df9ff;opacity:0;text-shadow:0 0 3px rgba(125,249,255,.7);
+  offset-path:path('M 0 0 C 12 -10 -8 -22 4 -34 C 14 -44 -6 -54 6 -64');offset-rotate:0deg;animation:xa-note 2.8s ease-in-out infinite}
+.xiaoai .gnote.p{color:#ff8fc4;text-shadow:0 0 3px rgba(255,143,196,.7)}
+.xiaoai .gnote.r{offset-path:path('M 0 0 C -10 -10 8 -22 -4 -34 C -14 -44 6 -54 -6 -64')}
+@keyframes xa-note{0%{offset-distance:0%;opacity:0;transform:rotate(-12deg) scale(.6)}12%{opacity:1;transform:rotate(8deg) scale(1)}35%{transform:rotate(-10deg)}60%{opacity:1;transform:rotate(10deg)}85%{opacity:.5;transform:rotate(-8deg)}100%{offset-distance:100%;opacity:0;transform:rotate(6deg) scale(.9)}}
 
 /* 等待確認：歪頭飄著，光環歪得更多；? 照舊 */
 .xiaoai .conf-a .body{animation:xa-gConf 2.6s ease-in-out infinite}
@@ -201,22 +211,11 @@
 .xiaoai .bot.typ.loop .body {
   animation: xa-gFloat 2.4s ease-in-out infinite;
 }
-/* 送出（白球是紙飛機射出）：小愛的星光往右上衝出去消失（mockup 沒有，2026-12-02 補的最簡單做法） */
-.xiaoai .bot.typ:not(.loop) .gorb {
-  animation: xa-orbShoot 0.6s ease-in forwards;
-}
-@keyframes xa-orbShoot {
-  0% {
-    offset-distance: 25%;
-    transform: scale(1);
-    opacity: 1;
-  }
-  100% {
-    offset-distance: 25%;
-    transform: translate(46px, -52px) scale(0.3);
-    opacity: 0;
-  }
-}
+/* 送出：繞圈的小星光換成紙飛機射出（mockup 的送出 B，2026-12-02 使用者選）；紙飛機的動作照白球（fx.ts PLANE、ball.css .shoot）。
+   效能（使用者：紙飛機很卡）：小愛的身體有 drop-shadow 濾鏡、下襬有遮罩，3D 紙飛機在身體前後換層（plZ）時身體每次都要重畫——
+   送出時紙飛機一直在身體前面（特效層 z-index 2、不換層），只留淡出（plFade），時間照 ball.css 的 -3.46s */
+.xiaoai .bot.typ:not(.loop) .fx{z-index:2}
+.xiaoai .bot.typ:not(.loop) .o3{animation:plFade 4.8s infinite;animation-delay:-3.46s;z-index:2}
 
 /* ---------- 切換動畫（輸入框打「阿列夫一」）：直接用吞檔案的動畫——吸（a，3.4 秒）、再倒著播吐出另一個（b，3.4 秒）----------
    唯一不同：檔案在 docIn 的前 26% 是隱形的，角色本來就站著，所以這段看得見（xa-swOut 只改這一點） */

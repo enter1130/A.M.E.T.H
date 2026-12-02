@@ -97,6 +97,7 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
         <div className="gr">
           <span className="lbl">名稱</span>
           <input
+            type="text"
             className="wide"
             value={name}
             maxLength={30}
@@ -217,7 +218,13 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
         {kind === 'remind' ? (
           <div className="gr">
             <span className="lbl">提醒內容</span>
-            <input className="wide" value={text} placeholder="例如：交電費" onChange={(e) => setText(e.target.value)} />
+            <input
+              type="text"
+              className="wide"
+              value={text}
+              placeholder="例如：交電費"
+              onChange={(e) => setText(e.target.value)}
+            />
           </div>
         ) : (
           <>

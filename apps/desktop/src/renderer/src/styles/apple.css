@@ -904,7 +904,10 @@ button:focus-visible {
   height: 13px;
   color: var(--ink-3);
 }
-.gr input[type='text'] {
+.gr input[type='text'],
+.gr input[type='time'],
+.gr input[type='date'],
+.gr input[type='datetime-local'] {
   height: 28px;
   border: 0;
   border-radius: 6px;
@@ -915,8 +918,17 @@ button:focus-visible {
   outline: 0;
   width: 180px;
 }
-.gr input[type='text']:focus {
+.gr input[type='text']:focus,
+.gr input[type='time']:focus,
+.gr input[type='date']:focus,
+.gr input[type='datetime-local']:focus {
   box-shadow: 0 0 0 3px var(--focus);
+}
+/* 時間、日期欄：寬度照內容 */
+.gr input[type='time'],
+.gr input[type='date'],
+.gr input[type='datetime-local'] {
+  width: auto;
 }
 .gr.link {
   color: var(--accent);

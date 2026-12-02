@@ -1444,7 +1444,8 @@ img.thumb {
 
 
 /* 任務的表單（09 §19、UI-06）：Apple 設定頁的分組列；設定頁和對話中的「建立任務」卡共用 */
-.tkform .group + .group {
+.tkform .group + .group,
+.tkform + .group {
   margin-top: 12px;
 }
 .tkform .gr textarea.sm {

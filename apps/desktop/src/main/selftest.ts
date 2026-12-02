@@ -62,6 +62,19 @@ async function paintedPixels(win: BrowserWindow, sel: string): Promise<number> {
   return n;
 }
 
+/** 視窗 a 在視窗 b 前面嗎（Windows 的前後順序：從 b 往前找，找得到 a 就是在前面；只有 Windows） */
+function windowAbove(a: BrowserWindow, b: BrowserWindow): boolean {
+  const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
+  const GetWindow = koffi.load('user32.dll').func('intptr_t __stdcall GetWindow(intptr_t h, uint32 cmd)');
+  const ha = Number(a.getNativeWindowHandle().readBigUInt64LE(0));
+  let h = Number(b.getNativeWindowHandle().readBigUInt64LE(0));
+  for (let i = 0; i < 2_000 && h; i++) {
+    h = GetWindow(h, 3) as number; // GW_HWNDPREV：前面一個
+    if (h === ha) return true;
+  }
+  return false;
+}
+
 /** 視窗裡 Chromium 接滑鼠的子視窗（Chrome_RenderWidgetHostHWND）顯示著嗎（只有 Windows；技術驗證 22） */
 function inputChildVisible(win: BrowserWindow): boolean | 'no-child' {
   const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
@@ -1929,6 +1942,59 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     check('6b-6. 小面板開著時螢幕設定變了：小面板不收起、照樣畫在螢幕上', phase6 === 'open' && px6 > 5_000 && closed6, {
       之後: phase6,
       洋紅像素: px6,
+    });
+  }
+
+  // 6b-7、6b-8：球是小面板的子視窗（2026-12-02：一開始打字，Windows 就把小面板排到球前面）
+  if (process.platform === 'win32') {
+    const until = async (ok: () => boolean, ms = 8_000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms && !ok()) await wait(100);
+      return ok();
+    };
+    const clickBall = () => ctx.ball.win!.webContents.executeJavaScript(`${API}.ball.click()`, true) as Promise<unknown>;
+    const phase = () => ctx.ball.state().panelPhase;
+
+    // 6b-7. 小面板展開後被 Windows 排到最前面（打字、拿焦點時會這樣）：球還是在小面板前面
+    await clickBall();
+    await until(() => phase() === 'open');
+    await wait(400);
+    const above1 = windowAbove(ctx.ball.win!, ctx.ball.panelWin!);
+    ctx.ball.panelWin!.moveTop();
+    ctx.ball.panelWin!.focus();
+    await wait(400);
+    const above2 = windowAbove(ctx.ball.win!, ctx.ball.panelWin!);
+    await clickBall();
+    await until(() => phase() === 'closed');
+    check(
+      '6b-7. 球在小面板前面；小面板被排到最前面之後還是（子視窗）；小面板收起時球照樣看得到',
+      above1 && above2 && ctx.ball.win!.getParentWindow() === ctx.ball.panelWin && ctx.ball.state().visible,
+      { 展開後: above1, 小面板被排到最前面後: above2 },
+    );
+
+    // 6b-8. 小面板的頁面當掉：小面板重建，球（子視窗會一起被關掉）也重建、滾出來、畫在螢幕上，點得開新的小面板
+    const oldPanel = ctx.ball.panelWin!;
+    oldPanel.webContents.forcefullyCrashRenderer();
+    const back = await until(
+      () =>
+        !!ctx.ball.panelWin && ctx.ball.panelWin !== oldPanel && !!ctx.ball.win && ctx.ball.state().vis === 'shown',
+      12_000,
+    );
+    await until(() => !ctx.ball.panelWin!.webContents.isLoading());
+    await wait(500);
+    const px8 = back ? await paintedPixels(ctx.ball.win!, '.body') : -1;
+    const child8 = back && ctx.ball.win!.getParentWindow() === ctx.ball.panelWin;
+    if (back) await clickBall();
+    const open8 = back && (await until(() => phase() === 'open'));
+    if (open8) {
+      await clickBall();
+      await until(() => phase() === 'closed');
+    }
+    check('6b-8. 小面板的頁面當掉：兩個視窗都重建，球畫在螢幕上、還是小面板的子視窗，點得開', back && px8 > 500 && child8 && open8, {
+      重建: back,
+      洋紅像素: px8,
+      子視窗: child8,
+      點得開: open8,
     });
   }
 

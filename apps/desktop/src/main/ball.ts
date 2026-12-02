@@ -7,6 +7,9 @@
 // - 球藏起來就關掉視窗、出現時重建：不設 backgroundThrottling: false 時，球的視窗 hide() 再 showInactive()，視窗在、收得到滑鼠，
 //   畫面卻沒畫出來（2026-12-01 系統匣隱藏再顯示後球不見，螢幕擷取證實）。重建的頁面載入好（ballLoaded）才滾出來，狀態從 Main 拿
 // - 小面板藏起、顯示照常（show() 拿焦點顯示，2026-12-01 使用者開關多次正常）；要保留對話，不能關掉
+// - 球的視窗是小面板的子視窗（Electron 的 parent）：Windows 規定子視窗永遠在父視窗前面，球一定浮在輸入膠囊前面。
+//   兩個都是置頂視窗時 Windows 不保證誰在前面：一開始打字小面板就被排到球前面（2026-12-02 每 0.3 秒量視窗順序證實），
+//   原本只在展開時 moveTop() 一次擋不住。父視窗藏起來子視窗不會跟著藏；父視窗關掉時子視窗會一起關掉
 // - 小面板的視窗：透明、固定大小（面板四周留 40px 給陰影和展開的回彈），收著時藏起來，展開時放到球旁邊顯示、拿焦點；對話在這個視窗，球藏起來不影響正在進行的回答
 // - 移動一律 setBounds 帶固定寬高（setPosition 會讓大小跑掉，spikes/02-06、22）
 import { app, BrowserWindow, Menu, screen } from 'electron';
@@ -205,8 +208,6 @@ export class Ball {
         pw.setBounds(e.win);
         if (!pw.isVisible()) pw.show();
         pw.focus();
-        // 球浮在面板的輸入膠囊前面（UI-05）
-        if (this.alive(this.win)) this.win.moveTop();
         return;
       }
       case 'panelHide':
@@ -247,8 +248,11 @@ export class Ball {
 
   private ensureBall(): void {
     if (this.alive(this.win) || this.quitting) return;
+    // 小面板的視窗要先在：球是它的子視窗（見檔頭）
+    this.ensurePanel();
     const win = new BrowserWindow({
       ...ballWindow(this.m.at),
+      ...(this.alive(this.panelWin) ? { parent: this.panelWin } : {}),
       transparent: true,
       frame: false,
       resizable: false,
@@ -317,8 +321,15 @@ export class Ball {
     // 頁面當掉：關掉這個視窗、重建；視窗被關掉本身不重建（同球的視窗）
     win.webContents.on('render-process-gone', () => {
       this.d.log.warn('小面板的頁面當掉了，重建');
+      // 球是它的子視窗，會一起被關掉：小面板先重建，球再跟著重建（新的小面板當父視窗）
+      const ball = this.win;
       if (!win.isDestroyed()) win.destroy();
       this.dispatch({ t: 'panelGone' });
+      if (ball && ball.isDestroyed()) {
+        if (this.win === ball) this.win = null;
+        this.interactive = false;
+        this.dispatch({ t: 'ballGone' });
+      }
     });
     win.on('closed', () => {
       if (this.panelWin === win) this.panelWin = null;

@@ -56,11 +56,27 @@ describe('一律允許', () => {
     expect(await c.for('t')(ctxOf().ctx, req())).toBeNull();
   });
 
-  it('危險等級不接受「一律允許」：當成只允許這一次，下次照問', async () => {
+  it('危險等級不接受「一律允許」：當成只允許這一次，下次照問；「使用者已回覆」送實際的決定（允許）', async () => {
     const c = new Confirmations();
     const danger = req({ toolName: 'deleteFiles', level: 'danger' });
-    expect(await c.for('t')(ctxOf({ decision: 'allowAlways' }).ctx, danger)).toEqual({ decision: 'allow' });
+    const out: unknown[] = [];
+    expect(await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'allowAlways' }).ctx, danger)).toEqual({
+      decision: 'allow',
+    });
+    expect(out).toEqual([
+      { type: 'userResponded', toolCallId: 'c1', kind: 'approval', decision: 'allow' },
+      { type: 'state', state: 'usingTool' },
+    ]);
     expect(await c.for('t')(ctxOf().ctx, danger)).toBeNull();
+  });
+
+  it('接回時按的是停止：不送「使用者已回覆」（04 §7）；拒絕只送「使用者已回覆」', async () => {
+    const out: unknown[] = [];
+    const c = new Confirmations();
+    await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'stopped' }).ctx, req());
+    expect(out).toEqual([]);
+    await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'deny' }).ctx, req());
+    expect(out).toEqual([{ type: 'userResponded', toolCallId: 'c1', kind: 'approval', decision: 'deny' }]);
   });
 });
 

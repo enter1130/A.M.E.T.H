@@ -3,7 +3,9 @@
 import type { ChatSent } from '@projecta/shared';
 import type { LiveRun } from './state';
 
-export function withSent(runs: LiveRun[], s: ChatSent, sentAt: number): LiveRun[] {
+export function withSent(runs: LiveRun[], s: ChatSent, now: number): LiveRun[] {
+  // App 重開後補上的暫停中回答：用存好的那則提問的時間，紀錄裡那則提問和之後的才會換成即時顯示（09 §21）
+  const sentAt = s.at ? Date.parse(s.at) : now;
   const att = s.attachments ?? [];
   const extra = {
     ...(att.length ? { attachments: att } : {}),

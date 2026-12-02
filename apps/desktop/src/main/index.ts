@@ -27,13 +27,19 @@ import {
   fmtTrigger,
   isReminder,
   taskName,
+  TASK_PREALLOW,
   type Reminder,
   type AppInfo,
   type ChatEvent,
+  type ChatEventBody,
   type ChatSent,
   type McpStatus,
   type NavigateTo,
+  type SkillDraft,
+  type SuspendedRun,
   type Task,
+  type TaskDraft,
+  type ThreadMessage,
 } from '@projecta/shared';
 import { checkAccess, createLogger } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
@@ -129,17 +135,60 @@ const activeRuns = new Set<string>();
  * 才接得上正在進行的回答（2026-11-30 使用者回報：懸浮球重新建立後，小面板看不到主視窗正在跑的回答）
  */
 const liveRuns = new Map<string, { sent?: ChatSent; events: ChatEvent[] }>();
-host.on('event', (e: ChatEvent) => {
+/** 回答屬於哪個個人檔案（接回暫停的回答時用那個個人檔案的設定，09 §21） */
+const runProfiles = new Map<string, string>();
+/** 回答的事件：Agent 送來的，和 App 重開後補上的暫停中回答（restoreSuspended）走同一條 */
+const onChatEvent = (e: ChatEvent) => {
   if (e.type === 'start') activeRuns.add(e.runId);
+  // 暫停等確認不算進行中（存在資料庫裡，App 結束也接得回來，09 §21）；回覆後又算
+  if (e.type === 'state' && e.state === 'awaitingApproval') activeRuns.delete(e.runId);
+  if (e.type === 'userResponded') activeRuns.add(e.runId);
   if (e.type === 'finish') {
     activeRuns.delete(e.runId);
     liveRuns.delete(e.runId);
+    runProfiles.delete(e.runId);
   } else {
     const r = liveRuns.get(e.runId) ?? { events: [] };
     r.events.push(e);
     liveRuns.set(e.runId, r);
   }
   broadcast(CHANNELS.chatEvent, e);
+};
+host.on('event', onChatEvent);
+/**
+ * Agent 運作時：暫停中、等使用者確認的回答（09 §21 決定 ④）。App 重開後 Main 手上沒有它們的事件，
+ * 補上提問（用存好的那則提問）、開始、那一步、等待確認，畫面就看得到確認卡；Agent 重新啟動的話 Main 本來就有，不重複
+ */
+const restoreSuspended = async () => {
+  const list = (await host.request('chat.suspended')) as SuspendedRun[];
+  for (const s of list) {
+    runProfiles.set(s.runId, s.resourceId);
+    if (liveRuns.has(s.runId)) continue;
+    const msgs = (await host
+      .request('threads.get', { threadId: s.threadId, resourceId: s.resourceId })
+      .catch(() => [])) as ThreadMessage[];
+    const asked = msgs.filter((m) => m.role === 'user').at(-1);
+    const sent: ChatSent = {
+      runId: s.runId,
+      threadId: s.threadId,
+      text: asked?.text ?? '',
+      ...(asked?.attachments?.length ? { attachments: asked.attachments } : {}),
+      ...(asked ? { at: asked.createdAt } : {}),
+    };
+    liveRuns.set(s.runId, { sent, events: [] });
+    broadcast(CHANNELS.chatSent, sent);
+    let seq = 0;
+    const ev = (body: ChatEventBody) => onChatEvent({ runId: s.runId, threadId: s.threadId, seq: ++seq, ...body } as ChatEvent);
+    ev({ type: 'start', provider: '', model: '' });
+    ev({ type: 'state', state: 'usingTool' });
+    ev({ type: 'toolCall', toolCallId: s.toolCallId, toolName: s.toolName, args: s.args });
+    ev({ type: 'state', state: 'awaitingApproval' });
+    ev({ type: 'approvalRequired', toolCallId: s.toolCallId, toolName: s.toolName, args: s.args, reason: s.reason });
+  }
+  if (list.length) log.info('暫停中、等確認的回答', { count: list.length });
+};
+host.on('status', (s) => {
+  if (s === 'running') void restoreSuspended().catch((e: unknown) => log.error('找暫停中的回答時出錯', { name: (e as Error)?.name }));
 });
 host.on('status', (s) => {
   if (s !== 'running') activeRuns.clear();
@@ -434,13 +483,13 @@ app.whenReady().then(async () => {
       );
     },
     onChanged: tasksChanged,
+    suspended: () => host.request('chat.suspended') as Promise<SuspendedRun[]>,
     log,
     ready: () => host.status === 'running',
   });
   host.on('event', (e: ChatEvent) => runner.onEvent(e));
-  // 上次結束時還在執行的任務：記失敗並通知（接不回來）
-  runner.recover();
-  host.on('status', (s) => (s === 'running' ? runner.agentUp() : runner.agentDown()));
+  // Agent 第一次運作時對過上次還在執行的任務：還在等確認的接回，其他的記失敗並通知（09 §21）
+  host.on('status', (s) => (s === 'running' ? void runner.agentUp() : runner.agentDown()));
 
   // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
   const skills = new SkillStore(path.join(userData, 'skills'));
@@ -517,10 +566,20 @@ app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
     activity,
     skills,
-    onChatSent: (s) => {
+    onChatSent: (s, profileId) => {
       const r = liveRuns.get(s.runId) ?? { events: [] };
       liveRuns.set(s.runId, { ...r, sent: s });
+      runProfiles.set(s.runId, profileId);
       broadcast(CHANNELS.chatSent, s);
+    },
+    parkedRun: (toolCallId) => {
+      for (const [runId, r] of liveRuns) {
+        const last = r.events.at(-1);
+        if (last?.type !== 'approvalRequired' || last.toolCallId !== toolCallId) continue;
+        const profileId = runProfiles.get(runId);
+        return profileId ? { runId, threadId: last.threadId, profileId, seq: last.seq } : null;
+      }
+      return null;
     },
     liveRuns: () => [...liveRuns.values()],
     tasks,
@@ -568,6 +627,16 @@ app.whenReady().then(async () => {
                   what: t.action.kind === 'remind' ? '只提醒' : '讓助理做事',
                 },
           );
+      // 「建立任務」卡片按了「建立」（09 §21 決定 ③）：工具用改好的內容存，屬於那次回答的個人檔案和對話；預先允許只留能預先允許的
+      if (fn === 'tasks.save') {
+        const draft = (args as { draft?: TaskDraft })?.draft;
+        if (!draft || typeof draft !== 'object') throw new Error('任務的內容不正確');
+        const ok = new Set(TASK_PREALLOW.map((x) => x.tool));
+        const t = tasks.save(rid, ta.threadId ?? null, { ...draft, allow: (draft.allow ?? []).filter((x) => ok.has(x)) });
+        onTasksChanged();
+        log.info('新增任務');
+        return t.id;
+      }
       if (fn === 'tasks.cancel') {
         const id = String(ta?.id ?? '');
         const r = tasks.get(id);
@@ -577,6 +646,18 @@ app.whenReady().then(async () => {
         log.info('取消提醒');
         return { cancelled: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
       }
+    }
+    // 「新增 Skill」卡片按了「儲存」（09 §21 決定 ③）：工具用改好的內容存，在那次回答的個人檔案啟用（09 §17 決定 ④）
+    if (fn === 'skills.save') {
+      const a = args as { draft?: SkillDraft; resourceId?: string };
+      const rid = String(a?.resourceId ?? '');
+      if (!cfg.listProfiles().some((p) => p.id === rid)) throw new Error('找不到這個個人檔案');
+      if (!a.draft || typeof a.draft !== 'object') throw new Error('Skill 的內容不正確');
+      const id = skills.save({ ...a.draft, fields: a.draft.fields ?? [], references: a.draft.references ?? [] });
+      cfg.setSkillEnabled(id, true, rid);
+      broadcast(CHANNELS.profilesChanged, null);
+      log.info('新增 Skill'); // 不記名稱和內容
+      return id;
     }
     // MCP 的 OAuth（09 §13）：Agent 交來登入資料（Mastra 換到、更新 Token 時），Main 加密保存；不記內容
     if (fn === 'mcp.saveAuth') {

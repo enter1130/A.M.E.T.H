@@ -109,13 +109,9 @@ export class ChatQueue<A extends { threadId?: string }> {
     const toolCallId = run.parked;
     run.parked = null;
     run.ac = new AbortController();
-    if (reply.decision === 'stopped') {
-      // 等的時候按停止：不送「使用者已回覆」，接回時就是已經停止（04 §7；技術驗證 21 D：工具收到停止、暫停的狀態清掉）
-      run.ac.abort();
-    } else {
-      this.out(run, { type: 'userResponded', toolCallId, kind: 'approval', decision: reply.decision });
-      if (reply.decision !== 'deny') this.out(run, { type: 'state', state: 'usingTool' });
-    }
+    // 等的時候按停止：接回時就是已經停止（技術驗證 21 D：工具收到停止、暫停的狀態清掉）。
+    // 「使用者已回覆」由接回後的確認送（實際的決定，approval.ts），停止不送（04 §7）
+    if (reply.decision === 'stopped') run.ac.abort();
     this.drive(run, (ctx) => this.o.resumer(ctx, { toolCallId, reply }));
     return true;
   }

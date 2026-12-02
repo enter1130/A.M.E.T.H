@@ -29,6 +29,8 @@ export interface TaskRun {
   status: 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'missed';
   /** 錯過了、補做的那一次 */
   makeup?: boolean;
+  /** 任務卡在對話裡跑的那一次（09 §19 決定 ⑤；你在電腦前，不發完成通知） */
+  card?: boolean;
 }
 
 /** tasks.json 裡的一筆（Main 保存） */

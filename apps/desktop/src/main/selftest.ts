@@ -525,6 +525,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   await phaseProfiles(ctx, t, check);
   await phaseTasks(ctx, t, check);
   await phaseBall(ctx, t, check);
+  await phaseConfirm(ctx, t, check);
 
   // ── 日誌：有寫；沒有 Key、沒有對話內容（08 §3） ──
   await wait(1_000);
@@ -548,7 +549,13 @@ async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
     );
   const p = plist[0];
   check('2a-6. 重開後 Key 解得開（safeStorage 暖機）', !!p && p.hasKey && !p.keyNeedsReentry, plist);
-  const list = await t.call<ThreadSummary[]>('threads.list()');
+  // 第一次跑留下的、還在等確認的回答（21-3 檢查），對話清單的檢查不算它
+  const pending = JSON.parse(fs.readFileSync(path.join(ctx.userData, PENDING_FILE), 'utf8')) as {
+    threadId: string;
+    runId: string;
+    path: string;
+  };
+  const list = (await t.call<ThreadSummary[]>('threads.list()')).filter((x) => x.id !== pending.threadId);
   const cur = await t.call<string | null>('threads.getCurrent()');
   const prof = await t.call<{ nickname: string; model: unknown }>('profiles.getCurrent()');
   const settings = await t.call<{ onboarded: boolean; maxSteps: number; appearance: string }>('app.getSettings()');
@@ -565,6 +572,32 @@ async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
       profs.length === 1,
     { 對話數: list.length, 標題: list[0]?.title, 目前: cur === list[0]?.id },
   );
+  // 21-3. App 重開後：等確認的回答還在（Main 補上提問和確認卡），允許後接著完成（09 §21 決定 ④）
+  {
+    const t0 = Date.now();
+    let ask: ChatEvent | undefined;
+    let sent: { text?: string } | undefined;
+    while (Date.now() - t0 < 20_000 && !ask) {
+      const live = await t.call<{ sent?: { text?: string; runId: string }; events: ChatEvent[] }[]>('chat.live()');
+      const mine = live.find((r) => r.events.some((e) => e.runId === pending.runId));
+      ask = mine?.events.filter((e) => e.type === 'approvalRequired').at(-1);
+      sent = mine?.sent;
+      if (!ask) await wait(200);
+    }
+    if (ask?.type === 'approvalRequired')
+      await t.call(`chat.respondApproval(${JSON.stringify(ask.toolCallId)}, 'allow')`);
+    let done = false;
+    for (let i = 0; i < 200 && !done; i++) {
+      await wait(100);
+      done = fs.existsSync(pending.path) && !(await t.call<{ events: ChatEvent[] }[]>('chat.live()')).some((r) => r.events.some((e) => e.runId === pending.runId));
+    }
+    check(
+      '21-3. App 重開後：等確認的回答還在（提問和確認卡補上），允許後接著完成',
+      ask?.type === 'approvalRequired' && !!sent?.text?.includes('createFolder') && done,
+      { 確認卡: ask?.type, 提問: sent?.text?.slice(0, 20), 完成: done },
+    );
+    await t.call(`threads.delete(${JSON.stringify(pending.threadId)})`).catch(() => {});
+  }
   // 第 5 階段：上一次關掉時還沒到點的提醒 → 錯過（09 §9）
   const missedNote = ctx.notes.find((n) => n.body.includes('錯過的提醒'));
   const ml = await t.call<{ id: string; status: string; threadTitle?: string | null }[]>('tasks.list()');
@@ -1707,6 +1740,83 @@ async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   void rm;
   await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
   await wait(1_600);
+}
+
+/** 重開後要接回的、還在等確認的回答（第一次跑留下，重開後檢查，09 §21） */
+const PENDING_FILE = 'selftest-pending.json';
+
+/** 09 §21：確認改用 Mastra 原生的暫停 / 接回——Agent 重新啟動接得回來；暫停中資料庫沒有金鑰；留一個給 App 重開後接回 */
+async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
+  const prev = await t.call<string | null>('threads.getCurrent()');
+  const ws = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-confirm-')));
+  await t.call(`folders.add(${JSON.stringify(ws)})`);
+  const mkdir = (p: string) => `TOOLCALLS ${JSON.stringify([{ name: 'createFolder', args: { path: p } }])}`;
+  const until = async (ok: () => Promise<boolean>, ms = 20_000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (await ok()) return true;
+      await wait(100);
+    }
+    return false;
+  };
+  const askOf = async (runId: string) => {
+    const live = await t.call<{ events: ChatEvent[] }[]>('chat.live()');
+    const ev = live.flatMap((r) => r.events).filter((e) => e.runId === runId);
+    const last = ev.at(-1);
+    return last?.type === 'approvalRequired' ? last : null;
+  };
+
+  // 21-1. 等確認時 Agent 重新啟動：回答沒有被收尾，確認卡還在；允許後接著完成
+  await t.call('threads.setCurrent(null)');
+  const a = path.join(ws, '重新啟動後');
+  const r1 = await t.send(mkdir(a));
+  const waited = await until(async () => !!(await askOf(r1.runId)));
+  await t.call('app.restartAgent()');
+  await t.untilStatus('running', 15_000);
+  await wait(1_000);
+  const still = await askOf(r1.runId);
+  if (still) await t.call(`chat.respondApproval(${JSON.stringify(still.toolCallId)}, 'allow')`);
+  const ev1 = await t.untilFinish(r1.runId, 30_000);
+  check(
+    '21-1. 等確認時 Agent 重新啟動：回答沒被收尾、確認卡還在；允許後接著完成（09 §21）',
+    waited && !!still && ev1.at(-1)?.type === 'finish' && (ev1.at(-1) as { reason?: string }).reason === 'complete' && fs.existsSync(a),
+    { 等到確認: waited, 重新啟動後還在: !!still, 結束: (ev1.at(-1) as { reason?: string })?.reason, 建好: fs.existsSync(a) },
+  );
+  await t.call(`threads.delete(${JSON.stringify(r1.threadId)})`).catch(() => {});
+
+  // 21-2. 暫停中：資料庫和設定檔裡都找不到 Key（Mastra 暫停時會存 requestContext，技術驗證 21 第 3 段）；留給重開後接回
+  await t.call('threads.setCurrent(null)');
+  const b = path.join(ws, '重開後');
+  const r2 = await t.send(mkdir(b));
+  const parked = await until(async () => !!(await askOf(r2.runId)));
+  await wait(500);
+  const hits: string[] = [];
+  const unreadable: string[] = [];
+  const read = (p: string) => {
+    try {
+      if (fs.readFileSync(p).includes(Buffer.from(KEY))) hits.push(path.relative(ctx.userData, p));
+    } catch {
+      unreadable.push(path.relative(ctx.userData, p));
+    }
+  };
+  const scan = (dir: string) => {
+    for (const n of fs.readdirSync(dir)) {
+      const p = path.join(dir, n);
+      if (fs.statSync(p).isDirectory()) scan(p);
+      else read(p);
+    }
+  };
+  // App 自己的資料：Agent 的資料庫（data）和最上層的設定檔（Chromium 自己的快取、Local Storage 正被鎖著，也不會有 Key）
+  scan(path.join(ctx.userData, 'data'));
+  for (const n of fs.readdirSync(ctx.userData)) if (fs.statSync(path.join(ctx.userData, n)).isFile()) read(path.join(ctx.userData, n));
+  const dbRead = !unreadable.some((x) => x.includes('assistant.db'));
+  check('21-2. 暫停等確認中：資料庫和設定檔裡都找不到 Key（09 §21）', parked && hits.length === 0 && dbRead && unreadable.length === 0, {
+    暫停: parked,
+    找到: hits,
+    讀不到: unreadable,
+  });
+  fs.writeFileSync(path.join(ctx.userData, PENDING_FILE), JSON.stringify({ threadId: r2.threadId, runId: r2.runId, path: b }));
+  await t.call(`threads.setCurrent(${JSON.stringify(prev)})`);
 }
 
 /** 第 6a 階段：懸浮球本身（09 §10、提案-懸浮球 §1、§4、§5） */

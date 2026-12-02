@@ -1,6 +1,7 @@
 // 執行前的確認（docs/07 §3.2、04 §5、09 §21）：用 Mastra 原生的 suspend / resumeStream（取代 09 §7 決定 ③ 自己等 Promise 的做法）
 // 要不要問由這裡決定：安全不問；需確認的看這個對話按過「一律允許」、任務的預先允許；危險每次都問。
 // 要問就 suspend（Mastra 把狀態存進資料庫，App 重開也接得回來）；接回時 Mastra 再執行一次工具，這裡回使用者的回覆
+import type { ChatEventBody } from '@projecta/shared';
 import type { Confirm, Decision, Reply } from '@projecta/tools';
 
 /** 暫停時存下來給確認卡的（Mastra 的 suspendPayload） */
@@ -25,8 +26,11 @@ export class Confirmations {
   /** 這個對話按過「一律允許」的工具（Agent 重新啟動就清掉，等於重新詢問） */
   private readonly always = new Map<string, Set<string>>();
 
-  /** 這次回答的 confirm：對話、任務預先允許的工具（只對需確認等級有用，09 §19 決定 ③） */
-  for(threadId: string, allow: readonly string[] = []): Confirm {
+  /**
+   * 這次回答的 confirm：對話、任務預先允許的工具（只對需確認等級有用，09 §19 決定 ③）。
+   * out：接回時送「使用者已回覆」（實際的決定：危險等級的「一律允許」是「允許」；停止不送，04 §7）
+   */
+  for(threadId: string, allow: readonly string[] = [], out: (body: ChatEventBody) => void = () => {}): Confirm {
     return async (ctx, req) => {
       if (req.level === 'safe') return { decision: 'allow' };
       if (req.level === 'confirm' && (this.always.get(threadId)?.has(req.toolName) || allow.includes(req.toolName)))
@@ -40,6 +44,11 @@ export class Confirmations {
           const set = this.always.get(threadId) ?? new Set<string>();
           set.add(req.toolName);
           this.always.set(threadId, set);
+        }
+        if (decision !== 'stopped') {
+          const toolCallId = String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
+          out({ type: 'userResponded', toolCallId, kind: 'approval', decision });
+          if (decision !== 'deny') out({ type: 'state', state: 'usingTool' });
         }
         return { ...reply, decision };
       }

@@ -43,7 +43,8 @@ const api: AppApi = {
     onEvent: (handler) => subscribe<ChatEvent>(CHANNELS.chatEvent, handler),
     onSent: (handler) => subscribe<ChatSent>(CHANNELS.chatSent, handler),
     live: () => invoke('chat.live'),
-    respondApproval: (toolCallId, decision) => invoke('chat.respondApproval', { toolCallId, decision }),
+    respondApproval: (toolCallId, decision, content) =>
+      invoke('chat.respondApproval', { toolCallId, decision, ...(content !== undefined ? { content } : {}) }),
   },
   mcp: {
     list: () => invoke('mcp.list'),

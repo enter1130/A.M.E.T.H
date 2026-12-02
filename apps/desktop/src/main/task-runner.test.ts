@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatEvent, TaskDraft } from '@projecta/shared';
+import type { ChatEvent, SuspendedRun, TaskDraft } from '@projecta/shared';
 import type { StartTaskRun } from './handlers.js';
 import { TaskStore } from './store/tasks.js';
 import { firstLine, TaskRunner, WAIT_MAX_MS } from './task-runner.js';
@@ -32,6 +32,8 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
   const notes: string[] = [];
   let n = 0;
   let ready = o.ready ?? true;
+  /** Agent 回報的暫停中回答（09 §21） */
+  const parked: SuspendedRun[] = [];
   const runner = new TaskRunner({
     store,
     start: async (s) => {
@@ -43,12 +45,27 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
     stop: async (id) => stopped.push(id),
     notify: (t, b, open) => notes.push(`${t}｜${b}｜${open.threadId ?? '-'}`),
     onChanged: () => {},
+    suspended: async () => parked,
     log,
     ready: () => ready,
   });
+  // Agent 一開始就運作中：第一次會先對過上次留下的執行紀錄（還沒運作的，測試自己呼叫 agentUp）
+  if (ready) void runner.agentUp();
   const ev = (runId: string, e: Record<string, unknown>) =>
     runner.onEvent({ runId, threadId: 'x', seq: 1, ...e } as ChatEvent);
-  return { store, runner, started, stopped, notes, ev, setReady: (v: boolean) => (ready = v) };
+  /** 這個回答暫停等確認中（暫停的時間＝現在） */
+  const park = (runId: string, threadId: string) =>
+    parked.push({
+      runId,
+      threadId,
+      resourceId: 'p',
+      toolCallId: 'c',
+      toolName: 'moveFiles',
+      args: {},
+      reason: '搬移',
+      suspendedAt: new Date(Date.now()).toISOString(),
+    });
+  return { store, runner, started, stopped, notes, ev, park, parked, setReady: (v: boolean) => (ready = v) };
 };
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
@@ -87,8 +104,8 @@ describe('任務執行', () => {
     expect(notes).toEqual([]);
   });
 
-  it('等你確認：通知、標「等你確認」；回覆了就繼續；24 小時沒回應就停止並通知', async () => {
-    const { store, runner, stopped, notes, ev } = setup();
+  it('等你確認：通知、標「等你確認」；回覆了就繼續；從暫停的時間算 24 小時沒回應就停止並通知（09 §21）', async () => {
+    const { store, runner, stopped, notes, ev, park } = setup();
     const t = store.save('p', null, draft());
     runner.enqueue(t, true);
     await flush();
@@ -97,8 +114,12 @@ describe('任務執行', () => {
     expect(notes[0]).toMatch(/^任務等你確認：週報（補做）/);
     ev('run-1', { type: 'userResponded', toolCallId: 'c1', kind: 'approval', decision: 'allow' });
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('running');
+    park('run-1', 'thread-1');
     ev('run-1', { type: 'approvalRequired', toolCallId: 'c2', toolName: 'moveFiles', args: {}, reason: '搬移' });
-    vi.advanceTimersByTime(WAIT_MAX_MS);
+    await flush();
+    await vi.advanceTimersByTimeAsync(WAIT_MAX_MS - 1_000);
+    expect(stopped).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(stopped).toEqual(['run-1']);
     ev('run-1', { type: 'finish', reason: 'stopped' });
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('stopped');
@@ -137,20 +158,56 @@ describe('任務執行', () => {
     expect(notes.at(-1)).toMatch(/^任務失敗：週報｜助理重新啟動/);
   });
 
-  it('App 啟動時：上次還在執行、等你確認的那次記失敗並通知；做完的不動（2026-12-01 跑到一半 App 重開，一直停在執行中）', () => {
-    const { store, runner, notes } = setup();
+  it('App 啟動、Agent 第一次運作時：上次還在執行的那次記失敗並通知；做完的不動（2026-12-01 跑到一半 App 重開，一直停在執行中）', async () => {
+    const { store } = setup();
     const a = store.save('p', null, draft({ name: 'A' }));
     const b = store.save('p', null, draft({ name: 'B' }));
     store.addRun(a.id, { at: 'x1', threadId: 'th-a', status: 'running' });
     store.addRun(b.id, { at: 'x2', status: 'done' });
     store.addRun(b.id, { at: 'x3', threadId: 'th-b', status: 'waiting', makeup: true });
-    runner.recover();
-    expect(store.get(a.id)?.runs?.[0]?.status).toBe('failed');
-    expect(store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['failed', 'done']);
-    expect(notes).toEqual([
+    // App 重開：新的一套（同一個 tasks.json），Agent 第一次運作；th-b 沒有暫停中的回答（接不回來）
+    const again = setup();
+    await flush();
+    expect(again.store.get(a.id)?.runs?.[0]?.status).toBe('failed');
+    expect(again.store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['failed', 'done']);
+    expect(again.notes).toEqual([
       '任務沒有做完：A｜App 結束時還在執行，這次沒有做完｜th-a',
       '任務沒有做完：B（補做）｜App 結束時還在執行，這次沒有做完｜th-b',
     ]);
+  });
+
+  it('等你確認中 App 重開（09 §21）：暫停的狀態還在就接回來照樣等，不算失敗；之後結束照常通知；任務卡的那次也接回', async () => {
+    const { store } = setup();
+    const t = store.save('p', null, draft());
+    const c = store.save('p', null, draft({ name: '卡' }));
+    store.addRun(t.id, { at: 'x1', threadId: 'th-t', status: 'waiting' });
+    store.addRun(c.id, { at: 'x2', threadId: 'th-c', status: 'waiting', card: true });
+    const again = setup({ ready: false });
+    again.park('run-t', 'th-t');
+    again.park('run-c', 'th-c');
+    again.setReady(true);
+    await again.runner.agentUp();
+    await flush();
+    expect(again.store.get(t.id)?.runs?.[0]?.status).toBe('waiting');
+    expect(again.store.get(c.id)?.runs?.[0]?.status).toBe('waiting');
+    expect(again.notes).toEqual([]);
+    again.ev('run-t', { type: 'userResponded', toolCallId: 'c', kind: 'approval', decision: 'allow' });
+    again.ev('run-t', { type: 'finish', reason: 'complete' });
+    again.ev('run-c', { type: 'finish', reason: 'complete' });
+    expect(again.store.get(t.id)?.runs?.[0]?.status).toBe('done');
+    expect(again.store.get(c.id)?.runs?.[0]?.status).toBe('done');
+    expect(again.notes).toEqual(['任務完成：週報｜已完成｜th-t']);
+  });
+
+  it('等你確認中 Agent 停了：不算失敗，照樣等（Agent 回來會接回）', async () => {
+    const { store, runner, ev, notes } = setup();
+    const t = store.save('p', null, draft());
+    runner.enqueue(t);
+    await flush();
+    ev('run-1', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
+    runner.agentDown();
+    expect(store.get(t.id)?.runs?.[0]?.status).toBe('waiting');
+    expect(notes).toEqual([expect.stringMatching(/^任務等你確認/)]);
   });
 
   it('通知的第一行：拿掉 Markdown 符號、跳過空行', () => {

@@ -1,9 +1,10 @@
 // 任務執行（07 §5.9 ③、09 §19 決定 ②③）：時間到的「讓助理做事」交到這裡
 // - 一次只跑一個，其他排隊；每次開一個新對話（標題「名稱（12/1）」、對話記著任務），用任務所屬個人檔案的設定，帶預先允許的工具
 // - 等你確認（沒預先允許的操作）：發通知「任務等你確認」，24 小時沒回應就停止並通知
+//   24 小時從 Agent 回報的暫停時間（SuspendedRun.suspendedAt）算，不另外記（09 §21 決定 ④）
 // - 結束：完成（做完通知可以關）、失敗一律通知；點通知打開那個對話
-// - 等的時候 Agent 重新啟動或 App 結束：那次接不回來，標失敗並通知（確認卡本來就接不回來，09 §7 決定 ③ 的代價）
-import { taskName, type ChatEvent, type Task, type TaskRun } from '@projecta/shared';
+// - 等的時候 Agent 重新啟動或 App 結束：暫停的狀態存在資料庫裡，接得回來（09 §21）；沒在等確認的那次接不回來，標失敗並通知
+import { taskName, type ChatEvent, type SuspendedRun, type Task, type TaskRun } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { StartTaskRun } from './handlers.js';
 import type { TaskStore } from './store/tasks.js';
@@ -21,6 +22,8 @@ export interface TaskRunnerDeps {
   notify: (title: string, body: string, open: { profileId: string; threadId?: string }) => void;
   /** 任務的執行紀錄有變動（設定頁） */
   onChanged: () => void;
+  /** 暫停中、等使用者確認的回答（Agent 的 chat.suspended） */
+  suspended: () => Promise<SuspendedRun[]>;
   log: Logger;
   /** Agent 運作中才送（啟動時補做的，等 Agent 好了再跑） */
   ready: () => boolean;
@@ -35,7 +38,8 @@ interface Current {
   threadId: string;
   answer: string;
   error: string;
-  waitTimer: ReturnType<typeof setTimeout> | null;
+  /** 暫停等你確認中 */
+  waiting: boolean;
   timedOut: boolean;
 }
 
@@ -70,6 +74,10 @@ export class TaskRunner {
   private readonly queue: { task: Task; makeup: boolean }[] = [];
   private cur: Current | null = null;
   private readonly now: () => number;
+  /** 等你確認的期限到了要檢查（到期時間從暫停的時間算） */
+  private waitTimer: ReturnType<typeof setTimeout> | null = null;
+  /** App 啟動後第一次 Agent 運作時，先對過上次留下的執行紀錄才開始跑 */
+  private recovered = false;
 
   constructor(private readonly d: TaskRunnerDeps) {
     this.now = d.now ?? Date.now;
@@ -90,7 +98,7 @@ export class TaskRunner {
   }
 
   private async next(): Promise<void> {
-    if (this.cur || !this.d.ready()) return;
+    if (this.cur || !this.recovered || !this.d.ready()) return;
     const q = this.queue.shift();
     if (!q) return;
     const task = this.d.store.get(q.task.id) ?? q.task;
@@ -105,7 +113,7 @@ export class TaskRunner {
       threadId: '',
       answer: '',
       error: '',
-      waitTimer: null,
+      waiting: false,
       timedOut: false,
     };
     this.cur = c;
@@ -143,7 +151,7 @@ export class TaskRunner {
   trackCard(task: Task, runId: string, threadId: string): void {
     const at = new Date(this.now()).toISOString();
     this.cards.set(runId, { taskId: task.id, at });
-    this.d.store.addRun(task.id, { at, threadId, status: 'running' });
+    this.d.store.addRun(task.id, { at, threadId, status: 'running', card: true });
     this.d.onChanged();
   }
 
@@ -178,21 +186,20 @@ export class TaskRunner {
         break;
       case 'approvalRequired':
         // 沒預先允許的操作：暫停等你（決定 ③）
-        if (c.waitTimer) break;
+        if (c.waiting) break;
+        c.waiting = true;
         this.setStatus(c, 'waiting');
         this.d.notify(`任務等你確認：${name}`, '有一個操作沒有預先允許，打開對話確認（24 小時內）', open);
-        c.waitTimer = setTimeout(() => {
-          c.timedOut = true;
-          void this.d.stop(c.runId).catch(() => {});
-        }, WAIT_MAX_MS);
+        this.scheduleWait();
         break;
       case 'userResponded':
-        if (c.waitTimer) clearTimeout(c.waitTimer);
-        c.waitTimer = null;
+        c.waiting = false;
+        this.scheduleWait();
         this.setStatus(c, 'running');
         break;
       case 'finish': {
-        if (c.waitTimer) clearTimeout(c.waitTimer);
+        c.waiting = false;
+        this.scheduleWait();
         const status: TaskRun['status'] =
           e.reason === 'complete' || e.reason === 'stepLimit' ? 'done' : e.reason === 'stopped' ? 'stopped' : 'failed';
         this.setStatus(c, status);
@@ -209,11 +216,13 @@ export class TaskRunner {
     }
   }
 
-  /** Agent 停了（重新啟動、App 結束）：正在跑的那次接不回來，標失敗並通知；排隊的等 Agent 回來再跑 */
+  /**
+   * Agent 停了（重新啟動、App 結束）：等你確認中的那次存在資料庫裡，Agent 回來會接回（09 §21），照樣等；
+   * 其他正在跑的那次接不回來，標失敗並通知；排隊的等 Agent 回來再跑
+   */
   agentDown(): void {
     const c = this.cur;
-    if (!c) return;
-    if (c.waitTimer) clearTimeout(c.waitTimer);
+    if (!c || c.waiting) return;
     this.setStatus(c, 'failed');
     this.d.notify(
       `任務失敗：${taskName(c.task)}`,
@@ -226,13 +235,36 @@ export class TaskRunner {
   }
 
   /**
-   * App 啟動時：上次結束（或當掉、被直接關掉）時還在執行 / 等你確認的那次，接不回來 → 記失敗並通知一次
-   * （2026-12-01 任務跑到一半 App 重開，紀錄一直停在「執行中」、只留下空的對話）
+   * App 啟動後 Agent 第一次運作時：上次結束（或當掉、被直接關掉）時還在執行 / 等你確認的那幾次
+   * - 還暫停在等你確認（Agent 找得到，09 §21）：接回來照樣等，24 小時從暫停的時間算
+   * - 其他的接不回來 → 記失敗並通知一次（2026-12-01 任務跑到一半 App 重開，紀錄一直停在「執行中」、只留下空的對話）
    */
-  recover(): void {
+  private async recover(): Promise<void> {
+    const parked = await this.d.suspended().catch(() => [] as SuspendedRun[]);
     for (const t of this.d.store.listAll())
       for (const r of t.runs ?? [])
         if (r.status === 'running' || r.status === 'waiting') {
+          const s = r.threadId ? parked.find((x) => x.threadId === r.threadId) : undefined;
+          if (s && r.card) {
+            this.cards.set(s.runId, { taskId: t.id, at: r.at });
+            this.d.store.updateRun(t.id, r.at, { status: 'waiting' });
+            continue;
+          }
+          if (s && !this.cur) {
+            this.cur = {
+              task: t,
+              at: r.at,
+              makeup: !!r.makeup,
+              runId: s.runId,
+              threadId: s.threadId,
+              answer: '',
+              error: '',
+              waiting: true,
+              timedOut: false,
+            };
+            this.d.store.updateRun(t.id, r.at, { status: 'waiting' });
+            continue;
+          }
           this.d.store.updateRun(t.id, r.at, { status: 'failed' });
           this.d.notify(
             `任務沒有做完：${taskName(t)}${r.makeup ? '（補做）' : ''}`,
@@ -244,18 +276,49 @@ export class TaskRunner {
     this.d.onChanged();
   }
 
-  /** App 結束：正在跑的那次記成失敗（不發通知，下次開啟在最近執行看得到） */
+  /** App 結束：正在跑的那次記成失敗（不發通知，下次開啟在最近執行看得到）；等你確認中的照樣等，下次開啟接回 */
   shutdown(): void {
+    if (this.waitTimer) clearTimeout(this.waitTimer);
+    this.waitTimer = null;
     const c = this.cur;
     if (!c) return;
-    if (c.waitTimer) clearTimeout(c.waitTimer);
-    this.d.store.updateRun(c.task.id, c.at, { status: 'failed' });
+    if (!c.waiting) this.d.store.updateRun(c.task.id, c.at, { status: 'failed' });
     this.cur = null;
   }
 
-  /** Agent 運作中：排隊的接著跑 */
-  agentUp(): void {
+  /** Agent 運作中：第一次先對過上次留下的執行紀錄；排隊的接著跑；等你確認的期限重新排 */
+  async agentUp(): Promise<void> {
+    if (!this.recovered) {
+      await this.recover();
+      this.recovered = true;
+    }
+    this.scheduleWait();
     void this.next();
+  }
+
+  /**
+   * 等你確認的期限（09 §21 決定 ④）：從 Agent 回報的暫停時間算 24 小時，到了就停止（通知寫「24 小時沒有回應確認」）。
+   * 期限之前排一個計時器到期限再檢查一次；Agent 回報的暫停時間是唯一的依據
+   */
+  private scheduleWait(): void {
+    if (this.waitTimer) clearTimeout(this.waitTimer);
+    this.waitTimer = null;
+    const c = this.cur;
+    if (!c?.waiting) return;
+    void this.d.suspended().then(
+      (list) => {
+        const s = list.find((x) => x.runId === c.runId);
+        if (!s || this.cur !== c || !c.waiting) return;
+        const left = Date.parse(s.suspendedAt) + WAIT_MAX_MS - this.now();
+        if (left <= 0) {
+          c.timedOut = true;
+          void this.d.stop(c.runId).catch(() => {});
+          return;
+        }
+        this.waitTimer = setTimeout(() => this.scheduleWait(), Math.min(left, 2 ** 31 - 1));
+      },
+      () => {},
+    );
   }
 
   private setStatus(c: Current, status: TaskRun['status']): void {

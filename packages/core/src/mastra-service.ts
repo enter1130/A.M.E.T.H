@@ -463,7 +463,7 @@ export class MastraService {
     }
     const before = await this.messageIds(threadId, args.resourceId);
     // 確認：這次回答的工具都走同一個；任務執行時帶著預先允許的工具（09 §19 決定 ③）
-    const confirm = this.confirmations.for(threadId, args.allow ?? []);
+    const confirm = this.confirmations.for(threadId, args.allow ?? [], out);
     // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();

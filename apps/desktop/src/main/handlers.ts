@@ -74,7 +74,10 @@ export interface HandlerDeps {
   cfg: ConfigStore;
   log: Logger;
   /** 送出了一則提問：通知所有視窗（chat.onSent，03 §2） */
-  onChatSent: (sent: ChatSent) => void;
+  /** 送出了：通知所有視窗；記著這個回答屬於哪個個人檔案（接回暫停的回答時用，09 §21） */
+  onChatSent: (sent: ChatSent, profileId: string) => void;
+  /** 暫停中、等這個確認的回答：哪個回答、對話、個人檔案、Main 手上最後的流水號（09 §21） */
+  parkedRun: (toolCallId: string) => { runId: string; threadId: string; profileId: string; seq: number } | null;
   /** 進行中的回答（chat.live）：送出通知和到目前為止的事件 */
   liveRuns: () => LiveRunEvents[];
   /** 目前的對話改變時通知所有視窗（03 §7） */
@@ -233,14 +236,17 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         ...(x.kind === 'image' ? { url: attachmentUrl(threadId, x.file) } : {}),
       }));
       // 每個視窗都畫出這則提問（主視窗和懸浮球小面板，2026-11-30）
-      d.onChatSent({
-        runId: r.runId,
-        threadId: r.threadId,
-        text,
-        ...(shown.length ? { attachments: shown } : {}),
-        ...(req.skill ? { skill: req.skill } : {}),
-        ...(taskCard ? { taskCard } : {}),
-      });
+      d.onChatSent(
+        {
+          runId: r.runId,
+          threadId: r.threadId,
+          text,
+          ...(shown.length ? { attachments: shown } : {}),
+          ...(req.skill ? { skill: req.skill } : {}),
+          ...(taskCard ? { taskCard } : {}),
+        },
+        req.resourceId,
+      );
       // 任務卡也記一筆執行（設定頁「最近執行」），結束時由任務執行那邊更新狀態
       if (card) d.trackTaskCard(card, r.runId, r.threadId);
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
@@ -256,14 +262,33 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         ...(o.task ? { task: o.task } : {}),
       };
       const r = (await host.request('chat.send', req)) as ChatSendResult;
-      d.onChatSent({ runId: r.runId, threadId: r.threadId, text: o.text, ...(req.skill ? { skill: req.skill } : {}) });
+      d.onChatSent(
+        { runId: r.runId, threadId: r.threadId, text: o.text, ...(req.skill ? { skill: req.skill } : {}) },
+        o.profileId,
+      );
       return r;
     },
     'chat.stop': (args) => host.request('chat.stop', args),
+    // 回覆確認（09 §21）：接回暫停中的回答。設定用那個對話所屬個人檔案的（不是目前選的）；任務的那次帶任務的預先允許
     'chat.respondApproval': (args) => {
-      const a = args as { toolCallId?: string; decision?: string };
+      const a = args as { toolCallId?: string; decision?: string; content?: unknown };
       if (!['allow', 'allowAlways', 'deny'].includes(String(a?.decision))) throw new UserError('決定不正確');
-      return host.request('chat.respondApproval', { toolCallId: String(a?.toolCallId ?? ''), decision: a.decision });
+      const run = d.parkedRun(String(a?.toolCallId ?? ''));
+      if (!run) throw new UserError('這個確認已經結束了');
+      const task = d.tasks
+        .listAll()
+        .find((t) => t.runs?.some((x) => x.threadId === run.threadId && x.status === 'waiting'));
+      return host.request('chat.respondApproval', {
+        runId: run.runId,
+        toolCallId: a.toolCallId,
+        decision: a.decision,
+        ...(a.content !== undefined ? { content: a.content } : {}),
+        args: {
+          ...agentArgs(run.profileId, run.threadId, ''),
+          ...(task?.allow?.length ? { allow: task.allow } : {}),
+        },
+        seq: run.seq,
+      });
     },
 
     // ---- 授權資料夾（07 §7.5） ----

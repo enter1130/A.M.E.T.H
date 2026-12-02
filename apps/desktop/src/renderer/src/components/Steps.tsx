@@ -57,7 +57,7 @@ export function Steps(props: {
   steps: StepView[];
   /** 回答還在進行：預設展開；結束後自動收合 */
   live: boolean;
-  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny') => void;
+  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown) => void;
 }) {
   const waiting = props.steps.find((s) => s.state === 'wait');
   const running = props.steps.some((s) => s.state === 'run');
@@ -96,7 +96,7 @@ function Step({
   onRespond,
 }: {
   s: StepView;
-  onRespond?: (id: string, d: 'allow' | 'allowAlways' | 'deny') => void;
+  onRespond?: (id: string, d: 'allow' | 'allowAlways' | 'deny', content?: unknown) => void;
 }) {
   const [showRes, setShowRes] = useState(false);
   const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
@@ -136,11 +136,11 @@ function Step({
       )}
       {/* 存成 Skill（09 §17 步驟 6）：可以改的確認卡，按「儲存」先存好才回覆 */}
       {s.state === 'wait' && s.approval && onRespond && s.toolName === 'skill_create' && (
-        <SkillDraftCard args={s.approval.args ?? s.args} onDone={(d) => onRespond(s.toolCallId, d)} />
+        <SkillDraftCard args={s.approval.args ?? s.args} onDone={(d, content) => onRespond(s.toolCallId, d, content)} />
       )}
       {/* 建立任務（09 §19 步驟 4）：可以改的確認卡，按「建立」先存好才回覆 */}
       {s.state === 'wait' && s.approval && onRespond && s.toolName === 'createTask' && (
-        <TaskDraftCard args={s.approval.args ?? s.args} onDone={(d) => onRespond(s.toolCallId, d)} />
+        <TaskDraftCard args={s.approval.args ?? s.args} onDone={(d, content) => onRespond(s.toolCallId, d, content)} />
       )}
       {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
       {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}

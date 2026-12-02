@@ -60,6 +60,9 @@ export const AGENT_TO_MAIN_ALLOWED: readonly string[] = [
   'tasks.create',
   'tasks.list',
   'tasks.cancel',
+  // 可以改內容的卡片按了之後，工具用改好的內容存（09 §21 決定 ③）
+  'tasks.save',
+  'skills.save',
   // MCP 的 OAuth（09 §13）：保存登入資料（Main 加密）、用系統瀏覽器打開登入網址
   'mcp.saveAuth',
   'mcp.openAuthUrl',

@@ -180,7 +180,7 @@ function Answer(props: {
   onContinue: () => void;
   onRetry?: () => void;
   onSettings: () => void;
-  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny') => void;
+  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown) => void;
   /** 打 / 指定的 Skill：還沒呼叫 skill 工具前就顯示（10 §8） */
   skillIds?: string[];
   /** 任務卡執行的回答：最上面一行「執行任務：名稱 ›」（09 §19 決定 ⑤） */
@@ -665,7 +665,7 @@ export function useChatBox(
           {...(r.skill ? { skillIds: [r.skill.id] } : {})}
           {...(r.taskCard ? { taskCard: r.taskCard } : {})}
           live={!r.finished}
-          onRespond={(id, d) => void api.chat.respondApproval(id, d).catch(() => {})}
+          onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
           {...(r.finished === 'stepLimit' ? { note: { reason: 'stepLimit' } } : {})}

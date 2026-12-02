@@ -61,6 +61,8 @@ interface Pending {
 interface LiveRun {
   threadId: string;
   lastSeq: number;
+  /** 暫停等使用者確認中（09 §21）：Agent 結束時不收尾，新的 Agent 會接回 */
+  parked?: boolean;
 }
 
 export interface AgentHostEvents {
@@ -182,6 +184,8 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       const e = m.event;
       const run = this.runs.get(e.runId) ?? { threadId: e.threadId, lastSeq: 0 };
       run.lastSeq = Math.max(run.lastSeq, e.seq);
+      // 暫停等確認（09 §21）：狀態變成等待確認時記著，之後任何事件（使用者已回覆、結束）就不是了
+      run.parked = e.type === 'state' ? e.state === 'awaitingApproval' : e.type === 'approvalRequired' ? run.parked : false;
       if (e.type === 'finish') this.runs.delete(e.runId);
       else this.runs.set(e.runId, run);
       this.emit('event', e);
@@ -256,8 +260,10 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       this.pending.delete(id);
       p.reject(new IpcError('agentRestarted'));
     }
-    // 進行中和排隊中的回答：代替 Agent 送出 錯誤 → 狀態改變：失敗 → 結束
+    // 進行中和排隊中的回答：代替 Agent 送出 錯誤 → 狀態改變：失敗 → 結束。
+    // 暫停等確認的不收尾：狀態存在資料庫裡，新的 Agent 啟動時會找回來（09 §21 決定 ④）
     for (const [runId, run] of this.runs) {
+      if (run.parked) continue;
       const out = (body: ChatEventBody) =>
         this.emit('event', { runId, threadId: run.threadId, seq: ++run.lastSeq, ...body } as ChatEvent);
       out({
@@ -269,8 +275,9 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       out({ type: 'state', state: 'failed' });
       out({ type: 'finish', reason: 'error' });
     }
-    if (this.runs.size) this.o.log.warn('Agent 結束時有進行中的回答，已代替送出收尾事件', { count: this.runs.size });
-    this.runs.clear();
+    const ended = [...this.runs].filter(([, r]) => !r.parked);
+    if (ended.length) this.o.log.warn('Agent 結束時有進行中的回答，已代替送出收尾事件', { count: ended.length });
+    for (const [runId] of ended) this.runs.delete(runId);
 
     if (this.stopping) {
       this.o.log.info('Agent 已結束（App 結束）', { code });

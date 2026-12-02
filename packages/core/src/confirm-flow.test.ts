@@ -183,7 +183,7 @@ describe('對話紀錄合成一則（09 §21 決定 ⑤）', () => {
     const out = mergeSameRun(
       [
         { id: 'u1', role: 'user', text: '建資料夾', createdAt: '2026-12-02T00:00:00.000Z' },
-        a('m1', { parts: [tool], taskCard: { name: '週報', prompt: 'x' } }),
+        a('m1', { parts: [tool], taskCard: { id: 't1', name: '週報', prompt: 'x' } }),
         a('m2', { text: '好了' }),
         { id: 'u2', role: 'user', text: '謝謝', createdAt: '2026-12-02T00:01:00.000Z' },
         a('m3', { text: '不客氣' }),

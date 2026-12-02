@@ -57,6 +57,8 @@ export interface ChatSent {
   skill?: { id: string; name: string };
   /** 打 / 選的任務卡：回答一開始就顯示「執行任務：名稱」（09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo;
+  /** 提問的時間（ISO）：App 重開後補上暫停中的回答時才有（用存好的那則提問的時間，09 §21） */
+  at?: string;
 }
 
 /** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */
@@ -85,7 +87,8 @@ export interface AppApi {
     /** 進行中的回答：畫面載入（或重新載入）時拿來補上，之後再接著收新的事件（流水號重複的略過） */
     live(): Promise<LiveRunEvents[]>;
     /** 回覆「需要確認」（04 §5）：允許 / 一律允許（只在這個對話）/ 拒絕 */
-    respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny'): Promise<void>;
+    /** 回覆確認（09 §21：接回暫停中的回答）；content：可以改內容的卡片（新增 Skill、建立任務）改好的內容 */
+    respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown): Promise<void>;
   };
   /** 授權資料夾（07 §3.3、§7.5）：作用在目前的個人檔案 */
   folders: {

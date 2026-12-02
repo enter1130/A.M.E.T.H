@@ -1,8 +1,9 @@
 // 側欄（10 §6.1、§6.2）：個人檔案列、搜尋標題、對話清單（日期分組、回答中小轉圈、右鍵選單）、左下角設定
+// 選取模式（2026-12-02，UI-04）：右鍵「選取…」進入；點一列＝勾選或取消；全選只選搜尋篩出來的；「完成」或 Esc 離開；勾好的一起刪除
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThreadSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcGear, IcPencil, IcSearch, IcTasks, IcTrash } from './icons';
+import { IcGear, IcPencil, IcSearch, IcSelect, IcTasks, IcTrash } from './icons';
 import { colorOf, ProfileMenu } from './Profiles';
 
 const DAY = 864e5;
@@ -36,7 +37,10 @@ export function Sidebar({ s }: { s: AppState }) {
   const [q, setQ] = useState('');
   const [ctx, setCtx] = useState<{ t: ThreadSummary; x: number; y: number } | null>(null);
   const [ren, setRen] = useState<{ t: ThreadSummary; v: string } | null>(null);
-  const [del, setDel] = useState<ThreadSummary | null>(null);
+  /** 要刪除的（右鍵刪一個，或選取模式勾好的那些） */
+  const [del, setDel] = useState<ThreadSummary[] | null>(null);
+  /** 選取模式：勾選的對話 ID；null＝沒有在選取 */
+  const [sel, setSel] = useState<Set<string> | null>(null);
   const [pm, setPm] = useState(false);
   const renRef = useRef<HTMLInputElement>(null);
   const ctxRef = useRef<HTMLDivElement>(null);
@@ -60,6 +64,13 @@ export function Sidebar({ s }: { s: AppState }) {
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, []);
+  // 選取模式：Esc 離開（刪除的確認框開著時先關確認框）
+  useEffect(() => {
+    if (!sel) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !del && setSel(null);
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [!!sel, del]);
   useEffect(() => {
     if (ren && renRef.current) {
       renRef.current.focus();
@@ -83,6 +94,25 @@ export function Sidebar({ s }: { s: AppState }) {
   const query = q.trim();
   const shown = list.filter((t) => !query || t.title.toLowerCase().includes(query.toLowerCase()));
 
+  // 選取模式：可以選的（還在產生標題的新對話不行）；全選只算搜尋篩出來的
+  const selectable = shown.filter((t) => !t.pending);
+  const allPicked = !!sel && selectable.length > 0 && selectable.every((t) => sel.has(t.id));
+  const toggle = (id: string) =>
+    setSel((cur) => {
+      if (!cur) return cur;
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const deleteNow = async (list: ThreadSummary[]) => {
+    // 一個一個刪（跟右鍵刪除同一條 threads.delete：Main 檢查屬於目前的個人檔案、刪附件；回答中、等確認中的先停掉）
+    for (const t of list) await api.threads.delete(t.id).catch(() => {});
+    setDel(null);
+    setSel(null);
+    void s.loadThreads();
+  };
+
   let lastGroup = '';
   const saveRename = async () => {
     if (!ren || !ren.v.trim()) return;
@@ -92,7 +122,7 @@ export function Sidebar({ s }: { s: AppState }) {
   };
 
   return (
-    <aside className="side">
+    <aside className={'side' + (sel ? ' sel' : '')}>
       {/* 個人檔案列（UI-04）：點開切換、新增、管理 */}
       <div className="pull acct" onKeyDown={(e) => e.key === 'Escape' && setPm(false)}>
         <button
@@ -134,6 +164,23 @@ export function Sidebar({ s }: { s: AppState }) {
           ✕
         </button>
       </label>
+      {sel && (
+        <div className="selbar">
+          <b>已選 {sel.size} 個</b>
+          <button
+            onClick={() =>
+              setSel(
+                allPicked
+                  ? new Set([...sel].filter((id) => !selectable.some((t) => t.id === id)))
+                  : new Set([...sel, ...selectable.map((t) => t.id)]),
+              )
+            }
+          >
+            {allPicked ? '全不選' : '全選'}
+          </button>
+          <button onClick={() => setSel(null)}>完成</button>
+        </div>
+      )}
       <div className="tlist">
         {!shown.length && (
           <div className="tempty">
@@ -149,35 +196,49 @@ export function Sidebar({ s }: { s: AppState }) {
             <div key={t.id}>
               {head}
               <div
-                className={'th' + (t.id === s.current ? ' cur' : '') + (s.runningThreads.has(t.id) ? ' running' : '')}
-                onClick={() => s.openThread(t.id)}
+                className={
+                  'th' +
+                  (t.id === s.current ? ' cur' : '') +
+                  (s.runningThreads.has(t.id) ? ' running' : '') +
+                  (sel?.has(t.id) ? ' picked' : '')
+                }
+                {...(sel && !t.pending ? { role: 'checkbox', 'aria-checked': sel.has(t.id) } : {})}
+                onClick={() => (sel ? !t.pending && toggle(t.id) : s.openThread(t.id))}
                 onContextMenu={(e) => {
-                  if (t.pending) return;
+                  if (t.pending || sel) return;
                   e.preventDefault();
                   e.stopPropagation();
                   setCtx({ t, x: e.clientX, y: e.clientY });
                 }}
               >
-                <b>
-                  {/* 任務執行開的對話：前面一個時鐘（07 §5.9 ③、UI-06） */}
-                  {t.task && (
-                    <span className="tclock" title="任務自動執行">
-                      <IcTasks />
-                    </span>
-                  )}
-                  {pending ? (
-                    <span className="pend">{t.title || '新對話'}</span>
-                  ) : (
-                    <Highlight text={t.title} q={query} />
-                  )}
-                </b>
-                <small>{pending ? '正在產生標題…' : t.preview}</small>
+                {sel && <i className="tk" />}
+                <span className="tt">
+                  <b>
+                    {/* 任務執行開的對話：前面一個時鐘（07 §5.9 ③、UI-06） */}
+                    {t.task && (
+                      <span className="tclock" title="任務自動執行">
+                        <IcTasks />
+                      </span>
+                    )}
+                    {pending ? (
+                      <span className="pend">{t.title || '新對話'}</span>
+                    ) : (
+                      <Highlight text={t.title} q={query} />
+                    )}
+                  </b>
+                  <small>{pending ? '正在產生標題…' : t.preview}</small>
+                </span>
                 <i className="run" title="回答中" />
               </div>
             </div>
           );
         })}
       </div>
+      {sel && (
+        <button className="selfoot" disabled={!sel.size} onClick={() => setDel(list.filter((t) => sel.has(t.id)))}>
+          {sel.size ? `刪除 ${sel.size} 個對話…` : '刪除對話…'}
+        </button>
+      )}
       <button
         className={'foot' + (s.view.page === 'settings' ? ' on' : '')}
         onClick={() => s.setView(s.view.page === 'settings' ? { page: 'chat' } : { page: 'settings', cat: 'model' })}
@@ -214,9 +275,19 @@ export function Sidebar({ s }: { s: AppState }) {
               重新命名
             </div>
             <div
+              className="mi"
+              onClick={() => {
+                setSel(new Set([ctx.t.id]));
+                setCtx(null);
+              }}
+            >
+              <IcSelect />
+              選取…
+            </div>
+            <div
               className="mi danger"
               onClick={() => {
-                setDel(ctx.t);
+                setDel([ctx.t]);
                 setCtx(null);
               }}
             >
@@ -252,20 +323,13 @@ export function Sidebar({ s }: { s: AppState }) {
 
       <div className={'alert-bg' + (del ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setDel(null)}>
         <div className="alert" role="alertdialog">
-          <b>刪除「{del?.title}」？</b>
+          <b>{del && del.length > 1 ? `刪除 ${del.length} 個對話？` : `刪除「${del?.[0]?.title ?? ''}」？`}</b>
           <p>對話內容和附件都會刪除，無法復原。</p>
           <div className="row">
             <button autoFocus onClick={() => setDel(null)}>
               取消
             </button>
-            <button
-              className="del"
-              onClick={async () => {
-                if (del) await api.threads.delete(del.id);
-                setDel(null);
-                void s.loadThreads();
-              }}
-            >
+            <button className="del" onClick={() => del && void deleteNow(del)}>
               刪除
             </button>
           </div>

@@ -197,6 +197,105 @@
 .th.running b {
   padding-right: 18px;
 }
+/* 選取模式（2026-12-02，UI-04）：圓形勾選框；上面「已選 N 個 · 全選 · 完成」；下面紅字「刪除 N 個對話…」代替設定 */
+.th .tt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.side.sel .th {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+.side.sel .th.cur {
+  background: transparent;
+}
+.side.sel .th.picked {
+  background: var(--accent-soft);
+}
+.th .tk {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+  box-sizing: border-box;
+  position: relative;
+  transition:
+    background 0.15s var(--ease),
+    border-color 0.15s var(--ease);
+}
+.th.picked .tk {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.th.picked .tk::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.selbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 6px;
+  font-size: 12px;
+}
+.selbar b {
+  flex: 1;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.selbar button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 500 12.5px var(--sans);
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.selbar button:hover {
+  background: var(--fill);
+}
+.selfoot {
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
+  color: #c4231b;
+  font: 500 13px var(--sans);
+  padding: 8px 10px;
+  border-radius: var(--r-ctl);
+  text-align: left;
+  cursor: pointer;
+}
+[data-theme='dark'] .selfoot {
+  color: #ff8a82;
+}
+.selfoot:hover:not(:disabled) {
+  background: var(--fill);
+}
+.selfoot:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+.side.sel .foot {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .th .tk {
+    transition: none;
+  }
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);

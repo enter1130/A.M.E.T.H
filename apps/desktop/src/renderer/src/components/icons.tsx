@@ -113,6 +113,13 @@ export const IcCheck = () => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </S>
 );
+/** 選取（側欄的選取模式，UI-04）：圓圈加勾 */
+export const IcSelect = () => (
+  <S>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 12.5l2.7 2.7L16 9.5" />
+  </S>
+);
 export const IcKey = () => (
   <S>
     <path d="M15 7a4 4 0 1 1-3.9 4.9L4 19v-3h2v-2h2l1.1-1.1A4 4 0 0 1 15 7z" />

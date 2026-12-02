@@ -71,6 +71,13 @@ function Think({ text, live, sec }: { text: string; live: boolean; sec?: number 
 }
 
 /** 錯誤：一行小字，只有圖示是紅色；可以重試的是「重試」，不能的是「前往設定」；「詳細資訊」展開 */
+/** 回答完成的時間（UI-04，2026-12-02）：今天只寫時間，其他天加日期，例如 12/1（一）09:15 */
+function answerTime(at: string | number): string {
+  const d = new Date(at);
+  const full = fmtTaskTime(d);
+  return d.toDateString() === new Date().toDateString() ? full.slice(-5) : full;
+}
+
 function ErrorLine({
   e,
   onRetry,
@@ -104,6 +111,10 @@ function ErrorLine({
         <span className="th0" onClick={() => setOpen(!open)}>
           詳細資訊
           <IcChev />
+        </span>
+        {/* 回答結束的時間：這一行的最右邊 */}
+        <span className="atime" title="回答結束的時間">
+          {answerTime(e.at)}
         </span>
       </div>
       <pre>
@@ -188,8 +199,11 @@ function Answer(props: {
   skillIds?: string[];
   /** 任務卡執行的回答：最上面一行「執行任務：名稱 ›」（09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo | undefined;
+  /** 回答完成的時間（存好的紀錄才有；出錯時放在錯誤那一行） */
+  at?: string | undefined;
 }) {
   const n = props.timing;
+  const showAt = !props.live && !!props.at && !props.error;
   // 沒有工具的回答：只有思考和文字
   const parts: ViewPart[] = props.parts ?? [
     ...(props.reasoning
@@ -221,7 +235,7 @@ function Answer(props: {
     .filter((x): x is string => !!x);
   const lastText = parts.map((p) => p.kind).lastIndexOf('text');
   const tail =
-    n?.reason === 'stepLimit' || props.stopped || files.length || (!props.live && props.text) ? (
+    n?.reason === 'stepLimit' || props.stopped || files.length || (!props.live && props.text) || showAt ? (
       <>
         {files.length > 0 && (
           <div className="fchips">
@@ -240,9 +254,15 @@ function Answer(props: {
           </div>
         )}
         {props.stopped && <div className="endnote">已停止</div>}
-        {!props.live && props.text && (
+        {/* 最下面一行：「複製」和完成時間（最右邊）都是滑過回答才出現（UI-04，2026-12-02） */}
+        {!props.live && (props.text || showAt) && (
           <div className="mact">
-            <CopyButton text={props.text} />
+            {props.text && <CopyButton text={props.text} />}
+            {showAt && (
+              <span className="atime" title="回答完成的時間">
+                {answerTime(props.at!)}
+              </span>
+            )}
           </div>
         )}
       </>
@@ -629,6 +649,7 @@ export function useChatBox(
         {...(m.parts ? { parts: storedParts(m)! } : {})}
         {...(m.reasoning ? { reasoning: m.reasoning } : {})}
         timing={m.timing}
+        at={m.createdAt}
         stopped={!!m.stopped}
         {...(m.taskCard ? { taskCard: m.taskCard } : {})}
         {...(error ? { error } : {})}

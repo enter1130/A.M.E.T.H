@@ -458,16 +458,33 @@
   width: 13px;
   height: 13px;
 }
+/* 回答最下面一行（UI-04，2026-12-02）：「複製」和完成時間（最右邊）都是滑過回答才出現（一直顯示會跟下一則提問疊在一起，使用者回報） */
 .mact {
   display: flex;
+  align-items: center;
   gap: 2px;
   margin-top: 2px;
   opacity: 0;
   transition: opacity 0.15s var(--ease);
 }
 .a:hover .mact,
-.mact.keep {
+.mact:focus-within {
   opacity: 1;
+}
+/* 出錯的回答：時間在錯誤那一行最右邊，一樣滑過才出現 */
+.errl .atime {
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+.errl:hover .atime {
+  opacity: 1;
+}
+.atime {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 /* 思考和錯誤那一行跟回答一樣寬（2026-11-26，原本 560px） */
 .think {

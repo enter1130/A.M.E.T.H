@@ -122,8 +122,12 @@
 .cbtn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--ink-3);font:12px var(--sans);cursor:pointer}
 .cbtn:hover{background:var(--fill);color:var(--ink)}
 .cbtn svg{width:13px;height:13px}
-.mact{display:flex;gap:2px;margin-top:2px;opacity:0;transition:opacity .15s var(--ease)}
+/* 回答的完成時間（2026-12-02 第四版）：跟「複製」同一行、放最右邊，兩個都是滑過回答才出現（今天只寫時間，其他天加日期） */
+.mact{display:flex;align-items:center;gap:2px;margin-top:2px;opacity:0;transition:opacity .15s var(--ease)}
 .a:hover .mact,.mact.keep{opacity:1}
+.errl .atime{opacity:0;transition:opacity .15s var(--ease)}
+.errl:hover .atime{opacity:1}
+.atime{margin-left:auto;font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
 .think{align-self:stretch;font-size:12px;color:var(--ink-3)}
 .think .th0{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;transition:color .15s var(--ease)}
 .think .th0:hover{color:var(--ink)}
@@ -533,19 +537,19 @@ const IC={chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="curren
 const Q='<div class="u">幫我算這個月報價單的總金額，順便列出前 3 名客戶</div>'+
  '<div class="think"><div class="th0"><span>讀了 2 個附件</span>'+IC.chev+'</div><div class="tb"><div class="attl"><button class="chip fchip" title="報價單_11月.pdf">'+IC.file+'報價單_11月.pdf</button><span class="thumb" title="截圖.png"></span></div></div></div>';
 const STEPS='<div class="think"><div class="th0"><span>執行了 3 個步驟 · 2.1 秒</span>'+IC.chev+'</div></div>';
-const COPY='<div class="mact"><button class="cbtn">'+IC.copy+'複製</button></div>';
+const COPYAT=t=>'<div class="mact"><button class="cbtn">'+IC.copy+'複製</button><span class="atime" title="回答完成的時間">'+t+'</span></div>';
 const ANS='<div class="a"><p>11 月共有 <b>6 份報價單</b>，總金額是 <b>NT$ 128,400</b>。</p><h4>前 3 名客戶</h4>'+
  '<table><tr><th>客戶</th><th>報價單</th><th>金額</th></tr><tr><td>○○科技</td><td>2 份</td><td class="n">NT$ 52,000</td></tr><tr><td>△△貿易</td><td>1 份</td><td class="n">NT$ 31,500</td></tr><tr><td>□□工業</td><td>2 份</td><td class="n">NT$ 24,900</td></tr></table>'+
  '<p>已經存成 CSV：</p><button class="chip fchip" title="文件／報價／11月前3名.csv">'+IC.file+'11月前3名.csv</button>'+
- '<p>如果要在 Excel 裡自己算某個客戶的合計，可以用這個公式：</p><div class="code"><div class="ch">Excel 公式<span class="sp"></span><button class="cbtn">'+IC.copy+'複製</button></div><pre>=SUMIF(A:A, "○○科技", C:C)</pre></div>'+COPY+'</div>';
+ '<p>如果要在 Excel 裡自己算某個客戶的合計，可以用這個公式：</p><div class="code"><div class="ch">Excel 公式<span class="sp"></span><button class="cbtn">'+IC.copy+'複製</button></div><pre>=SUMIF(A:A, "○○科技", C:C)</pre></div>'+COPYAT('14:32')+'</div>';
 const SPK='<svg class="spk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>';
 const THINK_DONE='<div class="think"><div class="th0"><span>已思考 8 秒</span>'+IC.chev+'</div><div class="tb">使用者要 11 月的報價單總金額和前 3 名客戶。附件是 PDF，先讀出每一份的客戶和金額，再加總、依客戶分組排序……</div></div>';
 const SC={
  full:Q+THINK_DONE+STEPS+ANS,
  think:Q+'<div class="think live open"><div class="th0"><span>思考中…</span></div><div class="tb">使用者要 11 月的報價單總金額和前 3 名客戶。附件是 PDF，先讀出每一份的客戶和金額……</div></div>',
- limit:'<div class="u">把下載資料夾裡所有檔案依類型分類，再各自改名</div>'+'<div class="think"><div class="th0"><span>執行了 20 個步驟 · 18.2 秒</span>'+IC.chev+'</div></div><div class="a"><p>已經分類完 86 個檔案中的 52 個。</p><div class="endnote">已達步數上限（20 步）<span class="dot">·</span><button class="lnk2">繼續</button></div>'+COPY+'</div>',
- stop:'<div class="u">寫一份這個月的週報草稿</div><div class="a"><p><b>11 月第 4 週週報</b></p><ul><li>報價系統上線，處理 6 份報價單</li><li>拜訪○○科技，確認明年合約</li></ul><div class="endnote">已停止</div>'+COPY+'</div>',
- err:'<div class="u">明天台北天氣如何？</div><div class="errl"><div class="r"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>請求太頻繁或額度不足，請稍後再試。<span class="dot">·</span><button class="lnk2">重試</button><span class="dot">·</span><span class="th0">詳細資訊'+IC.chev+'</span></div><pre>分類：額度或頻率限制（429）\n提供者：Anthropic · claude-sonnet-4-5\n時間：11/25（二）14:32\n訊息：rate_limit_error: Number of request tokens has exceeded your per-minute rate limit（API Key 已遮蔽：sk-ant-…a1F）</pre></div>'
+ limit:'<div class="u">把下載資料夾裡所有檔案依類型分類，再各自改名</div>'+'<div class="think"><div class="th0"><span>執行了 20 個步驟 · 18.2 秒</span>'+IC.chev+'</div></div><div class="a"><p>已經分類完 86 個檔案中的 52 個。</p><div class="endnote">已達步數上限（20 步）<span class="dot">·</span><button class="lnk2">繼續</button></div>'+COPYAT('12/01（一）09:15')+'</div>',
+ stop:'<div class="u">寫一份這個月的週報草稿</div><div class="a"><p><b>11 月第 4 週週報</b></p><ul><li>報價系統上線，處理 6 份報價單</li><li>拜訪○○科技，確認明年合約</li></ul><div class="endnote">已停止</div>'+COPYAT('14:05')+'</div>',
+ err:'<div class="u">明天台北天氣如何？</div><div class="errl"><div class="r"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>請求太頻繁或額度不足，請稍後再試。<span class="dot">·</span><button class="lnk2">重試</button><span class="dot">·</span><span class="th0">詳細資訊'+IC.chev+'</span><span class="atime" title="回答結束的時間">14:32</span></div><pre>分類：額度或頻率限制（429）\n提供者：Anthropic · claude-sonnet-4-5\n時間：11/25（二）14:32\n訊息：rate_limit_error: Number of request tokens has exceeded your per-minute rate limit（API Key 已遮蔽：sk-ant-…a1F）</pre></div>'
 };
 /* 捲動：在最下面才自動捲；往上捲就停，右下角出現「↓」 */
 const MS=document.querySelector('.msgs');

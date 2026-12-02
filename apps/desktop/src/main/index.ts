@@ -664,9 +664,6 @@ app.whenReady().then(async () => {
         try {
           const st = detect();
           const hide = onBallScreen(st, ball.center);
-          // 暫時的紀錄（2026-12-01 查「按了快捷鍵之後小面板出不來」）：藏起來 / 叫回來的那一刻，最前面是哪一類視窗（只有類別名稱）
-          const prev = (fsLast as { hide?: boolean } | null)?.hide ?? false;
-          if (hide !== prev) log.info('懸浮球全螢幕偵測', { hide, cls: st.cls ?? '' });
           fsLast = { ...st, hide, center: ball.center };
           ball.setFsHidden(hide);
         } catch (e) {

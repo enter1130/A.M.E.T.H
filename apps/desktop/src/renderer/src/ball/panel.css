@@ -1,24 +1,8 @@
-/* 懸浮球小面板（10 §7、UI-05；09 §10 6b）：數值照 docs/mockups/UI-05-懸浮球小面板.html
-   視窗最大 900×900、一定放在螢幕裡，球的中心是 (--bx, --by)（ball.css）；面板從球的位置算，不從視窗邊算（視窗被改小時才不會跟球分開，2026-11-30）；展開、收起只在視窗裡顯示或藏起面板，視窗不改大小（改大小會閃） */
-/* 球一直是 60px，展開時也不縮（2026-11-27 使用者決定） */
+/* 懸浮球小面板（10 §7、UI-05；09 §10 6b、§18、§20）：數值照 docs/mockups/UI-05-懸浮球小面板.html
+   小面板自己一個透明視窗，面板放在視窗裡的位置在 panel-window.css；Main 把視窗放好位置（面板的右緣在球心、輸入膠囊的中心對齊球心）
+   球是另一個視窗（ball.css），一直是 60px，展開時也不縮（2026-11-27 使用者決定） */
 
-/* ---------- 版面：膠囊貼著球，面板在膠囊上方（球在上半部時相反）；UI-05 .stack ---------- */
-/* 面板右緣在球的中心；輸入膠囊（44px，離面板底 8px）的中心對齊球的中心：面板底邊 = 球心 + 22 + 8（2026-11-27 使用者回報沒置中；UI-05 是照 48px 的球排的） */
-.stack {
-  position: absolute;
-  right: calc(100% - var(--bx, 450px));
-  bottom: calc(100% - var(--by, 450px) - 30px);
-  width: 360px;
-}
-.fb.up .stack {
-  bottom: auto;
-  top: calc(var(--by, 450px) - 30px);
-}
 /* 球在螢幕左半邊：面板往右展開，左右鏡像（UI-05「左半邊」，2026-11-27）；膠囊的左端貼著球，附件球和文字往右讓出球的位置 */
-.fb.lt .stack {
-  right: auto;
-  left: var(--bx, 450px);
-}
 .fb.lt .composer {
   padding: 5px 5px 5px 34px;
   transform-origin: left center;
@@ -32,48 +16,6 @@
 .fb.lt .attpop {
   left: auto;
   right: 8px;
-}
-
-/* ---------- 輸入中：還沒送出時紙飛機一直繞圈（animations.html 0–70% 那段：一圈 = 4.8 秒 × 35% = 1.68 秒）；按 Enter 才播射出 ---------- */
-.bot.typ.loop .o3 {
-  animation: plZl 1.68s steps(1) infinite;
-}
-.bot.typ.loop .o3r {
-  animation: plSpinL 1.68s linear infinite;
-}
-.bot.typ.loop .p3 {
-  animation: none;
-}
-.bot.typ.loop .face {
-  animation: none;
-  transform: translate(-6px, 0) scale(0.9, 1);
-}
-.bot.typ.loop .body {
-  animation: none;
-}
-@keyframes plSpinL {
-  from {
-    transform: rotateY(-90deg);
-  }
-  to {
-    transform: rotateY(270deg);
-  }
-}
-@keyframes plZl {
-  0% {
-    z-index: 1;
-  }
-  50% {
-    z-index: -1;
-  }
-}
-/* 送出：直接跳到 animations.html 輸入中動畫的「射出」那一段（72%），數值不改 */
-.shoot .bot .o3,
-.shoot .bot .o3r,
-.shoot .bot .p3,
-.shoot .bot .face,
-.shoot .bot .body {
-  animation-delay: -3.46s;
 }
 
 /* ---------- 點球展開 / 收起：animations.html「彈性伸展」（dk-b）的數值 ---------- */
@@ -120,21 +62,6 @@
 }
 .fb:not(.on) .stack {
   pointer-events: none;
-}
-.sq .stagebox .bot {
-  animation: sq 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
-  transform-origin: 50% 100%;
-}
-@keyframes sq {
-  0% {
-    transform: scale(1);
-  }
-  30% {
-    transform: scale(1.12, 0.86);
-  }
-  100% {
-    transform: scale(1);
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fb .composer,

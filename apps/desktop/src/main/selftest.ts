@@ -25,12 +25,13 @@ import type { Ball } from './ball.js';
 import { createRequire } from 'node:module';
 
 /**
- * 視窗真的畫在螢幕上嗎：把球的身體塗成洋紅色，用 Electron 的螢幕擷取（GDI 抓不到透明視窗）數視窗範圍裡的洋紅色像素
- * （2026-12-01：球藏起再顯示後視窗在、收得到滑鼠，畫面卻是空的；只看「視窗開著」量不到）
+ * 視窗真的畫在螢幕上嗎：把 sel 的元素塗成洋紅色，用 Electron 的螢幕擷取（GDI 抓不到透明視窗）數視窗範圍裡的洋紅色像素
+ * （2026-12-01：球藏起再顯示後視窗在、收得到滑鼠，畫面卻是空的；只看「視窗開著」量不到；09 §20 決定 ⑥）
  */
-async function ballPaintedPixels(win: BrowserWindow): Promise<number> {
+async function paintedPixels(win: BrowserWindow, sel: string): Promise<number> {
+  const q = JSON.stringify(sel);
   await win.webContents.executeJavaScript(
-    "document.querySelectorAll('.body').forEach((e) => e.style.setProperty('background', '#ff00ff', 'important'))",
+    `document.querySelectorAll(${q}).forEach((e) => e.style.setProperty('background', '#ff00ff', 'important'))`,
   );
   await new Promise((r) => setTimeout(r, 300));
   const b = win.getBounds();
@@ -42,7 +43,7 @@ async function ballPaintedPixels(win: BrowserWindow): Promise<number> {
   });
   const src = sources.find((x) => x.display_id === String(d.id)) ?? sources[0];
   await win.webContents.executeJavaScript(
-    "document.querySelectorAll('.body').forEach((e) => e.style.removeProperty('background'))",
+    `document.querySelectorAll(${q}).forEach((e) => e.style.removeProperty('background'))`,
   );
   if (!src) return -1;
   const img = src.thumbnail;
@@ -1808,7 +1809,7 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       ctx.ball.setHidden(false);
       await shown();
       await wait(300);
-      painted.push(await ballPaintedPixels(ctx.ball.win!));
+      painted.push(await paintedPixels(ctx.ball.win!, '.body'));
     }
     const bwin = ctx.ball.win!;
     const pwin = ctx.ball.panelWin!;
@@ -1822,6 +1823,113 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
         pwin.webContents.getBackgroundThrottling(),
       { 洋紅像素: painted, 子視窗顯示: child, 狀態: ctx.ball.state() },
     );
+  }
+
+  // 6b：09 §20 的情境（小面板開關、頁面重新載入、拖動、螢幕變更），小面板有沒有真的畫在螢幕上用螢幕擷取量（決定 ⑥）
+  if (process.platform === 'win32') {
+    const until = async (ok: () => boolean, ms = 8_000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms && !ok()) await wait(100);
+      return ok();
+    };
+    const ballJs = (code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<unknown>;
+    const clickBall = () => ballJs(`${API}.ball.click()`);
+    const phase = () => ctx.ball.state().panelPhase;
+    const pw = () => ctx.ball.panelWin!;
+    /** 展開好了（伸縮動畫約 0.75 秒）再量小面板畫在螢幕上的像素 */
+    const openAndMeasure = async () => {
+      const ok = await until(() => phase() === 'open');
+      await wait(900);
+      return ok ? await paintedPixels(pw(), '.pnl') : -1;
+    };
+    const closeIt = async () => {
+      if (phase() !== 'closed') await clickBall();
+      return (await until(() => phase() === 'closed')) && !pw().isVisible();
+    };
+
+    // 6b-1. 開關 5 次：每次展開都真的畫在螢幕上、收起後視窗藏起來（12/01 兩次「開著卻透明」）
+    const px: number[] = [];
+    let hid = true;
+    for (let i = 0; i < 5; i++) {
+      await clickBall();
+      px.push(await openAndMeasure());
+      hid = (await closeIt()) && hid;
+    }
+    check('6b-1. 小面板開關 5 次：每次展開都真的畫在螢幕上，收起後視窗藏起來', px.every((n) => n > 5_000) && hid, {
+      洋紅像素: px,
+      收起: hid,
+    });
+
+    // 6b-2. 小面板的頁面重新載入中點球（#1）：載入好才送展開，回報了才算開著，畫在螢幕上
+    pw().webContents.reload();
+    await clickBall();
+    const during = phase();
+    const px2 = await openAndMeasure();
+    const closed2 = await closeIt();
+    check('6b-2. 小面板頁面重新載入中點球：載入好才展開、畫在螢幕上', during === 'opening' && px2 > 5_000 && closed2, {
+      點的時候: during,
+      洋紅像素: px2,
+    });
+
+    // 6b-3. 球的頁面重新載入後點（#3）：狀態從 Main 拿，點得開
+    ctx.ball.win!.webContents.reload();
+    await until(() => !ctx.ball.win!.webContents.isLoading());
+    await wait(500);
+    await clickBall();
+    const px3 = await openAndMeasure();
+    const closed3 = await closeIt();
+    check('6b-3. 球的頁面重新載入後點：小面板展開、畫在螢幕上', px3 > 5_000 && closed3, { 洋紅像素: px3 });
+
+    // 6b-4. 小面板開著時拖球（#4）：先收起再拖；放開後球停在原位（游標沒動）
+    const home = ctx.ball.state().home;
+    await clickBall();
+    await until(() => phase() === 'open');
+    await ballJs(`${API}.ball.press(true).then(() => ${API}.ball.dragStart())`);
+    const phase4 = phase();
+    await wait(200);
+    await ballJs(`${API}.ball.dragEnd().then(() => ${API}.ball.press(false))`);
+    await wait(500);
+    const st4 = ctx.ball.state();
+    check(
+      '6b-4. 小面板開著時拖球：先收起小面板；放開後球停著，沒有被偷看或滑動搶著搬',
+      phase4 === 'closed' && !pw().isVisible() && Math.hypot(st4.at.x - home.x, st4.at.y - home.y) < 2,
+      { 拖的時候: phase4, 原位: home, 放開後: st4.at },
+    );
+
+    // 6b-5. 主視窗開著時（偷看中）按住球沒移動就放開：不算拖動（畫面要移動超過 4px 才開始拖），球留在偷看的位置；主視窗關掉後回原位
+    ctx.ball.setMainOpen(true);
+    await until(() => !!ctx.ball.state().peeking);
+    await wait(600);
+    const peekAt = ctx.ball.state().at;
+    await ballJs(`${API}.ball.press(true)`);
+    await wait(300);
+    await ballJs(`${API}.ball.press(false)`);
+    await wait(600);
+    const st5 = ctx.ball.state();
+    ctx.ball.setMainOpen(false);
+    await wait(700);
+    const back5 = ctx.ball.state();
+    check(
+      '6b-5. 偷看中按住球沒移動就放開：還在偷看的位置；主視窗關掉後回原位',
+      !!st5.peeking &&
+        Math.hypot(st5.at.x - peekAt.x, st5.at.y - peekAt.y) < 2 &&
+        !back5.peeking &&
+        Math.hypot(back5.at.x - back5.home.x, back5.at.y - back5.home.y) < 2,
+      { 偷看: peekAt, 放開後: st5.at, 回原位: back5.at },
+    );
+
+    // 6b-6. 小面板開著時螢幕設定變了（#8）：小面板不收起、搬到該在的位置，照樣畫在螢幕上
+    await clickBall();
+    await until(() => phase() === 'open');
+    ctx.ball.refreshDisplays();
+    await wait(300);
+    const phase6 = phase();
+    const px6 = await openAndMeasure();
+    const closed6 = await closeIt();
+    check('6b-6. 小面板開著時螢幕設定變了：小面板不收起、照樣畫在螢幕上', phase6 === 'open' && px6 > 5_000 && closed6, {
+      之後: phase6,
+      洋紅像素: px6,
+    });
   }
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）

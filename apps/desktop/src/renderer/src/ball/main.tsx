@@ -5,8 +5,6 @@ import { BallApp } from './BallApp';
 import '../styles/apple.css';
 import './anim.css';
 import './ball.css';
-// 打字中（紙飛機繞圈）、射出、展開 / 收起時壓一下
-import './panel.css';
 
 // 淺色 / 深色（球本身固定白色，10 §5.6）
 const dark = window.matchMedia('(prefers-color-scheme: dark)');

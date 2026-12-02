@@ -8,8 +8,18 @@
 <style>
 /* 只在這份 mockup 用的：系統視窗按鈕、側欄收合、區塊標示 */
 .desk.narrow .win{width:640px;margin:0 auto}
-.win.collapsed .side{display:none}
+/* 側欄顯示／隱藏的動畫（2026-12-02 第一版收尾）：整個側欄往左滑出去、對話區跟著變寬，0.2 秒減速；側欄內容不變形 */
+.body{overflow:hidden}
+.side{transition:margin-left .2s var(--ease)}
+.win.collapsed .side{margin-left:-231px;visibility:hidden;transition:margin-left .2s var(--ease),visibility 0s .2s}
+.chat{transition:border-radius .2s var(--ease)}
 .win.collapsed .chat{border-radius:0 0 var(--r-win) var(--r-win)}
+@media (prefers-reduced-motion:reduce){.side,.win.collapsed .side,.chat{transition:none}}
+/* 訊息欄最寬 760px、置中（2026-12-02 第一版收尾 B）：訊息區和輸入區對齊同一欄；視窗夠寬時收起、打開側欄只是平移，不會重新換行。
+   側欄動畫中（A）：欄寬先固定成「動畫前後比較窄的那個」，打開時一開始換一次行、收起時滑完再換一次，不會每一格都重排 */
+.chat{--col:760px}
+.msgs{padding-left:max(20px,calc((100% - var(--col)) / 2));padding-right:max(20px,calc((100% - var(--col)) / 2))}
+.composer{margin-left:max(20px,calc((100% - var(--col)) / 2));margin-right:max(20px,calc((100% - var(--col)) / 2))}
 /* 系統原生標題列（mockup 模擬；正式版由 Windows / macOS 自己畫） */
 .ostitle{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:#F3F3F3;color:#1F1F1F;font:12px "Segoe UI",var(--sans);border-radius:var(--r-win) var(--r-win) 0 0;border-bottom:.5px solid var(--line)}
 [data-theme="dark"] .ostitle{background:#202020;color:#FFFFFF}
@@ -292,7 +302,7 @@
           </div>
           <div class="msgs" data-zone="④ 訊息區">
             <div class="u">幫我算這個月報價單的總金額</div>
-            <div class="a"><p>好的，我先看看「文件／報價」資料夾，找到 6 份報價單。</p><p>總金額是 <b>NT$ 128,400</b>。</p></div>
+            <div class="a"><p>好的，我先看看「文件／報價」資料夾，找到 6 份報價單。</p><p>總金額是 <b>NT$ 128,400</b>。</p><p>其中金額最高的是 11 月 18 日給東區分公司的報價單（NT$ 42,600），最低的是 11 月 3 日的耗材補貨（NT$ 6,850）。有 2 份報價單的稅額欄位是空的，我先照 5% 補算進去了；如果那兩份是免稅的，總金額會少 NT$ 3,120，要我幫你另外列一份明細表嗎？</p></div>
           </div>
           <button class="tobot" id="toBot" aria-label="捲到最新訊息" title="捲到最新訊息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
           <div class="attpop" id="attPop" role="menu"><div id="attList"></div><div class="msep"></div><div class="mi" id="attAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>上傳附件</div></div>
@@ -388,7 +398,7 @@ let SP='none';
 const ALERT='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>';
 /* 打招呼：有稱呼時「午安，王經理」＋「有什麼可以幫你？」；沒有稱呼時只有「有什麼可以幫你？」 */
 let NICK='王經理';
-const greet=()=>{const h=new Date().getHours();return h>=5&&h<11?'早安':h>=11&&h<18?'午安':'晚安'};
+const greet=()=>{const h=new Date().getHours();return h>=5&&h<12?'早安':h>=12&&h<18?'午安':'晚安'};
 /* 角色：照 animations.html 定案的懸浮球（待機、眨眼），數值不改 */
 const BOT='<div class="hbot" aria-hidden="true"><div class="shadow"></div><div class="body"><div class="hl"></div><div class="eyes"><i></i><i></i></div><div class="hp"><i></i><i></i></div></div></div>';
 /* 可以幫你做什麼：只列目前個人檔案真的能用的（有授權資料夾才提檔案） */
@@ -547,7 +557,18 @@ seg('scSeg',showSc);
 document.querySelector('.msgs').addEventListener('click',e=>{const h=e.target.closest('.think:not(.live) .th0');if(h)h.parentElement.classList.toggle('open');const d=e.target.closest('.errl .th0');if(d)d.closest('.errl').classList.toggle('open');const s=e.target.closest('.steps .sh');if(s&&!s.classList.contains('top'))s.parentElement.classList.toggle('open');
   const c=e.target.closest('.cbtn');if(c){const o=c.innerHTML;c.innerHTML=IC.copy+'已複製';c.closest('.mact')&&c.closest('.mact').classList.add('keep');setTimeout(()=>{c.innerHTML=o;c.closest('.mact')&&c.closest('.mact').classList.remove('keep')},1200)}});
 showSc('full');
-$('sideBtn').onclick=()=>$('win').classList.toggle('collapsed');
+/* 側欄開關：動畫中先把訊息欄寬度固定成比較窄的那個（A），滑完放開 */
+const SIDE_W=231,SIDE_MS=200;let freezeT=0;
+const toggleSide=()=>{
+  const win=$('win'),chat=document.querySelector('.chat'),w=chat.clientWidth;
+  const next=win.classList.contains('collapsed')?w-SIDE_W:w+SIDE_W;
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    chat.style.setProperty('--col',Math.min(760,Math.min(w,next)-40)+'px');
+    clearTimeout(freezeT);freezeT=setTimeout(()=>chat.style.removeProperty('--col'),SIDE_MS+20);
+  }
+  win.classList.toggle('collapsed');
+};
+$('sideBtn').onclick=toggleSide;
 if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)$('themeSeg').querySelector('button[data-v="dark"]').click();
 </script>
 </body>

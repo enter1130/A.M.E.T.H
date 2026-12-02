@@ -5,6 +5,7 @@ import {
   ATTACHMENT_MAX_COUNT,
   attachmentKind,
   fmtTaskTime,
+  type AnswerTiming,
   type AttachmentInfo,
   type TaskCardInfo,
   type ThreadMessage,
@@ -34,7 +35,8 @@ const fmtTime = (t: number) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${p(d.getHours())}:${p(d.getMinutes())}`;
 };
-const greet = (h = new Date().getHours()) => (h >= 5 && h < 11 ? '早安' : h >= 11 && h < 18 ? '午安' : '晚安');
+// 早安 5:00～11:59、午安 12:00～17:59、其他晚安（2026-12-02 使用者：11 點多說午安太早）
+const greet = (h = new Date().getHours()) => (h >= 5 && h < 12 ? '早安' : h >= 12 && h < 18 ? '午安' : '晚安');
 
 /**
  * 串流中：最後一行還沒寫完、而且只有 Markdown 符號時（例如清單「*   **雞排**」剛送到「*   **」），先不顯示這一行。
@@ -172,7 +174,8 @@ function Answer(props: {
   parts?: ViewPart[];
   reasoning?: string;
   thinkLive?: boolean;
-  note?: AnswerNote;
+  /** 思考秒數、步數上限（存好的紀錄；進行中的回答只有步數上限） */
+  timing?: AnswerTiming | undefined;
   stopped?: boolean;
   error?: NonNullable<AnswerNote['error']>;
   live?: boolean;
@@ -186,7 +189,7 @@ function Answer(props: {
   /** 任務卡執行的回答：最上面一行「執行任務：名稱 ›」（09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo | undefined;
 }) {
-  const n = props.note;
+  const n = props.timing;
   // 沒有工具的回答：只有思考和文字
   const parts: ViewPart[] = props.parts ?? [
     ...(props.reasoning
@@ -272,15 +275,15 @@ function Answer(props: {
   );
 }
 
-/** 存好的紀錄 → 照順序的內容（工具步驟的秒數、確認的決定在這個 App 開著時記在 note 裡） */
-function storedParts(m: ThreadMessage, note?: AnswerNote): ViewPart[] | undefined {
+/** 存好的紀錄 → 照順序的內容（工具步驟的秒數、確認的決定記在紀錄的 timing 裡） */
+function storedParts(m: ThreadMessage): ViewPart[] | undefined {
   if (!m.parts) return undefined;
   const out: ViewPart[] = [];
   for (const p of m.parts) {
     if (p.type === 'text') out.push({ kind: 'text', text: p.text });
     else if (p.type === 'reasoning') out.push({ kind: 'reasoning', text: p.text, live: false });
     else {
-      const extra = note?.steps?.[p.toolCallId];
+      const extra = m.timing?.steps?.[p.toolCallId];
       const res = p.result as { stopped?: boolean } | undefined;
       const step: StepView = {
         toolCallId: p.toolCallId,
@@ -623,9 +626,9 @@ export function useChatBox(
       <Answer
         key={m.id}
         text={m.text}
-        {...(m.parts ? { parts: storedParts(m, note)! } : {})}
+        {...(m.parts ? { parts: storedParts(m)! } : {})}
         {...(m.reasoning ? { reasoning: m.reasoning } : {})}
-        {...(note ? { note } : {})}
+        timing={m.timing}
         stopped={!!m.stopped}
         {...(m.taskCard ? { taskCard: m.taskCard } : {})}
         {...(error ? { error } : {})}
@@ -668,7 +671,7 @@ export function useChatBox(
           onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
-          {...(r.finished === 'stepLimit' ? { note: { reason: 'stepLimit' } } : {})}
+          {...(r.finished === 'stepLimit' ? { timing: { reason: 'stepLimit' as const } } : {})}
           maxSteps={s.settings?.maxSteps ?? 20}
           onContinue={() => void doSend('繼續')}
           onSettings={goProviders}
@@ -910,8 +913,27 @@ export function useChatBox(
   };
 }
 
-export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => void }) {
+/** 側欄寬度（含分隔線，跟 main-window.css 收起時的 margin-left 一樣）、動畫時間、訊息欄最寬（跟 CSS 的 --col 一樣） */
+const SIDE_W = 231;
+const SIDE_MS = 200;
+const COL_MAX = 760;
+
+export function Chat({ s, sideOpen, onToggleSide }: { s: AppState; sideOpen: boolean; onToggleSide: () => void }) {
   const b = useChatBox(s);
+  // 側欄動畫中（UI-04，2026-12-02）：訊息欄寬度先固定成「動畫前後比較窄的那個」，滑完放開——打開時一開始換一次行、收起時滑完再換一次，不會每一格都重排
+  const chatRef = useRef<HTMLElement>(null);
+  const freezeT = useRef(0);
+  const toggleSide = () => {
+    const el = chatRef.current;
+    if (el && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const w = el.clientWidth;
+      const next = sideOpen ? w + SIDE_W : w - SIDE_W;
+      el.style.setProperty('--col', `${Math.min(COL_MAX, Math.min(w, next) - 40)}px`);
+      clearTimeout(freezeT.current);
+      freezeT.current = window.setTimeout(() => el.style.removeProperty('--col'), SIDE_MS + 20);
+    }
+    onToggleSide();
+  };
   // 檔案正拖在對話區上面：虛線框從迴紋針展開到整個對話區（10 §6.4）
   const [dragging, setDragging] = useState(false);
   const [origin, setOrigin] = useState({ x: 24, y: 0 });
@@ -927,6 +949,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
 
   return (
     <section
+      ref={chatRef}
       className="chat"
       // 拖檔案到對話區：虛線框從迴紋針展開到整個對話區，放開後縮回迴紋針、收進附件球（10 §6.4）
       onDragEnter={(e) => {
@@ -956,7 +979,7 @@ export function Chat({ s, onToggleSide }: { s: AppState; onToggleSide: () => voi
       }}
     >
       <div className="chead">
-        <button className="ibtn" aria-label="顯示或隱藏側欄" title="顯示或隱藏側欄" onClick={onToggleSide}>
+        <button className="ibtn" aria-label="顯示或隱藏側欄" title="顯示或隱藏側欄" onClick={toggleSide}>
           <IcSidebar />
         </button>
         <b>{s.threadTitle(s.current)}</b>

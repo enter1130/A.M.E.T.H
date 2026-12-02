@@ -24,6 +24,7 @@ import {
   isCustomKind,
   OLLAMA_DEFAULT_URL,
   type AgentChatSendArgs,
+  type AnswerTiming,
   type AttachmentInfo,
   type ChatEventBody,
   type Capability,
@@ -48,6 +49,7 @@ import { shapeToolResults } from './tool-output.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
 import { Translator, type RunOutcome } from './translate.js';
+import { RunTiming, type TimingState } from './run-timing.js';
 
 /** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
 export const MEMORY_MAX_CHARS = 20_000;
@@ -402,6 +404,8 @@ export class MastraService {
   private readonly assistant: Agent;
   /** 正在跑的這一段：模型（含金鑰，只在記憶體）、Skill */
   private readonly live = new Map<string, { model: unknown; skills: string[] }>();
+  /** 回答的時間和結果（回答 ID → 記到一半的；暫停中也留著，回答結束時寫進回答的 metadata） */
+  private readonly timings = new Map<string, RunTiming>();
   /** 確認（09 §21）：要不要問、「一律允許」記在這裡 */
   readonly confirmations = new Confirmations();
 
@@ -462,8 +466,16 @@ export class MastraService {
       await this.memory.createThread({ threadId, resourceId: args.resourceId, title, metadata: { task } });
     }
     const before = await this.messageIds(threadId, args.resourceId);
+    // 回答的時間：照送給畫面的事件記（確認的決定也是）；App 重開後接回時，從對話 metadata 暫存的接著記
+    const timing =
+      this.timings.get(runId) ?? new RunTiming(resume ? await this.pendingTiming(threadId, runId) : undefined);
+    this.timings.set(runId, timing);
+    const send = (body: ChatEventBody) => {
+      timing.see(body);
+      out(body);
+    };
     // 確認：這次回答的工具都走同一個；任務執行時帶著預先允許的工具（09 §19 決定 ③）
-    const confirm = this.confirmations.for(threadId, args.allow ?? [], out);
+    const confirm = this.confirmations.for(threadId, args.allow ?? [], send);
     // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
@@ -552,7 +564,14 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill, args.taskCard, args.assistantName),
+      instructions: runInstructions(
+        args.nickname,
+        new Date(),
+        llm.vision,
+        args.skill,
+        args.taskCard,
+        args.assistantName,
+      ),
       maxSteps: args.maxSteps,
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12；暫停時下一個也不會先跑，技術驗證 21 P5）
@@ -560,12 +579,23 @@ export class MastraService {
       modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS, frequencyPenalty: FREQUENCY_PENALTY },
       ...(providerOptions ? { providerOptions } : {}),
     };
+    let outcome: RunOutcome | undefined;
     try {
-      return await this.drainSegment(runId, threadId, args, resume, options, t, before, out, inflight, realResults);
+      outcome = await this.drainSegment(runId, threadId, args, resume, options, t, before, send, inflight, realResults);
+      return outcome;
     } finally {
       this.live.delete(runId);
+      // 暫停中的回答留著，接回時接著記
+      if (outcome?.state !== 'suspended') this.timings.delete(runId);
     }
-  };
+  }
+
+  /** 暫停時存在對話 metadata 的時間（App 重開後接回用） */
+  private async pendingTiming(threadId: string, runId: string): Promise<TimingState | undefined> {
+    const thread = await this.memory.getThreadById({ threadId });
+    const saved = (thread?.metadata?.pendingTiming as Record<string, TimingState> | undefined)?.[runId];
+    return saved?.steps ? saved : undefined;
+  }
   /** 跑這一段的串流、收尾（停止時等工具真的做完、存好的訊息修正）；回傳這一段怎麼結束 */
   private async drainSegment(
     runId: string,
@@ -629,17 +659,9 @@ export class MastraService {
       if (realResults.has(id)) out({ type: 'toolResult', toolCallId: id, result: realResults.get(id), isError: false });
     const outcome = t.outcome();
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
-    await this.afterRun(
-      runId,
-      threadId,
-      args,
-      outcome.state === 'stopped',
-      before,
-      realResults,
-      abortedCalls,
-      stepReasoning,
-      hidden,
-    ).catch((err: unknown) => this.onError?.(err));
+    await this.afterRun(runId, threadId, args, outcome, before, realResults, abortedCalls, stepReasoning, hidden).catch(
+      (err: unknown) => this.onError?.(err),
+    );
     return outcome;
   }
 
@@ -690,7 +712,7 @@ export class MastraService {
     runId: string,
     threadId: string,
     args: AgentChatSendArgs,
-    stopped: boolean,
+    outcome: RunOutcome,
     before: Set<string>,
     realResults: Map<string, unknown> = new Map(),
     abortedCalls: Set<string> = new Set(),
@@ -699,6 +721,8 @@ export class MastraService {
   ): Promise<void> {
     const thread = await this.memory.getThreadById({ threadId });
     if (!thread) return;
+    const stopped = outcome.state === 'stopped';
+    const suspended = outcome.state === 'suspended';
     // 思考中按停止、Mastra 什麼回答都沒存：把已經收到的思考存成一則回答，標「（已停止）」（05：已經顯示的都要保留）
     if (stopped && stepReasoning.trim()) {
       const saved = await this.memory.recall({ threadId, resourceId: args.resourceId, perPage: false });
@@ -773,6 +797,18 @@ export class MastraService {
       const base = fixes.get(last.id) ?? last.content;
       fixes.set(last.id, { ...base, metadata: { ...base.metadata, taskCard: args.taskCard } });
     }
+    // 回答的時間和結果：回答結束時記在這個回答最後一則上（暫停中先不寫，存在對話 metadata，見下面）。
+    // 跟回答 ID 一樣看「最後一則提問之後」：暫停中按停止時，暫停那一段的回答在這一段開始前就存好了，不算這一段新增的
+    const timing = this.timings.get(runId);
+    const runLast = all
+      .slice(lastUser + 1)
+      .filter((m) => m.role === 'assistant')
+      .at(-1);
+    if (!suspended && timing && runLast) {
+      const base = fixes.get(runLast.id) ?? runLast.content;
+      const tm: AnswerTiming = timing.result(outcome.state === 'done' && outcome.reason === 'stepLimit');
+      fixes.set(runLast.id, { ...base, metadata: { ...base.metadata, timing: tm } });
+    }
     if (stopped && last) {
       const parts = [...((fixes.get(last.id) ?? last.content).parts ?? [])];
       const i = parts.map((p) => p.type).lastIndexOf('text');
@@ -793,11 +829,17 @@ export class MastraService {
     const lastAnswer = [...all].reverse().find((m) => m.role === 'assistant');
     const preview = lastAnswer ? plainText(textOf(lastAnswer).replace(STOPPED_MARK, '')).slice(0, 80) : '';
     const meta = thread.metadata ?? {};
+    // 暫停中的回答記到一半的時間：存在對話 metadata（App 重開後接回用）；回答結束就拿掉
+    const pending = { ...((meta.pendingTiming as Record<string, TimingState> | undefined) ?? {}) };
+    if (suspended && timing) pending[runId] = timing.state;
+    else delete pending[runId];
+    // Mastra 存對話 metadata 是合併（不是取代）：一定要寫這個欄位，拿掉的才會真的拿掉
     await this.memory.updateThread({
       id: threadId,
       title: thread.title ?? '',
       metadata: {
         ...meta,
+        pendingTiming: pending,
         preview,
         firstText:
           meta.firstText ??
@@ -916,6 +958,8 @@ export class MastraService {
         if (stopped) msg.stopped = true;
         const tc = m.content.metadata?.taskCard as TaskCardInfo | undefined;
         if (m.role === 'assistant' && tc?.name) msg.taskCard = tc;
+        const tm = m.content.metadata?.timing as AnswerTiming | undefined;
+        if (m.role === 'assistant' && tm) msg.timing = tm;
         // 有工具時，照順序列出文字、思考、工具（10 §2）
         const hiddenTools = (m.content.metadata?.hiddenTools ?? []) as HiddenTool[];
         if (m.role === 'assistant' && (parts.some((p) => p.type === 'tool-invocation') || hiddenTools.length)) {
@@ -1078,7 +1122,10 @@ export function mergeSameRun(msgs: ThreadMessage[], runIds: string[]): ThreadMes
   const out: ThreadMessage[] = [];
   const outRun: string[] = [];
   const partsOf = (m: ThreadMessage): ThreadPart[] =>
-    m.parts ?? [...(m.reasoning ? [{ type: 'reasoning' as const, text: m.reasoning }] : []), ...(m.text ? [{ type: 'text' as const, text: m.text }] : [])];
+    m.parts ?? [
+      ...(m.reasoning ? [{ type: 'reasoning' as const, text: m.reasoning }] : []),
+      ...(m.text ? [{ type: 'text' as const, text: m.text }] : []),
+    ];
   msgs.forEach((m, i) => {
     const run = runIds[i] ?? '';
     const prev = out.at(-1);

@@ -1,5 +1,6 @@
 // 確認機制（09 §21）：Mastra 原生的暫停 / 接回，整條走過（真的 Mastra＋LibSQL，LLM 是本機的假伺服器）
-// 暫停中不算結束、同一個對話排隊；允許後接著完成；按停止；Agent 重新啟動後找回來接著跑；暫停中資料庫沒有金鑰；對話紀錄合成一則
+// 暫停中不算結束、同一個對話排隊；允許後接著完成；按停止；Agent 重新啟動後找回來接著跑；暫停中資料庫沒有金鑰；對話紀錄合成一則；
+// 回答的時間和決定記在紀錄裡，暫停中暫存在對話 metadata、重開接回後接著記（2026-12-02）
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,6 +31,16 @@ const cfg = (): LlmConfig => ({
   vision: false,
   reasoning: false,
 });
+
+/** 對話 metadata 裡暫存的時間（暫停中才有） */
+const pendingOf = async (svc: MastraService, threadId: string) => {
+  const mem = (
+    svc as unknown as {
+      memory: { getThreadById(a: { threadId: string }): Promise<{ metadata?: Record<string, unknown> } | null> };
+    }
+  ).memory;
+  return Object.keys(((await mem.getThreadById({ threadId }))?.metadata?.pendingTiming as object | undefined) ?? {});
+};
 
 /** 一套：資料夾（白名單）、MastraService（資料庫在 dataDir）、佇列 */
 function setup(dataDir: string, docs: string) {
@@ -83,7 +94,9 @@ describe('暫停等確認、接回（09 §21）', () => {
     const ask = s.of(r.runId).find((e) => e.type === 'approvalRequired');
     expect(ask).toMatchObject({ toolName: 'createFolder', reason: expect.stringContaining('建立資料夾') });
     expect(s.q.activeCount).toBe(0);
-    expect(s.q.parkedRuns()).toEqual([{ runId: r.runId, threadId: r.threadId, toolCallId: (ask as { toolCallId: string }).toolCallId }]);
+    expect(s.q.parkedRuns()).toEqual([
+      { runId: r.runId, threadId: r.threadId, toolCallId: (ask as { toolCallId: string }).toolCallId },
+    ]);
     // 同一個對話再送：排隊
     const r2 = s.q.send(s.args({ text: '你好', threadId: r.threadId }));
     expect(s.of(r2.runId).map(s.label)).toEqual(['start', 'state:queued']);
@@ -108,6 +121,12 @@ describe('暫停等確認、接回（09 §21）', () => {
     expect(answers).toHaveLength(2); // 這個回答一則、排隊的「你好」一則
     expect(answers[0]!.parts?.some((p) => p.type === 'tool' && p.toolName === 'createFolder')).toBe(true);
     expect(answers[0]!.text).toContain('工具都做完了');
+    // 時間和決定記在紀錄裡（重開 App 後還在）：那一步的秒數含等確認的時間、按了允許；回答結束後暫存的拿掉
+    const callId = (ask as { toolCallId: string }).toolCallId;
+    expect(answers[0]!.timing?.steps?.[callId]).toMatchObject({ decided: 'allow', sec: expect.any(Number) });
+    expect(answers[0]!.timing!.steps![callId]!.sec!).toBeGreaterThanOrEqual(0.2);
+    expect(answers[0]!.timing!.steps![callId]!.stopped).toBeUndefined();
+    expect(await pendingOf(s.svc, r.threadId)).toEqual([]);
   });
 
   it('暫停中按停止：以「已停止」結束，沒有執行，資料庫不留暫停的狀態', async () => {
@@ -125,6 +144,11 @@ describe('暫停等確認、接回（09 §21）', () => {
     expect(s.of(r.runId).some((e) => e.type === 'userResponded')).toBe(false);
     expect(fs.existsSync(target)).toBe(false);
     expect(await s.svc.suspendedRuns()).toEqual([]);
+    // 紀錄：那一步有秒數（工具回「使用者已停止」，跟進行中顯示的一樣），沒有決定（停止不算回覆）
+    const answer = (await s.svc.getThread(r.threadId, 'me')).find((m) => m.role === 'assistant');
+    const step = Object.values(answer?.timing?.steps ?? {})[0];
+    expect(step).toMatchObject({ sec: expect.any(Number) });
+    expect(step?.decided).toBeUndefined();
   });
 
   it('Agent 重新啟動：找得到暫停中的回答（含確認卡要的內容），放回佇列；回覆後接著完成，流水號接著算；暫停中資料庫沒有金鑰', async () => {
@@ -146,6 +170,8 @@ describe('暫停等確認、接回（09 §21）', () => {
     expect(hits).toEqual([]);
 
     // 重新啟動：新的一套（同一個資料庫）
+    // 暫停中：記到一半的時間存在對話 metadata
+    expect(await pendingOf(s1.svc, r.threadId)).toEqual([r.runId]);
     const s2 = setup(data, docs);
     const found = await s2.svc.suspendedRuns();
     expect(found).toEqual([
@@ -167,6 +193,12 @@ describe('暫停等確認、接回（09 §21）', () => {
     expect(s2.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
     expect(fs.existsSync(target)).toBe(true);
     expect(await s2.svc.suspendedRuns()).toEqual([]);
+    // 重新啟動後接著記：那一步從重開前開始算（含暫停的時間）、按了允許；暫存的拿掉
+    const answer = (await s2.svc.getThread(r.threadId, 'me')).find((m) => m.role === 'assistant');
+    const step = answer?.timing?.steps?.[found[0]!.toolCallId];
+    expect(step).toMatchObject({ decided: 'allow' });
+    expect(step!.sec!).toBeGreaterThanOrEqual(0.3);
+    expect(await pendingOf(s2.svc, r.threadId)).toEqual([]);
   });
 });
 
@@ -191,6 +223,10 @@ describe('對話紀錄合成一則（09 §21 決定 ⑤）', () => {
       ['', 'run-1', 'run-1', '', 'run-2'],
     );
     expect(out.map((m) => m.id)).toEqual(['u1', 'm2', 'u2', 'm3']);
-    expect(out[1]).toMatchObject({ text: '好了', parts: [tool, { type: 'text', text: '好了' }], taskCard: { name: '週報' } });
+    expect(out[1]).toMatchObject({
+      text: '好了',
+      parts: [tool, { type: 'text', text: '好了' }],
+      taskCard: { name: '週報' },
+    });
   });
 });

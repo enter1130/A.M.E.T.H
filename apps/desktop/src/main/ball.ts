@@ -107,19 +107,7 @@ export class Ball {
   /** 狀態機走一步，照著做 */
   private dispatch(ev: BallEvent): void {
     if (this.quitting) return;
-    // 暫時的紀錄（2026-12-01 查「打字時小面板收起、球跑到後面」）：事件種類和前後的狀態，不記內容；
-    // 每一格的事件、什麼都沒變的事件（例如小面板開著時全螢幕偵測每 0.5 秒送的）不記
-    const noisy = ev.t === 'at' || ev.t === 'dragMove';
-    const before = `${this.m.vis}/${this.m.panel}/${this.m.peek ?? '-'}`;
     const r = step(this.m, ev);
-    const after = `${r.m.vis}/${r.m.panel}/${r.m.peek ?? '-'}`;
-    if (!noisy && (r.fx.length || after !== before))
-      this.d.log.info('懸浮球事件', {
-        ev: ev.t,
-        before,
-        after,
-        fx: r.fx.map((e) => e.t).join(','),
-      });
     this.m = r.m;
     this.run(r.fx);
   }

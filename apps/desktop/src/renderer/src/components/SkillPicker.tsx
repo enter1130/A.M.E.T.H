@@ -137,8 +137,11 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
       }}
     >
       {icon}
-      <b>{name}</b>
-      <small>{sub}</small>
+      {/* 名稱一行、說明放第二行（2026-12-02 使用者要求） */}
+      <span className="sotx">
+        <b>{name}</b>
+        <small>{sub}</small>
+      </span>
     </div>
   );
   const menuEl = menu && (

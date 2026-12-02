@@ -68,8 +68,6 @@ export interface LiveRun {
   thinkFrom?: number;
   thinkTo?: number;
   toolSteps: number;
-  toolFrom?: number;
-  toolTo?: number;
   error?: { category: ErrorCategory; message: string; retryable: boolean; detail?: string; at: number };
   provider: string;
   model: string;
@@ -79,17 +77,12 @@ export interface LiveRun {
 }
 
 /** 回答結束後記下的提示（步數上限、思考幾秒、錯誤詳細資訊），重新讀紀錄後接在那則回答下面 */
+/** 回答出錯時，這個 App 開著時才有的細節（提供者、模型）。思考秒數、步驟秒數、步數上限記在紀錄裡（ThreadMessage.timing，2026-12-02） */
 export interface AnswerNote {
-  reason?: FinishReason;
-  thinkSec?: number;
-  toolSteps?: number;
-  toolSec?: number;
   error?: LiveRun['error'] & { provider: string; model: string };
   /** 接在對話最後的錯誤：那則提問（紀錄裡沒存到時要顯示出來，重試也送它） */
   userText?: string;
   attachments?: AttachmentInfo[];
-  /** 每一步花的秒數、確認的決定（紀錄裡沒存，重開 App 後就沒有） */
-  steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
 
 export type View =
@@ -266,7 +259,6 @@ export function useAppState() {
             u.started = true;
             u.startedAt ??= now;
           }
-          if (e.state === 'thinking' && u.toolFrom && !u.toolTo) u.toolTo = now;
           break;
         case 'text':
           if (u.thinkFrom && !u.thinkTo) u.thinkTo = now;
@@ -281,7 +273,6 @@ export function useAppState() {
           else u.parts.push({ kind: 'reasoning', text: e.text });
           break;
         case 'toolCall': {
-          u.toolFrom ??= now;
           u.toolSteps += 1;
           const st: LiveStep = {
             toolCallId: e.toolCallId,
@@ -352,7 +343,6 @@ export function useAppState() {
             if (p.kind === 'tools')
               for (const x of p.steps) if (x.state === 'run' || x.state === 'wait') x.state = 'stop';
           if (u.thinkFrom && !u.thinkTo) u.thinkTo = now;
-          if (u.toolFrom && !u.toolTo) u.toolTo = now;
           break;
       }
       return rs.map((x) => (x.runId === e.runId ? u : x));
@@ -379,25 +369,11 @@ export function useAppState() {
       for (const r of rs.filter((x) => x.threadId === threadId && x.finished)) {
         const from = (r.startedAt ?? r.sentAt) - 500;
         const mine = list.filter((m) => m.role === 'assistant' && new Date(m.createdAt).getTime() >= from).at(-1);
-        const note: AnswerNote = { reason: r.finished };
-        if (r.thinkFrom && r.thinkTo) note.thinkSec = Math.max(1, Math.round((r.thinkTo - r.thinkFrom) / 1000));
-        if (r.toolSteps) {
-          note.toolSteps = r.toolSteps;
-          if (r.toolFrom && r.toolTo) note.toolSec = (r.toolTo - r.toolFrom) / 1000;
-        }
-        if (r.error) note.error = { ...r.error, provider: r.provider, model: r.model };
-        const steps: NonNullable<AnswerNote['steps']> = {};
-        for (const p of r.parts)
-          if (p.kind === 'tools')
-            for (const x of p.steps)
-              steps[x.toolCallId] = {
-                ...(x.to ? { sec: (x.to - x.from) / 1000 } : {}),
-                ...(x.approval?.decided ? { decided: x.approval.decided } : {}),
-                ...(x.state === 'stop' ? { stopped: true } : {}),
-              };
-        note.steps = steps;
+        // 時間、步數上限在紀錄裡（Agent 記的）；這裡只留出錯時的提供者和模型
+        if (!r.error) continue;
+        const note: AnswerNote = { error: { ...r.error, provider: r.provider, model: r.model } };
         if (mine) setNotes((n) => ({ ...n, [mine.id]: note }));
-        else if (note.error)
+        else
           setTailNotes((n) => ({
             ...n,
             [threadId]: { ...note, userText: r.userText, ...(r.attachments ? { attachments: r.attachments } : {}) },

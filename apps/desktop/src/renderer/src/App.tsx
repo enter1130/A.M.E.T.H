@@ -35,7 +35,7 @@ export function App() {
       ) : (
         <div className="body">
           <Sidebar s={s} />
-          <Chat s={s} onToggleSide={() => setSideOpen(!sideOpen)} />
+          <Chat s={s} sideOpen={sideOpen} onToggleSide={() => setSideOpen(!sideOpen)} />
         </div>
       )}
     </div>

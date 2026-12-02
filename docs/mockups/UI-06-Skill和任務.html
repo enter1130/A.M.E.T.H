@@ -66,12 +66,14 @@
 .cmp .composer textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;color:var(--ink);font:14px/20px var(--sans);padding:7px 4px;height:34px;outline:0}
 .cmp .composer .tchip{flex:none;cursor:default}
 .cmp .composer .tchip i{font-style:normal;margin-left:2px;opacity:.7;cursor:pointer}
-.slash{position:absolute;left:0;bottom:56px;width:360px;padding:5px;border-radius:12px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:saturate(180%) blur(20px);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 10px 28px rgba(0,0,0,.16);z-index:5}
+.slash{position:absolute;left:0;right:0;bottom:56px;padding:5px;border-radius:12px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:saturate(180%) blur(20px);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 10px 28px rgba(0,0,0,.16);z-index:5}
 [data-theme="dark"] .slash{background:#2C2C2E;box-shadow:0 0 0 .5px rgba(255,255,255,.12),0 10px 28px rgba(0,0,0,.5)}
 .slash .sh2{font-size:11px;font-weight:600;color:var(--ink-3);padding:6px 8px 3px}
-.slash .si{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;border-radius:7px;font-size:13px;cursor:pointer}
-.slash .si svg{width:15px;height:15px;color:var(--ink-3);flex:none}
-.slash .si small{margin-left:auto;font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+/* 2026-12-02：清單跟輸入框同寬；名稱一行、說明放第二行（一行，太長用「…」）；圖示跟兩行一樣高、不加底色 */
+.slash .si{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;font-size:13px;cursor:pointer}
+.slash .si svg{box-sizing:border-box;width:32px;height:32px;padding:5px;color:var(--ink-2);flex:none}
+.slash .si .sotx{display:flex;flex-direction:column;gap:1px;min-width:0}
+.slash .si small{font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slash .si.on{background:var(--accent-fill,var(--accent));color:#fff}
 .slash .si.on svg,.slash .si.on small{color:#fff}
 .slash .none{font-size:12.5px;color:var(--ink-3);padding:8px}
@@ -144,7 +146,7 @@ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'
 const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
 const IC={
   model:'<path d="M4 6h16v10H8l-4 4z"/>',folders:'<path d="M3 7h6l2 2h10v10H3z"/>',mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
-  skills:'<path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M9 9h6M9 13h4"/>',
+  skills:'<path d="M10 6c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7z"/><path d="M18 3c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3z"/>',
   memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',tasks:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   providers:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',general:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'};
 const CATS=[['model','模型'],['folders','授權資料夾'],['mcp','MCP 伺服器'],['skills','Skill'],['memory','長期記憶'],['tasks','任務'],['providers','LLM 提供者'],['general','一般']];
@@ -294,7 +296,7 @@ function side2(cur){const rows=[['今天'],['週報',' 好，已經存成「週�
   $('tl2').innerHTML=rows.map(r=>r.length===1?'<div class="grp">'+r[0]+'</div>':'<div class="th'+(r[0]===cur?' cur':'')+'"><b>'+(r[2]?I_CLOCK:'')+r[0]+'</b><small>'+r[1]+'</small></div>').join('')}
 const SL_SK=SK.filter(s=>s.on),SL_TK=TK.filter(t=>t.what==='agent');
 function slashHTML(q,sel){const m=x=>!q||x.n.includes(q);const a=SL_SK.filter(m),b=SL_TK.filter(m);let i=0;
-  const row=(ic,n,sub)=>'<div class="si'+(i++===sel?' on':'')+'">'+ic+n+'<small>'+sub+'</small></div>';
+  const row=(ic,n,sub)=>'<div class="si'+(i++===sel?' on':'')+'">'+ic+'<span class="sotx"><b style="font-weight:500">'+n+'</b><small>'+sub+'</small></span></div>';
   if(!a.length&&!b.length)return '<div class="none">沒有符合「'+esc(q)+'」的 Skill 或任務</div>';
   return (a.length?'<div class="sh2">Skill</div>'+a.map(s=>row(I_SKILL,esc(s.n),esc(s.when))).join(''):'')+
          (b.length?'<div class="sh2">任務</div>'+b.map(t=>row(t.when.k==='manual'?I_HAND:I_RUN,esc(t.n),whenText(t.when))).join(''):'')}

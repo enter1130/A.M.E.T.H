@@ -1,6 +1,49 @@
 /* 主視窗、設定精靈：照 docs/mockups/UI-04-主視窗.html 的樣式（去掉 mockup 專用的系統標題列模擬、區塊標示） */
+/* 側欄顯示／隱藏（2026-12-02 第一版收尾，UI-04）：整個側欄往左滑出去、對話區跟著變寬，0.2 秒減速；側欄內容不變形 */
+.win .body {
+  overflow: hidden;
+}
+.side {
+  transition: margin-left 0.2s var(--ease);
+}
+/* 收起後 visibility: hidden（滑完才藏），按 Tab 不會跑到看不見的側欄 */
 .win.collapsed .side {
-  display: none;
+  margin-left: -231px;
+  visibility: hidden;
+  transition:
+    margin-left 0.2s var(--ease),
+    visibility 0s 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .side,
+  .win.collapsed .side {
+    transition: none;
+  }
+}
+/* 訊息欄最寬 760px、置中（2026-12-02 第一版收尾，UI-04）：訊息區、輸入區、附件清單、狀態列對齊同一欄；
+   視窗夠寬時收起、打開側欄只是平移，不會重新換行。側欄動畫中 Chat.tsx 把 --col 暫時固定成比較窄的那個（只換一次行） */
+.win .chat {
+  --col: 760px;
+}
+.win .msgs {
+  padding-left: max(20px, calc((100% - var(--col)) / 2));
+  padding-right: max(20px, calc((100% - var(--col)) / 2));
+}
+.win .composer {
+  margin-left: max(20px, calc((100% - var(--col)) / 2));
+  margin-right: max(20px, calc((100% - var(--col)) / 2));
+}
+.win .attpop {
+  left: max(20px, calc((100% - var(--col)) / 2));
+}
+/* 打 / 的 Skill、任務清單：跟輸入框同寬 */
+.win .slashpop {
+  left: max(20px, calc((100% - var(--col)) / 2));
+  right: max(20px, calc((100% - var(--col)) / 2));
+}
+.win .agst {
+  margin-left: max(24px, calc((100% - var(--col)) / 2 + 4px));
+  margin-right: max(24px, calc((100% - var(--col)) / 2 + 4px));
 }
 .chead .sp {
   flex: 1;
@@ -1387,28 +1430,37 @@ img.thumb {
   color: var(--ink-3);
   padding: 4px 8px 2px;
 }
+/* 每一項：名稱一行、說明放第二行（一行，太長用「…」）；圖示跟兩行一樣高、不加底色（2026-12-02 使用者要求） */
 .slashpop .sopt {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 8px;
+  gap: 10px;
+  padding: 6px 8px;
   border-radius: 6px;
   font-size: 13px;
   cursor: pointer;
 }
 .slashpop .sopt svg {
-  width: 15px;
-  height: 15px;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
   flex: none;
-  color: var(--ink-3);
+  padding: 5px;
+  color: var(--ink-2);
+}
+.slashpop .sopt .sotx {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 .slashpop .sopt b {
   font-weight: 500;
+  overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .slashpop .sopt small {
-  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1540,7 +1592,6 @@ img.thumb {
   height: 14px;
   flex: none;
 }
-
 
 /* 任務的表單（09 §19、UI-06）：Apple 設定頁的分組列；設定頁和對話中的「建立任務」卡共用 */
 .tkform .group + .group,

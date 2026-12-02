@@ -1,0 +1,65 @@
+// 回答的時間和結果（2026-12-02 第一版收尾）：照送給畫面的事件記，回答結束時寫進那則回答的 metadata（重開 App 後還在）。
+// 暫停等確認時，記到一半的狀態存進對話的 metadata；App 重開、Agent 重新啟動後接回時從那裡接著記（09 §21）
+import type { AnswerTiming, ChatEventBody } from '@projecta/shared';
+
+/** 記到一半的狀態（可以存進資料庫：只有數字和字串） */
+export interface TimingState {
+  thinkFrom?: number;
+  thinkTo?: number;
+  steps: Record<string, { from: number; to?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
+}
+
+export class RunTiming {
+  readonly state: TimingState;
+
+  constructor(saved?: TimingState) {
+    this.state = saved ? { ...saved, steps: { ...saved.steps } } : { steps: {} };
+  }
+
+  /** 看一個送給畫面的事件 */
+  see(e: ChatEventBody, now = Date.now()): void {
+    const s = this.state;
+    switch (e.type) {
+      case 'reasoning':
+        s.thinkFrom ??= now;
+        break;
+      case 'text':
+        if (s.thinkFrom && !s.thinkTo) s.thinkTo = now;
+        break;
+      case 'toolCall':
+        // 接回時 Mastra 可能再送一次同一個工具呼叫：開始時間用第一次的
+        s.steps[e.toolCallId] ??= { from: now };
+        break;
+      case 'toolResult': {
+        const st = s.steps[e.toolCallId];
+        if (!st) break;
+        st.to = now;
+        const r = e.result as { stopped?: boolean } | null;
+        if (r && typeof r === 'object' && r.stopped) st.stopped = true;
+        break;
+      }
+      case 'userResponded': {
+        const st = s.steps[e.toolCallId];
+        if (st && e.decision) st.decided = e.decision;
+        break;
+      }
+    }
+  }
+
+  /** 回答結束：還沒結束的思考算到現在；還沒有結果的步驟算被停止 */
+  result(stepLimit: boolean, now = Date.now()): AnswerTiming {
+    const s = this.state;
+    const out: AnswerTiming = {};
+    if (s.thinkFrom) out.thinkSec = Math.max(1, Math.round(((s.thinkTo ?? now) - s.thinkFrom) / 1000));
+    if (stepLimit) out.reason = 'stepLimit';
+    const steps: NonNullable<AnswerTiming['steps']> = {};
+    for (const [id, st] of Object.entries(s.steps))
+      steps[id] = {
+        ...(st.to ? { sec: (st.to - st.from) / 1000 } : {}),
+        ...(st.decided ? { decided: st.decided } : {}),
+        ...(st.stopped || !st.to ? { stopped: true } : {}),
+      };
+    if (Object.keys(steps).length) out.steps = steps;
+    return out;
+  }
+}

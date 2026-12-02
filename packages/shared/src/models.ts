@@ -82,6 +82,18 @@ export interface ThreadMessage {
   error?: { category: string; message: string };
   /** 這則回答是任務卡執行的（回答最上面一行「執行任務：名稱 ›」，09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo;
+  /** 回答的時間和結果：思考秒數、每一步的秒數和確認的決定、步數上限（Agent 記在回答的 metadata，重開 App 後還在；2026-12-02） */
+  timing?: AnswerTiming;
+}
+
+/** 回答的時間和結果（Agent 照送出的事件記；等確認時暫存在對話的 metadata，App 重開接回後接著記） */
+export interface AnswerTiming {
+  /** 沒有工具的回答：「已思考 N 秒」 */
+  thinkSec?: number;
+  /** 停在步數上限：「已達步數上限 · 繼續」 */
+  reason?: 'stepLimit';
+  /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止 */
+  steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
 
 /** 任務卡（手動執行的任務）：名稱和指令（點開「執行任務：名稱 ›」看） */

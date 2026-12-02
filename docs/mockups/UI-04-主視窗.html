@@ -73,6 +73,27 @@
 .tempty{font-size:12.5px;color:var(--ink-3);padding:10px 10px;line-height:1.6}
 .th mark{background:color-mix(in srgb,var(--accent) 22%,transparent);color:inherit;border-radius:3px}
 .menu.ctx{position:absolute;top:0;left:0;right:auto;min-width:170px}
+/* 選取模式（2026-12-02）：勾選多個對話一起刪除 */
+.selbar{display:none;align-items:center;gap:6px;padding:2px 6px 6px;font-size:12px;color:var(--ink-3)}
+.side.sel .selbar{display:flex}
+.selbar b{flex:1;font-weight:600;color:var(--ink-2)}
+.selbar button{border:0;background:transparent;color:var(--accent);font:500 12.5px var(--sans);padding:3px 6px;border-radius:6px;cursor:pointer}
+.selbar button:hover{background:var(--fill)}
+.side.sel .th{flex-direction:row;align-items:center;gap:9px}
+.th .tk{display:none;flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);box-sizing:border-box;position:relative;transition:background .15s var(--ease),border-color .15s var(--ease)}
+.side.sel .th .tk{display:block}
+.th .tt{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.side.sel .th.cur{background:transparent}
+.side.sel .th.picked{background:var(--accent-soft)}
+.th.picked .tk{background:var(--accent);border-color:var(--accent)}
+.th.picked .tk::after{content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.side.sel .th .run{right:8px}
+.selfoot{display:none;margin-top:6px;border:0;background:transparent;color:#C4231B;font:500 13px var(--sans);padding:8px 10px;border-radius:var(--r-ctl);text-align:left;cursor:pointer}
+[data-theme=dark] .selfoot{color:#FF8A82}
+.selfoot:hover:not(:disabled){background:var(--fill)}
+.selfoot:disabled{color:var(--ink-3);cursor:default}
+.side.sel .selfoot{display:block}
+.side.sel .foot{display:none}
 /* ---------- 訊息區 ---------- */
 .msgs{gap:14px}
 .msgs>*{flex-shrink:0}
@@ -259,7 +280,9 @@
         <aside class="side" data-zone="② 側欄">
           <div class="pull acct" id="acct"><button id="acctBtn" aria-haspopup="menu" aria-label="切換個人檔案"><span class="av" style="background:#0071E3">工</span><span class="nm">工作</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button><div class="menu pmenu" id="pMenu" role="menu"><div class="mi"><svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="av" style="background:#0071E3;width:18px;height:18px;font-size:10px">工</span>工作<small>工作</small></div><div class="mi"><span class="ck no"></span><span class="av" style="background:#248A3D;width:18px;height:18px;font-size:10px">私</span>私人<small>私人</small></div><div class="msep"></div><div class="mi"><span class="ck no"></span>新增個人檔案…</div><div class="mi"><span class="ck no"></span>管理個人檔案…</div></div></div>
           <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="搜尋對話" aria-label="搜尋對話"><button class="qx" id="qx" aria-label="清除搜尋">✕</button></label>
+          <div class="selbar" id="selBar"><b id="selCnt">已選 0 個</b><button id="selAll">全選</button><button id="selDone">完成</button></div>
           <div class="tlist" id="tlist"></div>
+          <button class="selfoot" id="selDel" disabled>刪除對話…</button>
           <button class="foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
         </aside>
         <section class="chat">
@@ -283,7 +306,7 @@
         </section>
       </div>
       <div class="menu ctx" id="fileMenu" role="menu"><div class="mi" id="fmOpen">開啟</div><div class="mi" id="fmShow">在資料夾中顯示</div></div>
-      <div class="menu ctx" id="ctxMenu" role="menu"><div class="minfo" id="cxInfo"></div><div class="msep"></div><div class="mi" id="cxRen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>重新命名</div><div class="mi danger" id="cxDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>刪除對話…</div></div>
+      <div class="menu ctx" id="ctxMenu" role="menu"><div class="minfo" id="cxInfo"></div><div class="msep"></div><div class="mi" id="cxRen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>重新命名</div><div class="mi" id="cxSel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/></svg>選取…</div><div class="mi danger" id="cxDel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>刪除對話…</div></div>
       <div class="alert-bg" id="renBg"><div class="alert ren" role="dialog" aria-labelledby="renT"><b id="renT">重新命名對話</b><input id="renIn" maxlength="40" aria-label="對話標題"><div class="row"><button id="renNo">取消</button><button class="pri" id="renYes">儲存</button></div></div></div>
       <div class="alert-bg" id="delBg"><div class="alert" role="alertdialog"><b id="delT"></b><p>對話內容和附件都會刪除，無法復原。</p><div class="row"><button id="delNo">取消</button><button class="del" id="delYes">刪除</button></div></div></div>
     </div>
@@ -307,7 +330,9 @@ $('renNo').onclick=closeRen;$('renYes').onclick=saveRen;
 $('renIn').addEventListener('keydown',e=>{if(e.key==='Enter')saveRen();if(e.key==='Escape')closeRen()});
 const openDel=id=>{target=id;const x=TH.find(y=>y.id===id);$('delT').textContent='刪除「'+x.t+'」？';$('delBg').classList.add('on')};
 $('delNo').onclick=()=>$('delBg').classList.remove('on');
-$('delYes').onclick=()=>{$('delBg').classList.remove('on');TH=TH.filter(y=>y.id!==target);if(target===curId){curId=null;$('ttl').textContent='新對話';document.querySelector('.msgs').innerHTML=helloHTML()}renderList()};
+$('delYes').onclick=()=>{$('delBg').classList.remove('on');const ids=target!==null?new Set([target]):new Set(SEL);TH=TH.filter(y=>!ids.has(y.id));
+  if(ids.has(curId)){curId=null;$('ttl').textContent='新對話';document.querySelector('.msgs').innerHTML=helloHTML()}
+  if(target===null)exitSel();else renderList()};
 /* 個人檔案選單（側欄最上面） */
 const openP=e=>{e.stopPropagation();if($('win').classList.contains('collapsed'))$('win').classList.remove('collapsed');$('pMenu').classList.toggle('on');$('acctBtn').classList.toggle('open')};
 $('acctBtn').onclick=openP;
@@ -334,11 +359,25 @@ function renderList(){
   $('q').parentElement.classList.toggle('has',!!q);
   if(!list.length){$('tlist').innerHTML='<div class="tempty">'+(q?'沒有標題含「'+esc(q)+'」的對話':'還沒有對話。在右邊輸入訊息，就會出現在這裡。')+'</div>';return}
   let g='';$('tlist').innerHTML=list.map(x=>{const gg=grpOf(x.at);const h=gg!==g?'<div class="grp">'+gg+'</div>':'';g=gg;
-    return h+'<div class="th'+(x.id===curId?' cur':'')+(x.run?' running':'')+'" data-tid="'+x.id+'"><b>'+(x.pending?'<span class="pend">'+esc(x.t)+'</span>':hi(x.t,q))+'</b><small>'+(x.pending?'正在產生標題…':esc(x.p))+'</small><i class="run" title="回答中"></i></div>'}).join('');
+    return h+'<div class="th'+(x.id===curId?' cur':'')+(x.run?' running':'')+(SEL&&SEL.has(x.id)?' picked':'')+'" data-tid="'+x.id+'"'+(SEL?' role="checkbox" aria-checked="'+SEL.has(x.id)+'"':'')+'><i class="tk"></i><span class="tt"><b>'+(x.pending?'<span class="pend">'+esc(x.t)+'</span>':hi(x.t,q))+'</b><small>'+(x.pending?'正在產生標題…':esc(x.p))+'</small></span><i class="run" title="回答中"></i></div>'}).join('');
+  renderSel();
 }
+/* ---------- 選取模式（2026-12-02）：右鍵「選取…」進入；點一列＝勾選或取消；全選只選搜尋篩出來的；Esc 或「完成」離開 ---------- */
+let SEL=null;
+const shown=()=>{const q=$('q').value.trim().toLowerCase();return TH.filter(x=>!q||x.t.toLowerCase().includes(q))};
+function renderSel(){if(!SEL)return;const n=SEL.size;$('selCnt').textContent='已選 '+n+' 個';$('selDel').disabled=!n;$('selDel').textContent=n?'刪除 '+n+' 個對話…':'刪除對話…';
+  const all=shown();$('selAll').textContent=all.length&&all.every(x=>SEL.has(x.id))?'全不選':'全選'}
+const enterSel=id=>{SEL=new Set(id?[id]:[]);document.querySelector('.side').classList.add('sel');renderList()};
+const exitSel=()=>{SEL=null;document.querySelector('.side').classList.remove('sel');renderList()};
 function openThread(id){curId=id;const x=TH.find(y=>y.id===id);$('ttl').textContent=x?x.t:'新對話';
   document.querySelector('.msgs').innerHTML=x?'<div class="u">（'+esc(x.t)+' 的對話內容）</div><div class="a"><p>'+esc(x.p)+'</p></div>':'';renderList()}
-$('tlist').addEventListener('click',e=>{const r=e.target.closest('[data-tid]');if(r)openThread(+r.dataset.tid)});
+$('tlist').addEventListener('click',e=>{const r=e.target.closest('[data-tid]');if(!r)return;const id=+r.dataset.tid;
+  if(SEL){SEL.has(id)?SEL.delete(id):SEL.add(id);renderList();return}
+  openThread(id)});
+$('selDone').onclick=exitSel;
+$('selAll').onclick=()=>{const all=shown();const on=all.length&&all.every(x=>SEL.has(x.id));all.forEach(x=>on?SEL.delete(x.id):SEL.add(x.id));renderList()};
+$('selDel').onclick=()=>{if(!SEL||!SEL.size)return;target=null;$('delT').textContent=SEL.size===1?'刪除「'+TH.find(y=>SEL.has(y.id)).t+'」？':'刪除 '+SEL.size+' 個對話？';$('delBg').classList.add('on')};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&SEL&&!$('delBg').classList.contains('on'))exitSel()});
 $('q').addEventListener('input',renderList);
 $('qx').onclick=e=>{e.preventDefault();$('q').value='';renderList();$('q').focus()};
 $('q').addEventListener('keydown',e=>{if(e.key==='Escape'){$('q').value='';renderList()}});
@@ -474,6 +513,7 @@ document.querySelector('.msgs').addEventListener('contextmenu',e=>{const c=e.tar
 $('fmOpen').onclick=$('fmShow').onclick=()=>$('fileMenu').classList.remove('on');
 $('cxRen').onclick=()=>{$('ctxMenu').classList.remove('on');openRen(ctxId)};
 $('cxDel').onclick=()=>{$('ctxMenu').classList.remove('on');openDel(ctxId)};
+$('cxSel').onclick=()=>{$('ctxMenu').classList.remove('on');enterSel(ctxId)};
 renderList();
 /* ---------- 訊息區情境 ---------- */
 const IC={chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',

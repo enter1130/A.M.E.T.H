@@ -37,6 +37,7 @@ import {
   type NavigateTo,
   type SkillDraft,
   type SuspendedRun,
+  type BallSkin,
   type Task,
   type TaskDraft,
   type ThreadMessage,
@@ -55,7 +56,7 @@ import { TaskRunner } from './task-runner.js';
 import { ActivityControl } from './activity-control.js';
 import { SkillStore } from './store/skills.js';
 import { createForegroundReader } from './foreground.js';
-import { createTray, trayIcon } from './tray.js';
+import { createTray, skinTrayOk, trayIcon } from './tray.js';
 import { Ball } from './ball.js';
 import { createDetector, onBallScreen } from './fullscreen.js';
 
@@ -233,6 +234,8 @@ function isOwnPage(e: IpcMainInvokeEvent): boolean {
 }
 /** 懸浮球（app ready 後建立） */
 let ball: Ball | null = null;
+/** 換系統匣圖示（09 §22 彩蛋）：系統匣建立後才有；設定的 handler 比系統匣早建立，所以經過這裡 */
+let setTraySkin: (skin: BallSkin) => void = () => {};
 
 // 設定和機密：app ready 之後才能用 safeStorage，所以在 whenReady 裡建立
 let handlers: Record<string, (args: unknown) => unknown> = {};
@@ -542,6 +545,10 @@ app.whenReady().then(async () => {
       nativeTheme.themeSource = a;
       broadcast(CHANNELS.appearance, a);
     },
+    applyBallSkin: (skin) => {
+      setTraySkin(skin);
+      broadcast(CHANNELS.ballSkin, skin);
+    },
     pickFolder: async () => {
       // 父視窗固定用主視窗（選檔是從設定頁開的；不能拿到懸浮球或小面板的視窗）
       const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null;
@@ -761,6 +768,7 @@ app.whenReady().then(async () => {
 
   const tray = createTray({
     iconDir,
+    skin: () => cfg.getSettings().ballSkin ?? 'ball',
     ballHidden: () => ball?.hidden ?? false,
     setBallHidden: (h) => ball?.setHidden(h),
     openMain: () => void showMain(),
@@ -774,6 +782,7 @@ app.whenReady().then(async () => {
     resume: () => scheduler.resume(),
     quit: () => void quitApp(),
   });
+  setTraySkin = (skin) => tray.setImage(trayIcon(iconDir, skin));
 
   // 啟動時錯過的（App 沒開時到點）：只發一則；點了打開任務頁（有錯過的個人檔案，07 §5「任務和個人檔案」）
   const missed = scheduler.start();
@@ -804,6 +813,7 @@ app.whenReady().then(async () => {
       fsLast: () => fsLast,
       fsPause: (on: boolean) => (fsPaused = on),
       trayIconOk: !trayIcon(iconDir).isEmpty(),
+      trayXiaoaiOk: skinTrayOk(iconDir, 'xiaoai'),
     });
     host.stop();
     app.exit(ok ? 0 : 1);

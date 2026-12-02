@@ -37,16 +37,19 @@ export default {
   asarUnpack: ['**/*.node', '**/node_modules/@koromix/**'],
   // pdf.js 的 CMap 檔：字型沒內嵌的中文 PDF 要用（spikes/12）；Main 用 process.resourcesPath/pdf-cmaps 交給 Agent
   // 系統匣圖示（09 §9 決定 ④）：Main 用 process.resourcesPath/tray 讀
+  // 圖示都由 scripts/make-icons.mjs 產生（09 §11 決定 ④、mockup UI-09）
   extraResources: [
     { from: '../../node_modules/pdfjs-dist/cmaps', to: 'pdf-cmaps' },
     { from: 'resources', to: 'tray', filter: ['tray*.png'] },
+    // 彩蛋「小愛」的系統匣圖示（09 §22）：資料夾不在的話系統匣就一直用白球
+    { from: 'resources/xiaoai', to: 'tray/xiaoai', filter: ['tray*.png'] },
   ],
-  win: { target: ['nsis'] },
+  win: { target: ['nsis'], icon: 'resources/icon.ico' },
   nsis: {
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
     include: 'out/uninstall.nsh',
   },
-  mac: { target: ['dmg'], category: 'public.app-category.productivity' },
+  mac: { target: ['dmg'], category: 'public.app-category.productivity', icon: 'resources/icon.png' },
 };

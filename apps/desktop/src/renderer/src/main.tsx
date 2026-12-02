@@ -1,9 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PRODUCT } from '@projecta/shared';
-import { App } from './App';
+// 樣式比 App 先載入：彩蛋「小愛」的樣式（App → Bot → ballSkin → ball/xiaoai）要排在後面（09 §22）
 import './styles/apple.css';
 import './styles/main-window.css';
+import { App } from './App';
 
 document.title = PRODUCT.name;
 

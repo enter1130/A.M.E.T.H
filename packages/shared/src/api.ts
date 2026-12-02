@@ -5,6 +5,7 @@ import type { ActivityInfo, ActivityItem } from './activity.js';
 import type { ChatEvent } from './events.js';
 import type {
   Appearance,
+  BallSkin,
   AttachmentInfo,
   AppSettings,
   CatalogProvider,
@@ -240,6 +241,9 @@ export interface AppApi {
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
+    /** 彩蛋（09 §22）：白球 ↔ 小愛，回傳切換後的角色；所有視窗和系統匣都會換 */
+    toggleBallSkin(): Promise<BallSkin>;
+    onBallSkinChanged(handler: (skin: BallSkin) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
     /** 助理的名字（10 §4.7）：最多 20 字，空白＝沒取；下一則訊息生效 */
@@ -322,6 +326,7 @@ export const RENDERER_FUNCTIONS = [
   'app.setMaxSteps',
   'app.setLaunchAtLogin',
   'app.setAssistantName',
+  'app.toggleBallSkin',
   'app.openMainWindow',
   'ball.press',
   'ball.dragStart',
@@ -347,6 +352,7 @@ export const CHANNELS = {
   mcpStatus: 'mcp:statusChanged',
   profilesChanged: 'profiles:changed',
   appearance: 'app:appearance',
+  ballSkin: 'app:ballSkin',
   tasksChanged: 'tasks:changed',
   activityChanged: 'activity:changed',
   navigate: 'app:navigate',

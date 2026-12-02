@@ -106,6 +106,8 @@ interface Ctx {
   fsPause: (on: boolean) => void;
   /** 系統匣圖示讀得到（不是空的圖） */
   trayIconOk: boolean;
+  /** 彩蛋「小愛」的系統匣圖示讀得到（09 §22；打包時要帶上 xiaoai/ 資料夾） */
+  trayXiaoaiOk: boolean;
 }
 interface Result {
   name: string;
@@ -234,6 +236,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'mcp.onStatusChanged',
     'profiles.onChanged',
     'app.onAppearanceChanged',
+    'app.onBallSkinChanged',
     'tasks.onChanged',
     'app.onNavigate',
     'ball.onView',
@@ -2127,6 +2130,35 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       點得開: open8,
     });
   }
+
+  // 6a-9. 彩蛋「阿列夫一」（09 §22）：換成小愛（先播切換動畫：阿列夫一吸掉、吐出，約 6.8 秒）、設定記住、系統匣有小愛的圖；再換回白球
+  //       （輸入框攔下那句話不送出：isBallSkinPhrase 的單元測試；這裡直接呼叫切換）
+  // 球的視窗可能在 6b-8 被重建過：用現在的那個
+  const bjsNow = <T,>(code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<T>;
+  const skinClass = () => bjsNow<string>(`document.querySelector('[data-state]')?.className ?? ''`);
+  const swapping = () => bjsNow<boolean>(`!!document.querySelector('.swapbox')`);
+  const toX = await t.call<string>('app.toggleBallSkin()');
+  await wait(400);
+  const swapPlayed = await swapping();
+  await wait(7_000);
+  const xClass = await skinClass();
+  const xSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
+  const toB = await t.call<string>('app.toggleBallSkin()');
+  await wait(7_400);
+  const bClass = await skinClass();
+  const bSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
+  check(
+    '6a-9. 彩蛋：換成小愛（播切換動畫）、設定記住、系統匣有小愛的圖；再換回白球',
+    toX === 'xiaoai' &&
+      swapPlayed &&
+      / xiaoai\b/.test(xClass) &&
+      xSaved === 'xiaoai' &&
+      ctx.trayXiaoaiOk &&
+      toB === 'ball' &&
+      !/xiaoai/.test(bClass) &&
+      bSaved === undefined,
+    { 換成: toX, 播動畫: swapPlayed, 小愛的class: xClass, 存檔: xSaved, 小愛系統匣圖: ctx.trayXiaoaiOk, 換回: toB, 白球的class: bClass },
+  );
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）
   ctx.ball.setHidden(true);

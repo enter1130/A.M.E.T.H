@@ -12,6 +12,7 @@ import {
   PROFILE_TYPES,
   type AccentColor,
   type Appearance,
+  type BallSkin,
   type ProfileInput,
   type ProfileSummary,
   type ProfileType,
@@ -103,6 +104,8 @@ export class ConfigStore {
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
       ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
+      // 懸浮球的角色（09 §22）：只記小愛，白球是預設
+      ...(s.ballSkin === 'xiaoai' ? { ballSkin: 'xiaoai' as const } : {}),
     };
   }
 
@@ -422,6 +425,14 @@ export class ConfigStore {
     if (!APPEARANCES.includes(a)) throw new UserError('外觀不正確');
     this.settings.appearance = a;
     writeJson(this.f.settings, this.settings);
+  }
+
+  /** 懸浮球的角色（09 §22 彩蛋）：白球 ↔ 小愛，回傳切換後的；白球時不寫這個欄位 */
+  toggleBallSkin(): BallSkin {
+    if (this.settings.ballSkin === 'xiaoai') delete this.settings.ballSkin;
+    else this.settings.ballSkin = 'xiaoai';
+    writeJson(this.f.settings, this.settings);
+    return this.settings.ballSkin ?? 'ball';
   }
 
   /** 懸浮球的位置、隱藏（Main 自己用，畫面不能改） */

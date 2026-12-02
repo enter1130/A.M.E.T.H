@@ -2,7 +2,8 @@
 // 狀態（偷看、提醒、小面板、出現 / 隱藏）全部由 Main 送來（ball.onView），這裡只照著畫；點穿由 Main 判斷游標（技術驗證 22）
 // 小面板是另一個視窗（PanelApp.tsx），右鍵選單用系統的（09 §18 決定 ②③）；點球、右鍵、拖進來的檔案都交給 Main
 import { useEffect, useRef, useState } from 'react';
-import { attachmentKind, getApi, type BallView } from '@projecta/shared';
+import { attachmentKind, getApi, type BallSkin, type BallView } from '@projecta/shared';
+import { useBallSkin, xiaoai } from '../ballSkin';
 import { useAccent } from '../components/Profiles';
 import { useAppState } from '../state';
 import { STATES, type BallState } from './fx';
@@ -17,6 +18,15 @@ const INHALE_MS = 3_400;
 const REJECT_MS = 2_400;
 /** 紙飛機射出那一段（animations.html 輸入中動畫的 72%～98%） */
 const SHOOT_MS = 1_100;
+/** 切換角色（09 §22 彩蛋）：吸進去 3.4 秒（跟吞檔案一樣）、再倒著播吐出另一個 3.4 秒 */
+const SWAP_HALF_MS = 3_400;
+
+/** 換角色的動畫：從哪個換到哪個、播到哪一半（a 吸、b 吐） */
+interface Swap {
+  from: BallSkin;
+  to: BallSkin;
+  phase: 'a' | 'b';
+}
 
 export function BallApp() {
   const s = useAppState();
@@ -45,6 +55,32 @@ export function BallApp() {
   /** 小面板展開 / 收起時球壓一下；送出時射出 */
   const [sq, setSq] = useState(false);
   const [shoot, setShoot] = useState(false);
+
+  // ---- 角色（09 §22 彩蛋）：打「阿列夫一」時播切換動畫；剛打開 App（還不知道角色）、球看不到、被抓著時直接換 ----
+  const skin = useBallSkin();
+  const [swap, setSwap] = useState<Swap | null>(null);
+  /** 畫面上現在是哪個角色（null：還沒問到）；角色換了但動畫還沒開始的那一下，畫面維持舊的，不會閃一下新的 */
+  const [shown, setShown] = useState<BallSkin | null>(null);
+  const swapTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const from = shown;
+    if (!skin || from === skin) return;
+    setShown(skin);
+    swapTimers.current.forEach(clearTimeout);
+    swapTimers.current = [];
+    // 偷看中也播（主視窗開著時球都在偷看，打「阿列夫一」最常是這時候；2026-12-02 使用者試用：原本偷看時不播，看起來像沒動畫）
+    if (!from || !xiaoai || !v.show.visible || grab) {
+      setSwap(null);
+      return;
+    }
+    setSwap({ from, to: skin, phase: 'a' });
+    swapTimers.current.push(
+      setTimeout(() => setSwap((w) => w && { ...w, phase: 'b' }), SWAP_HALF_MS),
+      setTimeout(() => setSwap(null), SWAP_HALF_MS * 2),
+    );
+    // 只看角色換了沒；v、grab 用當下的值就好
+  }, [skin]);
+  useEffect(() => () => swapTimers.current.forEach(clearTimeout), []);
 
   const moodRef = useRef(new AgentMood());
   const onceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -224,9 +260,11 @@ export function BallApp() {
   const state: BallState = v.alert
     ? 'alert'
     : (once ?? (shoot ? 'shoot' : mood !== 'idle' ? mood : v.typing ? 'typing' : 'idle'));
-  const st = STATES[state];
+  /** 畫面上的角色；換角色的動畫播放中是 null（兩個都畫在動畫裡） */
+  const cur: BallSkin | null = swap ? null : (shown ?? 'ball');
   const wrap = [
     'fb',
+    cur === 'xiaoai' ? 'xiaoai' : '',
     roll,
     v.show.from === 'left' ? 'from-left' : '',
     v.peek ? `peek-${v.peek}` : '',
@@ -264,35 +302,61 @@ export function BallApp() {
         // 沒收到「放開」就失去滑鼠（例如被別的視窗搶走）：當作放開，Main 才不會一直跟著游標（2026-11-27 使用者回報球黏著游標）
         onLostPointerCapture={() => down.current && void onPointerUp()}
       >
-        {/* key：換狀態時重新開始動畫 */}
-        <div key={state} className={'bot ' + st.cls}>
-          <div className="shadow" />
-          <div className="unit">
-            <div className="body">
-              <div className="hl" />
-              <div className="face">
-                <div className="eyewrap">
-                  <div className="eyeset eyes">
-                    <i />
-                    <i />
-                  </div>
-                  <div className="eyeset cv">
-                    <i />
-                    <i />
-                  </div>
-                  <div className="eyeset hp">
-                    <i />
-                    <i />
-                  </div>
-                </div>
-                <b className="mouth" />
-                <b className="xm" />
-                {st.face && <span dangerouslySetInnerHTML={{ __html: st.face }} />}
+        {swap && xiaoai ? (
+          // 換角色：直接用吞檔案的動畫——舊的被吸進阿列夫一的眼睛（a），再倒著播吐出新的（b）；兩個都是待機的樣子
+          <div className={'swapbox ' + swap.phase}>
+            {/* key：吐的時候換一個新的元素——同一組動畫播完後只改方向（reverse）不會重新播，眼睛會一直閉著（2026-12-02 使用者試用） */}
+            <div key={swap.phase} dangerouslySetInnerHTML={{ __html: xiaoai.swapFx }} />
+            <div className={'from' + (swap.from === 'xiaoai' ? ' xiaoai' : '')}>{botOf(swap.from, 'idle')}</div>
+            <div className={'to' + (swap.to === 'xiaoai' ? ' xiaoai' : '')}>{botOf(swap.to, 'idle')}</div>
+          </div>
+        ) : (
+          botOf(cur ?? 'ball', state)
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 畫一顆球：白球照 anim.css；小愛多了身體、光環、髮飾、臉紅，特效換成小愛的（ball/xiaoai）。
+ * 換角色的動畫裡，小愛那一顆外面要包一層 .xiaoai（白球那一顆不能被小愛的樣式套到）
+ */
+function botOf(sk: BallSkin, state: BallState) {
+  const st = STATES[state];
+  const xa = sk === 'xiaoai' ? xiaoai : null;
+  const fx = xa ? xa.fx[state] : st.fx;
+  const face = xa ? xa.face : st.face;
+  return (
+    // key：換狀態、換角色時重新開始動畫
+    <div key={sk + state} className={'bot ' + st.cls}>
+      <div className="shadow" />
+      <div className="unit">
+        <div className="body">
+          {xa && <div dangerouslySetInnerHTML={{ __html: xa.bodyBack }} />}
+          <div className="hl" />
+          <div className="face">
+            <div className="eyewrap">
+              <div className="eyeset eyes">
+                <i />
+                <i />
+              </div>
+              <div className="eyeset cv">
+                <i />
+                <i />
+              </div>
+              <div className="eyeset hp">
+                <i />
+                <i />
               </div>
             </div>
-            <div className="fx" dangerouslySetInnerHTML={{ __html: st.fx }} />
+            <b className="mouth" />
+            <b className="xm" />
+            {face && <span dangerouslySetInnerHTML={{ __html: face }} />}
           </div>
+          {xa && <div dangerouslySetInnerHTML={{ __html: xa.accessories }} />}
         </div>
+        <div className="fx" dangerouslySetInnerHTML={{ __html: fx }} />
       </div>
     </div>
   );

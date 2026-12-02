@@ -27,3 +27,5 @@ spikes/13-gemma-template/user-case-*
 spikes/13-gemma-template/completion-*.json
 # 瀏覽器自動化工具（Playwright MCP）產生的快照，不屬於專案
 .playwright-mcp/
+# 只給自己看的文件和 mockup（不公開）
+docs/private/

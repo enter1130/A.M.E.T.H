@@ -1,6 +1,6 @@
 {
-  "name": "projectA",
-  "appId": "dev.projecta.app",
-  "dataDir": "projectA",
-  "apiName": "projecta"
+  "name": "Ameth",
+  "appId": "io.github.enter1130.ameth",
+  "dataDir": "ameth",
+  "apiName": "ameth"
 }

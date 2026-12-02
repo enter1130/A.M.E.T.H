@@ -236,6 +236,17 @@ export const MAX_STEPS_RANGE = [5, 50] as const;
 /** 外觀（10 §4.7）：跟隨系統 / 淺色 / 深色 */
 export type Appearance = 'system' | 'light' | 'dark';
 
+/** 懸浮球的角色（09 §22）：白球（公開版、預設）／小愛（彩蛋：輸入框打「阿列夫一」切換） */
+export type BallSkin = 'ball' | 'xiaoai';
+
+/** 打開／關掉彩蛋的那句話（09 §22 決定 ②'）：整句只有這幾個字才算，不送給助理 */
+export const BALL_SKIN_PHRASE = '阿列夫一';
+
+/** 送出的內容是不是切換角色的彩蛋：去掉前後空白後剛好是那句話，而且沒有附件、Skill、任務 */
+export function isBallSkinPhrase(text: string, extras: { attachments?: number; skill?: string; task?: string } = {}): boolean {
+  return text.trim() === BALL_SKIN_PHRASE && !extras.attachments && !extras.skill && !extras.task;
+}
+
 export interface AppSettings {
   maxSteps: number;
   /** 助理的名字（10 §4.7，所有個人檔案共用）；空白＝沒取，指示裡不提 */
@@ -250,6 +261,8 @@ export interface AppSettings {
   ballPosition?: { x: number; y: number };
   /** 電腦使用習慣（09 §16）：沒有＝從來沒打開過 */
   activity?: ActivitySettings;
+  /** 懸浮球的角色（09 §22）：沒有＝白球 */
+  ballSkin?: BallSkin;
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----

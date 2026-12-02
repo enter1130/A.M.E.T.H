@@ -13,6 +13,7 @@ import type {
   ThreadMessage,
   TaskInfo,
   Appearance,
+  BallSkin,
   ProfileInput,
 } from '@projecta/shared';
 import {
@@ -86,6 +87,8 @@ export interface HandlerDeps {
   onProfilesChanged: () => void;
   /** 套用外觀（Electron nativeTheme）並通知所有視窗 */
   applyAppearance: (a: Appearance) => void;
+  /** 懸浮球的角色換了（09 §22 彩蛋）：換系統匣圖示並通知所有視窗 */
+  applyBallSkin: (skin: BallSkin) => void;
   /** App 資料夾（檔案工具一律不能碰，07 §3.3） */
   userData: string;
   /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
@@ -625,6 +628,11 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'app.setAppearance': (a) => {
       cfg.setAppearance(a as Appearance);
       d.applyAppearance(a as Appearance);
+    },
+    'app.toggleBallSkin': () => {
+      const skin = cfg.toggleBallSkin();
+      d.applyBallSkin(skin);
+      return skin;
     },
     'app.setMaxSteps': (n) => cfg.setMaxSteps(Number(n)),
     'app.setAssistantName': (name) => cfg.setAssistantName(typeof name === 'string' ? name : ''),

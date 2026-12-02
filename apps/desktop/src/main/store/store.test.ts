@@ -153,6 +153,16 @@ describe('設定（profiles、providers、settings）', () => {
     b.setAssistantName('一二三四五六七八九十一二三四五六七八九十多');
     expect(b.getSettings().assistantName).toHaveLength(20);
   });
+
+  it('懸浮球的角色（09 §22 彩蛋）：預設白球；切換到小愛後重開還在；再切回白球不留欄位', () => {
+    const a = open().cfg;
+    expect(a.getSettings().ballSkin).toBeUndefined();
+    expect(a.toggleBallSkin()).toBe('xiaoai');
+    const b = open().cfg;
+    expect(b.getSettings().ballSkin).toBe('xiaoai');
+    expect(b.toggleBallSkin()).toBe('ball');
+    expect(open().cfg.getSettings().ballSkin).toBeUndefined();
+  });
 });
 
 describe('電腦使用習慣的設定（09 §16）', () => {

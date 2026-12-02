@@ -1,12 +1,14 @@
-// 系統匣（07 §5.7、提案-懸浮球 §5、09 §9 決定 ①④）：圖示是懸浮球角色的臉；左鍵打開主視窗，右鍵選單
+// 系統匣（07 §5.7、提案-懸浮球 §5、09 §9 決定 ①④）：圖示是懸浮球角色的臉（白球；彩蛋開著時是小愛，09 §22）；左鍵打開主視窗，右鍵選單
 // 選單：開啟主頁面、隱藏 / 顯示懸浮球、暫停通知 1 小時 / 恢復通知（剩 N 分）、設定、結束
 import path from 'node:path';
 import { Menu, nativeImage, Tray } from 'electron';
-import { PRODUCT } from '@projecta/shared';
+import { PRODUCT, type BallSkin } from '@projecta/shared';
 
 export interface TrayDeps {
-  /** 圖示資料夾（tray.png、tray@1.5x.png、tray@2x.png） */
+  /** 圖示資料夾（tray.png、tray@1.5x.png、tray@2x.png；小愛的在 xiaoai/ 底下） */
   iconDir: string;
+  /** 啟動時懸浮球是哪個角色（09 §22）；之後換角色由呼叫的人 setImage(trayIcon(...)) */
+  skin: () => BallSkin;
   openMain: () => void;
   openSettings: () => void;
   paused: () => boolean;
@@ -19,13 +21,25 @@ export interface TrayDeps {
   setBallHidden: (hidden: boolean) => void;
 }
 
-/** 圖示讀不到（打包時漏了檔案）會是空的圖：系統匣上看不到，自動測試要抓得到 */
-export function trayIcon(iconDir: string) {
+/**
+ * 圖示讀不到（打包時漏了檔案）會是空的圖：系統匣上看不到，自動測試要抓得到。
+ * 小愛（09 §22 彩蛋）的圖示在 xiaoai/ 子資料夾，同樣三個檔名；那個資料夾不在就用白球的
+ */
+export function trayIcon(iconDir: string, skin: BallSkin = 'ball') {
+  if (skin === 'xiaoai') {
+    const img = nativeImage.createFromPath(path.join(iconDir, 'xiaoai', 'tray.png'));
+    if (!img.isEmpty()) return img;
+  }
   return nativeImage.createFromPath(path.join(iconDir, 'tray.png'));
 }
 
+/** 某個造型自己的系統匣圖示讀得到嗎（自動測試用：打包時漏了 xiaoai/ 資料夾，trayIcon 會默默改用白球） */
+export function skinTrayOk(iconDir: string, skin: Exclude<BallSkin, 'ball'>): boolean {
+  return !nativeImage.createFromPath(path.join(iconDir, skin, 'tray.png')).isEmpty();
+}
+
 export function createTray(d: TrayDeps): Tray {
-  const tray = new Tray(trayIcon(d.iconDir));
+  const tray = new Tray(trayIcon(d.iconDir, d.skin()));
   tray.setToolTip(PRODUCT.name);
   // 每次打開選單時重新做：暫停剩幾分鐘要是最新的
   const menu = () =>

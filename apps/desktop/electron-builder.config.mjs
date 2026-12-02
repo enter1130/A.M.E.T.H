@@ -41,8 +41,10 @@ export default {
   extraResources: [
     { from: '../../node_modules/pdfjs-dist/cmaps', to: 'pdf-cmaps' },
     { from: 'resources', to: 'tray', filter: ['tray*.png'] },
-    // 彩蛋「小愛」的系統匣圖示（09 §22）：資料夾不在的話系統匣就一直用白球
+    // 彩蛋造型的系統匣圖示（09 §22）：資料夾不在的話系統匣就一直用白球
     { from: 'resources/xiaoai', to: 'tray/xiaoai', filter: ['tray*.png'] },
+    { from: 'resources/halo', to: 'tray/halo', filter: ['tray*.png'] },
+    { from: 'resources/halo-alt', to: 'tray/halo-alt', filter: ['tray*.png'] },
   ],
   win: { target: ['nsis'], icon: 'resources/icon.ico' },
   nsis: {

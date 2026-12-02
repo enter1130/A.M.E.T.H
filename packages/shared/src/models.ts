@@ -236,15 +236,34 @@ export const MAX_STEPS_RANGE = [5, 50] as const;
 /** 外觀（10 §4.7）：跟隨系統 / 淺色 / 深色 */
 export type Appearance = 'system' | 'light' | 'dark';
 
-/** 懸浮球的角色（09 §22）：白球（公開版、預設）／小愛（彩蛋：輸入框打「阿列夫一」切換） */
-export type BallSkin = 'ball' | 'xiaoai';
+/** 懸浮球的角色（09 §22）：白球（公開版、預設）／小愛（彩蛋：輸入框打「阿列夫一」切換）／halo、halo-alt（另外兩個造型） */
+export type BallSkin = 'ball' | 'xiaoai' | 'halo' | 'halo-alt';
+export const BALL_SKINS: readonly BallSkin[] = ['ball', 'xiaoai', 'halo', 'halo-alt'];
 
 /** 打開／關掉彩蛋的那句話（09 §22 決定 ②'）：整句只有這幾個字才算，不送給助理 */
 export const BALL_SKIN_PHRASE = '阿列夫一';
+/** 其他造型的那句話只存雜湊（SHA-256，前面加 BALL_PHRASE_SALT）：程式碼裡看不到原文 */
+const BALL_PHRASE_SALT = 'ameth-ball:';
+const BALL_PHRASE_HASHES: Record<string, Exclude<BallSkin, 'ball' | 'xiaoai'>> = {
+  '2adc953c9c72da10a63f9feb4e8abec93bc7490a93ff7435357024cc00bbfcff': 'halo',
+  '3fe5711cf8f6a6f75ad0e55a7b0d10d4cc0aa6652e6ff435068a0c9a759fc627': 'halo-alt',
+};
 
-/** 送出的內容是不是切換角色的彩蛋：去掉前後空白後剛好是那句話，而且沒有附件、Skill、任務 */
-export function isBallSkinPhrase(text: string, extras: { attachments?: number; skill?: string; task?: string } = {}): boolean {
-  return text.trim() === BALL_SKIN_PHRASE && !extras.attachments && !extras.skill && !extras.task;
+/**
+ * 送出的內容是不是切換角色的彩蛋：去掉前後空白後剛好是某一句話，而且沒有附件、Skill、任務。
+ * 是的話回傳那個角色，不是回傳 null。長的訊息不用算雜湊（那幾句話都很短）
+ */
+export async function ballSkinOfPhrase(
+  text: string,
+  extras: { attachments?: number; skill?: string; task?: string } = {},
+): Promise<Exclude<BallSkin, 'ball'> | null> {
+  if (extras.attachments || extras.skill || extras.task) return null;
+  const t = text.trim();
+  if (t === BALL_SKIN_PHRASE) return 'xiaoai';
+  if (!t || t.length > 24) return null;
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(BALL_PHRASE_SALT + t));
+  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return BALL_PHRASE_HASHES[hex] ?? null;
 }
 
 export interface AppSettings {

@@ -3,7 +3,7 @@
 // 彩蛋「小愛」（09 §22）：原創的電子幽靈（mockup UI-09 和 UI-09 編輯器）——只有系統匣跟著模式換
 // 用法（在 apps/desktop 底下）：npx electron scripts/make-icons.mjs
 // 產生：resources/icon.ico（16～256px）、icon.png（512px）、tray.png（16px）、tray@1.5x.png（24px）、tray@2x.png（32px）——白球
-//       resources/xiaoai/tray*.png（同三個大小）、xiaoai/icon.png（512px，參考用）——小愛
+//       resources/xiaoai/tray*.png（同三個大小）、xiaoai/icon.png（512px，參考用）——小愛；halo/、halo-alt/ 同樣兩種——其他造型
 // 用 Electron 把 SVG 畫成 PNG（不另外裝套件），32px 以下用簡化版
 import { app, BrowserWindow } from 'electron';
 import { Buffer } from 'node:buffer';
@@ -89,6 +89,32 @@ function ghostArt(small) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${out.join('')}</svg>`;
 }
 
+/**
+ * 造型 halo（alt：另一個配色，光環、蝴蝶結左右鏡射）：平板（白色外殼＋發光的螢幕、螢幕上兩個圓眼睛）、頭上斜斜的光環、右上的白色蝴蝶結。
+ * 座標跟懸浮球一樣是 80px（ball/halo/fx.ts、halo.css 的 .tablet）；畫面放大到 -8～88、-18～78，光環和蝴蝶結才放得下；32px 以下線條加粗
+ */
+function haloArt(alt) {
+  const c = alt
+    ? { frame: '#f1eff5', screen: '#e3dcf3', eye: '#8c85b9', eyeDark: '#4b4576', ring: '#ff5f7e', glow: '#ff3d6b' }
+    : { frame: '#eef1f6', screen: '#cdebff', eye: '#4a9bf0', eyeDark: '#1f4fb8', ring: '#7fe3ff', glow: '#5fd6ff' };
+  return (small) => {
+    const mirror = (svg) => (alt ? `<g transform="translate(80 0) scale(-1 1)">${svg}</g>` : svg);
+    const ring = 'cx="40" cy="-6" rx="25" ry="7" fill="none" transform="rotate(-8 40 -6)"';
+    const halo = `<ellipse ${ring} stroke="${c.glow}" stroke-width="${small ? 9 : 6}" opacity=".3"/>
+      <ellipse ${ring} stroke="${c.ring}" stroke-width="${small ? 5 : 2.4}"/>`;
+    const sw = small ? 2.2 : 1.2;
+    const bow = `<g transform="translate(62 8) rotate(18)" stroke="#9fb2c8" stroke-width="${sw}" fill="#fff">
+      <path d="M -1 0 C -9 -6 -12 -18 -7 -24 C -3 -19 -1 -10 1 -1 Z"/><path d="M 1 0 C 10 -4 16 -14 13 -21 C 8 -17 4 -9 -1 -1 Z"/>
+      <circle r="2.6"/></g>`;
+    const body = `<rect x="3" y="14" width="74" height="63" rx="12" fill="${c.frame}" stroke="#9aa3b2" stroke-width="${small ? 3.5 : 2}"/>
+      <rect x="10" y="21" width="60" height="49" rx="6" fill="${c.screen}"/>` +
+      (small ? '' : '<circle cx="40" cy="17.5" r="1.6" fill="#6b7385"/><path d="M 14 21 L 26 21 L 14 44 Z" fill="#fff" opacity=".45"/>');
+    const eyes = [28, 52].map((cx) => `<ellipse cx="${cx}" cy="46" rx="${small ? 8 : 6.5}" ry="${small ? 9 : 7.5}" fill="${small ? c.eyeDark : c.eye}"/>` +
+      (small ? '' : `<circle cx="${cx - 2}" cy="43" r="2.4" fill="#fff"/>`)).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -18 96 96">${body}${eyes}${mirror(halo + bow)}</svg>`;
+  };
+}
+
 /** 多個 PNG 包成一個 .ico（Windows Vista 以後支援 PNG 格式的圖示） */
 function ico(pngs) {
   const head = Buffer.alloc(6);
@@ -143,6 +169,13 @@ app.whenReady().then(async () => {
   fs.mkdirSync(xa, { recursive: true });
   await tray(ghostArt, xa);
   fs.writeFileSync(new URL('icon.png', xa), await render(ghostArt, 512));
-  process.stdout.write('完成：白球 icon.ico（' + sizes.join('、') + 'px）、icon.png、tray*.png；小愛 xiaoai/tray*.png、xiaoai/icon.png\n');
+  // 造型 halo、halo-alt（一樣只有系統匣用）
+  for (const [name, alt] of [['halo', false], ['halo-alt', true]]) {
+    const d = new URL(name + '/', dir);
+    fs.mkdirSync(d, { recursive: true });
+    await tray(haloArt(alt), d);
+    fs.writeFileSync(new URL('icon.png', d), await render(haloArt(alt), 512));
+  }
+  process.stdout.write('完成：白球 icon.ico（' + sizes.join('、') + 'px）、icon.png、tray*.png；造型 xiaoai/、halo/、halo-alt/ 的 tray*.png、icon.png\n');
   app.quit();
 }).catch((e) => { process.stderr.write(String(e?.stack ?? e) + '\n'); app.exit(1); });

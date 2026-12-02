@@ -629,10 +629,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       cfg.setAppearance(a as Appearance);
       d.applyAppearance(a as Appearance);
     },
-    'app.toggleBallSkin': () => {
-      const skin = cfg.toggleBallSkin();
-      d.applyBallSkin(skin);
-      return skin;
+    'app.toggleBallSkin': (skin) => {
+      const now = cfg.toggleBallSkin(skin as BallSkin);
+      d.applyBallSkin(now);
+      return now;
     },
     'app.setMaxSteps': (n) => cfg.setMaxSteps(Number(n)),
     'app.setAssistantName': (name) => cfg.setAssistantName(typeof name === 'string' ? name : ''),

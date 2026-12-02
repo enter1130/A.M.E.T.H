@@ -5,7 +5,7 @@ import { Menu, nativeImage, Tray } from 'electron';
 import { PRODUCT, type BallSkin } from '@projecta/shared';
 
 export interface TrayDeps {
-  /** 圖示資料夾（tray.png、tray@1.5x.png、tray@2x.png；小愛的在 xiaoai/ 底下） */
+  /** 圖示資料夾（tray.png、tray@1.5x.png、tray@2x.png；其他造型的在跟角色同名的子資料夾） */
   iconDir: string;
   /** 啟動時懸浮球是哪個角色（09 §22）；之後換角色由呼叫的人 setImage(trayIcon(...)) */
   skin: () => BallSkin;
@@ -23,17 +23,17 @@ export interface TrayDeps {
 
 /**
  * 圖示讀不到（打包時漏了檔案）會是空的圖：系統匣上看不到，自動測試要抓得到。
- * 小愛（09 §22 彩蛋）的圖示在 xiaoai/ 子資料夾，同樣三個檔名；那個資料夾不在就用白球的
+ * 其他造型（09 §22 彩蛋）的圖示在跟角色同名的子資料夾（xiaoai/、halo/、halo-alt/），同樣三個檔名；那個資料夾不在就用白球的
  */
 export function trayIcon(iconDir: string, skin: BallSkin = 'ball') {
-  if (skin === 'xiaoai') {
-    const img = nativeImage.createFromPath(path.join(iconDir, 'xiaoai', 'tray.png'));
+  if (skin !== 'ball') {
+    const img = nativeImage.createFromPath(path.join(iconDir, skin, 'tray.png'));
     if (!img.isEmpty()) return img;
   }
   return nativeImage.createFromPath(path.join(iconDir, 'tray.png'));
 }
 
-/** 某個造型自己的系統匣圖示讀得到嗎（自動測試用：打包時漏了 xiaoai/ 資料夾，trayIcon 會默默改用白球） */
+/** 某個造型自己的系統匣圖示讀得到嗎（自動測試用：打包時漏了造型的資料夾，trayIcon 會默默改用白球） */
 export function skinTrayOk(iconDir: string, skin: Exclude<BallSkin, 'ball'>): boolean {
   return !nativeImage.createFromPath(path.join(iconDir, skin, 'tray.png')).isEmpty();
 }

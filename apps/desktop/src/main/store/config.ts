@@ -12,6 +12,7 @@ import {
   PROFILE_TYPES,
   type AccentColor,
   type Appearance,
+  BALL_SKINS,
   type BallSkin,
   type ProfileInput,
   type ProfileSummary,
@@ -104,8 +105,8 @@ export class ConfigStore {
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
       ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
-      // 懸浮球的角色（09 §22）：只記小愛，白球是預設
-      ...(s.ballSkin === 'xiaoai' ? { ballSkin: 'xiaoai' as const } : {}),
+      // 懸浮球的角色（09 §22）：白球是預設不記
+      ...(s.ballSkin && s.ballSkin !== 'ball' && BALL_SKINS.includes(s.ballSkin) ? { ballSkin: s.ballSkin } : {}),
     };
   }
 
@@ -427,10 +428,11 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
-  /** 懸浮球的角色（09 §22 彩蛋）：白球 ↔ 小愛，回傳切換後的；白球時不寫這個欄位 */
-  toggleBallSkin(): BallSkin {
-    if (this.settings.ballSkin === 'xiaoai') delete this.settings.ballSkin;
-    else this.settings.ballSkin = 'xiaoai';
+  /** 懸浮球的角色（09 §22 彩蛋）：打了 target 的那句話——不是 target 就換成它，已經是就換回白球；白球時不寫這個欄位 */
+  toggleBallSkin(target: BallSkin): BallSkin {
+    if (!BALL_SKINS.includes(target) || target === 'ball') throw new UserError('角色不正確');
+    if (this.settings.ballSkin === target) delete this.settings.ballSkin;
+    else this.settings.ballSkin = target;
     writeJson(this.f.settings, this.settings);
     return this.settings.ballSkin ?? 'ball';
   }

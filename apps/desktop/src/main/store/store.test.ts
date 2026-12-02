@@ -157,11 +157,25 @@ describe('設定（profiles、providers、settings）', () => {
   it('懸浮球的角色（09 §22 彩蛋）：預設白球；切換到小愛後重開還在；再切回白球不留欄位', () => {
     const a = open().cfg;
     expect(a.getSettings().ballSkin).toBeUndefined();
-    expect(a.toggleBallSkin()).toBe('xiaoai');
+    expect(a.toggleBallSkin('xiaoai')).toBe('xiaoai');
     const b = open().cfg;
     expect(b.getSettings().ballSkin).toBe('xiaoai');
-    expect(b.toggleBallSkin()).toBe('ball');
+    expect(b.toggleBallSkin('xiaoai')).toBe('ball');
     expect(open().cfg.getSettings().ballSkin).toBeUndefined();
+  });
+
+  it('其他造型：打別的角色的那句話直接換過去，同一句再打一次回白球；重開還在', () => {
+    const a = open().cfg;
+    expect(a.toggleBallSkin('halo')).toBe('halo');
+    const b = open().cfg;
+    expect(b.getSettings().ballSkin).toBe('halo');
+    expect(b.toggleBallSkin('halo-alt')).toBe('halo-alt');
+    expect(b.toggleBallSkin('xiaoai')).toBe('xiaoai');
+    expect(b.toggleBallSkin('halo')).toBe('halo');
+    expect(b.toggleBallSkin('halo')).toBe('ball');
+    expect(open().cfg.getSettings().ballSkin).toBeUndefined();
+    expect(() => b.toggleBallSkin('ball')).toThrow();
+    expect(() => b.toggleBallSkin('nope' as never)).toThrow();
   });
 });
 

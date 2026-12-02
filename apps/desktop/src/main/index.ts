@@ -813,7 +813,7 @@ app.whenReady().then(async () => {
       fsLast: () => fsLast,
       fsPause: (on: boolean) => (fsPaused = on),
       trayIconOk: !trayIcon(iconDir).isEmpty(),
-      trayXiaoaiOk: skinTrayOk(iconDir, 'xiaoai'),
+      traySkinsOk: (['xiaoai', 'halo', 'halo-alt'] as const).every((sk) => skinTrayOk(iconDir, sk)),
     });
     host.stop();
     app.exit(ok ? 0 : 1);

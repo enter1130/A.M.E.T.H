@@ -241,8 +241,8 @@ export interface AppApi {
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
-    /** 彩蛋（09 §22）：白球 ↔ 小愛，回傳切換後的角色；所有視窗和系統匣都會換 */
-    toggleBallSkin(): Promise<BallSkin>;
+    /** 彩蛋（09 §22）：打了某個角色的那句話——不是那個角色就換成它，已經是就換回白球；回傳換完的角色。所有視窗和系統匣都會換 */
+    toggleBallSkin(skin: Exclude<BallSkin, 'ball'>): Promise<BallSkin>;
     onBallSkinChanged(handler: (skin: BallSkin) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;

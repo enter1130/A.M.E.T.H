@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getApi,
-  isBallSkinPhrase,
+  ballSkinOfPhrase,
   isCustomKind,
   type AgentStatus,
   type AppSettings,
@@ -389,9 +389,10 @@ export function useAppState() {
   /** 每個對話最後一次送出的附件路徑：重試時一起再送（只記在這次開著的 App） */
   const lastPaths = useRef<Record<string, string[]>>({});
   const send = async (text: string, paths: string[] = [], skill?: string, task?: string) => {
-    // 彩蛋（09 §22）：整句只有「阿列夫一」就切換懸浮球的角色，不送給助理、不建對話
-    if (isBallSkinPhrase(text, { attachments: paths.length, skill, task })) {
-      await api.app.toggleBallSkin();
+    // 彩蛋（09 §22）：整句剛好是某個角色的那句話就切換懸浮球的角色，不送給助理、不建對話
+    const skinOf = await ballSkinOfPhrase(text, { attachments: paths.length, skill, task });
+    if (skinOf) {
+      await api.app.toggleBallSkin(skinOf);
       return;
     }
     const threadId = currentRef.current;

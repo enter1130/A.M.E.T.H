@@ -3,7 +3,7 @@
 // 小面板是另一個視窗（PanelApp.tsx），右鍵選單用系統的（09 §18 決定 ②③）；點球、右鍵、拖進來的檔案都交給 Main
 import { useEffect, useRef, useState } from 'react';
 import { attachmentKind, getApi, type BallSkin, type BallView } from '@projecta/shared';
-import { useBallSkin, xiaoai } from '../ballSkin';
+import { skinClass, skinModule, useBallSkin } from '../ballSkin';
 import { useAccent } from '../components/Profiles';
 import { useAppState } from '../state';
 import { STATES, type BallState } from './fx';
@@ -18,14 +18,28 @@ const INHALE_MS = 3_400;
 const REJECT_MS = 2_400;
 /** 紙飛機射出那一段（animations.html 輸入中動畫的 72%～98%） */
 const SHOOT_MS = 1_100;
-/** 切換角色（09 §22 彩蛋）：吸進去 3.4 秒（跟吞檔案一樣）、再倒著播吐出另一個 3.4 秒 */
+/** 切換角色（09 §22 彩蛋）：經過小愛的——吸進去 3.4 秒（跟吞檔案一樣）、再倒著播吐出另一個 3.4 秒 */
 const SWAP_HALF_MS = 3_400;
+/** 不經過小愛的（光環降下來、飛走、閃一下）：2.4 秒 */
+const HALO_SWAP_MS = 2_400;
 
-/** 換角色的動畫：從哪個換到哪個、播到哪一半（a 吸、b 吐） */
+/**
+ * 換角色的動畫：從哪個換到哪個、哪一種、播到哪一半。
+ * aleph：阿列夫一吸掉、吐出（a 吸、b 吐）；in：白球套上光環；out：光環飛走變回白球；morph：只閃一下（兩個有光環的互換）
+ */
 interface Swap {
   from: BallSkin;
   to: BallSkin;
+  kind: 'aleph' | 'in' | 'out' | 'morph';
   phase: 'a' | 'b';
+}
+
+/** 從 from 換到 to 播哪一種動畫；模組不在就不播 */
+function swapKind(from: BallSkin, to: BallSkin): Swap['kind'] | null {
+  if (from === 'xiaoai' || to === 'xiaoai') return skinModule('xiaoai') ? 'aleph' : null;
+  if (from === 'ball') return skinModule(to) ? 'in' : null;
+  if (to === 'ball') return skinModule(from) ? 'out' : null;
+  return 'morph';
 }
 
 export function BallApp() {
@@ -56,7 +70,7 @@ export function BallApp() {
   const [sq, setSq] = useState(false);
   const [shoot, setShoot] = useState(false);
 
-  // ---- 角色（09 §22 彩蛋）：打「阿列夫一」時播切換動畫；剛打開 App（還不知道角色）、球看不到、被抓著時直接換 ----
+  // ---- 角色（09 §22 彩蛋）：打那句話時播切換動畫；剛打開 App（還不知道角色）、球看不到、被抓著時直接換 ----
   const skin = useBallSkin();
   const [swap, setSwap] = useState<Swap | null>(null);
   /** 畫面上現在是哪個角色（null：還沒問到）；角色換了但動畫還沒開始的那一下，畫面維持舊的，不會閃一下新的 */
@@ -68,16 +82,19 @@ export function BallApp() {
     setShown(skin);
     swapTimers.current.forEach(clearTimeout);
     swapTimers.current = [];
-    // 偷看中也播（主視窗開著時球都在偷看，打「阿列夫一」最常是這時候；2026-12-02 使用者試用：原本偷看時不播，看起來像沒動畫）
-    if (!from || !xiaoai || !v.show.visible || grab) {
+    const kind = from && swapKind(from, skin);
+    // 偷看中也播（主視窗開著時球都在偷看，打那句話最常是這時候；2026-12-02 使用者試用：原本偷看時不播，看起來像沒動畫）
+    if (!from || !kind || !v.show.visible || grab) {
       setSwap(null);
       return;
     }
-    setSwap({ from, to: skin, phase: 'a' });
-    swapTimers.current.push(
-      setTimeout(() => setSwap((w) => w && { ...w, phase: 'b' }), SWAP_HALF_MS),
-      setTimeout(() => setSwap(null), SWAP_HALF_MS * 2),
-    );
+    setSwap({ from, to: skin, kind, phase: 'a' });
+    if (kind === 'aleph')
+      swapTimers.current.push(
+        setTimeout(() => setSwap((w) => w && { ...w, phase: 'b' }), SWAP_HALF_MS),
+        setTimeout(() => setSwap(null), SWAP_HALF_MS * 2),
+      );
+    else swapTimers.current.push(setTimeout(() => setSwap(null), HALO_SWAP_MS));
     // 只看角色換了沒；v、grab 用當下的值就好
   }, [skin]);
   useEffect(() => () => swapTimers.current.forEach(clearTimeout), []);
@@ -264,7 +281,7 @@ export function BallApp() {
   const cur: BallSkin | null = swap ? null : (shown ?? 'ball');
   const wrap = [
     'fb',
-    cur === 'xiaoai' ? 'xiaoai' : '',
+    cur ? skinClass(cur) : '',
     roll,
     v.show.from === 'left' ? 'from-left' : '',
     v.peek ? `peek-${v.peek}` : '',
@@ -302,38 +319,53 @@ export function BallApp() {
         // 沒收到「放開」就失去滑鼠（例如被別的視窗搶走）：當作放開，Main 才不會一直跟著游標（2026-11-27 使用者回報球黏著游標）
         onLostPointerCapture={() => down.current && void onPointerUp()}
       >
-        {swap && xiaoai ? (
-          // 換角色：直接用吞檔案的動畫——舊的被吸進阿列夫一的眼睛（a），再倒著播吐出新的（b）；兩個都是待機的樣子
-          <div className={'swapbox ' + swap.phase}>
-            {/* key：吐的時候換一個新的元素——同一組動畫播完後只改方向（reverse）不會重新播，眼睛會一直閉著（2026-12-02 使用者試用） */}
-            <div key={swap.phase} dangerouslySetInnerHTML={{ __html: xiaoai.swapFx }} />
-            <div className={'from' + (swap.from === 'xiaoai' ? ' xiaoai' : '')}>{botOf(swap.from, 'idle')}</div>
-            <div className={'to' + (swap.to === 'xiaoai' ? ' xiaoai' : '')}>{botOf(swap.to, 'idle')}</div>
-          </div>
-        ) : (
-          botOf(cur ?? 'ball', state)
-        )}
+        {swap ? swapView(swap) : botOf(cur ?? 'ball', state)}
       </div>
     </div>
   );
 }
 
-/**
- * 畫一顆球：白球照 anim.css；小愛多了身體、光環、髮飾、臉紅，特效換成小愛的（ball/xiaoai）。
- * 換角色的動畫裡，小愛那一顆外面要包一層 .xiaoai（白球那一顆不能被小愛的樣式套到）
- */
+/** 換角色的動畫；兩個都是待機的樣子，各自外面包一層自己的 class（白球那一顆不能被造型的樣式套到） */
+function swapView(swap: Swap) {
+  const side = (cls: string, sk: BallSkin) => (
+    <div className={cls + ' ' + skinClass(sk)}>{botOf(sk, 'idle')}</div>
+  );
+  if (swap.kind === 'aleph')
+    return (
+      // 經過小愛：直接用吞檔案的動畫——舊的被吸進阿列夫一的眼睛（a），再倒著播吐出新的（b）
+      <div className={'swapbox ' + swap.phase}>
+        {/* key：吐的時候換一個新的元素——同一組動畫播完後只改方向（reverse）不會重新播，眼睛會一直閉著（2026-12-02 使用者試用） */}
+        <div key={swap.phase} dangerouslySetInnerHTML={{ __html: skinModule('xiaoai')?.swapFx ?? '' }} />
+        {side('from', swap.from)}
+        {side('to', swap.to)}
+      </div>
+    );
+  // 光環：in 降下來套上、out 往上飛走（飛的光環用有光環那一邊的配色）；morph 只閃一下
+  const ring = swap.kind === 'in' ? swap.to : swap.from;
+  const m = swap.kind === 'morph' ? null : skinModule(ring);
+  return (
+    <div className={'hswap ' + swap.kind}>
+      {side('from', swap.from)}
+      {side('to', swap.to)}
+      {m && <div className={skinClass(ring)} dangerouslySetInnerHTML={{ __html: m.swapFx }} />}
+      <div className="burst" />
+    </div>
+  );
+}
+
+/** 畫一顆球：白球照 anim.css；造型多了身體、光環、髮飾、螢幕畫面等，特效換成造型的（ball/<造型>） */
 function botOf(sk: BallSkin, state: BallState) {
   const st = STATES[state];
-  const xa = sk === 'xiaoai' ? xiaoai : null;
-  const fx = xa ? xa.fx[state] : st.fx;
-  const face = xa ? xa.face : st.face;
+  const m = skinModule(sk);
+  const fx = m ? m.fx[state] : st.fx;
+  const face = m ? m.face + (m.stateFace?.[state] ?? '') : st.face;
   return (
     // key：換狀態、換角色時重新開始動畫
     <div key={sk + state} className={'bot ' + st.cls}>
       <div className="shadow" />
       <div className="unit">
         <div className="body">
-          {xa && <div dangerouslySetInnerHTML={{ __html: xa.bodyBack }} />}
+          {m && <div dangerouslySetInnerHTML={{ __html: m.bodyBack }} />}
           <div className="hl" />
           <div className="face">
             <div className="eyewrap">
@@ -354,8 +386,9 @@ function botOf(sk: BallSkin, state: BallState) {
             <b className="xm" />
             {face && <span dangerouslySetInnerHTML={{ __html: face }} />}
           </div>
-          {xa && <div dangerouslySetInnerHTML={{ __html: xa.accessories }} />}
+          {m && <div dangerouslySetInnerHTML={{ __html: m.accessories }} />}
         </div>
+        {m?.outside && <div dangerouslySetInnerHTML={{ __html: m.outside }} />}
         <div className="fx" dangerouslySetInnerHTML={{ __html: fx }} />
       </div>
     </div>

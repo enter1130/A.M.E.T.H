@@ -106,8 +106,8 @@ interface Ctx {
   fsPause: (on: boolean) => void;
   /** 系統匣圖示讀得到（不是空的圖） */
   trayIconOk: boolean;
-  /** 彩蛋「小愛」的系統匣圖示讀得到（09 §22；打包時要帶上 xiaoai/ 資料夾） */
-  trayXiaoaiOk: boolean;
+  /** 彩蛋造型的系統匣圖示都讀得到（09 §22；打包時要帶上 xiaoai/、halo/、halo-alt/ 資料夾） */
+  traySkinsOk: boolean;
 }
 interface Result {
   name: string;
@@ -2132,32 +2132,58 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   }
 
   // 6a-9. 彩蛋「阿列夫一」（09 §22）：換成小愛（先播切換動畫：阿列夫一吸掉、吐出，約 6.8 秒）、設定記住、系統匣有小愛的圖；再換回白球
-  //       （輸入框攔下那句話不送出：isBallSkinPhrase 的單元測試；這裡直接呼叫切換）
+  //       （輸入框攔下那句話不送出：ballSkinOfPhrase 的單元測試；這裡直接呼叫切換）
   // 球的視窗可能在 6b-8 被重建過：用現在的那個
   const bjsNow = <T,>(code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<T>;
   const skinClass = () => bjsNow<string>(`document.querySelector('[data-state]')?.className ?? ''`);
   const swapping = () => bjsNow<boolean>(`!!document.querySelector('.swapbox')`);
-  const toX = await t.call<string>('app.toggleBallSkin()');
+  const toX = await t.call<string>(`app.toggleBallSkin('xiaoai')`);
   await wait(400);
   const swapPlayed = await swapping();
   await wait(7_000);
   const xClass = await skinClass();
   const xSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
-  const toB = await t.call<string>('app.toggleBallSkin()');
+  const toB = await t.call<string>(`app.toggleBallSkin('xiaoai')`);
   await wait(7_400);
   const bClass = await skinClass();
   const bSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
   check(
-    '6a-9. 彩蛋：換成小愛（播切換動畫）、設定記住、系統匣有小愛的圖；再換回白球',
+    '6a-9. 彩蛋：換成小愛（播切換動畫）、設定記住、系統匣有造型的圖；再換回白球',
     toX === 'xiaoai' &&
       swapPlayed &&
       / xiaoai\b/.test(xClass) &&
       xSaved === 'xiaoai' &&
-      ctx.trayXiaoaiOk &&
+      ctx.traySkinsOk &&
       toB === 'ball' &&
       !/xiaoai/.test(bClass) &&
       bSaved === undefined,
-    { 換成: toX, 播動畫: swapPlayed, 小愛的class: xClass, 存檔: xSaved, 小愛系統匣圖: ctx.trayXiaoaiOk, 換回: toB, 白球的class: bClass },
+    { 換成: toX, 播動畫: swapPlayed, 小愛的class: xClass, 存檔: xSaved, 造型系統匣圖: ctx.traySkinsOk, 換回: toB, 白球的class: bClass },
+  );
+
+  // 6a-10. 另一個造型（09 §22）：換過去（光環降下來的動畫）、設定記住；同一句再打一次回白球（光環飛走）
+  const hswapping = () => bjsNow<boolean>(`!!document.querySelector('.hswap')`);
+  const toH = await t.call<string>(`app.toggleBallSkin('halo')`);
+  await wait(400);
+  const hIn = await hswapping();
+  await wait(2_600);
+  const hClass = await skinClass();
+  const hSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
+  const toB2 = await t.call<string>(`app.toggleBallSkin('halo')`);
+  await wait(400);
+  const hOut = await hswapping();
+  await wait(2_600);
+  const b2Class = await skinClass();
+  check(
+    '6a-10. 彩蛋：另一個造型——換過去（播動畫）、設定記住；再打一次回白球（播動畫）',
+    toH === 'halo' &&
+      hIn &&
+      / halo\b/.test(hClass) &&
+      /\btablet\b/.test(hClass) &&
+      hSaved === 'halo' &&
+      toB2 === 'ball' &&
+      hOut &&
+      !/halo|tablet/.test(b2Class),
+    { 換成: toH, 播動畫: hIn, class: hClass, 存檔: hSaved, 換回: toB2, 換回的動畫: hOut, 白球的class: b2Class },
   );
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）

@@ -102,21 +102,26 @@ export async function startFakeLlm(opts: { key?: string; models?: string[] } = {
     // 訊息有「TOOLCALLS [{"name":…,"args":…}, …]」：每一步呼叫清單裡的下一個工具，都呼叫完再回文字（測試檔案工具用）
     const scripted = /TOOLCALLS (\[.*\])/s.exec(lastText);
     if (scripted && Array.isArray(body.tools)) {
-      const calls = JSON.parse(scripted[1]!) as { name: string; args: unknown }[];
+      // 清單的一項是一步：一個工具，或 { parallel: [...] } 同一步呼叫好幾個（技術驗證 21 第 3 段）
+      type Call = { name: string; args: unknown };
+      const steps = (JSON.parse(scripted[1]!) as (Call | { parallel: Call[] })[]).map((s) =>
+        'parallel' in s ? s.parallel : [s],
+      );
       const userIdx = messages.lastIndexOf(lastUser!);
       const toolMsgs = messages.slice(userIdx + 1).filter((x) => x.role === 'tool');
-      const next = calls[toolMsgs.length];
+      let done = toolMsgs.length;
+      let i = 0;
+      while (i < steps.length && done >= steps[i]!.length) done -= steps[i++]!.length;
+      const next = steps[i];
       if (next) {
         send({
           role: 'assistant',
-          tool_calls: [
-            {
-              index: 0,
-              id: `call_${requests.length}`,
-              type: 'function',
-              function: { name: next.name, arguments: JSON.stringify(next.args ?? {}) },
-            },
-          ],
+          tool_calls: next.map((c, k) => ({
+            index: k,
+            id: `call_${requests.length}_${k}`,
+            type: 'function',
+            function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) },
+          })),
         });
         send({}, 'tool_calls', usage);
         res.end('data: [DONE]\n\n');

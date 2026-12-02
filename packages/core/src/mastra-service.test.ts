@@ -58,6 +58,7 @@ function makeQueue() {
       llm: cfg(),
       maxSteps: 20,
       nickname: '小明',
+      assistantName: '',
       folders: [],
       appDataDir: dir,
       ...over,
@@ -372,6 +373,15 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     expect(system()).not.toContain('不能看圖片');
     const tools = (lastBody().tools as { function: { name: string } }[]).map((t) => t.function.name);
     expect(tools).toContain('getAuthorizedFolders');
+  });
+
+  it('助理的名字：有取才說一句；稱呼寫清楚是使用者的（gemma 會拿使用者的稱呼叫自己，2026-12-02）', async () => {
+    const { send } = makeQueue();
+    await send('你叫什麼名字？');
+    expect(system()).not.toContain('你的名字');
+    expect(system()).toContain('請稱呼使用者「小明」（這是使用者，不是你）。');
+    await send('你叫什麼名字？', { assistantName: '小球' });
+    expect(system()).toContain('你的名字是「小球」。');
   });
 });
 

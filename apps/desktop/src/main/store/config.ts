@@ -94,6 +94,7 @@ export class ConfigStore {
     const s = readJson<Partial<AppSettings>>(this.f.settings, {});
     this.settings = {
       maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
+      assistantName: String(s.assistantName ?? '').trim().slice(0, PROFILE_NAME_MAX),
       onboarded: s.onboarded ?? false,
       appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
       launchAtLogin: s.launchAtLogin === true,
@@ -433,6 +434,12 @@ export class ConfigStore {
       if (u.position) this.settings.ballPosition = { x: Math.round(u.position.x), y: Math.round(u.position.y) };
       else delete this.settings.ballPosition;
     }
+    writeJson(this.f.settings, this.settings);
+  }
+
+  /** 助理的名字（10 §4.7）：最多 20 字（跟稱呼一樣），空白＝沒取 */
+  setAssistantName(name: string): void {
+    this.settings.assistantName = String(name ?? '').trim().slice(0, PROFILE_NAME_MAX);
     writeJson(this.f.settings, this.settings);
   }
 

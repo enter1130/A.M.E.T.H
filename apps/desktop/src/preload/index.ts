@@ -159,6 +159,7 @@ const api: AppApi = {
     onAppearanceChanged: (handler) => subscribe<Appearance>(CHANNELS.appearance, handler),
     setMaxSteps: (n) => invoke('app.setMaxSteps', n),
     setLaunchAtLogin: (on) => invoke('app.setLaunchAtLogin', on),
+    setAssistantName: (name) => invoke('app.setAssistantName', name),
     openMainWindow: (page) => invoke('app.openMainWindow', page),
     onNavigate: (handler) => subscribe<NavigateTo>(CHANNELS.navigate, handler),
   },

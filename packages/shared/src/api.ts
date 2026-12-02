@@ -239,6 +239,8 @@ export interface AppApi {
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
+    /** 助理的名字（10 §4.7）：最多 20 字，空白＝沒取；下一則訊息生效 */
+    setAssistantName(name: string): Promise<void>;
     /** 打開主視窗（或叫到最前面）並切到指定頁面（懸浮球右鍵選單，03 §2.3） */
     openMainWindow(page?: 'chat' | 'settings'): Promise<void>;
     /** Main 要畫面換頁（點「你有 N 個錯過的提醒」通知 → 任務頁） */
@@ -316,6 +318,7 @@ export const RENDERER_FUNCTIONS = [
   'app.setAppearance',
   'app.setMaxSteps',
   'app.setLaunchAtLogin',
+  'app.setAssistantName',
   'app.openMainWindow',
   'ball.press',
   'ball.dragStart',

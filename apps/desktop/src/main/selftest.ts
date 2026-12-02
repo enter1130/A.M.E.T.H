@@ -350,6 +350,26 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     chatReq?.auth === `Bearer ${KEY}` && sys.includes('現在時間') && sys.includes('小明'),
   );
 
+  // 2a-8. 助理的名字（10 §4.7）：設了就在指示裡說一句；稱呼寫清楚是使用者的（2026-12-02 gemma 拿使用者的稱呼叫自己）。
+  // 在另一個對話測，測完刪掉、名字清回空白，不影響後面的檢查
+  {
+    const cur = await t.call<string | null>('threads.getCurrent()');
+    await t.call('app.setAssistantName("小球")');
+    const r = await t.send('你叫什麼名字');
+    await t.untilFinish(r.runId);
+    const req = llm.requests.filter((x) => x.body.stream).at(-1);
+    const sys6 = JSON.stringify(((req?.body.messages ?? []) as { role: string }[]).filter((m) => m.role === 'system'));
+    const saved = (await t.call<{ assistantName: string }>('app.getSettings()')).assistantName;
+    await t.call('app.setAssistantName("")');
+    await t.call(`threads.delete(${JSON.stringify(r.threadId)})`).catch(() => {});
+    await t.call(`threads.setCurrent(${JSON.stringify(cur)})`);
+    check(
+      '2a-8. 助理的名字：設定會存；指示裡有「你的名字是…」，稱呼寫清楚是使用者的',
+      saved === '小球' && sys6.includes('你的名字是「小球」') && sys6.includes('請稱呼使用者「小明」（這是使用者，不是你）'),
+      { 存的: saved },
+    );
+  }
+
   // ── 排隊、取消排隊、停止（04 §8、05） ──
   const a = await t.send('請慢慢回答', s1.threadId);
   await wait(300);

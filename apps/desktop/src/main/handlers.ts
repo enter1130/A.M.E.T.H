@@ -159,6 +159,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       llm,
       maxSteps: cfg.getSettings().maxSteps,
       nickname: cfg.nickname(profileId),
+      assistantName: cfg.getSettings().assistantName,
       folders: cfg.folders(profileId),
       // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
       mcpServers: cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)),
@@ -601,6 +602,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.applyAppearance(a as Appearance);
     },
     'app.setMaxSteps': (n) => cfg.setMaxSteps(Number(n)),
+    'app.setAssistantName': (name) => cfg.setAssistantName(typeof name === 'string' ? name : ''),
     'app.setLaunchAtLogin': (on) => {
       cfg.setLaunchAtLogin(on === true);
       d.applyLaunchAtLogin(on === true);

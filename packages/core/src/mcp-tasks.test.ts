@@ -64,6 +64,7 @@ async function send(svc: MastraService) {
     llm: { ...cfg, url: llm.url },
     maxSteps: 5,
     nickname: '',
+    assistantName: '',
     folders: [],
     appDataDir: os.tmpdir(),
     mcpServers: ['mcp-1'],

@@ -226,6 +226,8 @@ export type Appearance = 'system' | 'light' | 'dark';
 
 export interface AppSettings {
   maxSteps: number;
+  /** 助理的名字（10 §4.7，所有個人檔案共用）；空白＝沒取，指示裡不提 */
+  assistantName: string;
   onboarded: boolean;
   appearance: Appearance;
   /** 開機自動啟動（07 §5.7），預設關 */
@@ -259,6 +261,8 @@ export interface AgentChatSendArgs {
   llm: LlmConfig;
   maxSteps: number;
   nickname: string;
+  /** 助理的名字（10 §4.7），空白＝沒取 */
+  assistantName: string;
   /** 這個個人檔案授權的資料夾（07 §3.4，每次附上） */
   folders: string[];
   /** App 自己的資料夾（檔案工具一律不能碰，07 §3.3） */

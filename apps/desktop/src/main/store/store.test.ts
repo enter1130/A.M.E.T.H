@@ -131,17 +131,27 @@ describe('設定（profiles、providers、settings）', () => {
     expect(cfg.listProviders()[0]?.hasKey).toBe(false);
   });
 
-  it('稱呼、目前的對話、設定精靈完成、步數上限都會存檔', () => {
+  it('稱呼、目前的對話、設定精靈完成、步數上限、助理的名字都會存檔', () => {
     const a = open().cfg;
     a.updateProfile({ id: a.currentProfile().id, nickname: '  小明 ' });
     a.setCurrentThread('thread-1');
     a.finishOnboarding();
     expect(() => a.setMaxSteps(51)).toThrow('超出範圍');
     a.setMaxSteps(30);
+    // 助理的名字：前後空白拿掉、最多 20 字（10 §4.7）
+    a.setAssistantName('  小球 ');
     const b = open().cfg;
     expect(b.currentProfile().nickname).toBe('小明');
     expect(b.currentThread).toBe('thread-1');
-    expect(b.getSettings()).toEqual({ maxSteps: 30, onboarded: true, appearance: 'system', launchAtLogin: false });
+    expect(b.getSettings()).toEqual({
+      maxSteps: 30,
+      assistantName: '小球',
+      onboarded: true,
+      appearance: 'system',
+      launchAtLogin: false,
+    });
+    b.setAssistantName('一二三四五六七八九十一二三四五六七八九十多');
+    expect(b.getSettings().assistantName).toHaveLength(20);
   });
 });
 

@@ -333,7 +333,7 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
 }
 
 /**
- * 每次呼叫 LLM 附上的指示（不存進對話紀錄）：只放角色、現在時間、稱呼（05「三層」，2026-11-26）；
+ * 每次呼叫 LLM 附上的指示（不存進對話紀錄）：只放角色、現在時間、稱呼、助理的名字（05「三層」，2026-11-26）；
  * 唯一的例外是「看圖片」的設定（開或關都說一句）：模型對自己能不能看圖有既定認知，實測不會去查工具。
  * 已知限制：同一個對話裡先看過圖、再關掉，gemma 會相信對話紀錄而不是這句（放在問題前面也一樣，實測 2026-11-26）。
  * 授權資料夾由工具 getAuthorizedFolders 提供；行為的限制在程式和工具裡做，不寫成規則塞進這裡
@@ -344,11 +344,14 @@ export function runInstructions(
   vision = true,
   skill?: { id: string; name: string },
   taskCard?: { name: string; prompt: string },
+  assistantName = '',
 ): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(now);
   const lines = [INSTRUCTIONS, `現在時間：${time}（時區 ${tz}）。`];
-  if (nickname.trim()) lines.push(`使用者希望你稱呼他「${nickname.trim()}」。`);
+  // 稱呼寫清楚是使用者的：助理沒有名字時，gemma 會拿使用者的稱呼叫自己（2026-12-02）
+  if (assistantName.trim()) lines.push(`你的名字是「${assistantName.trim()}」。`);
+  if (nickname.trim()) lines.push(`請稱呼使用者「${nickname.trim()}」（這是使用者，不是你）。`);
   lines.push(vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「模型」打開「看圖片」）。');
   // 使用者打 / 指定的 Skill：只有這次加一句（09 §17 決定 ① A，技術驗證 18：gemma 照做）
   if (skill)
@@ -506,7 +509,7 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill, args.taskCard),
+      instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill, args.taskCard, args.assistantName),
       maxSteps: args.maxSteps,
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12）

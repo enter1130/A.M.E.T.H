@@ -60,6 +60,7 @@ async function send(text: string, vision: boolean, threadId?: string) {
     llm: cfg(vision),
     maxSteps: 10,
     nickname: '小明',
+    assistantName: '',
     folders: [],
     appDataDir: dir,
     mcpServers: ['mcp-1'],

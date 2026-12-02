@@ -52,6 +52,7 @@ async function send(text: string, vision: boolean, threadId?: string) {
   const events: ChatEvent[] = [];
   const q = new ChatQueue<AgentChatSendArgs>((e) => events.push(e), {
     runner: svc.runner,
+    resumer: svc.resumer,
     describe: () => ({ provider: 'x', model: 'x' }),
   });
   const r = q.send({

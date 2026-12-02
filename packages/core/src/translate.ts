@@ -7,11 +7,13 @@ import { classifyError } from './errors.js';
 /** 工具結果超過 5,000 字就截斷（04 §7 規則 6） */
 export const TOOL_RESULT_MAX = 5_000;
 
-export interface RunOutcome {
-  state: Extract<AgentState, 'done' | 'failed' | 'stopped'>;
-  reason: FinishReason;
-  usage?: TokenUsage;
-}
+/**
+ * 這一段串流怎麼結束：回答結束（完成、失敗、停止），或暫停等使用者確認（09 §21：Mastra 的 suspend，
+ * 這次回答還沒結束，使用者回覆後用同一個回答 ID 接著跑）
+ */
+export type RunOutcome =
+  | { state: Extract<AgentState, 'done' | 'failed' | 'stopped'>; reason: FinishReason; usage?: TokenUsage }
+  | { state: 'suspended'; toolCallId: string };
 
 interface Chunk {
   type: string;
@@ -24,6 +26,8 @@ export class Translator {
   private aborted = false;
   private stepLimit = false;
   private usage: TokenUsage | undefined;
+  /** 暫停在哪一個工具（等使用者確認） */
+  private suspendedAt: string | null = null;
 
   constructor(private readonly ctx: { secrets?: readonly (string | undefined)[]; customUrl?: string } = {}) {}
 
@@ -54,6 +58,20 @@ export class Translator {
           args: p.args ?? {},
         });
         break;
+      // 要問使用者（approval.ts suspend）：這一段串流停在這裡，畫面跳確認卡（技術驗證 21）
+      case 'tool-call-suspended': {
+        const sp = (p.suspendPayload ?? {}) as { toolName?: string; args?: unknown; reason?: string };
+        this.suspendedAt = String(p.toolCallId);
+        setState('awaitingApproval');
+        out.push({
+          type: 'approvalRequired',
+          toolCallId: String(p.toolCallId),
+          toolName: String(sp.toolName ?? p.toolName ?? ''),
+          args: sp.args ?? {},
+          reason: String(sp.reason ?? ''),
+        });
+        break;
+      }
       // MCP 遠端工作（Tasks）的狀態：Mastra 寫進工具的輸出串流（spikes/17）
       case 'tool-output': {
         const o = p.output as { type?: string; status?: string; createdAt?: string } | undefined;
@@ -125,6 +143,7 @@ export class Translator {
   /** 串流結束後：結束原因（04 §5） */
   outcome(): RunOutcome {
     const usage = this.usage ? { usage: this.usage } : {};
+    if (this.suspendedAt && !this.aborted && !this.errored) return { state: 'suspended', toolCallId: this.suspendedAt };
     if (this.aborted) return { state: 'stopped', reason: 'stopped', ...usage };
     if (this.errored) return { state: 'failed', reason: 'error', ...usage };
     if (this.stepLimit) return { state: 'done', reason: 'stepLimit', ...usage };

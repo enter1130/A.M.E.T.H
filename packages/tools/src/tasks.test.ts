@@ -1,7 +1,7 @@
-// 對話中建立任務（09 §19 步驟 4）：createTask 跳確認卡（危險等級＝每次都問），按「建立」才算；確認用假的
+// 對話中建立任務（09 §19 步驟 4、§21）：createTask 跳確認卡（危險等級＝每次都問），按「建立」後用改好的內容經 Main 存；確認和 Main 用假的
 import { describe, expect, it } from 'vitest';
 import { draftFromArgs, type CreateTaskArgs } from '@projecta/shared';
-import type { GateResult } from './files.js';
+import { PAUSED, type Reply } from './confirm.js';
 import { createTaskTools } from './tasks.js';
 
 type AnyTool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
@@ -15,21 +15,26 @@ const weekly: CreateTaskArgs = {
   notify: true,
 };
 
-const run = async (input: CreateTaskArgs, decision: GateResult) => {
+/** reply：假的使用者回覆；null＝這次回答暫停了（等確認） */
+const run = async (input: CreateTaskArgs, reply: Reply | null) => {
   const asked: { level: string; reason: string; args: unknown }[] = [];
+  const requests: [string, unknown][] = [];
   const t = createTaskTools({
     signal: new AbortController().signal,
-    ask: async (a) => {
+    confirm: async (_ctx, a) => {
       asked.push({ level: a.level, reason: a.reason, args: a.args });
-      return decision;
+      return reply;
     },
-    request: async () => ({}),
+    request: async (fn, a) => {
+      requests.push([fn, a]);
+      return 'task-1';
+    },
   });
   const r = (await (t.createTask as unknown as AnyTool).execute(input, { agent: { toolCallId: 'c1' } })) as Record<
     string,
     unknown
   >;
-  return { r, asked };
+  return { r, asked, requests };
 };
 
 describe('createTask', () => {
@@ -60,10 +65,21 @@ describe('createTask', () => {
   });
 
   it('每次都跳「建立任務」確認卡（危險等級，沒有一律允許），卡片帶著任務的內容；按建立回報已建立，取消回報沒有建立', async () => {
-    const a = await run(weekly, 'allow');
-    expect(a.asked).toEqual([{ level: 'danger', reason: '建立任務「整理週報」', args: draftFromArgs(weekly) }]);
+    const p = await run(weekly, null);
+    expect(p.asked).toEqual([{ level: 'danger', reason: '建立任務「整理週報」', args: draftFromArgs(weekly) }]);
+    expect(p.r).toEqual(PAUSED);
+    expect(p.requests).toEqual([]);
+    const a = await run(weekly, { decision: 'allow' });
     expect(a.r.ok).toContain('已建立任務');
-    expect((await run(weekly, 'deny')).r.error).toContain('沒有建立任務');
-    expect((await run(weekly, 'stopped')).r.error).toBe('使用者已停止');
+    expect(a.requests).toEqual([['tasks.save', { draft: draftFromArgs(weekly) }]]);
+    expect((await run(weekly, { decision: 'deny' })).r.error).toContain('沒有建立任務');
+    expect((await run(weekly, { decision: 'stopped' })).r.error).toBe('使用者已停止');
+  });
+
+  it('按建立：用卡片上改好的內容存（09 §21 決定 ③），回報實際存的名稱', async () => {
+    const edited = { ...draftFromArgs(weekly), name: '週報（改過）' };
+    const a = await run(weekly, { decision: 'allow', content: edited });
+    expect(a.requests).toEqual([['tasks.save', { draft: edited }]]);
+    expect(a.r.ok).toContain('週報（改過）');
   });
 });

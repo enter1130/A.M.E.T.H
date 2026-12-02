@@ -15,7 +15,7 @@ afterAll(async () => {
 
 const env: McpToolEnv = {
   signal: new AbortController().signal,
-  ask: async () => 'allow',
+  confirm: async () => ({ decision: 'allow' }),
   track: (_id, p) => p,
 };
 type Exec = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };

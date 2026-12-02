@@ -253,6 +253,24 @@ export interface LlmConfig {
   reasoning: boolean;
 }
 
+/**
+ * 暫停中、等使用者確認的回答（09 §21：Mastra 的 suspend，存在資料庫裡，App 重開也找得到）。
+ * Agent 啟動時列出來交給 Main：Main 用它還原確認卡、任務的「等你確認 24 小時」從 suspendedAt 算
+ */
+export interface SuspendedRun {
+  runId: string;
+  threadId: string;
+  /** 個人檔案 ID：接回時用這個個人檔案的設定 */
+  resourceId: string;
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  /** 確認卡的標題 */
+  reason: string;
+  /** 什麼時候暫停的（ISO） */
+  suspendedAt: string;
+}
+
 export interface AgentChatSendArgs {
   threadId?: string;
   text: string;

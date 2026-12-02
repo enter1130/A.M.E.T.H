@@ -49,8 +49,14 @@ function makeQueue() {
   const events: ChatEvent[] = [];
   const q = new ChatQueue<AgentChatSendArgs>((e) => events.push(e), {
     runner: svc.runner,
+    resumer: svc.resumer,
     describe: (a) => ({ provider: a.llm.providerName, model: a.llm.model }),
   });
+  /** 使用者回覆確認（09 §21）：接回暫停中的回答 */
+  const respond = (toolCallId: string, decision: 'allow' | 'deny', content?: unknown) => {
+    const run = q.parkedRuns().find((r) => r.toolCallId === toolCallId);
+    return !!run && q.respond(run.runId, { decision, ...(content !== undefined ? { content } : {}) });
+  };
   const send = async (text: string, over: Partial<AgentChatSendArgs> = {}, stopAfterMs?: number) => {
     const r = q.send({
       text,
@@ -68,7 +74,7 @@ function makeQueue() {
       await new Promise((x) => setTimeout(x, 50));
     return { ...r, ev: events.filter((e) => e.runId === r.runId) };
   };
-  return { send, events };
+  return { send, events, respond, q };
 }
 
 const label = (e: ChatEvent) => (e.type === 'state' ? 'state:' + e.state : e.type);
@@ -708,13 +714,16 @@ describe('Skill（第二版，09 §17）', () => {
     });
   });
 
-  it('從對話存成 Skill（步驟 6）：一直有 skill_create；跳確認卡（危險等級），按了才回報已存，取消就回報取消', async () => {
-    const { send, events } = makeQueue();
+  it('從對話存成 Skill（步驟 6、09 §21）：一直有 skill_create；跳確認卡（危險等級），按了才經 Main 存，取消就回報取消', async () => {
+    const { send, events, respond } = makeQueue();
     const draft = { name: '報價單計算', description: '要算報價單時使用', instructions: '1. 加總\n2. 加 5% 稅' };
+    const saved: unknown[] = [];
+    const oldBridge = svc.bridge;
+    svc.bridge = { request: async (fn: string, a: unknown) => void saved.push([fn, a]) } as never;
     const answer = (d: 'allow' | 'deny') => {
       const t = setInterval(() => {
         const a = events.find((e) => e.type === 'approvalRequired' && e.toolName === 'skill_create');
-        if (a && a.type === 'approvalRequired' && svc.gate.respond(a.toolCallId, d)) clearInterval(t);
+        if (a && a.type === 'approvalRequired' && respond(a.toolCallId, d)) clearInterval(t);
       }, 20);
     };
     const call = `TOOLCALLS ${JSON.stringify([{ name: 'skill_create', args: draft }])}`;
@@ -724,9 +733,12 @@ describe('Skill（第二版，09 §17）', () => {
     const ask = r.ev.find((e) => e.type === 'approvalRequired');
     expect(ask).toMatchObject({ toolName: 'skill_create', args: draft, reason: '新增 Skill「報價單計算」' });
     expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain('已存成 Skill');
+    expect(saved).toEqual([['skills.save', { draft, resourceId: 'me' }]]);
     events.length = 0;
     answer('deny');
     const r2 = await send(call);
     expect(JSON.stringify(r2.ev.find((e) => e.type === 'toolResult'))).toContain('使用者取消了');
+    expect(saved).toHaveLength(1);
+    svc.bridge = oldBridge;
   });
 });

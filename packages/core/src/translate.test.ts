@@ -24,7 +24,7 @@ describe('Translator（真實 chunk 順序）', () => {
   it('真的模型（gemma4-26b）：文字接起來就是回答', () => {
     const r = translate('real-normal');
     expect(r.types.every((t) => t === 'text')).toBe(true);
-    expect(r.outcome.reason).toBe('complete');
+    expect(r.outcome).toMatchObject({ reason: 'complete' });
   });
 
   it('深度思考：先思考過程，再文字', () => {

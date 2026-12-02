@@ -1,6 +1,9 @@
 // 回答的佇列和事件規則（docs/04 §7、§8）：每個對話各自排隊；開頭、結尾、流水號由這裡統一處理
 // 真正產生回答的是 Runner（第 1 階段是假的，第 2 階段是 Mastra），換 Runner 不影響這些規則
+// 等使用者確認（09 §21）：這一段串流暫停（Mastra suspend），回答還沒結束——不送「結束」、同一個對話後面的照樣排隊；
+// 使用者回覆後用同一個回答 ID、接著的流水號繼續（Resumer）。App 重開後找回來的暫停回答用 adopt 放回來
 import type { ChatEvent, ChatEventBody, ChatSendResult } from '@projecta/shared';
+import type { Reply } from '@projecta/tools';
 import type { RunOutcome } from './translate.js';
 
 export interface RunContext<A> {
@@ -12,11 +15,14 @@ export interface RunContext<A> {
   out(body: ChatEventBody): void;
 }
 
-/** 產生一次回答；回傳結束原因。丟出例外時，佇列會送「App 內部錯誤」 */
+/** 產生一次回答（第一段）；回傳這一段怎麼結束。丟出例外時，佇列會送「App 內部錯誤」 */
 export type Runner<A> = (ctx: RunContext<A>) => Promise<RunOutcome>;
+/** 接回暫停的回答（使用者回覆了）：同一個回答 ID，接著送事件 */
+export type Resumer<A> = (ctx: RunContext<A>, r: { toolCallId: string; reply: Reply }) => Promise<RunOutcome>;
 
 export interface ChatQueueOptions<A> {
   runner: Runner<A>;
+  resumer: Resumer<A>;
   /** 「開始」事件裡的提供者和模型名稱 */
   describe: (args: A) => { provider: string; model: string };
   newId?: (prefix: string) => string;
@@ -24,24 +30,35 @@ export interface ChatQueueOptions<A> {
   onRunnerError?: (err: unknown) => void;
 }
 
+/** 暫停中、等使用者確認的回答 */
+export interface ParkedRun {
+  runId: string;
+  threadId: string;
+  toolCallId: string;
+}
+
 interface Run<A> {
   runId: string;
   threadId: string;
-  args: A;
+  /** 這次回答的設定；App 重開後找回來的暫停回答，要等 Main 回覆時再給 */
+  args?: A;
   seq: number;
   ended: boolean;
   started: boolean;
   ac: AbortController;
+  /** 暫停在哪一個工具（等使用者確認）；null＝沒有暫停 */
+  parked: string | null;
   /** 結束（送出「結束」事件）時 resolve */
   done: Promise<void>;
   resolveDone: () => void;
 }
 
 const randomId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+type Ended = Exclude<RunOutcome, { state: 'suspended' }>;
 
 export class ChatQueue<A extends { threadId?: string }> {
   private readonly runs = new Map<string, Run<A>>();
-  /** 每個對話各自排隊（04 §8）：第一個是正在回答的，後面是排隊中的 */
+  /** 每個對話各自排隊（04 §8）：第一個是正在回答（或暫停等確認）的，後面是排隊中的 */
   private readonly queues = new Map<string, Run<A>[]>();
   private readonly newId: (prefix: string) => string;
 
@@ -55,20 +72,7 @@ export class ChatQueue<A extends { threadId?: string }> {
   /** chat.send：馬上回傳回答 ID 和對話 ID（新對話在這裡產生 ID），內容用事件陸續送出 */
   send(args: A): ChatSendResult {
     const threadId = args.threadId || this.newId('thread');
-    let resolveDone = () => {};
-    const done = new Promise<void>((r) => (resolveDone = r));
-    const run: Run<A> = {
-      runId: this.newId('run'),
-      threadId,
-      args,
-      seq: 0,
-      ended: false,
-      started: false,
-      ac: new AbortController(),
-      done,
-      resolveDone,
-    };
-    this.runs.set(run.runId, run);
+    const run = this.newRun(this.newId('run'), threadId, args);
     const q = this.queues.get(threadId) ?? [];
     q.push(run);
     this.queues.set(threadId, q);
@@ -79,60 +83,132 @@ export class ChatQueue<A extends { threadId?: string }> {
     return { runId: run.runId, threadId };
   }
 
-  /** chat.stop：只停止那一個回答；排隊中的直接取消 */
-  stop(runId: string): boolean {
+  /**
+   * App 重開（或 Agent 重新啟動）後找回來的暫停回答：放回那個對話的最前面，等使用者回覆。
+   * seq：Main 手上這個回答最後的流水號（畫面靠它略過重複的事件）
+   */
+  adopt(p: ParkedRun & { seq?: number }): void {
+    if (this.runs.has(p.runId)) return;
+    const run = this.newRun(p.runId, p.threadId);
+    run.started = true;
+    run.parked = p.toolCallId;
+    run.seq = p.seq ?? 0;
+    this.queues.set(p.threadId, [run, ...(this.queues.get(p.threadId) ?? [])]);
+  }
+
+  /**
+   * 使用者回覆了暫停中的回答：接著跑（同一個回答 ID）。args：這次回答的設定（Main 每次都依那個對話的個人檔案重新組；
+   * App 重開後找回來的回答只能從這裡拿到）。回傳 false：沒有在等這個回覆
+   */
+  respond(runId: string, reply: Reply, args?: A, seq?: number): boolean {
+    const run = this.runs.get(runId);
+    if (!run || run.ended || !run.parked) return false;
+    if (args) run.args = args;
+    if (!run.args) throw new Error('缺少這次回答的設定');
+    if (seq) run.seq = Math.max(run.seq, seq);
+    const toolCallId = run.parked;
+    run.parked = null;
+    run.ac = new AbortController();
+    if (reply.decision === 'stopped') {
+      // 等的時候按停止：不送「使用者已回覆」，接回時就是已經停止（04 §7；技術驗證 21 D：工具收到停止、暫停的狀態清掉）
+      run.ac.abort();
+    } else {
+      this.out(run, { type: 'userResponded', toolCallId, kind: 'approval', decision: reply.decision });
+      if (reply.decision !== 'deny') this.out(run, { type: 'state', state: 'usingTool' });
+    }
+    this.drive(run, (ctx) => this.o.resumer(ctx, { toolCallId, reply }));
+    return true;
+  }
+
+  /** chat.stop：只停止那一個回答；排隊中的直接取消；暫停中的＝停止（接回並馬上中止） */
+  stop(runId: string, args?: A): boolean {
     const run = this.runs.get(runId);
     if (!run || run.ended) return false;
+    if (run.parked) return this.respond(runId, { decision: 'stopped' }, args);
     if (run.started) run.ac.abort();
     else this.end(run, { state: 'stopped', reason: 'stopped' });
     return true;
   }
 
   /**
-   * 停止符合條件的回答，等它們真的結束（停止的部分回答存好）才回傳（刪除個人檔案時：它正在回答和排隊中的全部停掉，09 §8）。
+   * 停止符合條件的回答，等它們真的結束（停止的部分回答存好）才回傳（刪除對話、個人檔案時，09 §8）。
    * 不等的話，停止的回答會在對話刪掉之後才存進去，把對話又建回來
    */
-  async stopWhere(match: (args: A) => boolean): Promise<number> {
-    const runs = [...this.runs.values()].filter((r) => match(r.args));
-    for (const r of runs) this.stop(r.runId);
+  async stopWhere(match: (r: { threadId: string; args?: A }) => boolean, args?: (threadId: string) => A): Promise<number> {
+    const runs = [...this.runs.values()].filter((r) => match(r));
+    for (const r of runs) this.stop(r.runId, r.args ?? args?.(r.threadId));
     await Promise.all(runs.map((r) => r.done));
     return runs.length;
   }
 
-  /** 正在進行或排隊中的回答數 */
+  /** 正在進行或排隊中的回答數（不含暫停等確認的：那些存在資料庫裡，App 結束也接得回來） */
   get activeCount(): number {
-    return this.runs.size;
+    return [...this.runs.values()].filter((r) => !r.parked).length;
+  }
+
+  /** 暫停中、等使用者確認的回答 */
+  parkedRuns(): ParkedRun[] {
+    return [...this.runs.values()]
+      .filter((r) => r.parked)
+      .map((r) => ({ runId: r.runId, threadId: r.threadId, toolCallId: r.parked! }));
+  }
+
+  private newRun(runId: string, threadId: string, args?: A): Run<A> {
+    let resolveDone = () => {};
+    const done = new Promise<void>((r) => (resolveDone = r));
+    const run: Run<A> = {
+      runId,
+      threadId,
+      ...(args ? { args } : {}),
+      seq: 0,
+      ended: false,
+      started: false,
+      ac: new AbortController(),
+      parked: null,
+      done,
+      resolveDone,
+    };
+    this.runs.set(runId, run);
+    return run;
   }
 
   private begin(run: Run<A>): void {
     run.started = true;
     this.out(run, { type: 'state', state: 'thinking' });
+    this.drive(run, this.o.runner);
+  }
+
+  /** 跑一段（第一段或接回）：結束就收尾、讓下一個開始；暫停就停在這裡等回覆 */
+  private drive(run: Run<A>, fn: (ctx: RunContext<A>) => Promise<RunOutcome>): void {
     const ctx: RunContext<A> = {
       runId: run.runId,
       threadId: run.threadId,
-      args: run.args,
+      args: run.args!,
       signal: run.ac.signal,
       out: (body) => {
         if (!run.ended) this.out(run, body);
       },
     };
-    this.o
-      .runner(ctx)
+    fn(ctx)
       .catch((err: unknown): RunOutcome => {
         this.o.onRunnerError?.(err);
         if (run.ac.signal.aborted) return { state: 'stopped', reason: 'stopped' };
         this.out(run, { type: 'error', category: 'internal', message: '發生內部錯誤', retryable: true });
         return { state: 'failed', reason: 'error' };
       })
-      .then((outcome) => this.end(run, outcome));
+      .then((outcome) => {
+        if (outcome.state === 'suspended') run.parked = outcome.toolCallId;
+        else this.end(run, outcome);
+      });
   }
 
   /** 結尾固定（04 §7 規則 2）：狀態改變 → 結束，「結束」剛好一個；接著讓同一個對話的下一個開始 */
-  private end(run: Run<A>, outcome: RunOutcome): void {
+  private end(run: Run<A>, outcome: Ended): void {
     if (run.ended) return;
     this.out(run, { type: 'state', state: outcome.state });
     this.out(run, { type: 'finish', reason: outcome.reason, ...(outcome.usage ? { usage: outcome.usage } : {}) });
     run.ended = true;
+    run.parked = null;
     this.runs.delete(run.runId);
     run.resolveDone();
     const q = this.queues.get(run.threadId) ?? [];

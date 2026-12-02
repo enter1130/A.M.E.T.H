@@ -56,6 +56,7 @@ async function send(svc: MastraService) {
   const events: ChatEvent[] = [];
   const q = new ChatQueue<AgentChatSendArgs>((e) => events.push(e), {
     runner: svc.runner,
+    resumer: svc.resumer,
     describe: () => ({ provider: 'x', model: 'x' }),
   });
   q.send({

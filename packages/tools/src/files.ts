@@ -1,29 +1,21 @@
 // 本機檔案的 9 個工具（docs/07 §3.1）
-// 每個路徑先檢查（轉成真正的位置、在白名單裡、不是禁止的地方，07 §3.3）；需確認、危險的先問使用者（approval）
+// 每個路徑先檢查（轉成真正的位置、在白名單裡、不是禁止的地方，07 §3.3）；需確認、危險的先問使用者（confirm.ts，09 §21）
 // 多個項目的工具（搬移、複製、刪除）每處理完一個就檢查停止，檔案不會停在搬到一半（05）
 import fs from 'node:fs';
 import path from 'node:path';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { checkAccess } from '@projecta/shared/node';
+import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from './confirm.js';
 import { kindOf, readText } from './read.js';
-
-export type ToolLevel = 'safe' | 'confirm' | 'danger';
-export type GateResult = 'allow' | 'allowAlways' | 'deny' | 'stopped';
 
 /** 這次回答給工具用的環境（每次回答各自一份；白名單、App 資料夾由 Main 隨 chat.send 附上） */
 export interface FileToolEnv {
   folders: readonly string[];
   appDataDir: string;
   signal: AbortSignal;
-  /** 需確認 / 危險：問使用者 */
-  ask(a: {
-    toolCallId: string;
-    toolName: string;
-    args: unknown;
-    level: ToolLevel;
-    reason: string;
-  }): Promise<GateResult>;
+  /** 需確認 / 危險：問使用者（要問時這次回答會暫停，見 confirm.ts） */
+  confirm: Confirm;
   /** 移到資源回收筒：請 Main 代做（03 §3.7 files.trash） */
   trash(paths: string[]): Promise<void>;
   /** 執行中的工具（按停止時，回答要等它們真的結束） */
@@ -90,7 +82,6 @@ function fsError(e: unknown): string {
       return `執行失敗：${String(err?.code ?? err?.message ?? e)}`;
   }
 }
-const toolCallIdOf = (ctx: unknown) => String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
 const iso = (d: Date) => d.toISOString();
 
 export function createFileTools(env: FileToolEnv) {
@@ -102,11 +93,10 @@ export function createFileTools(env: FileToolEnv) {
   const run = async <T>(name: string, ctx: unknown, args: unknown, reason: string | null, body: () => Promise<T>) => {
     if (env.signal.aborted) return { error: '使用者已停止' };
     const level = TOOL_LEVELS[name] ?? 'confirm';
-    if (level !== 'safe') {
-      const d = await env.ask({ toolCallId: toolCallIdOf(ctx), toolName: name, args, level, reason: reason ?? name });
-      if (d === 'stopped') return { error: '使用者已停止' };
-      if (d === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
-    }
+    const r = await env.confirm(ctx, { toolName: name, args, level, reason: reason ?? name });
+    if (!r) return PAUSED;
+    if (r.decision === 'stopped') return { error: '使用者已停止' };
+    if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
     try {
       return await env.track(toolCallIdOf(ctx), body());
     } catch (e) {

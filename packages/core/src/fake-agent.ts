@@ -42,6 +42,8 @@ export class FakeAgent extends ChatQueue<ChatSendArgs> {
   constructor(emit: (event: ChatEvent) => void, opts: FakeAgentOptions = {}) {
     super(emit, {
       runner: fakeRunner(opts.chunkDelayMs ?? 60),
+      // 假的回答沒有工具，不會暫停等確認（09 §21），也就不會被接回
+      resumer: () => Promise.reject(new Error('假的 Agent 沒有需要確認的工具')),
       describe: () => ({ provider: 'fake', model: 'fake-model' }),
       ...(opts.newId ? { newId: opts.newId } : {}),
     });

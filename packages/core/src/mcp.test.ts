@@ -26,9 +26,9 @@ const env = (decision: 'allow' | 'deny' = 'allow') => {
   const asked: string[] = [];
   const e: McpToolEnv = {
     signal: new AbortController().signal,
-    ask: async (a) => {
+    confirm: async (_ctx, a) => {
       if (a.level !== 'safe') asked.push(a.toolName);
-      return a.level === 'safe' ? 'allow' : decision;
+      return { decision: a.level === 'safe' ? 'allow' : decision };
     },
     track: (_id, p) => p,
   };
@@ -102,7 +102,7 @@ describe('MCP 工具執行中按停止（05）', { timeout: 30_000 }, () => {
     mgr.configure([server({ permissions: { slow: 'allow' } })]);
     await connected();
     const ac = new AbortController();
-    const e: McpToolEnv = { signal: ac.signal, ask: async () => 'allow', track: (_id, p) => p };
+    const e: McpToolEnv = { signal: ac.signal, confirm: async () => ({ decision: 'allow' }), track: (_id, p) => p };
     const slow = (mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>).fake_slow!;
     const t0 = Date.now();
     const p = slow.execute({}, ctx);

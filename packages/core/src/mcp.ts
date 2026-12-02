@@ -6,19 +6,14 @@ import { noopLogger } from '@mastra/core/logger';
 import { createTool } from '@mastra/core/tools';
 import { MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mcp';
 import { mcpPermissionOf, PRODUCT, type McpServerConfig, type McpStatus, type McpToolInfo } from '@projecta/shared';
-import type { GateResult, ToolLevel } from './approval.js';
+import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from '@projecta/tools';
 import { maskSecrets } from './errors.js';
 
 /** 這次回答給 MCP 工具用的環境（跟本機檔案工具同一套確認） */
 export interface McpToolEnv {
   signal: AbortSignal;
-  ask(a: {
-    toolCallId: string;
-    toolName: string;
-    args: unknown;
-    level: ToolLevel;
-    reason: string;
-  }): Promise<GateResult>;
+  /** 「詢問」的工具：問使用者（要問時這次回答會暫停，09 §21） */
+  confirm: Confirm;
   track<T>(toolCallId: string, p: Promise<T>): Promise<T>;
 }
 
@@ -117,7 +112,6 @@ interface Conn {
   loggingIn?: boolean;
 }
 
-const toolCallIdOf = (ctx: unknown) => String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
 const connKey = (c: McpServerConfig) =>
   JSON.stringify([
     c.type,
@@ -287,15 +281,10 @@ export class McpManager {
           execute: async (input: unknown, ctx: unknown) => {
             if (env.signal.aborted) return { error: '使用者已停止' };
             const toolCallId = toolCallIdOf(ctx);
-            const d = await env.ask({
-              toolCallId,
-              toolName: full,
-              args: input,
-              level,
-              reason: `${c.cfg.name}：${name}`,
-            });
-            if (d === 'stopped') return { error: '使用者已停止' };
-            if (d === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
+            const r = await env.confirm(ctx, { toolName: full, args: input, level, reason: `${c.cfg.name}：${name}` });
+            if (!r) return PAUSED;
+            if (r.decision === 'stopped') return { error: '使用者已停止' };
+            if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
             if (!tool.execute) return { error: '這個工具沒辦法執行' };
             try {
               // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）

@@ -2,7 +2,9 @@
 // 規格：docs/05（Agent Loop）、06（LLM）、03 §2.3（threads、providers）、04（事件）
 import path from 'node:path';
 import fs from 'node:fs';
+import { Mastra } from '@mastra/core';
 import { Agent, type AgentExecutionOptions } from '@mastra/core/agent';
+import { RequestContext } from '@mastra/core/request-context';
 import { ToolSearchProcessor } from '@mastra/core/processors';
 import {
   ModelRouterLanguageModel,
@@ -23,6 +25,7 @@ import {
   OLLAMA_DEFAULT_URL,
   type AgentChatSendArgs,
   type AttachmentInfo,
+  type ChatEventBody,
   type Capability,
   type CatalogProvider,
   type LlmConfig,
@@ -30,20 +33,21 @@ import {
   type ThreadMessage,
   type ThreadPart,
   type ThreadSummary,
+  type SuspendedRun,
   type ThreadTask,
   type TaskCardInfo,
   HABITS_HEADING,
   RECENT_HEADING,
   writeSection,
 } from '@projecta/shared';
-import type { Runner } from './chat-queue.js';
-import { createFileTools, createSkillTools, createTaskTools, MAX_CHARS, readText } from '@projecta/tools';
-import { ApprovalGate } from './approval.js';
+import type { Resumer, Runner } from './chat-queue.js';
+import { createFileTools, createSkillTools, createTaskTools, MAX_CHARS, readText, type Reply } from '@projecta/tools';
+import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
-import { Translator } from './translate.js';
+import { Translator, type RunOutcome } from './translate.js';
 
 /** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
 export const MEMORY_MAX_CHARS = 20_000;
@@ -384,16 +388,30 @@ type DbMessage = {
   content: { parts?: DbPart[]; content?: string; metadata?: Record<string, unknown> };
 };
 
+/** requestContext 裡只放回答 ID（技術驗證 21 第 3 段：Mastra 暫停時會把 requestContext 整份存進資料庫，金鑰不能放進去） */
+const RUN_ID = 'runId';
+const runIdOf = (rc: RequestContext) => String(rc.get(RUN_ID) ?? '');
+
 export class MastraService {
   readonly memory: AssistantMemory;
   private readonly debugTools: boolean;
+  /**
+   * 唯一的 Agent（09 §21）：註冊在 Mastra，暫停的狀態存在同一個資料庫（App 重開也接得回來）。
+   * 模型和 Skill 每次依回答 ID 從 live 拿；工具、指示每次呼叫時帶（第一段和接回都一樣，依那個對話所屬個人檔案的設定）
+   */
+  private readonly assistant: Agent;
+  /** 正在跑的這一段：模型（含金鑰，只在記憶體）、Skill */
+  private readonly live = new Map<string, { model: unknown; skills: string[] }>();
+  /** 確認（09 §21）：要不要問、「一律允許」記在這裡 */
+  readonly confirmations = new Confirmations();
 
   constructor(o: ServiceOptions) {
     fs.mkdirSync(o.dataDir, { recursive: true });
     // libsql 的檔案路徑用正斜線（技術驗證 #8）
     const url = 'file:' + path.join(o.dataDir, 'assistant.db').replace(/\\/g, '/');
+    const storage = new LibSQLStore({ id: 'assistant', url });
     this.memory = new AssistantMemory({
-      storage: new LibSQLStore({ id: 'assistant', url }),
+      storage,
       options: {
         // emitEvent：「結束」會等標題存好才送出，畫面在結束後重讀清單就有標題（spikes/10）
         generateTitle: { emitEvent: true, instructions: TITLE_INSTRUCTIONS },
@@ -403,26 +421,34 @@ export class MastraService {
       },
     });
     this.debugTools = !!o.debugTools;
-  }
-
-  private agentFor(llm: LlmConfig, tools: Record<string, unknown> = {}, startedAt?: number, skills?: string[]): Agent {
     const agent = new Agent({
       id: 'assistant',
       name: 'assistant',
       instructions: INSTRUCTIONS,
-      model: createModel(llm, this.onModelCall, startedAt),
-      memory: this.memory,
-      tools: { ...tools, ...(this.debugTools ? { ping: PING_TOOL } : {}) } as never,
+      model: ({ requestContext }) => {
+        const l = this.live.get(runIdOf(requestContext));
+        if (!l) throw new Error('這次回答的設定不見了');
+        return l.model as never;
+      },
       // Skill（09 §17）：原樣使用 Mastra 的 skills（SKILL.md 路徑）；它自己附上清單和 skill / skill_read / skill_search 工具
-      ...(skills?.length ? { skills } : {}),
+      skills: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.skills ?? [],
+      memory: this.memory,
     });
-    // Mastra 自己的日誌會把整個請求（含對話內容）印到主控台，關掉（spikes/10 發現）
+    // Mastra 自己的日誌會把整個請求（含對話內容）印到主控台，關掉（spikes/10 發現；註冊到 Mastra 後也一樣，技術驗證 21 P4）
     agent.__setLogger(noopLogger);
-    return agent;
+    this.assistant = new Mastra({ agents: { assistant: agent }, storage, logger: noopLogger }).getAgent('assistant');
   }
 
-  /** 產生一次回答（交給 ChatQueue） */
-  readonly runner: Runner<QueuedChatArgs> = async ({ args, threadId, signal, out }) => {
+  /** 產生一次回答的第一段（交給 ChatQueue） */
+  readonly runner: Runner<QueuedChatArgs> = (ctx) => this.segment(ctx, null);
+  /** 使用者回覆了確認：接回同一個回答（09 §21） */
+  readonly resumer: Resumer<QueuedChatArgs> = (ctx, r) => this.segment(ctx, r);
+
+  /** 跑一段：第一段（resume 是 null）或接回。工具、模型、指示每次依 args 重建（App 重開後接回也一樣） */
+  private async segment(
+    { runId, args, threadId, signal, out }: Parameters<Runner<QueuedChatArgs>>[0],
+    resume: { toolCallId: string; reply: Reply } | null,
+  ): Promise<RunOutcome> {
     const startedAt = Date.now();
     const { llm } = args;
     const t = new Translator({
@@ -431,14 +457,13 @@ export class MastraService {
     });
     const providerOptions = reasoningOptions(llm);
     // 任務執行的新對話（09 §19）：先建好（固定標題、metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20）
-    if (args.task && !(await this.memory.getThreadById({ threadId }))) {
+    if (!resume && args.task && !(await this.memory.getThreadById({ threadId }))) {
       const { title, ...task } = args.task;
       await this.memory.createThread({ threadId, resourceId: args.resourceId, title, metadata: { task } });
     }
     const before = await this.messageIds(threadId, args.resourceId);
     // 確認：這次回答的工具都走同一個；任務執行時帶著預先允許的工具（09 §19 決定 ③）
-    const ask = (a: Omit<Parameters<ApprovalGate['ask']>[0], 'threadId' | 'signal' | 'out'>) =>
-      this.gate.ask({ ...a, threadId, signal, out, ...(args.allow?.length ? { allow: args.allow } : {}) });
+    const confirm = this.confirmations.for(threadId, args.allow ?? []);
     // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
@@ -458,7 +483,7 @@ export class MastraService {
       folders: args.folders ?? [],
       appDataDir: args.appDataDir,
       signal,
-      ask,
+      confirm,
       trash: async (paths) => {
         if (!this.bridge) throw new Error('無法使用資源回收筒');
         await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
@@ -468,21 +493,28 @@ export class MastraService {
     // 提醒（07 §5.3）：保存和計時在 Main；附上送出訊息的個人檔案和對話
     const taskTools = createTaskTools({
       signal,
-      ask,
+      confirm,
       request: async (fn, a) => {
         if (!this.bridge) throw new Error('目前無法使用提醒');
         return this.bridge.request(fn, { ...a, resourceId: args.resourceId, threadId });
       },
     });
-    // 從對話存成 Skill（09 §17 步驟 6）：一直都有，按「儲存」才存（畫面走 skills.save）
-    const skillTools = createSkillTools({ signal, ask });
+    // 從對話存成 Skill（09 §17 步驟 6）：一直都有；按「儲存」後用改好的內容經 Main 存，在這次回答的個人檔案啟用（09 §21 決定 ③）
+    const skillTools = createSkillTools({
+      signal,
+      confirm,
+      request: async (fn, a) => {
+        if (!this.bridge) throw new Error('目前無法存成 Skill');
+        return this.bridge.request(fn, { ...a, resourceId: args.resourceId });
+      },
+    });
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
     const mcpTools =
       this.mcp?.toolsFor(
         args.mcpServers ?? [],
         {
           signal,
-          ask,
+          confirm,
           track,
         },
         args.resourceId,
@@ -490,10 +522,21 @@ export class MastraService {
     // MCP 工具很多時（09 §14、spikes/15）：用 Mastra 的工具搜尋，MCP 工具不直接送，模型需要時「搜尋 → 載入 → 使用」；
     // 內建工具一直看得到。工具少時照舊直接送（不用多兩次往返）
     const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;
-    const tools = { ...fileTools, ...taskTools, ...skillTools, ...(searchMcp ? {} : mcpTools) };
-    // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
-    const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
-    const stream = await this.agentFor(llm, tools, startedAt, args.skills).stream(input as never, {
+    const tools = {
+      ...fileTools,
+      ...taskTools,
+      ...skillTools,
+      ...(searchMcp ? {} : mcpTools),
+      ...(this.debugTools ? { ping: PING_TOOL } : {}),
+    };
+    this.live.set(runId, { model: createModel(llm, this.onModelCall, startedAt), skills: args.skills ?? [] });
+    const requestContext = new RequestContext();
+    requestContext.set(RUN_ID, runId);
+    const options = {
+      // 回答 ID 就是 Mastra 的 runId：暫停後用它找回來、接回（技術驗證 21 A）
+      runId,
+      toolsets: { app: tools },
+      requestContext,
       // 載入過的工具從對話紀錄判斷（storage: 'context'）：同一個對話載入過就不用再載，重開 App 後也還在
       // 可用工具清單（injectCatalog，2026-11-30）：指示裡附上 MCP 工具的名稱和短說明，模型才知道有哪些可以載入（不然它會以為不需要工具）
       ...(searchMcp
@@ -512,11 +555,35 @@ export class MastraService {
       instructions: runInstructions(args.nickname, new Date(), llm.vision, args.skill, args.taskCard, args.assistantName),
       maxSteps: args.maxSteps,
       abortSignal: signal,
-      // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12）
+      // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12；暫停時下一個也不會先跑，技術驗證 21 P5）
       toolCallConcurrency: 1,
       modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS, frequencyPenalty: FREQUENCY_PENALTY },
       ...(providerOptions ? { providerOptions } : {}),
-    });
+    };
+    try {
+      return await this.drainSegment(runId, threadId, args, resume, options, t, before, out, inflight, realResults);
+    } finally {
+      this.live.delete(runId);
+    }
+  };
+  /** 跑這一段的串流、收尾（停止時等工具真的做完、存好的訊息修正）；回傳這一段怎麼結束 */
+  private async drainSegment(
+    runId: string,
+    threadId: string,
+    args: QueuedChatArgs,
+    resume: { toolCallId: string; reply: Reply } | null,
+    options: Record<string, unknown>,
+    t: Translator,
+    before: Set<string>,
+    out: (body: ChatEventBody) => void,
+    inflight: Set<Promise<unknown>>,
+    realResults: Map<string, unknown>,
+  ): Promise<RunOutcome> {
+    // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
+    const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
+    const stream = resume
+      ? await this.assistant.resumeStream(resume.reply, { ...options, toolCallId: resume.toolCallId } as never)
+      : await this.assistant.stream(input as never, options as never);
     const abortedCalls = new Set<string>();
     // 這一步已經收到的思考（按停止時，Mastra 不會存只有思考、還沒有文字的回答）
     let stepReasoning = '';
@@ -563,9 +630,10 @@ export class MastraService {
     const outcome = t.outcome();
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
     await this.afterRun(
+      runId,
       threadId,
       args,
-      outcome.reason === 'stopped',
+      outcome.state === 'stopped',
       before,
       realResults,
       abortedCalls,
@@ -573,10 +641,29 @@ export class MastraService {
       hidden,
     ).catch((err: unknown) => this.onError?.(err));
     return outcome;
-  };
+  }
 
-  /** 確認（09 §7 決定 ③）：整個 Agent 一份，「一律允許」記在這裡 */
-  readonly gate = new ApprovalGate();
+  /** 暫停中、等使用者確認的回答（資料庫裡的；App 重開、Agent 重新啟動後用這個找回來，09 §21 決定 ④） */
+  async suspendedRuns(): Promise<SuspendedRun[]> {
+    const { runs } = await this.assistant.listSuspendedRuns();
+    return runs.flatMap((r) => {
+      const call = r.toolCalls[0];
+      if (!call?.toolCallId || !r.threadId || !r.resourceId) return [];
+      const p = (call.suspendPayload ?? {}) as Partial<ConfirmPayload>;
+      return [
+        {
+          runId: r.runId,
+          threadId: r.threadId,
+          resourceId: r.resourceId,
+          toolCallId: call.toolCallId,
+          toolName: String(p.toolName ?? call.toolName ?? ''),
+          args: p.args ?? call.args ?? {},
+          reason: String(p.reason ?? ''),
+          suspendedAt: new Date(r.suspendedAt).toISOString(),
+        },
+      ];
+    });
+  }
   /** MCP 伺服器的連線（agent-main 設定） */
   mcp?: McpManager;
   /** 向 Main 發請求（agent-main 設定） */
@@ -600,6 +687,7 @@ export class MastraService {
    * - 記下最後一則回答的開頭、模型、第一則提問（標題還沒產生時的暫用標題），給側欄清單用
    */
   private async afterRun(
+    runId: string,
     threadId: string,
     args: AgentChatSendArgs,
     stopped: boolean,
@@ -665,6 +753,14 @@ export class MastraService {
         } as DbPart;
       });
       fixes.set(m.id, { ...m.content, parts });
+    }
+    // 回答 ID：暫停前、接回後 Mastra 各存一則，開啟對話時靠它合成一則（09 §21 決定 ⑤）。
+    // 標在「最後一則提問之後、還沒標的回答」：暫停那一段的回答 Mastra 稍晚才存，要到接回那一段收尾時才標得到（同一個對話一次只跑一個回答）
+    const lastUser = all.map((m) => m.role).lastIndexOf('user');
+    for (const m of all.slice(lastUser + 1)) {
+      if (m.role !== 'assistant' || m.content.metadata?.runId) continue;
+      const base = fixes.get(m.id) ?? m.content;
+      fixes.set(m.id, { ...base, metadata: { ...base.metadata, runId } });
     }
     const last = mine.at(-1);
     // Mastra 沒存的工具（記憶）：記在這次最後一則回答的 metadata，開啟對話時放回去（模型看不到 metadata）
@@ -796,9 +892,11 @@ export class MastraService {
   async getThread(threadId: string, resourceId: string): Promise<ThreadMessage[]> {
     await this.owned(threadId, resourceId);
     const { messages } = await this.memory.recall({ threadId, resourceId, perPage: false });
-    return (messages as unknown as DbMessage[])
-      .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .map((m) => {
+    const shown = (messages as unknown as DbMessage[]).filter((m) => m.role === 'user' || m.role === 'assistant');
+    // 同一個回答（暫停前、接回後 Mastra 各存一則）：用回答 ID 對起來，合成一則顯示（09 §21 決定 ⑤）
+    const runIds = shown.map((m) => (m.role === 'assistant' ? String(m.content.metadata?.runId ?? '') : ''));
+    return mergeSameRun(
+      shown.map((m) => {
         const parts = m.content.parts ?? [];
         const stopped = m.content.metadata?.stopped === true;
         const err = parts.find((p) => p.type === 'error')?.error;
@@ -869,11 +967,13 @@ export class MastraService {
           msg.error = { category: c.category, message: c.message };
         }
         return msg;
-      });
+      }),
+      runIds,
+    );
   }
 
   async deleteThread(threadId: string, resourceId: string): Promise<void> {
-    this.gate.forgetThread(threadId);
+    this.confirmations.forgetThread(threadId);
     await this.owned(threadId, resourceId);
     await this.memory.deleteThread(threadId);
   }
@@ -970,6 +1070,35 @@ const TEST_MODELS: Record<string, string> = {
   google: 'gemini-2.5-flash',
   openrouter: 'openai/gpt-4.1-mini',
 };
+/**
+ * 連續兩則回答是同一個回答 ID（暫停等確認前、接回後 Mastra 各存一則，09 §21 決定 ⑤）：合成一則。
+ * 照順序接起來（文字、思考、步驟）；id、時間、停止、錯誤用後面那則（畫面的「結束」提示接在最後那則）；任務卡用前面那則
+ */
+export function mergeSameRun(msgs: ThreadMessage[], runIds: string[]): ThreadMessage[] {
+  const out: ThreadMessage[] = [];
+  const outRun: string[] = [];
+  const partsOf = (m: ThreadMessage): ThreadPart[] =>
+    m.parts ?? [...(m.reasoning ? [{ type: 'reasoning' as const, text: m.reasoning }] : []), ...(m.text ? [{ type: 'text' as const, text: m.text }] : [])];
+  msgs.forEach((m, i) => {
+    const run = runIds[i] ?? '';
+    const prev = out.at(-1);
+    if (!prev || !run || prev.role !== 'assistant' || m.role !== 'assistant' || outRun.at(-1) !== run) {
+      out.push(m);
+      outRun.push(run);
+      return;
+    }
+    const merged: ThreadMessage = {
+      ...m,
+      text: [prev.text, m.text].filter((x) => x.trim()).join('\n\n'),
+      ...(prev.reasoning || m.reasoning ? { reasoning: (prev.reasoning ?? '') + (m.reasoning ?? '') } : {}),
+      ...(prev.parts || m.parts ? { parts: [...partsOf(prev), ...partsOf(m)] } : {}),
+      ...((prev.taskCard ?? m.taskCard) ? { taskCard: (prev.taskCard ?? m.taskCard)! } : {}),
+    };
+    out[out.length - 1] = merged;
+  });
+  return out;
+}
+
 export function pickTestModel(llm: LlmConfig, serverModels?: string[]): string {
   if (llm.model) return llm.model;
   if (serverModels?.[0]) return serverModels[0];

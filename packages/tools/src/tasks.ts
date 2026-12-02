@@ -1,15 +1,19 @@
-// 提醒的 3 個工具（docs/07 §5.3、§5.4）：保存和計時在 Main，工具經 03 §3.7 向 Main 發請求
-// 建立、查看是安全；取消要確認（避免取消錯的那一筆），確認卡顯示內容和時間
+// 提醒和任務的工具（docs/07 §5.3、§5.4、09 §19、§21）：保存和計時在 Main，工具經 03 §3.7 向 Main 發請求
+// 建立提醒、查看是安全；取消要確認（避免取消錯的那一筆），確認卡顯示內容和時間；
+// 建立任務每次都跳「建立任務」確認卡（可以改），使用者按「建立」後工具拿到改好的內容，經 Main 存（tasks.save）
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { draftFromArgs } from '@projecta/shared';
-import type { FileToolEnv, GateResult } from './files.js';
+import { draftFromArgs, type TaskDraft } from '@projecta/shared';
+import { PAUSED, type Confirm } from './confirm.js';
 
 export interface TaskToolEnv {
   signal: AbortSignal;
-  ask: FileToolEnv['ask'];
-  /** 向 Main 發請求（tasks.create / list / cancel）；Agent 附上個人檔案和對話 */
-  request(fn: 'tasks.create' | 'tasks.list' | 'tasks.cancel', args: Record<string, unknown>): Promise<unknown>;
+  confirm: Confirm;
+  /** 向 Main 發請求；Agent 附上個人檔案和對話 */
+  request(
+    fn: 'tasks.create' | 'tasks.list' | 'tasks.cancel' | 'tasks.save',
+    args: Record<string, unknown>,
+  ): Promise<unknown>;
 }
 
 export const TASK_TOOL_LEVELS = {
@@ -21,7 +25,6 @@ export const TASK_TOOL_LEVELS = {
 } as const;
 
 type Pending = { id: string; time: string; text: string };
-const toolCallIdOf = (ctx: unknown) => String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
 const errText = (e: unknown) => String((e as Error)?.message ?? e);
 
 export function createTaskTools(env: TaskToolEnv) {
@@ -50,7 +53,7 @@ export function createTaskTools(env: TaskToolEnv) {
       inputSchema: z.object({}),
       execute: () => call('tasks.list', {}).then((r) => (Array.isArray(r) ? { reminders: r } : r)),
     }),
-    // 重複的、或讓助理到時候做事的任務（09 §19 決定 ①）：跳「建立任務」確認卡（可以改），畫面按「建立」時走 tasks.save 存好才回覆允許
+    // 重複的、或讓助理到時候做事的任務（09 §19 決定 ①）：跳「建立任務」確認卡（可以改），按「建立」後用改好的內容存（09 §21 決定 ③）
     createTask: createTool({
       id: 'createTask',
       description:
@@ -70,16 +73,20 @@ export function createTaskTools(env: TaskToolEnv) {
       }),
       execute: async (input, ctx) => {
         if (env.signal.aborted) return { error: '使用者已停止' };
-        const d: GateResult = await env.ask({
-          toolCallId: toolCallIdOf(ctx),
+        const draft = draftFromArgs(input);
+        const r = await env.confirm(ctx, {
           toolName: 'createTask',
-          args: draftFromArgs(input),
+          args: draft,
           level: 'danger',
           reason: `建立任務「${input.name}」`,
         });
-        if (d === 'stopped') return { error: '使用者已停止' };
-        if (d === 'deny') return { error: '使用者取消了，沒有建立任務' };
-        return { ok: '使用者確認後已建立任務（內容可能在確認卡上改過）' };
+        if (!r) return PAUSED;
+        if (r.decision === 'stopped') return { error: '使用者已停止' };
+        if (r.decision === 'deny') return { error: '使用者取消了，沒有建立任務' };
+        const saved = (r.content as TaskDraft | undefined) ?? draft;
+        const res = await call('tasks.save', { draft: saved });
+        if (res && typeof res === 'object' && 'error' in res) return res;
+        return { ok: `已建立任務「${saved.name}」`, ...(saved.name !== draft.name ? { renamedFrom: draft.name } : {}) };
       },
     }),
     cancelReminder: createTool({
@@ -93,15 +100,15 @@ export function createTaskTools(env: TaskToolEnv) {
         const list = await env.request('tasks.list', {}).catch(() => []);
         const t = (Array.isArray(list) ? (list as Pending[]) : []).find((x) => x.id === input.id);
         if (!t) return { error: '找不到這個提醒，可能已經提醒過或取消了；可以用 listReminders 查' };
-        const d: GateResult = await env.ask({
-          toolCallId: toolCallIdOf(ctx),
+        const r = await env.confirm(ctx, {
           toolName: 'cancelReminder',
           args: { ...input, text: t.text, time: t.time },
           level: 'confirm',
           reason: `取消提醒「${t.text}」（${t.time}）`,
         });
-        if (d === 'stopped') return { error: '使用者已停止' };
-        if (d === 'deny') return { error: '使用者拒絕了這個操作，沒有取消' };
+        if (!r) return PAUSED;
+        if (r.decision === 'stopped') return { error: '使用者已停止' };
+        if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有取消' };
         return call('tasks.cancel', { id: input.id });
       },
     }),

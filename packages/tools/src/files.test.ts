@@ -3,13 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createFileTools, type FileToolEnv, type GateResult } from './files.js';
+import type { Decision } from './confirm.js';
+import { createFileTools, type FileToolEnv } from './files.js';
 
 let root: string;
 let docs: string;
 let outside: string;
 let asked: { toolName: string; level: string; reason: string }[];
-let decision: GateResult;
+/** 假的使用者回覆；null＝這次回答暫停了（等確認） */
+let decision: Decision | null;
 let trashed: string[];
 let ac: AbortController;
 
@@ -17,9 +19,10 @@ const env = (over: Partial<FileToolEnv> = {}): FileToolEnv => ({
   folders: [docs],
   appDataDir: path.join(root, 'appdata'),
   signal: ac.signal,
-  ask: async (a) => {
+  confirm: async (_ctx, a) => {
+    if (a.level === 'safe') return { decision: 'allow' };
     asked.push({ toolName: a.toolName, level: a.level, reason: a.reason });
-    return decision;
+    return decision ? { decision } : null;
   },
   trash: async (p) => {
     for (const x of p) {
@@ -107,7 +110,7 @@ describe('需確認、危險', () => {
     const t = createFileTools(
       env({
         track: async (_id, p) => p,
-        ask: async () => 'allow',
+        confirm: async () => ({ decision: 'allow' }),
       }),
     );
     // 第 2 個搬完後才按停止（用 fs.rename 的時機模擬：包一層 Promise）

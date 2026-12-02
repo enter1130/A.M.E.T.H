@@ -1,16 +1,17 @@
-// 從對話存成 Skill（09 §17 步驟 6、07 §5.9、10 §8）：助理整理草稿 → 確認卡「新增 Skill」（可以改）→ 按「儲存」才存
-// 存是畫面按「儲存」時走設定頁同一條 skills.save（決定 ②），存好才回覆「允許」；這裡只等確認
-// 每次都問（危險等級：沒有「一律允許」，決定 ①）
+// 從對話存成 Skill（09 §17 步驟 6、07 §5.9、10 §8）：助理整理草稿 → 確認卡「新增 Skill」（可以改）→ 按「儲存」後
+// 工具拿到改好的內容，經 Main 存（skills.save，在這次回答的個人檔案啟用；09 §21 決定 ③）
+// 每次都問（危險等級：沒有「一律允許」，09 §17 決定 ①）
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import type { FileToolEnv } from './files.js';
+import type { SkillDraft } from '@projecta/shared';
+import { PAUSED, type Confirm } from './confirm.js';
 
 export interface SkillToolEnv {
   signal: AbortSignal;
-  ask: FileToolEnv['ask'];
+  confirm: Confirm;
+  /** 向 Main 發請求（skills.save）；Agent 附上個人檔案 */
+  request(fn: 'skills.save', args: Record<string, unknown>): Promise<unknown>;
 }
-
-const toolCallIdOf = (ctx: unknown) => String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
 
 export function createSkillTools(env: SkillToolEnv) {
   return {
@@ -26,16 +27,22 @@ export function createSkillTools(env: SkillToolEnv) {
       }),
       execute: async (input, ctx) => {
         if (env.signal.aborted) return { error: '使用者已停止' };
-        const d = await env.ask({
-          toolCallId: toolCallIdOf(ctx),
+        const r = await env.confirm(ctx, {
           toolName: 'skill_create',
           args: input,
           level: 'danger',
           reason: `新增 Skill「${input.name}」`,
         });
-        if (d === 'stopped') return { error: '使用者已停止' };
-        if (d === 'deny') return { error: '使用者取消了，沒有存成 Skill' };
-        return { ok: '使用者確認後已存成 Skill（內容可能在確認卡上改過），在目前的個人檔案啟用了' };
+        if (!r) return PAUSED;
+        if (r.decision === 'stopped') return { error: '使用者已停止' };
+        if (r.decision === 'deny') return { error: '使用者取消了，沒有存成 Skill' };
+        const saved = (r.content as SkillDraft | undefined) ?? input;
+        try {
+          await env.request('skills.save', { draft: saved });
+        } catch (e) {
+          return { error: String((e as Error)?.message ?? e) };
+        }
+        return { ok: `已存成 Skill「${saved.name}」，在目前的個人檔案啟用了` };
       },
     }),
   };

@@ -1,11 +1,12 @@
 // 對話裡用 Skill 和任務卡（第二版，10 §8、UI-06）：輸入欄打 / 出現清單（Skill 一組、任務一組）→ 選了之後輸入欄前面一個標籤；
-// 有欄位的 Skill 跳出表單。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
+// 有欄位的 Skill 跳出表單；需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fmtTrigger, type SkillSummary, type TaskInfo } from '@projecta/shared';
 import { api } from '../state';
 import { IcSkill, IcTasks } from './icons';
+import { McpMissingTag } from './McpNeeds';
 import { setSkillNames } from './toolText';
 
 /** 填好的欄位 → 提問的內容（提問氣泡只放你填的和寫的，10 §8） */
@@ -17,7 +18,8 @@ function compose(skill: SkillSummary, values: Record<string, string>, extra: str
   return body || `使用「${skill.name}」`;
 }
 
-export function useSkillPicker(sendNow: (text: string, skillId: string) => void) {
+/** onGoMcp：缺伺服器的提示按「前往設定」（主視窗到 MCP 頁，小面板打開主視窗的設定頁） */
+export function useSkillPicker(sendNow: (text: string, skillId: string) => void, onGoMcp: () => void) {
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
   const [chosen, setChosen] = useState<SkillSummary | null>(null);
@@ -27,6 +29,8 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
   const [form, setForm] = useState<{ skill: SkillSummary; values: Record<string, string>; err: string } | null>(null);
   const [folders, setFolders] = useState<string[]>([]);
+  /** 選到缺 MCP 伺服器的 Skill：跳出的提示 */
+  const [need, setNeed] = useState<SkillSummary | null>(null);
 
   // 這個個人檔案啟用的 Skill；步驟顯示中文名稱也用這份
   const load = () =>
@@ -63,6 +67,7 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
 
   const pick = (sk: SkillSummary) => {
     setMenu(null);
+    if (sk.missingMcp.length) return setNeed(sk);
     if (sk.fields.length) {
       if (sk.fields.some((f) => f.type === 'folder')) void api.folders.list().then(setFolders, () => {});
       setForm({ skill: sk, values: {}, err: '' });
@@ -125,7 +130,7 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
     return r;
   };
 
-  const opt = (i: number, key: string, icon: React.ReactNode, name: string, sub: string) => (
+  const opt = (i: number, key: string, icon: React.ReactNode, name: string, sub: string, tag?: React.ReactNode) => (
     <div
       key={key}
       role="option"
@@ -142,13 +147,23 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
         <b>{name}</b>
         <small>{sub}</small>
       </span>
+      {tag}
     </div>
   );
   const menuEl = menu && (
     <div className="slashpop" role="listbox" aria-label="Skill 和任務">
       <div className="sgrp">Skill</div>
       {skillItems.length ? (
-        skillItems.map((sk, i) => opt(i, sk.id, <IcSkill />, sk.name, sk.description.split('\n')[0] ?? ''))
+        skillItems.map((sk, i) =>
+          opt(
+            i,
+            sk.id,
+            <IcSkill />,
+            sk.name,
+            sk.description.split('\n')[0] ?? '',
+            sk.missingMcp.length ? <McpMissingTag names={sk.missingMcp} /> : undefined,
+          ),
+        )
       ) : (
         <div className="sempty">
           {skills.length ? '沒有符合的 Skill' : '這個個人檔案還沒有啟用的 Skill（設定 → Skill）'}
@@ -255,5 +270,36 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void)
       document.body,
     );
 
-  return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, formEl };
+  const needEl =
+    need &&
+    createPortal(
+      <div className="alert-bg on" onKeyDown={(e) => e.key === 'Escape' && setNeed(null)}>
+        <div className="alert skneed" role="alertdialog" aria-label="這個 Skill 現在不能用">
+          <b>這個 Skill 現在不能用</b>
+          <p>「{need.name}」需要的 MCP 伺服器，這個個人檔案還沒開啟：</p>
+          <ul>
+            {need.missingMcp.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <div className="row">
+            <button autoFocus onClick={() => setNeed(null)}>
+              取消
+            </button>
+            <button
+              className="ok"
+              onClick={() => {
+                setNeed(null);
+                onGoMcp();
+              }}
+            >
+              前往設定
+            </button>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    );
+
+  return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, formEl, needEl };
 }

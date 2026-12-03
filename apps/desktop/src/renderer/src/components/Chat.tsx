@@ -197,6 +197,8 @@ function Answer(props: {
   onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown) => void;
   /** 打 / 指定的 Skill：還沒呼叫 skill 工具前就顯示（10 §8） */
   skillIds?: string[];
+  /** 這則回答之前、這段對話用過的工具（存成 Skill 時找出用過的 MCP 伺服器，07 §5.9 ⑤） */
+  priorTools?: readonly string[];
   /** 任務卡執行的回答：最上面一行「執行任務：名稱 ›」（09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo | undefined;
   /** 回答完成的時間（存好的紀錄才有；出錯時放在錯誤那一行） */
@@ -233,6 +235,10 @@ function Answer(props: {
       p.kind === 'tools' ? p.steps.map((x) => (x.state === 'ok' ? savedFile(x.toolName, x.result) : null)) : [],
     )
     .filter((x): x is string => !!x);
+  const usedTools = [
+    ...(props.priorTools ?? []),
+    ...parts.flatMap((p) => (p.kind === 'tools' ? p.steps.map((x) => x.toolName) : [])),
+  ];
   const lastText = parts.map((p) => p.kind).lastIndexOf('text');
   const tail =
     n?.reason === 'stepLimit' || props.stopped || files.length || (!props.live && props.text) || showAt ? (
@@ -275,7 +281,13 @@ function Answer(props: {
         p.kind === 'reasoning' ? (
           <Think key={i} text={p.text} live={p.live} {...(p.sec ? { sec: p.sec } : {})} />
         ) : p.kind === 'tools' ? (
-          <Steps key={i} steps={p.steps} live={p.live} {...(props.onRespond ? { onRespond: props.onRespond } : {})} />
+          <Steps
+            key={i}
+            steps={p.steps}
+            live={p.live}
+            usedTools={usedTools}
+            {...(props.onRespond ? { onRespond: props.onRespond } : {})}
+          />
         ) : (
           <div key={i} className="a">
             <Markdown text={props.live && i === parts.length - 1 ? holdPartialLine(p.text) : p.text} />
@@ -480,11 +492,15 @@ export function useChatBox(
   const busy = s.currentRuns.length > 0;
   // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
   // Skill（打 / 選）：有欄位的表單按「開始」直接送出
-  const sp = useSkillPicker((v, skillId) => {
-    setText('');
-    opts.onSent?.();
-    void doSend(v, [], skillId);
-  });
+  // 缺 MCP 伺服器的 Skill 提示按「前往設定」：主視窗到 MCP 頁，小面板打開主視窗的設定頁（07 §5.9 ⑤）
+  const sp = useSkillPicker(
+    (v, skillId) => {
+      setText('');
+      opts.onSent?.();
+      void doSend(v, [], skillId);
+    },
+    () => (opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'mcp' })),
+  );
   const has = !!text.trim() || !!sp.chosen;
   const blocked = s.status !== 'running' || !s.llmReady;
   const showStop = busy && !has && !!busyRun;
@@ -619,6 +635,11 @@ export function useChatBox(
   const goProviders = () =>
     opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'providers' });
 
+  /** 這段對話（存好的訊息）用過的工具 */
+  const storedTools = s.messages.flatMap((m) =>
+    (m.parts ?? []).flatMap((p) => (p.type === 'tool' ? [p.toolName] : [])),
+  );
+
   const lastUserText = (before: number) =>
     [...s.messages.slice(0, before)].reverse().find((m) => m.role === 'user')?.text ?? '';
 
@@ -687,6 +708,7 @@ export function useChatBox(
           text={r.answer}
           parts={liveParts(r)}
           {...(r.skill ? { skillIds: [r.skill.id] } : {})}
+          priorTools={storedTools}
           {...(r.taskCard ? { taskCard: r.taskCard } : {})}
           live={!r.finished}
           onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
@@ -797,6 +819,7 @@ export function useChatBox(
     <>
       {sp.menuEl}
       {sp.formEl}
+      {sp.needEl}
       <div
         className={'attpop' + (popOpen ? ' on' : '')}
         role="menu"

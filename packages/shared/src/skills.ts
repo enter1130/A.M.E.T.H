@@ -20,6 +20,15 @@ export interface SkillReference {
   text: string;
 }
 
+/**
+ * Skill 需要的一個 MCP 伺服器（07 §5.9 ⑤）：存在 SKILL.md 標準的 compatibility（{ mcp: [...] }）。
+ * 用 ID 比對；ID 找不到時（別台電腦匯入、伺服器被刪掉）用名稱顯示
+ */
+export interface SkillMcpNeed {
+  id: string;
+  name: string;
+}
+
 /** 新增、編輯、匯入確認用的完整內容 */
 export interface SkillDraft {
   /** 中文名稱 */
@@ -30,6 +39,8 @@ export interface SkillDraft {
   instructions: string;
   fields: SkillField[];
   references: SkillReference[];
+  /** 需要的 MCP 伺服器（沒有＝不需要外部工具） */
+  mcp?: SkillMcpNeed[];
   /** 從哪個檔案匯入的（顯示「匯入」標籤） */
   importedFrom?: string;
 }
@@ -48,6 +59,8 @@ export interface SkillSummary {
   imported: boolean;
   /** 目前的個人檔案有沒有啟用 */
   enabled: boolean;
+  /** 需要、但目前的個人檔案沒開啟的 MCP 伺服器名稱（有的話：助理拿不到這個 Skill，打 / 選了跳提示，07 §5.9 ⑤） */
+  missingMcp: string[];
 }
 
 /** 上限（07 §5.9 ②；Mastra 的描述最多 1,024 字） */
@@ -60,6 +73,7 @@ export const SKILL_LIMITS = {
   fields: 10,
   fieldLabel: 30,
   options: 20,
+  mcp: 20,
 } as const;
 
 /** 參考檔只收文字檔；腳本和其他檔案不帶、不執行（決定 ⑤） */

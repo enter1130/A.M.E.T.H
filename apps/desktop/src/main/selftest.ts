@@ -1200,6 +1200,47 @@ async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTyp
     { 拒絕後: afterDeny.filter((n) => n.startsWith('fake')), 關掉後: afterOff.filter((n) => n.startsWith('fake')) },
   );
 
+  // 3b-3. Skill 需要的 MCP 伺服器（07 §5.9 ⑤）：這個個人檔案沒開那個伺服器時，清單標出缺的、助理拿不到這個 Skill、
+  //       打 / 指定的不送出（錯誤寫缺哪些）；打開後都正常
+  const sysOf = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)?.body.messages ?? []);
+  const needSkill = await t.call<string>(
+    `skills.save(${JSON.stringify({
+      name: '用 Fake 查',
+      description: '要用 Fake 查東西時使用',
+      instructions: '用 Fake 的 echo 工具查。',
+      fields: [],
+      references: [],
+      mcp: [{ id, name: 'Fake' }],
+    })})`,
+  );
+  const missOf = async () =>
+    (await t.call<{ id: string; missingMcp: string[] }[]>('skills.list()')).find((x) => x.id === needSkill)?.missingMcp;
+  const missOff = await missOf();
+  await runWith('你好', 'deny');
+  const sysOff = sysOf();
+  const pickedErr = await t.callErr(`chat.send(${JSON.stringify({ text: '查一下', skill: needSkill })})`);
+  await t.call(`mcp.setEnabled(${JSON.stringify(id)}, true)`);
+  await untilState(id, ['connected']);
+  const missOn = await missOf();
+  await runWith('你好', 'deny');
+  const sysOn = sysOf();
+  await t.call(`skills.delete(${JSON.stringify(needSkill)})`);
+  check(
+    '3b-3. Skill 需要的 MCP 伺服器：沒開時清單標出缺的、助理拿不到、打 / 指定的不送出；打開後都正常',
+    missOff?.join() === 'Fake' &&
+      !sysOff.includes(needSkill) &&
+      /還沒開啟：Fake/.test(pickedErr) &&
+      missOn?.length === 0 &&
+      sysOn.includes(needSkill),
+    {
+      沒開時缺: missOff,
+      沒開時助理看得到: sysOff.includes(needSkill),
+      打斜線: pickedErr,
+      打開後缺: missOn,
+      打開後看得到: sysOn.includes(needSkill),
+    },
+  );
+
   // 重新打開、重新連線；連不上的伺服器；刪除
   await t.call(`mcp.setEnabled(${JSON.stringify(id)}, true)`);
   await untilState(id, ['connected']);

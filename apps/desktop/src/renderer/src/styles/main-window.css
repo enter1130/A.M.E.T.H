@@ -1588,6 +1588,104 @@ img.thumb {
   color: var(--warn-ink);
 }
 
+/* ---------- Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11） ---------- */
+/* 紅色標籤「缺少 MCP」：跟「匯入」同一種小標籤，換系統紅（不能用）＋警告圖示 */
+.stag.need {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.stag.need svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+.slashpop .sopt .stag.need {
+  flex: none;
+  margin-left: 0;
+}
+.slashpop .sopt.on .stag.need {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+/* 選取清單：整列點一下選取，選中的右邊藍色 ✓；第二行是狀態，選了但沒開的紅字 */
+.gr.mcpneed {
+  gap: 10px;
+  cursor: pointer;
+}
+.gr.mcpneed:hover {
+  background: var(--fill);
+}
+.gr.mcpneed:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+.gr.mcpneed .mi {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 7px;
+  background: var(--fill);
+  color: var(--ink-2);
+}
+.gr.mcpneed .mi svg {
+  width: 15px;
+  height: 15px;
+}
+.gr.mcpneed .lbl small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gr.mcpneed .lbl small.warnt {
+  color: var(--danger);
+}
+.gr.mcpneed .lbl small svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.gr.mcpneed > .ck {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--accent);
+  opacity: 0;
+}
+.gr.mcpneed.on > .ck {
+  opacity: 1;
+}
+/* 存成 Skill 的確認卡裡：同一種清單，放在一個填色的小群組 */
+.card.skdraft .mlist {
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.card.skdraft .mlist .gr.mcpneed {
+  padding: 7px 10px;
+  min-height: 0;
+}
+.card.skdraft .mlist .gr.mcpneed .mi {
+  background: var(--surface);
+}
+/* 打 / 選到缺伺服器的 Skill：提示框，列出缺的伺服器 */
+.alert.skneed ul {
+  margin: -6px 0 16px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--fill);
+  list-style: none;
+  text-align: left;
+  font-size: 13px;
+}
+.alert.skneed li {
+  padding: 2px 0;
+}
+
 /* 任務執行開的對話（09 §19、UI-06）：清單前面的時鐘、對話最上面一行 */
 .tclock svg {
   width: 12px;

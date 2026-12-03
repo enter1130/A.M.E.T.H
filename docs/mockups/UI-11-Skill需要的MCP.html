@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：Skill 需要的 MCP 伺服器</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 系統原生標題列（mockup 模擬，同 UI-04） */
+.ostitle{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:#F3F3F3;color:#1F1F1F;font:12px "Segoe UI",var(--sans);border-radius:var(--r-win) var(--r-win) 0 0;border-bottom:.5px solid var(--line)}
+[data-theme="dark"] .ostitle{background:#202020;color:#FFFFFF}
+.ostitle .sp{flex:1}
+.osicon{width:16px;height:16px;border-radius:4px;background:var(--accent)}
+.wctl{display:flex;align-self:stretch}
+.wctl span{width:46px;display:grid;place-items:center;font-size:12px}
+.wctl span:last-child{border-radius:0 var(--r-win) 0 0}
+.win{height:640px}
+.win .settings{display:flex}
+/* 這份用到的補充 */
+.gr .lbl small.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.gr input.wide{width:260px}
+.gr input[type=date],.gr input[type=time],.gr select.sm{height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;outline:0}
+.gr textarea.sm{min-height:56px;font:13px/1.5 var(--sans)}
+.gr textarea.md{min-height:120px}
+.days{display:flex;gap:4px}
+.days button{width:30px;height:28px;border:0;border-radius:7px;background:var(--fill);color:var(--ink);font:13px var(--sans);cursor:pointer}
+.days button.on{background:var(--accent-fill,var(--accent));color:#fff}
+.gr .act2{color:var(--ink-3);font-size:12px}
+.tag2{display:inline-flex;align-items:center;height:18px;padding:0 6px;margin-left:6px;border-radius:5px;background:var(--fill);color:var(--ink-2);font-size:10.5px;font-weight:500;vertical-align:1px}
+.gr.off .lbl{color:var(--ink-3)}
+.badt{color:var(--danger)}
+.gr.dis{color:var(--ink-3)}
+.gr.dis .chk{cursor:default;color:var(--ink-3)}
+/* ---------- ⑤-2 對話裡 ---------- */
+.win2{height:600px}
+.win2 .body{display:flex}
+.th{position:relative}
+.th.cur{background:var(--accent-soft)}
+.th b .tk{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-1px;color:var(--ink-3)}
+.chat2{position:relative}
+.msgs2{flex:1;min-height:0;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.msgs2>*{flex-shrink:0}
+.ubox{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:72%}
+.ubox .u{align-self:flex-end;max-width:100%}
+.tchip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:500;cursor:pointer}
+.tchip svg{width:12px;height:12px}
+.tdetail{max-width:100%;font-size:12px;color:var(--ink-3);background:var(--group);border-radius:8px;padding:6px 10px}
+.line{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink-3);cursor:pointer;align-self:flex-start}
+.line svg{width:12px;height:12px}
+.a{max-width:100%}
+.a p{margin:0 0 6px}
+.fchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;background:var(--fill);font-size:12px;color:var(--ink-2);border:0}
+.fchip svg{width:14px;height:14px}
+.card2{align-self:stretch;max-width:520px}
+.card2 .gr{padding:6px 0;min-height:34px}
+.card2 .gr .lbl{font-size:13px}
+.card2 .gr input[type=text]{width:240px}
+.card2 textarea{width:100%;box-sizing:border-box;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:12.5px/1.5 var(--sans);padding:6px 9px;outline:0;resize:vertical}
+.card2 .fl{font-size:12px;color:var(--ink-3);margin:6px 0 3px}
+.card2 .sumr{display:flex;gap:10px;font-size:13px;padding:5px 0;border-bottom:.5px solid var(--line-soft)}
+.card2 .sumr span{width:84px;flex:none;color:var(--ink-3)}
+.card2 .chks{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 2px}
+.card2 .note2{font-size:11.5px;color:var(--ink-3);margin:2px 0 10px}
+.cmp{position:relative;margin:0 20px 12px}
+.cmp .composer{margin:0;align-items:center}
+.cmp .composer textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;color:var(--ink);font:14px/20px var(--sans);padding:7px 4px;height:34px;outline:0}
+.cmp .composer .tchip{flex:none;cursor:default}
+.cmp .composer .tchip i{font-style:normal;margin-left:2px;opacity:.7;cursor:pointer}
+.slash{position:absolute;left:0;right:0;bottom:56px;padding:5px;border-radius:12px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:saturate(180%) blur(20px);box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 10px 28px rgba(0,0,0,.16);z-index:5}
+[data-theme="dark"] .slash{background:#2C2C2E;box-shadow:0 0 0 .5px rgba(255,255,255,.12),0 10px 28px rgba(0,0,0,.5)}
+.slash .sh2{font-size:11px;font-weight:600;color:var(--ink-3);padding:6px 8px 3px}
+/* 2026-12-02：清單跟輸入框同寬；名稱一行、說明放第二行（一行，太長用「…」）；圖示跟兩行一樣高、不加底色 */
+.slash .si{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:7px;font-size:13px;cursor:pointer}
+.slash .si svg{box-sizing:border-box;width:32px;height:32px;padding:5px;color:var(--ink-2);flex:none}
+.slash .si .sotx{display:flex;flex-direction:column;gap:1px;min-width:0}
+.slash .si small{font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slash .si.on{background:var(--accent-fill,var(--accent));color:#fff}
+.slash .si.on svg,.slash .si.on small{color:#fff}
+.slash .none{font-size:12.5px;color:var(--ink-3);padding:8px}
+.toast{position:absolute;right:16px;bottom:16px;width:330px;padding:12px 14px;border-radius:10px;background:#2B2B2B;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.35);font:12.5px/1.5 "Segoe UI",var(--sans);z-index:9}
+.toast b{display:block;font-size:13px;margin-bottom:2px}
+.toast small{display:block;color:#bbb;font-size:11.5px;margin-bottom:4px}
+.desk2{position:relative}
+/* 有欄位的 Skill：表單對話框（跟重新命名、刪除確認同一種 .alert） */
+.fmbg{border-radius:16px;z-index:10}
+.alert.fm{width:380px;text-align:left}
+.alert .row .pri{background:var(--accent-fill,var(--accent));color:#fff;font-weight:600}
+.alert .row .pri:hover{background:var(--accent-hover)}
+.alert.fm>p{margin:0 0 12px;font-size:12px;color:var(--ink-3)}
+.ff{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12.5px;color:var(--ink-2)}
+.ff small{font-size:11.5px;color:var(--ink-3)}
+.ff input,.ff textarea{border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:13px/1.5 var(--sans);padding:6px 9px;outline:0;resize:vertical}
+.ff input{height:30px;padding:0 9px}
+.ff input:focus,.ff textarea:focus{box-shadow:0 0 0 3px var(--focus)}
+.msgs2 .u{white-space:pre-wrap}
+
+/* ---------- UI-11 這次加的 ---------- */
+/* 缺伺服器的標籤：跟「匯入」同一種小標籤，換系統紅（語意色：錯誤、不能用）＋警告圖示 */
+.tag2.need{gap:3px;background:#FFEBEA;color:#C4231B}
+[data-theme="dark"] .tag2.need{background:rgba(255,69,58,.18);color:#FF8A82}
+.tag2.need svg{width:11px;height:11px;flex:none}
+.alert .needl{list-style:none;margin:-6px 0 16px;padding:8px 12px;border-radius:8px;background:var(--fill);text-align:left;font-size:13px}
+.alert .needl li{padding:2px 0}
+.need-t{display:inline-flex;align-items:center;gap:4px;color:#C4231B}
+[data-theme="dark"] .need-t{color:#FF8A82}
+.need-t svg{width:12px;height:12px;flex:none}
+/* 編輯 Skill：需要的 MCP 伺服器（系統設定的選取清單：整列點一下選取，選中的右邊藍色 ✓；第二行只寫狀態） */
+.gr.mcp{cursor:pointer;gap:10px}
+.gr.mcp:hover{background:var(--fill)}
+.gr.mcp .mi{width:26px;height:26px;border-radius:7px;background:var(--fill);display:grid;place-items:center;flex:none;color:var(--ink-2)}
+.gr.mcp .mi svg{width:15px;height:15px}
+.gr.mcp .lbl small{display:block}
+.gr.mcp .lbl small.warnt{display:flex;align-items:center;gap:4px;color:#C4231B}
+[data-theme="dark"] .gr.mcp .lbl small.warnt{color:#FF8A82}
+.gr.mcp .lbl small.warnt svg{width:12px;height:12px;flex:none}
+.gr.mcp .ck{width:18px;height:18px;color:var(--accent);flex:none;opacity:0}
+.gr.mcp.on .ck{opacity:1}
+/* / 清單：B 不能選的那一列 */
+.slash .si.dis{cursor:default;color:var(--ink-3)}
+.slash .si.dis svg{color:var(--ink-3);opacity:.6}
+.slash .si .sotx{flex:1}
+.slash .si .tag2{margin-left:0;flex:none}
+.slash .si.on .tag2.need{background:rgba(255,255,255,.22);color:#fff}
+/* 存成 Skill 的確認卡：需要的 MCP 伺服器（跟設定頁同一種選取清單，放在卡片裡的一個小群組） */
+.card2 .mlist{border-radius:10px;background:var(--fill);overflow:hidden;margin:2px 0 6px}
+.card2 .mlist .gr.mcp{padding:7px 10px;min-height:0}
+.card2 .mlist .gr.mcp + .gr.mcp{border-top:.5px solid var(--line-soft)}
+.card2 .mlist .gr.mcp:hover{background:var(--fill)}
+.card2 .mlist .gr.mcp .mi{background:var(--surface)}
+.alert .row{display:flex;gap:8px}
+.alert .row button{flex:1;height:30px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:500 13px var(--sans);cursor:pointer}
+.notes{margin-top:18px;background:var(--surface);border-radius:12px;padding:12px 18px;font-size:13px;box-shadow:var(--card-shadow)}
+.notes li{margin:4px 0;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Skill 需要的 MCP 伺服器</h1>
+  <p class="sub">【提議 2026-12-03，07 §5.9 ⑤】Skill 記下需要哪些 MCP 伺服器（SKILL.md 標準的 <code>compatibility</code>）。目前的個人檔案沒開那些伺服器時，助理拿不到這個 Skill，打 / 也用不了。例子：「工作」沒開 Playwright。</p>
+  <h2>設定頁</h2>
+  <div class="bar">
+    <span class="lab">外觀</span><div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+    <span class="lab" style="margin-left:14px">畫面</span><div class="seg" id="setSeg"><button data-v="list" class="on">① Skill 清單</button><button data-v="edit">② 編輯 Skill</button><button data-v="none">②' 還沒有 MCP 伺服器</button></div>
+  </div>
+  <div class="desk">
+    <div class="win set">
+      <div class="ostitle"><span class="osicon"></span><span class="osname">Ameth</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="settings"><nav class="scat" id="scat"></nav><div class="scon" id="scon"></div></div>
+    </div>
+  </div>
+  <h2 style="margin-top:32px">對話裡</h2>
+  <div class="bar">
+    <span class="lab">情境</span><div class="seg" id="cSeg"><button data-v="a" class="on">③ 打 /（A 選了才提示）</button><button data-v="b">③ 打 /（B 不能選）</button><button data-v="save">④ 從對話存成</button></div>
+  </div>
+  <div class="desk desk2">
+    <div class="win win2">
+      <div class="ostitle"><span class="osicon"></span><span class="osname">Ameth</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="body">
+        <aside class="side">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>搜尋對話</div>
+          <div class="grp">今天</div><div class="th cur"><b>MCP 推薦</b><small>14:20</small></div><div class="th"><b>週報</b><small>09:05</small></div>
+        </aside>
+        <section class="chat chat2">
+          <div class="chead"><b>MCP 推薦</b></div>
+          <div class="msgs2" id="m2"></div>
+          <div class="cmp">
+            <div class="slash" id="slash" hidden></div>
+            <div class="composer"><button class="att" aria-label="附件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button><textarea id="in2" rows="1" placeholder="輸入訊息…"></textarea><button class="send" aria-label="送出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="alert-bg fmbg" id="needBg"><div class="alert" role="dialog" aria-labelledby="needT"><b id="needT">這個 Skill 現在不能用</b><p>「瀏覽器查詢與資料整理」需要的 MCP 伺服器，這個個人檔案還沒開啟：</p><ul class="needl"><li>Playwright</li><li>Brave Search</li></ul><div class="row"><button id="needNo">取消</button><button class="pri" id="needGo">前往設定</button></div></div></div>
+  </div>
+  <div class="notes">
+    <b>說明</b>
+    <ul>
+      <li><b>① Skill 清單</b>：缺伺服器的 Skill，名稱後面一個紅色小標籤「⚠ 缺少 MCP」（跟「匯入」同一種，換成表示「不能用」的系統紅，加警告圖示）；不寫伺服器名稱（可能好幾個），滑鼠移上去才列出；說明那一行改成原因。開關照舊可以開，開了也一樣不會用，直到伺服器開啟。</li>
+      <li><b>② 編輯 Skill</b>：「做法」下面多一組「需要的 MCP 伺服器」：列出所有已設定的伺服器，整列點一下選取，選中的右邊出現藍色 ✓（系統設定的選取清單）；第二行是這個個人檔案有沒有開，選了但沒開的用紅字加警告圖示。都不選＝不需要外部工具（跟現在一樣）。點點看。<b>②'</b> 還沒有任何伺服器時，只有一行「還沒有 MCP 伺服器」＋「前往設定」。</li>
+      <li><b>③ 打 /</b>：<b>A</b> 清單照常列出、後面標「⚠ 缺少 MCP」，選了跳出提示，列出全部缺的伺服器（「取消」「前往設定」），不會送出；<b>B</b> 清單裡直接變灰、不能選，第二行寫原因。點 A 那一列看提示。</li>
+      <li><b>④ 從對話存成</b>：確認卡多一欄「需要的 MCP 伺服器」，跟設定頁同一種選取清單（點一下選取、右邊藍色 ✓、第二行是狀態）；這段對話用過的已經選好。</li>
+      <li><b>任務指定的 Skill</b>（沒有新畫面）：執行時缺伺服器就失敗，通知寫「需要 MCP 伺服器「Playwright」」。</li>
+    </ul>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const seg=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)});
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+const IC={
+  model:'<path d="M4 6h16v10H8l-4 4z"/>',folders:'<path d="M3 7h6l2 2h10v10H3z"/>',mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  skills:'<path d="M10 6c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7z"/><path d="M18 3c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3z"/>',
+  memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',tasks:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  providers:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',general:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'};
+const CATS=[['model','助理設定'],['folders','授權資料夾'],['mcp','MCP 伺服器'],['skills','Skill'],['memory','長期記憶'],['tasks','任務'],['providers','LLM 提供者'],['general','一般']];
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const BACK=t=>'<button class="back">'+SV('<path d="M15 18l-6-6 6-6"/>')+t+'</button>';
+const I_SKILL=SV(IC.skills);
+/* 警告圖示（三角形＋驚嘆號，線寬一致的自繪圖示） */
+const WARN=SV('<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/>');
+const NEED=list=>'<span class="tag2 need" title="這個個人檔案沒開啟：'+list.join('、')+'">'+WARN+'缺少 MCP</span>';
+const SK=[
+  {n:'瀏覽器查詢與資料整理',when:'透過瀏覽器查詢特定主題，提供摘要建議，並將結果整理成 Markdown 檔。',need:['Playwright','Brave Search'],on:true},
+  {n:'整理週報',when:'使用者要寫週報、整理這週做了什麼時使用',on:true},
+  {n:'報價單計算',when:'使用者要算報價單的總金額、稅額時使用',on:false,imported:true}];
+const MCPS=[
+  {n:'Playwright',sub:'本機程式 · npx @playwright/mcp',on:false,need:true},
+  {n:'Brave Search',sub:'本機程式 · npx @brave/brave-search-mcp-server',on:false,need:true},
+  {n:'GitHub',sub:'網址 · api.githubcopilot.com/mcp',on:true},
+  {n:'Notion',sub:'網址 · mcp.notion.com',on:true}];
+let SET='list',CHAT='a';
+/* 需要的 MCP 伺服器：選取清單（設定頁和確認卡共用同一種） */
+const CK=SV('<path d="M5 12.5l4.5 4.5L19 7.5"/>').replace('stroke-width="2"','stroke-width="2.6"').replace('<svg','<svg class="ck"');
+const MI=SV(IC.mcp);
+const mcpSub=m=>m.need&&!m.on?'<small class="warnt">'+WARN+'需要，但這個個人檔案沒開啟</small>':'<small>'+(m.on?'這個個人檔案已開啟':'這個個人檔案沒開啟')+'</small>';
+const mcpRows=(list,key='mcp')=>list.map((m,i)=>'<div class="gr mcp'+(m.need?' on':'')+'" data-'+key+'="'+i+'" role="checkbox" aria-checked="'+!!m.need+'"><span class="mi">'+MI+'</span><span class="lbl">'+m.n+mcpSub(m)+'</span>'+CK+'</div>').join('');
+const CARD_MCPS=MCPS.map(m=>({...m,need:m.n==='Playwright'||m.n==='Brave Search'}));
+function nav(){
+  $('scat').innerHTML='<button class="item acct"><span class="av" style="background:#0071E3">工</span><span class="who"><b>工作</b><small>個人檔案</small></span></button>'+
+    CATS.map(c=>(c[0]==='providers'?'<div class="sep"></div>':'')+'<button class="item'+(c[0]==='skills'?' on':'')+'">'+SV(IC[c[0]])+c[1]+'</button>').join('');
+}
+function skillList(){
+  return '<h3>Skill</h3><p class="hint">可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。</p>'+
+  '<div class="group">'+SK.map(s=>'<div class="gr row cap">'+I_SKILL+'<span class="lbl">'+esc(s.n)+(s.imported?'<span class="tag2">匯入</span>':'')+(s.need?NEED(s.need):'')+
+    '<small class="one">'+(s.need?'這個個人檔案缺少需要的 MCP 伺服器，助理不會用這個 Skill':esc(s.when))+'</small></span><button class="switch'+(s.on?' on':'')+'" aria-label="在這個個人檔案啟用"></button>'+CHEV+'</div>').join('')+
+  '<div class="gr link">新增 Skill…</div><div class="gr link"><span class="lbl">匯入 Skill…<small>選一個 SKILL.md，同資料夾的文字檔會一起當參考檔</small></span></div></div>';
+}
+function skillEdit(none){
+  const s=SK[0];
+  let h=BACK('Skill')+'<h3>'+esc(s.n)+'</h3><p class="hint">所有個人檔案共用。</p>'+
+    '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="'+esc(s.n)+'"></div>'+
+    '<div class="gr col"><span>什麼時候用</span><textarea class="sm">'+esc(s.when)+'</textarea><small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small></div>'+
+    '<div class="gr col"><span>做法</span><textarea class="md">1. 確認查詢主題：詢問使用者想搜尋的內容。&#10;2. 執行搜尋：用瀏覽器搜尋並彙整。&#10;3. 呈現結果與建議。&#10;4. 整理成 Markdown，用 writeTextFile 存檔。</textarea><small>可以用 Markdown；最多 20,000 字。</small></div></div>';
+  h+='<div class="group"><div class="gr col"><span>需要的 MCP 伺服器</span><small>選填。個人檔案沒開啟選取的伺服器時，助理不會用這個 Skill。</small></div>'+
+    (none?'<div class="gr"><span class="lbl val">還沒有 MCP 伺服器</span></div><div class="gr link">前往 MCP 伺服器…</div>':mcpRows(MCPS))+'</div>';
+  h+='<div class="group"><div class="gr col"><span>使用時要填的欄位</span><small>選填。只有從 / 選這個 Skill 時會先跳出表單請你填。</small></div><div class="gr link">加入欄位…</div></div>';
+  h+='<div class="group"><div class="gr danger">刪除這個 Skill…</div></div>';
+  return h;
+}
+function renderSet(){nav();$('scon').innerHTML=SET==='list'?skillList():skillEdit(SET==='none')}
+function renderChat(){
+  const sl=$('slash');
+  if(CHAT==='save'){
+    sl.hidden=true;$('in2').value='';
+    $('m2').innerHTML='<div class="u">幫我上網查一下最近推薦的 MCP 伺服器</div><span class="line">執行了 4 個步驟 · 12.6 秒</span><div class="a"><p>找到幾個常用的：Filesystem、GitHub、Playwright…（略）</p></div><div class="u">把剛剛的做法存成 Skill</div>'+
+      '<div class="card card2"><span class="k info">新增 Skill</span><b>確認要存的內容，可以直接改</b>'+
+      '<div class="fl">名稱</div><div class="gr" style="padding:0"><input type="text" value="瀏覽器查詢與資料整理" style="height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px;width:240px"></div>'+
+      '<div class="fl">什麼時候用</div><textarea rows="2">使用者要上網查某個主題、整理成摘要時使用。</textarea>'+
+      '<div class="fl">做法</div><textarea rows="3">1. 確認查詢主題。&#10;2. 用瀏覽器搜尋並彙整。&#10;3. 呈現結果與建議。</textarea>'+
+      '<div class="fl">需要的 MCP 伺服器</div><div class="mlist">'+mcpRows(CARD_MCPS,'cmcp')+'</div>'+
+      '<p class="note2">這段對話用過的已經勾好。所有個人檔案共用，會在目前的個人檔案啟用。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">儲存</button></div></div>';
+    return;
+  }
+  const b=CHAT==='b';
+  $('m2').innerHTML='<div class="a"><p>有什麼需要幫忙的嗎？</p></div>';
+  $('in2').value='/';
+  const row=(s,i)=>{const dis=s.need&&b;return '<div class="si'+(i===0&&!b?' on':'')+(dis?' dis':'')+'"'+(s.need&&!b?' data-need':'')+'>'+I_SKILL+'<span class="sotx">'+esc(s.n)+'<small>'+(dis?'這個個人檔案缺少需要的 MCP 伺服器':esc(s.when))+'</small></span>'+(s.need?NEED(s.need):'')+'</div>'};
+  sl.innerHTML='<div class="sh2">Skill</div>'+SK.filter(s=>s.on).map(row).join('')+'<div class="sh2">任務</div><div class="si">'+SV('<path d="M8 5v14l11-7z"/>')+'<span class="sotx">每週五整理週報<small>手動</small></span></div>';
+  sl.hidden=false;
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('[data-need]'))$('needBg').classList.add('on');
+  if(e.target.closest('#needNo,#needGo'))$('needBg').classList.remove('on');
+  const r=e.target.closest('[data-mcp]');if(r){const m=MCPS[+r.dataset.mcp];m.need=!m.need;renderSet()}
+  const c=e.target.closest('[data-cmcp]');if(c){const m=CARD_MCPS[+c.dataset.cmcp];m.need=!m.need;renderChat()}
+});
+seg('themeSeg',v=>document.documentElement.dataset.theme=v);
+seg('setSeg',v=>{SET=v;renderSet()});
+seg('cSeg',v=>{CHAT=v;$('needBg').classList.remove('on');renderChat()});
+renderSet();renderChat();
+if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)$('themeSeg').querySelector('button[data-v="dark"]').click();
+</script>
+</body>
+</html>

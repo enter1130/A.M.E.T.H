@@ -129,7 +129,9 @@ export function useAppState() {
       api.mcp.list().then(
         (list) => {
           setMcp(list);
-          setMcpServers(list.flatMap((m) => (m.status.prefix ? [{ prefix: m.status.prefix, name: m.name }] : [])));
+          setMcpServers(
+            list.flatMap((m) => (m.status.prefix ? [{ id: m.id, prefix: m.status.prefix, name: m.name }] : [])),
+          );
         },
         () => {},
       ),

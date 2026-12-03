@@ -50,6 +50,37 @@ describe('Skill 的存放', () => {
     expect(full?.instructions).toContain('本週完成');
   });
 
+  it('需要的 MCP 伺服器（07 §5.9 ⑤）：存在標準的 compatibility，讀回來一樣，Mastra 也讀得到；沒選就不寫', async () => {
+    const s = new SkillStore(tmp());
+    const mcp = [
+      { id: 'srv-1', name: 'Playwright' },
+      { id: 'srv-2', name: 'Brave Search' },
+    ];
+    const id = s.save({ ...weekly, mcp: [...mcp, { id: 'srv-1', name: '重複的' }, { id: ' ', name: 'x' }] });
+    expect(s.get(id).mcp).toEqual(mcp);
+    const [meta] = await resolveAgentSkills(s.paths([id])).list();
+    expect(meta?.compatibility).toEqual({ mcp });
+    // 拿掉全部：SKILL.md 不留 compatibility
+    s.save({ ...weekly, mcp: [] }, id);
+    expect(s.get(id).mcp).toEqual([]);
+    expect(fs.readFileSync(path.join(s.paths([id])[0]!, 'SKILL.md'), 'utf8')).not.toContain('compatibility');
+  });
+
+  it('compatibility 看不懂的格式當作沒有（別的 App 做的 SKILL.md 照樣讀得進來）；匯入時照 SKILL.md 裡的', () => {
+    const dir = tmp();
+    const mk = (compat: string) => {
+      const d = fs.mkdtempSync(path.join(dir, 'imp-'));
+      fs.writeFileSync(path.join(d, 'SKILL.md'), `---\nname: my-skill\ndescription: "測試"\n${compat}---\n\n做法\n`);
+      return path.join(d, 'SKILL.md');
+    };
+    const s = new SkillStore(tmp());
+    expect(s.readImport(mk('compatibility: "Requires a browser"\n')).draft.mcp).toEqual([]);
+    expect(s.readImport(mk('compatibility: {"mcp": "playwright"}\n')).draft.mcp).toEqual([]);
+    expect(
+      s.readImport(mk('compatibility: {"mcp": [{"id": "a", "name": "A"}, {"name": "沒有 id"}]}\n')).draft.mcp,
+    ).toEqual([{ id: 'a', name: 'A' }]);
+  });
+
   it('修改：參考檔照新的清單，多的刪掉', () => {
     const s = new SkillStore(tmp());
     const id = s.save(weekly);

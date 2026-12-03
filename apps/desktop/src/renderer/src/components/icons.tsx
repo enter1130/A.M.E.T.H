@@ -99,6 +99,13 @@ export const IcAlert = () => (
     <path d="M12 7.5v5.5M12 16.5v.01" />
   </S>
 );
+/** 警告（三角形＋驚嘆號）：不能用的狀態，例如 Skill 缺少 MCP 伺服器（UI-11） */
+export const IcWarn = () => (
+  <S className="ic">
+    <path d="M12 4 2.8 19.5h18.4z" />
+    <path d="M12 10v4.2M12 17h.01" />
+  </S>
+);
 export const IcPencil = () => (
   <S>
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />

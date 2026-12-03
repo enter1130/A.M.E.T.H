@@ -161,14 +161,37 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const resourceId = () => cfg.currentProfile().id;
 
   /**
+   * Skill 需要、但這個個人檔案沒開啟的 MCP 伺服器名稱（07 §5.9 ⑤）：伺服器還在就用現在的名稱，不在了（別台電腦匯入、被刪掉）用 Skill 裡記的
+   */
+  const missingMcp = (needs: readonly { id: string; name: string }[] | undefined, profileId: string): string[] => {
+    if (!needs?.length) return [];
+    const on = new Set(cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)));
+    const names = new Map(d.mcp.list().map((s) => [s.id, s.name]));
+    return needs.filter((n) => !on.has(n.id)).map((n) => names.get(n.id) ?? n.name);
+  };
+
+  /**
    * 送給 Agent 的一次回答（03 §4）：模型、步數上限、稱呼、助理的名字、角色設定、授權資料夾、MCP、Skill 都用這個個人檔案的。
-   * 對話用目前的個人檔案；任務執行用任務所屬的個人檔案（09 §19）。打 / 指定或任務指定的 Skill 要是啟用的
+   * 對話用目前的個人檔案；任務執行用任務所屬的個人檔案（09 §19）。打 / 指定或任務指定的 Skill 要是啟用的。
+   * 需要的 MCP 伺服器這個個人檔案沒開啟的 Skill 不交給助理（Mastra 動態解析的 skills，07 §5.9 ⑤）；
+   * 打 / 或任務指定了這種 Skill 就不送出（任務記失敗、通知寫缺哪些）
    */
   const agentArgs = (profileId: string, threadId: string, text: string, skillId?: string): AgentChatSendArgs => {
     const llm = cfg.llmForChat(profileId);
     const enabled = cfg.skillsEnabled(profileId);
-    const paths = d.skills.paths(enabled);
     if (skillId && !enabled.includes(skillId)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
+    if (skillId) {
+      const miss = missingMcp(d.skills.get(skillId).mcp, profileId);
+      if (miss.length) throw new UserError(`這個 Skill 需要的 MCP 伺服器，這個個人檔案還沒開啟：${miss.join('、')}`);
+    }
+    const usable = enabled.filter((id) => {
+      try {
+        return !missingMcp(d.skills.get(id).mcp, profileId).length;
+      } catch {
+        return false; // 讀不到的 Skill（壞掉、被刪掉）不交給助理
+      }
+    });
+    const paths = d.skills.paths(usable);
     return {
       threadId,
       text,
@@ -456,6 +479,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         fields: s.fields,
         imported: !!s.importedFrom,
         enabled: on.has(s.id),
+        missingMcp: missingMcp(s.mcp, resourceId()),
       }));
     },
     'skills.get': (id) => d.skills.get(str(id, 'Skill')),

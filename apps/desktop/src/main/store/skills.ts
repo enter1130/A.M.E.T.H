@@ -1,6 +1,7 @@
 // Skill 的存放（第二版，07 §5.9 ②、09 §17 步驟 2）：userData/skills/<內部名稱>/SKILL.md＋參考檔
 // SKILL.md 用標準格式（Mastra 原生讀取）；讀取和檢查用 Mastra 的 validateSkillContent，跟載入時同一套規則
 // 中文名稱、欄位定義、匯入來源放在 frontmatter 的 metadata；寫入時用 JSON 寫進 YAML（YAML 本來就接受）
+// 需要的 MCP 伺服器放在標準的 compatibility（{ mcp: [{ id, name }] }，07 §5.9 ⑤；Mastra 照原樣讀得到，技術驗證 24）
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import {
   type SkillDetail,
   type SkillDraft,
   type SkillField,
+  type SkillMcpNeed,
   type SkillReference,
 } from '@projecta/shared';
 import { UserError } from './config.js';
@@ -26,7 +28,21 @@ export function buildSkillMd(id: string, d: SkillDraft): string {
     ...(d.fields.length ? { fields: d.fields } : {}),
     ...(d.importedFrom ? { importedFrom: d.importedFrom } : {}),
   };
-  return `---\nname: ${id}\ndescription: ${JSON.stringify(d.description)}\nmetadata: ${JSON.stringify(metadata)}\n---\n\n${d.instructions.trim()}\n`;
+  const compatibility = d.mcp?.length ? `compatibility: ${JSON.stringify({ mcp: d.mcp })}\n` : '';
+  return `---\nname: ${id}\ndescription: ${JSON.stringify(d.description)}\n${compatibility}metadata: ${JSON.stringify(metadata)}\n---\n\n${d.instructions.trim()}\n`;
+}
+
+/** compatibility 裡需要的 MCP 伺服器；看不懂的格式當作沒有（不擋，07 §5.9 ⑤）。ID 重複的只留一個 */
+export function mcpNeedsOf(compatibility: unknown): SkillMcpNeed[] {
+  const list = (compatibility as { mcp?: unknown } | null | undefined)?.mcp;
+  if (!Array.isArray(list)) return [];
+  const out: SkillMcpNeed[] = [];
+  for (const x of list) {
+    const id = typeof x?.id === 'string' ? x.id.trim() : '';
+    const name = typeof x?.name === 'string' ? x.name.trim() : '';
+    if (id && name && !out.some((o) => o.id === id)) out.push({ id, name });
+  }
+  return out.slice(0, SKILL_LIMITS.mcp);
 }
 
 /** 整理、檢查使用者填的內容（錯誤訊息給畫面看） */
@@ -74,6 +90,7 @@ function clean(d: SkillDraft): SkillDraft {
     instructions,
     fields,
     references,
+    mcp: mcpNeedsOf({ mcp: d.mcp }),
     ...(d.importedFrom ? { importedFrom: d.importedFrom } : {}),
   };
 }
@@ -90,6 +107,7 @@ function parse(content: string, dirName?: string): Omit<SkillDraft, 'references'
     description: String(r.metadata.description ?? ''),
     instructions: r.instructions,
     fields: Array.isArray(m.fields) ? (m.fields as SkillField[]) : [],
+    mcp: mcpNeedsOf(r.metadata.compatibility),
     ...(typeof m.importedFrom === 'string' ? { importedFrom: m.importedFrom } : {}),
   };
 }

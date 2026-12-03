@@ -42,8 +42,8 @@ type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
 
 /** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
-let mcpServers: { prefix: string; name: string }[] = [];
-export function setMcpServers(list: { prefix: string; name: string }[]): void {
+let mcpServers: { id: string; prefix: string; name: string }[] = [];
+export function setMcpServers(list: { id: string; prefix: string; name: string }[]): void {
   // 長的前綴先比對，避免 mcp1 吃掉 mcp10
   mcpServers = [...list].sort((a, b) => b.prefix.length - a.prefix.length);
 }
@@ -69,6 +69,16 @@ export function toolLabel(name: string): string {
 export function toolSource(name: string): string | null {
   const m = mcpOf(name);
   return m ? `${m.name} · MCP` : null;
+}
+
+/** 這些工具用到了哪些 MCP 伺服器（從對話存成 Skill 時預先選好，07 §5.9 ⑤）；不重複、照第一次出現的順序 */
+export function mcpServersUsed(toolNames: readonly string[]): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  for (const t of toolNames) {
+    const m = mcpOf(t);
+    if (m && !out.some((o) => o.id === m.id)) out.push({ id: m.id, name: m.name });
+  }
+  return out;
 }
 
 /** 時間軸上那一步的一行說明 */

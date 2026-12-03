@@ -1,4 +1,5 @@
-// 設定頁「Skill」（第二版，10 §8、UI-06、07 §5.9 ②）：清單和啟用開關、新增和編輯、匯入確認
+// 設定頁「Skill」（第二版，10 §8、UI-06、07 §5.9 ②）：清單和啟用開關、新增和編輯、匯入確認；
+// 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：編輯時選，清單上缺的標紅色「缺少 MCP」
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,6 +13,7 @@ import {
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { IcBack, IcChev, IcDoc, IcSkill } from './icons';
+import { McpMissingTag, McpNeedRows } from './McpNeeds';
 
 const TYPE_TEXT: Record<SkillFieldType, string> = {
   text: '一行文字',
@@ -50,6 +52,7 @@ export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) 
           setMode({ kind: 'list' });
           load();
         }}
+        onGoMcp={() => s.setView({ page: 'settings', cat: 'mcp' })}
       />
     );
 
@@ -78,7 +81,12 @@ export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) 
             <span className="lbl">
               {sk.name}
               {sk.imported && <span className="stag">匯入</span>}
-              <small className="one">{sk.description.split('\n')[0]}</small>
+              {sk.missingMcp.length > 0 && <McpMissingTag names={sk.missingMcp} />}
+              <small className="one">
+                {sk.missingMcp.length
+                  ? '這個個人檔案缺少需要的 MCP 伺服器，助理不會用這個 Skill'
+                  : sk.description.split('\n')[0]}
+              </small>
             </span>
             <button
               className={'switch' + (sk.enabled ? ' on' : '')}
@@ -111,11 +119,13 @@ function SkillEditor({
   initial,
   skipped,
   onDone,
+  onGoMcp,
 }: {
   id?: string;
   initial: SkillDraft;
   skipped?: number;
   onDone: () => void;
+  onGoMcp: () => void;
 }) {
   const [d, setD] = useState<SkillDraft>(() => ({
     ...initial,
@@ -198,6 +208,15 @@ function SkillEditor({
           />
           <small>可以用 Markdown；最多 20,000 字。</small>
         </div>
+      </div>
+
+      {/* 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：存在 SKILL.md 標準的 compatibility */}
+      <div className="group">
+        <div className="gr col">
+          <span>需要的 MCP 伺服器</span>
+          <small>選填。個人檔案沒開啟選取的伺服器時，助理不會用這個 Skill。</small>
+        </div>
+        <McpNeedRows value={d.mcp ?? []} onChange={(mcp) => set({ mcp })} onGoMcp={onGoMcp} />
       </div>
 
       <div className="group">

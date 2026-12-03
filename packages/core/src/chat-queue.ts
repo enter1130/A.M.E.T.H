@@ -130,7 +130,10 @@ export class ChatQueue<A extends { threadId?: string }> {
    * 停止符合條件的回答，等它們真的結束（停止的部分回答存好）才回傳（刪除對話、個人檔案時，09 §8）。
    * 不等的話，停止的回答會在對話刪掉之後才存進去，把對話又建回來
    */
-  async stopWhere(match: (r: { threadId: string; args?: A }) => boolean, args?: (threadId: string) => A): Promise<number> {
+  async stopWhere(
+    match: (r: { threadId: string; args?: A }) => boolean,
+    args?: (threadId: string) => A,
+  ): Promise<number> {
     const runs = [...this.runs.values()].filter((r) => match(r));
     for (const r of runs) this.stop(r.runId, r.args ?? args?.(r.threadId));
     await Promise.all(runs.map((r) => r.done));

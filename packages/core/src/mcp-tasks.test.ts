@@ -79,7 +79,9 @@ describe('MCP 遠端工作（Tasks）', { timeout: 60_000 }, () => {
     const svc = await service(1500);
     try {
       const ev = await send(svc);
-      const progress = ev.filter((e) => e.type === 'toolProgress').map((e) => (e.type === 'toolProgress' ? e.status : ''));
+      const progress = ev
+        .filter((e) => e.type === 'toolProgress')
+        .map((e) => (e.type === 'toolProgress' ? e.status : ''));
       expect(progress).toContain('working');
       expect(progress.at(-1)).toBe('completed');
       const result = ev.find((e) => e.type === 'toolResult');

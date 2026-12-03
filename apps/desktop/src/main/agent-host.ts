@@ -185,7 +185,8 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       const run = this.runs.get(e.runId) ?? { threadId: e.threadId, lastSeq: 0 };
       run.lastSeq = Math.max(run.lastSeq, e.seq);
       // 暫停等確認（09 §21）：狀態變成等待確認時記著，之後任何事件（使用者已回覆、結束）就不是了
-      run.parked = e.type === 'state' ? e.state === 'awaitingApproval' : e.type === 'approvalRequired' ? run.parked : false;
+      run.parked =
+        e.type === 'state' ? e.state === 'awaitingApproval' : e.type === 'approvalRequired' ? run.parked : false;
       if (e.type === 'finish') this.runs.delete(e.runId);
       else this.runs.set(e.runId, run);
       this.emit('event', e);

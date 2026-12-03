@@ -99,11 +99,23 @@ const handlers: Record<string, Handler> = {
   // 使用者回覆確認（04 §5、09 §21）：接回暫停中的回答。args：Main 依那個對話的個人檔案重新組的設定（App 重開後也接得回來）；
   // content：可以改內容的卡片改好的內容；seq：Main 手上這個回答最後的流水號
   'chat.respondApproval': (args) => {
-    const a = args as { runId?: string; toolCallId?: string; decision?: Decision; content?: unknown; args?: AgentChatSendArgs; seq?: number };
+    const a = args as {
+      runId?: string;
+      toolCallId?: string;
+      decision?: Decision;
+      content?: unknown;
+      args?: AgentChatSendArgs;
+      seq?: number;
+    };
     const run = chat.parkedRuns().find((r) => r.runId === a?.runId || r.toolCallId === a?.toolCallId);
     if (!run || !a?.decision || a.decision === 'stopped') throw new Error('這個確認已經結束了');
     if (!a.args?.llm?.model) throw new Error('還沒設定 LLM');
-    chat.respond(run.runId, { decision: a.decision, ...(a.content !== undefined ? { content: a.content } : {}) }, a.args, a.seq);
+    chat.respond(
+      run.runId,
+      { decision: a.decision, ...(a.content !== undefined ? { content: a.content } : {}) },
+      a.args,
+      a.seq,
+    );
     parkedResource.delete(run.runId);
     return undefined;
   },
@@ -125,7 +137,10 @@ const handlers: Record<string, Handler> = {
     const threadId = need(a?.threadId, 'threadId');
     const resourceId = need(a?.resourceId, 'resourceId');
     // 這個對話暫停中的回答一起停掉，不留在資料庫（09 §21）
-    await chat.stopWhere((r) => r.threadId === threadId, (t) => stopArgs(t, resourceId));
+    await chat.stopWhere(
+      (r) => r.threadId === threadId,
+      (t) => stopArgs(t, resourceId),
+    );
     return svc.deleteThread(threadId, resourceId);
   },
   'threads.rename': (args) => {
@@ -167,7 +182,10 @@ const handlers: Record<string, Handler> = {
     const resourceId = need((args as WithResource)?.resourceId, 'resourceId');
     const threads = await svc.listThreads(resourceId);
     const ids = new Set(threads.map((t) => t.id));
-    await chat.stopWhere((r) => ids.has(r.threadId) || r.args?.resourceId === resourceId, (t) => stopArgs(t, resourceId));
+    await chat.stopWhere(
+      (r) => ids.has(r.threadId) || r.args?.resourceId === resourceId,
+      (t) => stopArgs(t, resourceId),
+    );
     for (const t of threads) await svc.deleteThread(t.id, resourceId);
     await svc.updateMemory(resourceId, '');
     return { threadIds: threads.map((t) => t.id) };

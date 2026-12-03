@@ -121,7 +121,10 @@ export class Ball {
       try {
         this.do(e);
       } catch (err) {
-        this.d.log.warn('懸浮球執行失敗', { effect: e.t, message: String((err as Error)?.message ?? err).slice(0, 200) });
+        this.d.log.warn('懸浮球執行失敗', {
+          effect: e.t,
+          message: String((err as Error)?.message ?? err).slice(0, 200),
+        });
       }
     }
   }
@@ -188,7 +191,10 @@ export class Ball {
         return;
       case 'follow':
         this.stopMover();
-        this.mover = setInterval(() => this.dispatch({ t: 'dragMove', cursor: screen.getCursorScreenPoint() }), FRAME_MS);
+        this.mover = setInterval(
+          () => this.dispatch({ t: 'dragMove', cursor: screen.getCursorScreenPoint() }),
+          FRAME_MS,
+        );
         return;
       case 'panelShow': {
         const pw = this.panelWin;

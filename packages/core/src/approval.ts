@@ -39,7 +39,8 @@ export class Confirmations {
       const reply = asReply(a?.resumeData);
       if (reply) {
         // 危險等級不接受「一律允許」（當成只允許這一次）
-        const decision: Decision = req.level === 'danger' && reply.decision === 'allowAlways' ? 'allow' : reply.decision;
+        const decision: Decision =
+          req.level === 'danger' && reply.decision === 'allowAlways' ? 'allow' : reply.decision;
         if (decision === 'allowAlways') {
           const set = this.always.get(threadId) ?? new Set<string>();
           set.add(req.toolName);

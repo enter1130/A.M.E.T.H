@@ -65,22 +65,29 @@ describe('Skill 的存放', () => {
     expect(() => s.save({ ...weekly, description: '' })).toThrow('什麼時候用');
     expect(() => s.save({ ...weekly, instructions: '' })).toThrow('請填做法');
     expect(() => s.save({ ...weekly, references: [{ file: 'run.ps1', text: 'x' }] })).toThrow('只收 .md、.txt');
-    expect(() => s.save({ ...weekly, fields: [{ label: '格式', type: 'select', required: false, options: [] }] })).toThrow(
-      '至少要有一個選項',
-    );
+    expect(() =>
+      s.save({ ...weekly, fields: [{ label: '格式', type: 'select', required: false, options: [] }] }),
+    ).toThrow('至少要有一個選項');
     expect(() => s.save({ ...weekly, instructions: 'x'.repeat(20_001) })).toThrow('做法最多');
   });
 
   it('匯入：讀 SKILL.md 和同資料夾的 .md、.txt；腳本不帶（決定 ⑤）；原本的名稱當中文名稱', () => {
     const src = path.join(tmp(), 'pdf-review');
     fs.mkdirSync(src);
-    fs.writeFileSync(path.join(src, 'SKILL.md'), '---\nname: pdf-review\ndescription: Use when reviewing PDFs\n---\n\nRead the PDF first.\n');
+    fs.writeFileSync(
+      path.join(src, 'SKILL.md'),
+      '---\nname: pdf-review\ndescription: Use when reviewing PDFs\n---\n\nRead the PDF first.\n',
+    );
     fs.writeFileSync(path.join(src, 'checklist.md'), '- page numbers');
     fs.writeFileSync(path.join(src, 'run.py'), 'print(1)');
     fs.writeFileSync(path.join(src, 'helper.sh'), 'echo');
     const s = new SkillStore(tmp());
     const { draft, skipped } = s.readImport(path.join(src, 'SKILL.md'));
-    expect(draft).toMatchObject({ name: 'pdf-review', description: 'Use when reviewing PDFs', importedFrom: 'pdf-review' });
+    expect(draft).toMatchObject({
+      name: 'pdf-review',
+      description: 'Use when reviewing PDFs',
+      importedFrom: 'pdf-review',
+    });
     expect(draft.references.map((r) => r.file)).toEqual(['checklist.md']);
     expect(skipped).toBe(2);
     const id = s.save(draft);

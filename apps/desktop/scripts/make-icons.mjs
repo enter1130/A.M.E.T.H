@@ -16,8 +16,13 @@ import process from 'node:process';
  * 跟原本的系統匣圖示（make-tray-icon.mjs，2026-12-02 前）同一個比例；48px 以上加一點立體的漸層和眼睛的反光
  */
 function ballArt(small) {
-  const eyes = [26, 54].map((cx) => `<rect x="${cx - 6}" y="29" width="12" height="22" rx="6" fill="#23262f"/>` +
-    (small ? '' : `<ellipse cx="${cx - 2}" cy="34" rx="2" ry="2.5" fill="#fff" opacity=".9"/>`)).join('');
+  const eyes = [26, 54]
+    .map(
+      (cx) =>
+        `<rect x="${cx - 6}" y="29" width="12" height="22" rx="6" fill="#23262f"/>` +
+        (small ? '' : `<ellipse cx="${cx - 2}" cy="34" rx="2" ry="2.5" fill="#fff" opacity=".9"/>`),
+    )
+    .join('');
   const body = small
     ? '<circle cx="40" cy="40" r="37.25" fill="#f6f7f9" stroke="#9a9fa8" stroke-width="3.5"/>'
     : `<defs><radialGradient id="bb" cx="34%" cy="28%" r="80%"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f6f7f9"/><stop offset="1" stop-color="#d9dce1"/></radialGradient></defs>
@@ -47,50 +52,64 @@ function ico(pngs) {
   return Buffer.concat([head, dir, ...pngs.map((p) => p.data)]);
 }
 
-app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
-  await win.loadURL('about:blank');
-  const render = async (art, size) => {
-    const svg = art(size <= 32);
-    const url = await win.webContents.executeJavaScript(`new Promise((ok, fail) => {
+app
+  .whenReady()
+  .then(async () => {
+    const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });
+    await win.loadURL('about:blank');
+    const render = async (art, size) => {
+      const svg = art(size <= 32);
+      const url = await win.webContents.executeJavaScript(`new Promise((ok, fail) => {
       const img = new Image();
       img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = ${size};
         c.getContext('2d').drawImage(img, 0, 0, ${size}, ${size}); ok(c.toDataURL('image/png')); };
       img.onerror = () => fail(new Error('SVG 載入失敗'));
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(${JSON.stringify(svg)});
     })`);
-    return Buffer.from(url.split(',')[1], 'base64');
-  };
-  const tray = async (art, dir) => {
-    fs.writeFileSync(new URL('tray.png', dir), await render(art, 16));
-    fs.writeFileSync(new URL('tray@1.5x.png', dir), await render(art, 24));
-    fs.writeFileSync(new URL('tray@2x.png', dir), await render(art, 32));
-  };
-  // 公開版：白球
-  const dir = new URL('../resources/', import.meta.url);
-  fs.mkdirSync(dir, { recursive: true });
-  const sizes = [16, 24, 32, 48, 64, 128, 256];
-  const pngs = [];
-  for (const size of sizes) pngs.push({ size, data: await render(ballArt, size) });
-  fs.writeFileSync(new URL('icon.ico', dir), ico(pngs));
-  fs.writeFileSync(new URL('icon.png', dir), await render(ballArt, 512));
-  await tray(ballArt, dir);
-  // 內建造型包：有 icon.svg 的造型
-  const skins = new URL('../skins/', import.meta.url);
-  const done = [];
-  for (const pack of fs.readdirSync(skins, { withFileTypes: true }).filter((e) => e.isDirectory())) {
-    for (const sk of fs.readdirSync(new URL(pack.name + '/', skins), { withFileTypes: true }).filter((e) => e.isDirectory())) {
-      const d = new URL(pack.name + '/' + sk.name + '/', skins);
-      if (!fs.existsSync(new URL('icon.svg', d))) continue;
-      const big = fs.readFileSync(new URL('icon.svg', d), 'utf8');
-      const smallFile = new URL('icon-small.svg', d);
-      const small = fs.existsSync(smallFile) ? fs.readFileSync(smallFile, 'utf8') : big;
-      const art = (isSmall) => (isSmall ? small : big);
-      await tray(art, d);
-      fs.writeFileSync(new URL('icon.png', d), await render(art, 512));
-      done.push(pack.name + '/' + sk.name);
+      return Buffer.from(url.split(',')[1], 'base64');
+    };
+    const tray = async (art, dir) => {
+      fs.writeFileSync(new URL('tray.png', dir), await render(art, 16));
+      fs.writeFileSync(new URL('tray@1.5x.png', dir), await render(art, 24));
+      fs.writeFileSync(new URL('tray@2x.png', dir), await render(art, 32));
+    };
+    // 公開版：白球
+    const dir = new URL('../resources/', import.meta.url);
+    fs.mkdirSync(dir, { recursive: true });
+    const sizes = [16, 24, 32, 48, 64, 128, 256];
+    const pngs = [];
+    for (const size of sizes) pngs.push({ size, data: await render(ballArt, size) });
+    fs.writeFileSync(new URL('icon.ico', dir), ico(pngs));
+    fs.writeFileSync(new URL('icon.png', dir), await render(ballArt, 512));
+    await tray(ballArt, dir);
+    // 內建造型包：有 icon.svg 的造型
+    const skins = new URL('../skins/', import.meta.url);
+    const done = [];
+    for (const pack of fs.readdirSync(skins, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      for (const sk of fs
+        .readdirSync(new URL(pack.name + '/', skins), { withFileTypes: true })
+        .filter((e) => e.isDirectory())) {
+        const d = new URL(pack.name + '/' + sk.name + '/', skins);
+        if (!fs.existsSync(new URL('icon.svg', d))) continue;
+        const big = fs.readFileSync(new URL('icon.svg', d), 'utf8');
+        const smallFile = new URL('icon-small.svg', d);
+        const small = fs.existsSync(smallFile) ? fs.readFileSync(smallFile, 'utf8') : big;
+        const art = (isSmall) => (isSmall ? small : big);
+        await tray(art, d);
+        fs.writeFileSync(new URL('icon.png', d), await render(art, 512));
+        done.push(pack.name + '/' + sk.name);
+      }
     }
-  }
-  process.stdout.write('完成：白球 icon.ico（' + sizes.join('、') + 'px）、icon.png、tray*.png；造型 ' + done.join('、') + ' 的 tray*.png、icon.png\n');
-  app.quit();
-}).catch((e) => { process.stderr.write(String(e?.stack ?? e) + '\n'); app.exit(1); });
+    process.stdout.write(
+      '完成：白球 icon.ico（' +
+        sizes.join('、') +
+        'px）、icon.png、tray*.png；造型 ' +
+        done.join('、') +
+        ' 的 tray*.png、icon.png\n',
+    );
+    app.quit();
+  })
+  .catch((e) => {
+    process.stderr.write(String(e?.stack ?? e) + '\n');
+    app.exit(1);
+  });

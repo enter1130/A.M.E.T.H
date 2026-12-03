@@ -242,7 +242,9 @@ describe('09 §20 的問題', () => {
     w.send({ t: 'mainOpen', on: true });
     const s = w.m.motion as { seq: number };
     w.send({ t: 'at', at: { x: 1480, y: 858 }, seq: s.seq });
-    w.send({ t: 'dragStart', cursor: { x: 1480, y: 858 } }).send({ t: 'dragEnd' }).flush();
+    w.send({ t: 'dragStart', cursor: { x: 1480, y: 858 } })
+      .send({ t: 'dragEnd' })
+      .flush();
     expect(w.m.peek).not.toBe(null);
     expect(w.m.at).toEqual(peekTarget(w.m.home, [main]).center);
   });
@@ -360,7 +362,9 @@ describe('原本的行為', () => {
   it('沒拖動（≤ 3px）：不記住位置', () => {
     const w = World.started();
     const at = w.m.at;
-    w.send({ t: 'dragStart', cursor: at }).send({ t: 'dragMove', cursor: { x: at.x + 2, y: at.y } }).send({ t: 'dragEnd' });
+    w.send({ t: 'dragStart', cursor: at })
+      .send({ t: 'dragMove', cursor: { x: at.x + 2, y: at.y } })
+      .send({ t: 'dragEnd' });
     expect(w.saved).toEqual([]);
   });
 
@@ -449,7 +453,10 @@ describe('亂序事件', () => {
     () => ({ t: 'panelGone' }),
     (_w, r) => ({ t: 'dropFiles', paths: r() < 0.5 ? ['x.png'] : [] }),
     (_w, r) => ({ t: 'panelInput', typing: r() < 0.5 }),
-    (_w, r) => (r() < 0.5 ? { t: 'displays', displays: [main, top], primary: main } : { t: 'displays', displays: [main], primary: main }),
+    (_w, r) =>
+      r() < 0.5
+        ? { t: 'displays', displays: [main, top], primary: main }
+        : { t: 'displays', displays: [main], primary: main },
   ];
 
   const check = (w: World, where: string) => {

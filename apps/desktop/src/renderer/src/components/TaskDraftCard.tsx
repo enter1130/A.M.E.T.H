@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { draftFromArgs, type CreateTaskArgs, type TaskDraft } from '@projecta/shared';
 import { useTaskForm } from './TaskForm';
 
-export function TaskDraftCard(props: { args: unknown; onDone: (decision: 'allow' | 'deny', content?: TaskDraft) => void }) {
+export function TaskDraftCard(props: {
+  args: unknown;
+  onDone: (decision: 'allow' | 'deny', content?: TaskDraft) => void;
+}) {
   // 確認機制送來的是轉好的任務內容；舊的（或直接拿到工具的原始參數）是攤平的 createTask 參數，也轉成任務內容
   const raw = (props.args ?? {}) as Record<string, unknown>;
   const init = (

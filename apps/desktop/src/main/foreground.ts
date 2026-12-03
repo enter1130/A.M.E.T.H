@@ -12,7 +12,9 @@ export function createForegroundReader(): (() => Foreground | null) | null {
     const kernel32 = koffi.load('kernel32.dll');
     const GetForegroundWindow = user32.func('void* __stdcall GetForegroundWindow()');
     const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void* h, _Out_ uint8_t* buf, int n)');
-    const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(void* h, _Out_ uint32* pid)');
+    const GetWindowThreadProcessId = user32.func(
+      'uint32 __stdcall GetWindowThreadProcessId(void* h, _Out_ uint32* pid)',
+    );
     const OpenProcess = kernel32.func('void* __stdcall OpenProcess(uint32 access, bool inherit, uint32 pid)');
     const QueryFullProcessImageNameW = kernel32.func(
       'bool __stdcall QueryFullProcessImageNameW(void* h, uint32 flags, _Out_ uint8_t* buf, _Inout_ uint32* size)',

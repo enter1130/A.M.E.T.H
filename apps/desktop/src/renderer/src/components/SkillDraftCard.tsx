@@ -7,7 +7,10 @@ import { api } from '../state';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-export function SkillDraftCard(props: { args: unknown; onDone: (decision: 'allow' | 'deny', content?: SkillDraft) => void }) {
+export function SkillDraftCard(props: {
+  args: unknown;
+  onDone: (decision: 'allow' | 'deny', content?: SkillDraft) => void;
+}) {
   const a = (props.args ?? {}) as Record<string, unknown>;
   const [name, setName] = useState(str(a.name));
   const [description, setDescription] = useState(str(a.description));

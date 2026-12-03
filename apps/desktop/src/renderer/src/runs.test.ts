@@ -23,13 +23,25 @@ describe('withSent', () => {
   it('還沒有這次回答：建立一個有提問文字的', () => {
     const rs = withSent([], sent, 200);
     expect(rs).toHaveLength(1);
-    expect(rs[0]).toMatchObject({ runId: 'r1', threadId: 't1', userText: '幫我整理報價單', sentAt: 200, started: false });
+    expect(rs[0]).toMatchObject({
+      runId: 'r1',
+      threadId: 't1',
+      userText: '幫我整理報價單',
+      sentAt: 200,
+      started: false,
+    });
   });
 
   it('「開始」事件先到（另一個視窗）：補上提問，回答的內容不動', () => {
     const rs = withSent([started], sent, 300);
     expect(rs).toHaveLength(1);
-    expect(rs[0]).toMatchObject({ userText: '幫我整理報價單', sentAt: 300, started: true, answer: '好', provider: 'p' });
+    expect(rs[0]).toMatchObject({
+      userText: '幫我整理報價單',
+      sentAt: 300,
+      started: true,
+      answer: '好',
+      provider: 'p',
+    });
   });
 
   it('收到兩次（送出的視窗自己也會收到）：不重複、送出時間不變', () => {

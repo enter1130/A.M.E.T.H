@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "scope": "halo",
+  "keyframes": "hx-",
+  "skins": {
+    "halo": { "class": "halo tablet", "swap": "ring", "phrase": "2adc953c9c72da10a63f9feb4e8abec93bc7490a93ff7435357024cc00bbfcff" },
+    "halo-alt": { "class": "halo alt tablet", "base": "halo", "swap": "ring", "phrase": "3fe5711cf8f6a6f75ad0e55a7b0d10d4cc0aa6652e6ff435068a0c9a759fc627" }
+  }
+}

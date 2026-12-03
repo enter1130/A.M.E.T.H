@@ -6,6 +6,7 @@ import type { ChatEvent } from './events.js';
 import type {
   Appearance,
   BallSkin,
+  BallSkinsView,
   AttachmentInfo,
   AppSettings,
   CatalogProvider,
@@ -241,9 +242,19 @@ export interface AppApi {
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
     onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
-    /** 彩蛋（09 §22）：打了某個角色的那句話——不是那個角色就換成它，已經是就換回白球；回傳換完的角色。所有視窗和系統匣都會換 */
-    toggleBallSkin(skin: Exclude<BallSkin, 'ball'>): Promise<BallSkin>;
-    onBallSkinChanged(handler: (skin: BallSkin) => void): Unsubscribe;
+    /** 懸浮球的造型（09 §22）：目前用哪個、畫面拿得到的造型和它們的 CSS */
+    ballSkins(): Promise<BallSkinsView>;
+    /** 輸入框送出的那句是暗號嗎（ballPhraseCandidate 先篩過）：是就切換（解開、換成它，已經是就換回白球），回傳 true、不送給助理 */
+    trySkinPhrase(text: string): Promise<boolean>;
+    /** 切換到 skin（已經是就換回白球）、記成解開的；回傳換完的。所有視窗和系統匣都會換 */
+    toggleBallSkin(skin: BallSkin): Promise<BallSkin>;
+    /** 設定頁直接選（'ball'＝白球）：只能選畫面拿得到的造型；所有視窗和系統匣都會換 */
+    setBallSkin(skin: BallSkin): Promise<BallSkin>;
+    /** 打開自己做的造型包的資料夾（沒有就建一個） */
+    openSkinsFolder(): Promise<void>;
+    /** 重新讀造型包（不用重開 App）；讀完通知所有視窗 */
+    reloadSkins(): Promise<void>;
+    onBallSkinsChanged(handler: (view: BallSkinsView) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
     /** 助理的名字（10 §4.7）：最多 20 字，空白＝沒取；下一則訊息生效 */
@@ -327,6 +338,11 @@ export const RENDERER_FUNCTIONS = [
   'app.setLaunchAtLogin',
   'app.setAssistantName',
   'app.toggleBallSkin',
+  'app.ballSkins',
+  'app.trySkinPhrase',
+  'app.setBallSkin',
+  'app.openSkinsFolder',
+  'app.reloadSkins',
   'app.openMainWindow',
   'ball.press',
   'ball.dragStart',

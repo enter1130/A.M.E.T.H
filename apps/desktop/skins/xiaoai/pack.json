@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "scope": "xiaoai",
+  "keyframes": "xa-",
+  "skins": {
+    "xiaoai": { "class": "xiaoai", "swap": "swallow", "phrase": "3ac6476fbc7c28a3197e6d00edd95280b39a5f3bee6229767349a4dec1eb6205" }
+  }
+}

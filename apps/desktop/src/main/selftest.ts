@@ -106,7 +106,7 @@ interface Ctx {
   fsPause: (on: boolean) => void;
   /** 系統匣圖示讀得到（不是空的圖） */
   trayIconOk: boolean;
-  /** 彩蛋造型的系統匣圖示都讀得到（09 §22；打包時要帶上 xiaoai/、halo/、halo-alt/ 資料夾） */
+  /** 內建造型包的系統匣圖示都讀得到（09 §22；打包時要帶上 skins 資料夾） */
   traySkinsOk: boolean;
 }
 interface Result {
@@ -236,7 +236,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'mcp.onStatusChanged',
     'profiles.onChanged',
     'app.onAppearanceChanged',
-    'app.onBallSkinChanged',
+    'app.onBallSkinsChanged',
     'tasks.onChanged',
     'app.onNavigate',
     'ball.onView',
@@ -2131,33 +2131,49 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     });
   }
 
-  // 6a-9. 彩蛋「阿列夫一」（09 §22）：換成小愛（先播切換動畫：阿列夫一吸掉、吐出，約 6.8 秒）、設定記住、系統匣有小愛的圖；再換回白球
-  //       （輸入框攔下那句話不送出：ballSkinOfPhrase 的單元測試；這裡直接呼叫切換）
+  // 6a-9. 暗號「阿列夫一」（09 §22，造型包）：Main 比對暗號、換成小愛（先播切換動畫：吸掉、吐出，約 6.8 秒）、設定記住、記成解開的、
+  //       系統匣有造型的圖；沒解開的造型畫面拿不到；再打一次換回白球（輸入框先篩：ballPhraseCandidate 的單元測試）
   // 球的視窗可能在 6b-8 被重建過：用現在的那個
   const bjsNow = <T,>(code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<T>;
   const skinClass = () => bjsNow<string>(`document.querySelector('[data-state]')?.className ?? ''`);
   const swapping = () => bjsNow<boolean>(`!!document.querySelector('.swapbox')`);
-  const toX = await t.call<string>(`app.toggleBallSkin('xiaoai')`);
+  const notPhrase = await t.call<boolean>(`app.trySkinPhrase('阿列夫')`);
+  const toX = await t.call<boolean>(`app.trySkinPhrase('阿列夫一')`);
   await wait(400);
   const swapPlayed = await swapping();
   await wait(7_000);
   const xClass = await skinClass();
-  const xSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
-  const toB = await t.call<string>(`app.toggleBallSkin('xiaoai')`);
+  const xSet = await t.call<{ ballSkin?: string; unlockedSkins?: string[] }>('app.getSettings()');
+  const seen = await t.call<{ current: string; skins: { id: string }[] }>('app.ballSkins()');
+  const toB = await t.call<boolean>(`app.trySkinPhrase('阿列夫一')`);
   await wait(7_400);
   const bClass = await skinClass();
   const bSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
   check(
-    '6a-9. 彩蛋：換成小愛（播切換動畫）、設定記住、系統匣有造型的圖；再換回白球',
-    toX === 'xiaoai' &&
+    '6a-9. 暗號：換成小愛（播切換動畫）、設定記住、記成解開的、沒解開的拿不到、系統匣有造型的圖；再打一次換回白球',
+    !notPhrase &&
+      toX &&
       swapPlayed &&
       / xiaoai\b/.test(xClass) &&
-      xSaved === 'xiaoai' &&
+      xSet.ballSkin === 'xiaoai' &&
+      (xSet.unlockedSkins ?? []).includes('xiaoai') &&
+      seen.current === 'xiaoai' &&
+      seen.skins.map((x) => x.id).join() === 'xiaoai' &&
       ctx.traySkinsOk &&
-      toB === 'ball' &&
+      toB &&
       !/xiaoai/.test(bClass) &&
       bSaved === undefined,
-    { 換成: toX, 播動畫: swapPlayed, 小愛的class: xClass, 存檔: xSaved, 造型系統匣圖: ctx.traySkinsOk, 換回: toB, 白球的class: bClass },
+    {
+      不是暗號: notPhrase,
+      換成: toX,
+      播動畫: swapPlayed,
+      小愛的class: xClass,
+      存檔: xSet,
+      畫面拿得到: seen.skins.map((x) => x.id),
+      造型系統匣圖: ctx.traySkinsOk,
+      換回: toB,
+      白球的class: bClass,
+    },
   );
 
   // 6a-10. 另一個造型（09 §22）：換過去（光環降下來的動畫）、設定記住；同一句再打一次回白球（光環飛走）
@@ -2184,6 +2200,45 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       hOut &&
       !/halo|tablet/.test(b2Class),
     { 換成: toH, 播動畫: hIn, class: hClass, 存檔: hSaved, 換回: toB2, 換回的動畫: hOut, 白球的class: b2Class },
+  );
+
+  // 6a-11. 設定頁的懸浮球造型（09 §22）：解開後側欄多一頁；縮圖是白球＋解開的（名字是解開時打的那句，沒有就是 id）；
+  //        點縮圖換造型（球跟著換）；沒解開的選不到；重新載入
+  const seen2 = await t.call<{ skins: { id: string; label: string }[] }>('app.ballSkins()');
+  const labels = Object.fromEntries(seen2.skins.map((x) => [x.id, x.label]));
+  await t.js(`document.querySelector('.side .foot')?.click(); true`);
+  await wait(300);
+  const navOk = await t.js<boolean>(
+    `(() => { const b = [...document.querySelectorAll('.scat .item')].find((x) => x.textContent.includes('懸浮球造型')); b?.click(); return !!b; })()`,
+  );
+  await wait(400);
+  const tiles = await t.js<string[]>(`[...document.querySelectorAll('.skins .sk .nm')].map((x) => x.textContent)`);
+  // 用名字那一格找（縮圖裡的造型 SVG 也有文字節點）
+  await t.js(
+    `[...document.querySelectorAll('.skins .sk')].find((x) => x.querySelector('.nm')?.textContent === '${labels.xiaoai ?? ''}')?.click(); true`,
+  );
+  await wait(7_400);
+  const picked = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
+  const pickedClass = await skinClass();
+  const locked = await t
+    .call<string>(`app.setBallSkin('halo-alt')`)
+    .then(() => 'ok', (e: unknown) => String(e));
+  await t.call<string>(`app.setBallSkin('ball')`);
+  await wait(7_400);
+  const reload = await t.call<unknown>('app.reloadSkins()').then(() => 'ok', (e: unknown) => String(e));
+  await t.js(`document.querySelector('.scat .foot')?.click(); true`);
+  check(
+    '6a-11. 設定頁的懸浮球造型：側欄有這一頁、縮圖是白球和解開的（名字是解開時打的那句）、點縮圖換造型、沒解開的選不到、重新載入',
+    navOk &&
+      labels.xiaoai === '阿列夫一' &&
+      labels.halo === 'halo' &&
+      tiles.join() === ['白球', ...seen2.skins.map((x) => x.label)].join() &&
+      picked === 'xiaoai' &&
+      / xiaoai\b/.test(pickedClass) &&
+      locked !== 'ok' &&
+      reload === 'ok' &&
+      (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin === undefined,
+    { 側欄: navOk, 名字: labels, 縮圖: tiles, 點了之後: picked, 球的class: pickedClass, 沒解開的: locked, 重新載入: reload },
   );
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）

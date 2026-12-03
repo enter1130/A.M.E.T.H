@@ -236,34 +236,79 @@ export const MAX_STEPS_RANGE = [5, 50] as const;
 /** 外觀（10 §4.7）：跟隨系統 / 淺色 / 深色 */
 export type Appearance = 'system' | 'light' | 'dark';
 
-/** 懸浮球的角色（09 §22）：白球（公開版、預設）／小愛（彩蛋：輸入框打「阿列夫一」切換）／halo、halo-alt（另外兩個造型） */
-export type BallSkin = 'ball' | 'xiaoai' | 'halo' | 'halo-alt';
-export const BALL_SKINS: readonly BallSkin[] = ['ball', 'xiaoai', 'halo', 'halo-alt'];
+/** 懸浮球的角色（09 §22）：'ball'＝白球（公開版、預設），其他是造型包裡的造型 id（小寫英文、數字、-） */
+export type BallSkin = string;
+/** 換造型的動畫（動作在 ball.css，造型只提供特效）：swallow 吸進去吐出另一個、ring 降下來套上／飛走、flash 只閃一下 */
+export type BallSwapStyle = 'swallow' | 'ring' | 'flash';
 
-/** 打開／關掉彩蛋的那句話（09 §22 決定 ②'）：整句只有這幾個字才算，不送給助理 */
-export const BALL_SKIN_PHRASE = '阿列夫一';
-/** 其他造型的那句話只存雜湊（SHA-256，前面加 BALL_PHRASE_SALT）：程式碼裡看不到原文 */
-const BALL_PHRASE_SALT = 'ameth-ball:';
-const BALL_PHRASE_HASHES: Record<string, Exclude<BallSkin, 'ball' | 'xiaoai'>> = {
-  '2adc953c9c72da10a63f9feb4e8abec93bc7490a93ff7435357024cc00bbfcff': 'halo',
-  '3fe5711cf8f6a6f75ad0e55a7b0d10d4cc0aa6652e6ff435068a0c9a759fc627': 'halo-alt',
-};
+/** 一個造型的 HTML 片段（都是造型包裡固定的內容，Main 檢查過才給畫面） */
+export interface BallSkinParts {
+  /** .body 最前面：身體的形狀等 */
+  bodyBack: string;
+  /** .body 最後面：光環、髮飾、螢幕畫面 */
+  accessories: string;
+  /** .face 裡（每個狀態都有） */
+  face: string;
+  /** .unit 裡、身體後面（不會被身體裁掉） */
+  outside: string;
+  /** 換造型動畫的特效 */
+  swap: string;
+  /** 每個狀態的特效（取代白球的；沒有＝那個狀態沒有特效） */
+  fx: Partial<Record<string, string>>;
+  /** 只有某些狀態才加在 .face 裡的 */
+  stateFace: Partial<Record<string, string>>;
+  /** 只有某些狀態才加在 .body 最後面的（身體裡面、會被身體裁切，例如螢幕畫面） */
+  stateBody: Partial<Record<string, string>>;
+}
+export interface BallSkinDef {
+  id: string;
+  /** 在哪個包（包的 CSS 共用） */
+  pack: string;
+  /** 外層加的 class（包含包的 scope） */
+  cls: string;
+  swap: BallSwapStyle;
+  /** 自己做的包可以取名字；內建的沒有（名字會洩漏暗號） */
+  name?: string;
+  parts: BallSkinParts;
+}
+export interface BallSkinPackCss {
+  id: string;
+  /** 每條 CSS 規則都要有這個 class */
+  scope: string;
+  /** @keyframes 的名字都要用這個開頭 */
+  keyframes: string;
+  css: string;
+}
+/** 畫面拿得到的造型：目前用的、解開的、自己做的沒暗號的（沒解開的連名字都不給） */
+export interface BallSkinsView {
+  current: BallSkin;
+  /** label：設定頁顯示的名字（自己做的包用包裡的 name；內建的用解開時打的那句，只存在這台電腦；都沒有就是 id） */
+  skins: (BallSkinDef & { label: string; own: boolean })[];
+  packs: BallSkinPackCss[];
+  /** 讀不進來的包（設定頁的造型區顯示） */
+  problems: { pack: string; reason: string }[];
+  /** 自己做的造型包放的資料夾 */
+  folder: string;
+}
+
+/** 暗號只存雜湊（SHA-256，前面加 BALL_PHRASE_SALT）：程式碼、造型包裡都看不到原文；npm run skin:hash 算 */
+export const BALL_PHRASE_SALT = 'ameth-ball:';
+export async function ballPhraseHash(phrase: string): Promise<string> {
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(BALL_PHRASE_SALT + phrase));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 /**
- * 送出的內容是不是切換角色的彩蛋：去掉前後空白後剛好是某一句話，而且沒有附件、Skill、任務。
- * 是的話回傳那個角色，不是回傳 null。長的訊息不用算雜湊（那幾句話都很短）
+ * 送出的內容可能是暗號嗎（09 §22 決定 ②'）：去掉前後空白後 1～24 個字，而且沒有附件、Skill、任務。
+ * 是的話回傳去掉空白的那句（交給 Main 比對），不是回傳 null
  */
-export async function ballSkinOfPhrase(
+export function ballPhraseCandidate(
   text: string,
   extras: { attachments?: number; skill?: string; task?: string } = {},
-): Promise<Exclude<BallSkin, 'ball'> | null> {
+): string | null {
   if (extras.attachments || extras.skill || extras.task) return null;
   const t = text.trim();
-  if (t === BALL_SKIN_PHRASE) return 'xiaoai';
-  if (!t || t.length > 24) return null;
-  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(BALL_PHRASE_SALT + t));
-  const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return BALL_PHRASE_HASHES[hex] ?? null;
+  return t && t.length <= 24 ? t : null;
 }
 
 export interface AppSettings {
@@ -282,6 +327,10 @@ export interface AppSettings {
   activity?: ActivitySettings;
   /** 懸浮球的角色（09 §22）：沒有＝白球 */
   ballSkin?: BallSkin;
+  /** 打過暗號解開的造型（09 §22）：設定頁的造型區只列這些 */
+  unlockedSkins?: string[];
+  /** 解開時打的那句（09 §22，設定頁的名字；只存在這台電腦，內建的包裡不寫名字） */
+  skinLabels?: Record<string, string>;
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----

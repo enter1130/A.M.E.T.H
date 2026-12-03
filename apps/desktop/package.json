@@ -11,7 +11,8 @@
     "preview": "electron-vite preview",
     "selftest": "electron-vite build && electron . --selftest",
     "dist": "electron-vite build && electron-builder --config electron-builder.config.mjs",
-    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json"
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "skin:hash": "node scripts/skin-hash.mjs"
   },
   "devDependencies": {
     "@projecta/core": "*",

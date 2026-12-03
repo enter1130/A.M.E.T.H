@@ -175,7 +175,35 @@ describe('設定（profiles、providers、settings）', () => {
     expect(b.toggleBallSkin('halo')).toBe('ball');
     expect(open().cfg.getSettings().ballSkin).toBeUndefined();
     expect(() => b.toggleBallSkin('ball')).toThrow();
-    expect(() => b.toggleBallSkin('nope' as never)).toThrow();
+    // 名字的格式不對（有沒有這個造型由 handler 看造型包）
+    expect(() => b.toggleBallSkin('Nope!')).toThrow();
+    expect(() => b.toggleBallSkin('../x')).toThrow();
+  });
+
+  it('解開的造型（09 §22）：切換過的都記著（換回白球也留著）；舊設定檔裡正在用的算解開的', () => {
+    const a = open().cfg;
+    expect(a.getSettings().unlockedSkins).toBeUndefined();
+    a.toggleBallSkin('halo');
+    a.toggleBallSkin('xiaoai');
+    a.toggleBallSkin('xiaoai');
+    expect(open().cfg.getSettings().unlockedSkins).toEqual(['halo', 'xiaoai']);
+    // 這個欄位出現以前就換過造型的設定檔
+    const f = path.join(dir, 'settings.json');
+    const old = JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>;
+    fs.writeFileSync(f, JSON.stringify({ ...old, ballSkin: 'halo-alt', unlockedSkins: undefined }));
+    expect(open().cfg.getSettings().unlockedSkins).toEqual(['halo-alt']);
+  });
+
+  it('設定頁的造型區（09 §22）：直接選（白球不留欄位）；解開時打的那句只記第一次、重開還在', () => {
+    const a = open().cfg;
+    expect(a.setBallSkin('halo')).toBe('halo');
+    expect(a.setBallSkin('ball')).toBe('ball');
+    expect(a.getSettings().ballSkin).toBeUndefined();
+    expect(() => a.setBallSkin('Nope!')).toThrow();
+    a.setSkinLabel('xiaoai', ' 那句話 ');
+    a.setSkinLabel('xiaoai', '另一句');
+    a.setSkinLabel('halo', 'x'.repeat(25));
+    expect(open().cfg.getSettings().skinLabels).toEqual({ xiaoai: '那句話' });
   });
 });
 

@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PRODUCT } from '@projecta/shared';
-// 樣式比 App 先載入：彩蛋「小愛」的樣式（App → Bot → ballSkin → ball/xiaoai）要排在後面（09 §22）
+// 主視窗的樣式（造型包的 CSS 由 ballSkin.ts 在執行時加在最後面，09 §22）
 import './styles/apple.css';
 import './styles/main-window.css';
 import { App } from './App';

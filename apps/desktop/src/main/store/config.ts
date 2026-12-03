@@ -12,7 +12,6 @@ import {
   PROFILE_TYPES,
   type AccentColor,
   type Appearance,
-  BALL_SKINS,
   type BallSkin,
   type ProfileInput,
   type ProfileSummary,
@@ -106,7 +105,19 @@ export class ConfigStore {
         : {}),
       ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
       // 懸浮球的角色（09 §22）：白球是預設不記
-      ...(s.ballSkin && s.ballSkin !== 'ball' && BALL_SKINS.includes(s.ballSkin) ? { ballSkin: s.ballSkin } : {}),
+      ...(isSkinId(s.ballSkin) ? { ballSkin: s.ballSkin } : {}),
+      // 解開的造型（09 §22）：正在用的一定算解開（這個欄位出現以前就換過的）
+      ...(() => {
+        const u = [...new Set([...(Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []), s.ballSkin].filter(isSkinId))];
+        return u.length ? { unlockedSkins: u } : {};
+      })(),
+      // 設定頁的名字：解開時打的那句
+      ...(() => {
+        const l = Object.entries(s.skinLabels && typeof s.skinLabels === 'object' ? s.skinLabels : {}).filter(
+          ([id, t]) => isSkinId(id) && typeof t === 'string' && t.trim() && t.length <= 24,
+        );
+        return l.length ? { skinLabels: Object.fromEntries(l) } : {};
+      })(),
     };
   }
 
@@ -428,13 +439,32 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
-  /** 懸浮球的角色（09 §22 彩蛋）：打了 target 的那句話——不是 target 就換成它，已經是就換回白球；白球時不寫這個欄位 */
+  /** 懸浮球的造型（09 §22）：不是 target 就換成它、已經是就換回白球，並記成解開的；白球時不寫 ballSkin 欄位 */
   toggleBallSkin(target: BallSkin): BallSkin {
-    if (!BALL_SKINS.includes(target) || target === 'ball') throw new UserError('角色不正確');
+    if (!isSkinId(target)) throw new UserError('角色不正確');
+    if (!this.settings.unlockedSkins?.includes(target))
+      this.settings.unlockedSkins = [...(this.settings.unlockedSkins ?? []), target];
     if (this.settings.ballSkin === target) delete this.settings.ballSkin;
     else this.settings.ballSkin = target;
     writeJson(this.f.settings, this.settings);
     return this.settings.ballSkin ?? 'ball';
+  }
+
+  /** 設定頁直接選（09 §22）：'ball'＝白球；能不能選（畫面拿得到的）由 handler 看造型包 */
+  setBallSkin(target: BallSkin): BallSkin {
+    if (target === 'ball') delete this.settings.ballSkin;
+    else if (isSkinId(target)) this.settings.ballSkin = target;
+    else throw new UserError('角色不正確');
+    writeJson(this.f.settings, this.settings);
+    return this.settings.ballSkin ?? 'ball';
+  }
+
+  /** 第一次打對暗號時記下那句，當設定頁的名字（只存在這台電腦）；已經有的不改 */
+  setSkinLabel(id: BallSkin, phrase: string): void {
+    const t = phrase.trim();
+    if (!isSkinId(id) || !t || t.length > 24 || this.settings.skinLabels?.[id]) return;
+    this.settings.skinLabels = { ...this.settings.skinLabels, [id]: t };
+    writeJson(this.f.settings, this.settings);
   }
 
   /** 懸浮球的位置、隱藏（Main 自己用，畫面不能改） */
@@ -512,4 +542,9 @@ function cleanActivity(a: Partial<ActivitySettings>): ActivitySettings {
     time: (ACTIVITY_TIMES as readonly string[]).includes(String(a.time)) ? String(a.time) : '18:00',
     keywords,
   };
+}
+
+/** 造型 id（09 §22）：造型包裡的名字（小寫英文、數字、-），'ball' 是白球不記 */
+function isSkinId(v: unknown): v is BallSkin {
+  return typeof v === 'string' && v !== 'ball' && /^[a-z][a-z0-9-]{0,31}$/.test(v);
 }

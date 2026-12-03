@@ -17,6 +17,7 @@ import type {
   ProfileInput,
 } from '@projecta/shared';
 import {
+  ballPhraseHash,
   dueAt,
   isExecutable,
   localPath,
@@ -29,6 +30,7 @@ import {
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
+import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
 import { checkAccess, checkFolderToAdd, isInside } from '@projecta/shared/node';
 import {
   attachmentUrl,
@@ -87,8 +89,14 @@ export interface HandlerDeps {
   onProfilesChanged: () => void;
   /** 套用外觀（Electron nativeTheme）並通知所有視窗 */
   applyAppearance: (a: Appearance) => void;
-  /** 懸浮球的角色換了（09 §22 彩蛋）：換系統匣圖示並通知所有視窗 */
+  /** 懸浮球的角色換了（09 §22）：換系統匣圖示並通知所有視窗 */
   applyBallSkin: (skin: BallSkin) => void;
+  /** 讀到的造型包（09 §22） */
+  skins: () => SkinLoad;
+  /** 自己做的造型包放的資料夾（<userData>/skins） */
+  skinsFolder: string;
+  /** 重新讀造型包 */
+  reloadSkins: () => void;
   /** App 資料夾（檔案工具一律不能碰，07 §3.3） */
   userData: string;
   /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
@@ -629,8 +637,39 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       cfg.setAppearance(a as Appearance);
       d.applyAppearance(a as Appearance);
     },
+    // 懸浮球的造型（09 §22）：畫面只拿得到解開的（skinsView）；暗號在這裡比對，原文不留
+    'app.ballSkins': () => skinsView(d.skins(), cfg.getSettings(), d.skinsFolder),
+    'app.trySkinPhrase': async (text) => {
+      if (typeof text !== 'string' || !text || text.length > 24) return false;
+      const id = skinOfPhrase(d.skins(), await ballPhraseHash(text));
+      if (!id) return false;
+      // 第一次解開時記下這句，當設定頁的名字（只存在這台電腦）
+      cfg.setSkinLabel(id, text);
+      d.applyBallSkin(cfg.toggleBallSkin(id));
+      return true;
+    },
+    // 設定頁的造型區（09 §22）：只能選畫面拿得到的（目前用的、解開的、自己做的沒暗號的）
+    'app.setBallSkin': (skin) => {
+      const ok =
+        skin === 'ball' ||
+        (typeof skin === 'string' && skinsView(d.skins(), cfg.getSettings()).skins.some((s) => s.id === skin));
+      if (!ok) throw new UserError('沒有這個造型');
+      const now = cfg.setBallSkin(skin as string);
+      d.applyBallSkin(now);
+      return now;
+    },
+    'app.openSkinsFolder': async () => {
+      fs.mkdirSync(d.skinsFolder, { recursive: true });
+      const err = await d.openPath(d.skinsFolder);
+      if (err) throw new UserError('打不開造型資料夾');
+    },
+    'app.reloadSkins': () => {
+      d.reloadSkins();
+      d.applyBallSkin(cfg.getSettings().ballSkin ?? 'ball');
+    },
     'app.toggleBallSkin': (skin) => {
-      const now = cfg.toggleBallSkin(skin as BallSkin);
+      if (typeof skin !== 'string' || !d.skins().skins.has(skin)) throw new UserError('沒有這個造型');
+      const now = cfg.toggleBallSkin(skin);
       d.applyBallSkin(now);
       return now;
     },

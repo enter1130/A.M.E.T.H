@@ -1,0 +1,1206 @@
+/* 造型包 halo：平板（白色外殼、發光的螢幕）＋頭上的光環＋右上的蝴蝶結
+   造型：halo（藍色）、halo-alt（.alt：銀灰、紅色光環，光環和蝴蝶結左右鏡射；HTML 片段除了 outside、swap 都用 halo 的）
+   自己的元素：.hx-acc 光環和蝴蝶結（outside.html）、各狀態的螢幕畫面（body-<狀態>.html）、.zz 打瞌睡（fx-idle.html）、.tear 眼淚（face-error.html）
+   規則：每條規則都在 .halo 底下；@keyframes、SVG id 用 hx- 開頭。定案的樣子在 docs/private 的 mockup，改樣子先改 mockup */
+.halo {
+  --body: #eef6ff;
+  --feature: #2b4a8a;
+}
+.halo .eyes i {
+  width: 13px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 60%, #8fd6ff 0, #4a9bf0 45%, #1f4fb8 100%);
+}
+.halo .eyes i::after {
+  left: 2.5px;
+  top: 2.5px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: #fff;
+}
+.halo .hx-acc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  pointer-events: none;
+}
+.halo .hx-haloF {
+  animation: hx-haloFloat 2.6s ease-in-out infinite;
+  transform-box: view-box;
+}
+.halo .hx-haloT {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.halo .hx-run {
+  opacity: 0;
+}
+/* ---- 另一個配色（.alt）：銀白偏灰的身體、灰紫色的眼睛、紅粉色的光環；光環、蝴蝶結的左右鏡射直接畫在 halo-alt/ 的 HTML 片段裡 ---- */
+.halo.alt {
+  --body: #f4f3f8;
+  --feature: #4a4560;
+}
+.halo.alt .eyes i {
+  background: radial-gradient(circle at 50% 60%, #cfc8ea 0, #8c85b9 45%, #4b4576 100%);
+}
+.halo.alt .hx-line {
+  stroke: #ff5f7e;
+}
+.halo.alt .hx-glow {
+  stroke: #ff3d6b;
+}
+.halo.alt .done-a .hx-line {
+  animation-name: hx-flashAlt;
+}
+@keyframes hx-flashAlt {
+  0%,
+  100% {
+    stroke: #ff5f7e;
+    stroke-width: 1.8;
+  }
+  8% {
+    stroke: #fff;
+    stroke-width: 3.4;
+  }
+  30% {
+    stroke: #ff5f7e;
+    stroke-width: 1.8;
+  }
+}
+.halo.alt .star path {
+  fill: #ffd9e2;
+  stroke: #fff;
+}
+.halo.alt .zz {
+  color: #c79ab4;
+}
+.halo.alt .tear {
+  background: #d6cdf0;
+}
+/* ---- 平板（.tablet）：白色偏銀的粗外殼＋發光的螢幕、頂部中間一顆小鏡頭；各狀態的臉換成螢幕畫面 ---- */
+.halo.tablet .body {
+  left: 3px;
+  right: 3px;
+  top: 14px;
+  bottom: 3px;
+  border-radius: 12px;
+  border: 6px solid #eef1f6;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #f4fbff 0%, #cdebff 45%, #7fc2ff 100%) padding-box;
+  box-shadow:
+    0 0 0 1.5px #9aa3b2,
+    inset 0 0 0 1px rgba(40, 70, 120, 0.35),
+    inset 0 0 8px rgba(40, 110, 200, 0.35);
+}
+.halo.alt.tablet .body {
+  border-color: #f1eff5;
+  background: radial-gradient(ellipse at 50% 45%, #fbf9ff 0%, #e3dcf3 45%, #b4a8d8 100%) padding-box;
+  box-shadow:
+    0 0 0 1.5px #a39db2,
+    inset 0 0 0 1px rgba(70, 55, 110, 0.35),
+    inset 0 0 8px rgba(110, 90, 170, 0.35);
+}
+.halo.tablet .hl {
+  left: 6px;
+  top: -10px;
+  width: 12px;
+  height: 70px;
+  border-radius: 0;
+  opacity: 0.45;
+  transform: rotate(32deg);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+}
+.halo.tablet .unit::after {
+  content: '';
+  position: absolute;
+  left: 38.5px;
+  top: 15.5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #6b7385;
+}
+.halo.tablet .eyewrap {
+  top: 13px;
+}
+.halo.tablet .eyeset {
+  gap: 14px;
+}
+.halo.tablet .shadow {
+  left: 8px;
+  right: 8px;
+}
+/* 吞檔案＝上傳：平板不動，螢幕上只有一條 loading 條慢慢長 */
+.halo.tablet .drag .eyewrap {
+  animation: none;
+}
+.halo.tablet .drag .eyes {
+  animation: none;
+  opacity: 1;
+}
+.halo.tablet .drag .cv,
+.halo.tablet .drag .hp {
+  animation: none;
+  opacity: 0;
+}
+.halo.tablet .drag .mouth {
+  display: none;
+}
+.halo.tablet .drag .face {
+  opacity: 0;
+}
+.halo.tablet .drag .body,
+.halo.tablet .drag .shadow,
+.halo.tablet .drag-b .face,
+.halo.tablet .drag-b .hl {
+  animation: none;
+}
+.halo.tablet .drag .up .bar b {
+  animation-name: hx-up-fill-slow;
+}
+@keyframes hx-up-fill-slow {
+  0%,
+  6% {
+    width: 0;
+  }
+  84%,
+  100% {
+    width: 100%;
+  }
+}
+.halo.tablet .drag .up {
+  display: block;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 24px;
+  height: 0;
+}
+.halo .up .bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(30, 70, 140, 0.22);
+  overflow: hidden;
+}
+.halo .up .bar b {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  margin: 0;
+  background: #2f7fe0;
+  border-radius: 2px;
+  animation: hx-up-fill 3.4s ease-in-out infinite;
+}
+.halo.alt .up .bar b {
+  background: #c4567d;
+}
+/* 提醒到點：螢幕上一個在搖的食物（.hx-s／另一個配色 .alt-s），兩邊聲波一閃一閃 */
+.halo.tablet .alert .face {
+  opacity: 0;
+}
+/* 等待確認：螢幕上一個大問號 */
+.halo.tablet .conf .face {
+  opacity: 0;
+}
+.halo.tablet .conf .qface {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -19px;
+  text-align: center;
+  font:
+    900 34px/38px 'Segoe UI',
+    sans-serif;
+  color: #2f7fe0;
+  animation: hx-q-bob 2.6s ease-in-out infinite;
+}
+.halo.alt.tablet .conf .qface {
+  color: #c4567d;
+}
+@keyframes hx-q-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(4deg);
+  }
+}
+/* 工作中：螢幕上一瓶牛奶慢慢變少、冒小氣泡（另一個配色換口味） */
+.halo.tablet .work .face {
+  opacity: 0;
+}
+.halo.tablet .work .milk {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 21px;
+  height: 30px;
+  margin: -16px 0 0 -10.5px;
+  overflow: visible;
+}
+.halo .milk .milkLv {
+  animation: hx-milk-drink 4s ease-in-out infinite;
+}
+@keyframes hx-milk-drink {
+  0% {
+    transform: translateY(0);
+  }
+  80% {
+    transform: translateY(13px);
+  }
+  88% {
+    transform: translateY(13px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+.halo .milk .choco,
+.halo.alt .milk .berry {
+  display: none;
+}
+.halo.alt .milk .choco {
+  display: inline;
+}
+.halo.alt .milk .milkLv {
+  fill: #a8714c;
+}
+.halo.alt .milk .cap {
+  fill: #7a4a2e;
+  stroke: #5a321c;
+}
+.halo.alt .milk .lbl {
+  stroke: #d8bfae;
+}
+.halo .milk .bub {
+  fill: #fff;
+  opacity: 0;
+  animation: hx-milk-bub 1.6s ease-out infinite;
+}
+.halo .milk .b2 {
+  animation-delay: 0.5s;
+}
+.halo .milk .b3 {
+  animation-delay: 1s;
+}
+@keyframes hx-milk-bub {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+/* 完成：整個螢幕變綠色、中間白色大勾 */
+.halo.tablet .done .face {
+  opacity: 0;
+}
+.halo.tablet .done .okface {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  background: #22b46e;
+  animation: hx-ok-bg 2.4s ease-out infinite;
+}
+.halo.tablet .done .okface svg {
+  overflow: visible;
+  animation: hx-ok-pop 2.4s ease-out infinite;
+}
+@keyframes hx-ok-bg {
+  0% {
+    opacity: 0;
+  }
+  6%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes hx-ok-pop {
+  0%,
+  4% {
+    transform: scale(0);
+  }
+  12% {
+    transform: scale(1.3);
+  }
+  18% {
+    transform: scale(0.92);
+  }
+  24%,
+  100% {
+    transform: scale(1);
+  }
+}
+/* 失敗：藍色當機畫面 */
+.halo.tablet .err .face {
+  opacity: 0;
+}
+.halo.tablet .err .bsod {
+  display: block;
+  position: absolute;
+  inset: 0;
+  animation: hx-bsod-in 3.2s steps(1) infinite;
+}
+.halo.tablet .err .bsodsvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@keyframes hx-bsod-in {
+  0%,
+  4% {
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.4;
+  }
+  7%,
+  94% {
+    opacity: 1;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+/* 拒絕：整個螢幕變紅色、中間白色大 ✕（跟完成同一套） */
+.halo.tablet .rej .face {
+  opacity: 0;
+}
+.halo.tablet .rej .noface {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  background: #e5484d;
+  animation: hx-ok-bg 2.4s ease-out infinite;
+}
+.halo.tablet .rej .noface svg {
+  overflow: visible;
+  animation: hx-ok-pop 2.4s ease-out infinite;
+}
+/* 待機：鎖定畫面（時間、日期線），打瞌睡那段螢幕變暗 */
+.halo.tablet .idle-a .face {
+  opacity: 0;
+}
+.halo.tablet .idle-a .lock {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.halo .lock .tm {
+  font:
+    600 15px/1 'Segoe UI',
+    sans-serif;
+  color: #1f4f9a;
+  letter-spacing: 0.5px;
+}
+.halo.alt .lock .tm {
+  color: #8a4a6a;
+}
+.halo .lock .dt {
+  width: 26px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  color: #1f4f9a;
+  opacity: 0.45;
+}
+.halo.alt .lock .dt {
+  color: #8a4a6a;
+}
+.halo .lock .tm i {
+  font-style: normal;
+  animation: hx-lock-colon 1s steps(1) infinite;
+}
+@keyframes hx-lock-colon {
+  50% {
+    opacity: 0;
+  }
+}
+.halo.tablet .idle-a .lock::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0b1424;
+  opacity: 0;
+  animation: hx-lock-dim 8s ease-in-out infinite;
+}
+@keyframes hx-lock-dim {
+  0%,
+  58%,
+  88%,
+  100% {
+    opacity: 0;
+  }
+  66%,
+  84% {
+    opacity: 0.6;
+  }
+}
+/* 輸入中：輸入框裡的點一個一個冒出來、游標跟在後面閃 */
+.halo.tablet .typ .face {
+  opacity: 0;
+}
+.halo.tablet .typ .typing {
+  display: flex;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 14px;
+  margin-top: -7px;
+  align-items: center;
+  padding: 0 4px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #b9cbe6;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+.halo .typing .dot {
+  display: block;
+  width: 3px;
+  height: 3px;
+  margin-right: 2.5px;
+  border-radius: 50%;
+  background: #2f7fe0;
+  opacity: 0;
+  animation: hx-typ-d1 3.2s steps(1) infinite;
+}
+.halo.alt .typing .dot {
+  background: #c4567d;
+}
+.halo .typing .caret {
+  display: block;
+  width: 1px;
+  height: 8px;
+  background: #1f2a3c;
+  animation: hx-lock-colon 0.7s steps(1) infinite;
+}
+.halo .typing .d1 {
+  animation-name: hx-typ-d1;
+}
+.halo .typing .d2 {
+  animation-name: hx-typ-d2;
+}
+.halo .typing .d3 {
+  animation-name: hx-typ-d3;
+}
+.halo .typing .d4 {
+  animation-name: hx-typ-d4;
+}
+.halo .typing .d5 {
+  animation-name: hx-typ-d5;
+}
+.halo .typing .d6 {
+  animation-name: hx-typ-d6;
+}
+.halo .typing .dot {
+  width: 0;
+  margin-right: 0;
+}
+@keyframes hx-typ-d1 {
+  0%,
+  8% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+  9%,
+  90% {
+    opacity: 1;
+    width: 3px;
+    margin-right: 2.5px;
+  }
+  91%,
+  100% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+}
+@keyframes hx-typ-d2 {
+  0%,
+  20% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+  21%,
+  90% {
+    opacity: 1;
+    width: 3px;
+    margin-right: 2.5px;
+  }
+  91%,
+  100% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+}
+@keyframes hx-typ-d3 {
+  0%,
+  32% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+  33%,
+  90% {
+    opacity: 1;
+    width: 3px;
+    margin-right: 2.5px;
+  }
+  91%,
+  100% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+}
+@keyframes hx-typ-d4 {
+  0%,
+  44% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+  45%,
+  90% {
+    opacity: 1;
+    width: 3px;
+    margin-right: 2.5px;
+  }
+  91%,
+  100% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+}
+@keyframes hx-typ-d5 {
+  0%,
+  56% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+  57%,
+  90% {
+    opacity: 1;
+    width: 3px;
+    margin-right: 2.5px;
+  }
+  91%,
+  100% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+}
+@keyframes hx-typ-d6 {
+  0%,
+  68% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+  69%,
+  90% {
+    opacity: 1;
+    width: 3px;
+    margin-right: 2.5px;
+  }
+  91%,
+  100% {
+    opacity: 0;
+    width: 0;
+    margin-right: 0;
+  }
+}
+/* 送出（mockup 的送出 E，2026-12-02 使用者選；.typ 沒有 .loop＝送出那一下，App 裡 1.1 秒只播一次）：
+   打好的「......」輸入框縮起來、摺成一架平面紙飛機（不用 3D），往右上飛出螢幕、後面拖一道虛線 */
+.halo.tablet .bot.typ:not(.loop) .typing {
+  animation: hx-sendBox 1.1s ease-in-out forwards;
+}
+.halo.tablet .bot.typ:not(.loop) .typing .dot {
+  animation: none;
+  opacity: 1;
+  width: 3px;
+  margin-right: 2.5px;
+}
+@keyframes hx-sendBox {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  22%,
+  100% {
+    transform: scale(0.25, 0.5);
+    opacity: 0;
+  }
+}
+.halo.tablet .bot.typ:not(.loop) .splane {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 16px;
+  margin: -8px 0 0 -11px;
+  overflow: visible;
+  opacity: 0;
+  animation: hx-sendPlane 1.1s ease-in forwards;
+}
+@keyframes hx-sendPlane {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(1.1) rotate(-8deg);
+  }
+  36% {
+    opacity: 1;
+    transform: scale(1) rotate(-12deg);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate(34px, -30px) scale(0.6) rotate(-20deg);
+  }
+}
+.halo.tablet .bot.typ:not(.loop) .strail {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 30px;
+  margin: -30px 0 0 0;
+  overflow: visible;
+  opacity: 0;
+  animation: hx-sendTrail 1.1s ease-out forwards;
+}
+@keyframes hx-sendTrail {
+  0%,
+  36% {
+    opacity: 0;
+    stroke-dashoffset: 40;
+  }
+  48% {
+    opacity: 0.8;
+  }
+  82% {
+    opacity: 0.5;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+.halo.alt .splane .pf {
+  fill: #fff4f7;
+}
+.halo.alt .splane .ps,
+.halo.alt .strail path {
+  stroke: #c4567d;
+}
+.halo.tablet .alert .bell {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 26px;
+  margin: -13px 0 0 -15px;
+}
+.halo .bell .rings {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.halo .bell .snack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  text-align: center;
+  font:
+    20px/22px 'Segoe UI Emoji',
+    'Apple Color Emoji',
+    sans-serif;
+  transform-origin: 50% 80%;
+  animation: hx-bell-ring 0.8s ease-in-out infinite;
+}
+.halo .bell .alt-s,
+.halo.alt .bell .hx-s {
+  display: none;
+}
+.halo.alt .bell .alt-s {
+  display: block;
+  left: 1px;
+  top: 4px;
+  overflow: visible;
+}
+.halo .bell .ring {
+  animation: hx-bell-wave 0.4s steps(1) infinite;
+}
+.halo.alt .bell .ring {
+  stroke: #c4567d;
+}
+@keyframes hx-bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(18deg);
+  }
+  35% {
+    transform: rotate(-16deg);
+  }
+  55% {
+    transform: rotate(10deg);
+  }
+  75% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes hx-bell-wave {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes hx-up-fill {
+  0%,
+  40% {
+    width: 0;
+  }
+  82%,
+  100% {
+    width: 100%;
+  }
+}
+/* ---- 各狀態的光環、蝴蝶結、眼睛（mockup 也有圓球版，App 只用平板；.tablet 一律在造型的 class 裡） ---- */
+.halo .hx-ear {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+@keyframes hx-haloFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+@keyframes hx-run {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes hx-flash {
+  0%,
+  100% {
+    stroke: #7fe3ff;
+    stroke-width: 1.8;
+  }
+  8% {
+    stroke: #fff;
+    stroke-width: 3.4;
+  }
+  30% {
+    stroke: #7fe3ff;
+    stroke-width: 1.8;
+  }
+}
+/* 待機：偶爾打瞌睡——眼睛瞇成一條線、頭點一下、冒 Zzz、光環變暗 */
+.halo .idle-a .eyes i {
+  animation: hx-doze 8s infinite;
+}
+@keyframes hx-doze {
+  0%,
+  18%,
+  21%,
+  56%,
+  100% {
+    transform: scaleY(1);
+  }
+  19.5% {
+    transform: scaleY(0.1);
+  }
+  60%,
+  84% {
+    transform: scaleY(0.12);
+  }
+  86% {
+    transform: scaleY(1.15);
+  }
+}
+.halo .idle-a .unit {
+  animation: hx-nod 8s ease-in-out infinite;
+}
+@keyframes hx-nod {
+  0%,
+  58%,
+  100% {
+    transform: none;
+  }
+  64% {
+    transform: translateY(2px) rotate(3deg);
+  }
+  68% {
+    transform: translateY(1px) rotate(2deg);
+  }
+  74% {
+    transform: translateY(3px) rotate(4deg);
+  }
+  84% {
+    transform: translateY(3px) rotate(4deg);
+  }
+  86% {
+    transform: translateY(-3px);
+  }
+  90% {
+    transform: none;
+  }
+}
+.halo .idle-a .hx-halo {
+  animation: hx-haloDim 8s ease-in-out infinite;
+}
+@keyframes hx-haloDim {
+  0%,
+  58%,
+  88%,
+  100% {
+    opacity: 1;
+  }
+  64%,
+  84% {
+    opacity: 0.3;
+  }
+}
+.halo .zz {
+  position: absolute;
+  font:
+    700 9px/1 'Segoe UI',
+    sans-serif;
+  color: #7fb6ff;
+  opacity: 0;
+}
+.halo .idle-a .zz {
+  animation: hx-zzz 8s ease-out infinite;
+}
+@keyframes hx-zzz {
+  0%,
+  62% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  66% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: translate(10px, -16px) scale(1.2);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translate(12px, -20px) scale(1.2);
+  }
+}
+/* 輸入中：光環上一個亮點一直繞，偶爾點頭 */
+.halo .typ .hx-run {
+  opacity: 1;
+  animation: hx-run 1.6s linear infinite;
+}
+.halo .bot.typ.loop .body {
+  animation: hx-nodT 3.2s ease-in-out infinite;
+}
+@keyframes hx-nodT {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  76% {
+    transform: translateY(2px) scale(1.02, 0.98);
+  }
+  82% {
+    transform: none;
+  }
+}
+/* 工作中：不冒汗；身體輕快地晃、光環亮點轉很快、閃爍，蝴蝶結耳朵抖 */
+.halo .work-a .body {
+  animation: hx-sway 0.7s ease-in-out infinite;
+}
+@keyframes hx-sway {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-3deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+.halo .work-a .hx-run {
+  opacity: 1;
+  animation: hx-run 0.5s linear infinite;
+}
+.halo .work-a .hx-line {
+  animation: hx-flick 1s steps(2) infinite;
+}
+@keyframes hx-flick {
+  50% {
+    stroke-opacity: 0.55;
+  }
+}
+.halo .work-a .hx-ear {
+  animation: hx-tremble 0.25s ease-in-out infinite alternate;
+}
+@keyframes hx-tremble {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+/* 等待確認：光環跟著歪，蝴蝶結一邊耳朵垂下 */
+.halo .conf-a .hx-haloT {
+  transform: rotate(-10deg) translate(-2px, 1px);
+}
+.halo .conf-a .hx-ear.r {
+  transform: rotate(38deg);
+}
+/* 完成：光環亮一圈、星星、蝴蝶結耳朵豎起來（不戴墨鏡） */
+.halo .done-a .hx-line {
+  animation: hx-flash 2.4s ease-out infinite;
+}
+.halo .star path {
+  fill: #cfeeff;
+  stroke: #fff;
+  stroke-width: 1.4;
+}
+.halo .done-a .hx-ear {
+  animation: hx-earsUp 2.4s ease-out infinite;
+}
+@keyframes hx-earsUp {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  8%,
+  24% {
+    transform: scaleY(1.18);
+  }
+}
+/* 失敗：眼睛含淚、光環變暗往下滑、蝴蝶結耳朵垂下（不畫三條線） */
+.halo .err .eyes i {
+  width: 13px;
+  height: 15px;
+  border-radius: 50%;
+  transform: none;
+}
+.halo .err .eyes i::after {
+  display: block;
+}
+.halo .err .eyes i::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 5px;
+  border-radius: 0 0 6px 6px;
+  background: rgba(200, 235, 255, 0.75);
+}
+.halo .tear {
+  position: absolute;
+  top: 44px;
+  width: 3px;
+  height: 4.5px;
+  border-radius: 50% 50% 50% 50%/30% 30% 70% 70%;
+  background: #8fd6ff;
+  opacity: 0;
+}
+.halo .tear.l {
+  left: 25px;
+}
+.halo .tear.r {
+  left: 52px;
+}
+.halo .err-a .tear {
+  animation: hx-tear 3.2s ease-in infinite;
+}
+.halo .err-a .tear.r {
+  animation-delay: 0.25s;
+}
+@keyframes hx-tear {
+  0%,
+  30% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  36% {
+    opacity: 1;
+  }
+  56% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  60% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  64% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.halo .err-a .hx-haloT {
+  animation: hx-haloSlide 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+@keyframes hx-haloSlide {
+  0%,
+  6%,
+  96%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+  24%,
+  80% {
+    transform: translate(2px, 7px) rotate(10deg);
+    opacity: 0.4;
+  }
+}
+.halo .err-a .hx-ear {
+  animation: hx-droop 3.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+.halo .err-a .hx-ear.l {
+  animation-name: hx-droopL;
+}
+@keyframes hx-droop {
+  0%,
+  6%,
+  96%,
+  100% {
+    transform: none;
+  }
+  24%,
+  80% {
+    transform: rotate(55deg);
+  }
+}
+@keyframes hx-droopL {
+  0%,
+  6%,
+  96%,
+  100% {
+    transform: none;
+  }
+  24%,
+  80% {
+    transform: rotate(-40deg);
+  }
+}
+/* 提醒到點：光環像警示燈一樣快閃 */
+.halo .alert-a .hx-halo {
+  animation: hx-alarm 0.4s steps(1) infinite;
+}
+@keyframes hx-alarm {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ================= 以下是 App 才有的（mockup 沒有放的互動） =================
+   ball.css 的按壓、出現、抓起放下寫在 .body / .unit / .eyes 上，上面各狀態的 .halo 規則比較強會蓋掉它們，
+   這裡再用更強的寫法讓那些回饋優先 */
+.halo.press .bot .body {
+  animation: press1 0.36s;
+}
+.halo.appear .bot .body {
+  animation: rollBA 1.3s both;
+}
+.halo.held .bot .unit {
+  animation: liftU 0.48s forwards;
+}
+.halo.held .bot .eyes i {
+  animation: liftEye 0.48s;
+}
+.halo.putdown .bot .unit {
+  animation: dropU 0.83s;
+}
+
+/* ---------- 主視窗打招呼、設定精靈的小角色（Bot.tsx 的 .hbot，80px）：靜態樣子＋光環漂浮、眨眼 ----------
+   眼睛、平板的外殼直接用上面的規則；這裡只補 .hbot 自己的位置 */
+.hbot.halo .eyes {
+  gap: 14px;
+}
+.hbot.halo .eyes i {
+  animation: hblink 6s infinite;
+}
+/* 眼睛在 .body 裡（平板的 .body 從 14px 開始、外框 6px）：跟懸浮球一樣，從螢幕內緣往下 13px（.halo.tablet .eyewrap） */
+.hbot.halo.tablet .eyes {
+  top: 13px;
+}
+.hbot.halo.tablet::after {
+  content: '';
+  position: absolute;
+  left: 38.5px;
+  top: 15.5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #6b7385;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hbot.halo .hx-haloF {
+    animation: none;
+  }
+}

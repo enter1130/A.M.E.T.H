@@ -1,9 +1,10 @@
-// 設定頁（10 §4、§4.2）：個人檔案、模型、授權資料夾、MCP、長期記憶、任務、LLM 提供者、一般
+// 設定頁（10 §4、§4.2）：個人檔案、模型、授權資料夾、MCP、長期記憶、任務、LLM 提供者、一般；解開造型後多一頁懸浮球造型（09 §22）
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import {
   IcBack,
+  IcBall,
   IcBulb,
   IcChev,
   IcFolder,
@@ -21,6 +22,7 @@ import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
 import { SkillsPage } from './Skills';
 import { ActivityPage } from './Activity';
+import { BallSkinsPage, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
 import { colorOf, GeneralPage, ProfilePage } from './Profiles';
@@ -35,13 +37,17 @@ const DESC = {
   tasks: '時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。',
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
+  skins: '你解開的造型，點一下就換。所有個人檔案共用。',
 };
-type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
+type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general' | 'skins';
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
-  const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
+  const hasSkins = useHasBallSkins();
+  const v0 = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
+  // 造型區只在解開後才有：沒有的時候（例如重新載入後包不見了）回到一般
+  const v = v0.cat === 'skins' && !hasSkins ? { ...v0, cat: 'general' as const } : v0;
   const go = (cat: Cat, edit?: string | 'new') => s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
@@ -91,6 +97,13 @@ export function Settings({ s }: { s: AppState }) {
           <IcProviders />
           LLM 提供者
         </button>
+        {/* 懸浮球造型：解開後才有，放在「一般」上面（2026-12-03 使用者決定） */}
+        {hasSkins && (
+          <button className={'item' + (v.cat === 'skins' ? ' on' : '')} onClick={() => go('skins')}>
+            <IcBall />
+            懸浮球造型
+          </button>
+        )}
         <button className={'item' + (v.cat === 'general' ? ' on' : '')} onClick={() => go('general')}>
           <IcGeneral />
           一般
@@ -110,6 +123,14 @@ export function Settings({ s }: { s: AppState }) {
           </>
         )}
         {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} back={back} />}
+        {v.cat === 'skins' && (
+          <>
+            {back}
+            <h3>懸浮球造型</h3>
+            <p className="hint">{DESC.skins}</p>
+            <BallSkinsPage />
+          </>
+        )}
         {v.cat === 'general' && (
           <>
             {back}

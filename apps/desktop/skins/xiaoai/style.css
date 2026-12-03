@@ -1,0 +1,1106 @@
+/* 造型包 xiaoai：電子幽靈（粉色的幽靈身體、金色星形瞳孔、青色光環和髮飾）
+   造型：xiaoai
+   自己的元素：.gbody 身體、.glitch 故障色偏、.bits 下襬的小方塊（body-back.html）、.acc 光環和髮飾（accessories.html）、
+     .blush 臉紅（face.html）、各狀態的特效（fx-<狀態>.html）、宇宙之眼（fx-inhale、fx-reject、swap）
+   規則：每條規則都在 .xiaoai 底下；@keyframes、SVG id 用 xa- 開頭。定案的樣子在 docs/private 的 mockup，改樣子先改 mockup */
+.xiaoai {
+  --feature: #5a1a45;
+  --body: #ffd3e7;
+}
+.xiaoai .body {
+  z-index: 1;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 0 0.8px rgba(70, 10, 55, 0.55)) drop-shadow(0 1px 1.5px rgba(70, 10, 55, 0.25));
+}
+.xiaoai .gbody,
+.xiaoai .glitch i {
+  position: absolute;
+  inset: 0;
+  clip-path: path(
+    'M 9 74 V 33 A 31 31 0 0 1 71 33 V 74 L 60.67 66.5 L 50.33 74 L 40 66.5 L 29.67 74 L 19.33 66.5 L 9 74 Z'
+  );
+  -webkit-mask-image: linear-gradient(#000 62%, transparent 100%);
+  mask-image: linear-gradient(#000 62%, transparent 100%);
+}
+.xiaoai .gbody {
+  background: linear-gradient(#fff5fa 0%, #ffc0dd 55%, #ff8fc4 100%);
+  animation: xa-hemSway 1.8s ease-in-out infinite alternate;
+}
+/* 鋸齒下襬左右擺 */
+@keyframes xa-hemSway {
+  from {
+    clip-path: path(
+      'M 9 74 V 33 A 31 31 0 0 1 71 33 V 74 L 60.67 66.5 L 50.33 74 L 40 66.5 L 29.67 74 L 19.33 66.5 L 9 74 Z'
+    );
+  }
+  to {
+    clip-path: path(
+      'M 9 74 V 33 A 31 31 0 0 1 71 33 V 74 L 62.5 66.5 L 52 74.8 L 42 66.5 L 31.5 74.8 L 21 66.5 L 9 74 Z'
+    );
+  }
+}
+.xiaoai .hl {
+  left: 16px;
+  top: 8px;
+  opacity: 0.55;
+}
+/* 故障色偏：平常看不到 */
+.xiaoai .glitch i {
+  opacity: 0;
+}
+.xiaoai .glitch i:first-child {
+  background: #7df9ff;
+  transform: translateX(-2.5px);
+}
+.xiaoai .glitch i:last-child {
+  background: #ff3d8b;
+  transform: translateX(2.5px);
+}
+/* 下襬的小方塊：一直慢慢往下飄散 */
+.xiaoai .bits span {
+  position: absolute;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 0.8px;
+  background: #ff8fc4;
+  animation: xa-bitFall 3.2s linear infinite;
+}
+@keyframes xa-bitFall {
+  0% {
+    transform: translateY(0);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(9px);
+    opacity: 0;
+  }
+}
+/* 眼睛：金色＋星形瞳孔 */
+.xiaoai .eyewrap {
+  top: 27px;
+}
+/* 兩眼距離照圖示的比例：眼睛中心相距約頭寬的 37%（頭寬 62px → 中心距 23px，間隔 12px） */
+.xiaoai .eyeset {
+  gap: 12px;
+}
+.xiaoai .eyes i {
+  width: 11px;
+  height: 15px;
+  border-radius: 50%;
+  background: linear-gradient(#c98a1a, #ffcc4d 45%, #ffe08a);
+}
+.xiaoai .eyes i::after {
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  transform: translate(-50%, -50%);
+  background: #fff8e1;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+/* 光環、髮飾 */
+.xiaoai .acc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  pointer-events: none;
+}
+.xiaoai .haloT {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.xiaoai .hrun {
+  opacity: 0;
+}
+/* 不落地：地上的影子換成淡淡的光暈，跟著漂浮變大變小（每個狀態都一樣） */
+.xiaoai .bot .shadow {
+  left: 20px;
+  right: 20px;
+  bottom: -10px;
+  height: 8px;
+  background: radial-gradient(closest-side, rgba(125, 249, 255, 0.5), rgba(125, 249, 255, 0));
+  filter: blur(1.5px);
+  animation: xa-gGlow 3.2s ease-in-out infinite;
+}
+@keyframes xa-gGlow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scaleX(0.8);
+    opacity: 0.5;
+  }
+}
+@keyframes xa-gFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes xa-haloGlow {
+  50% {
+    filter: drop-shadow(0 0 3px #7df9ff);
+  }
+}
+@keyframes xa-haloFlash {
+  0%,
+  100% {
+    stroke-width: 1.6;
+    stroke: #bffcff;
+  }
+  8% {
+    stroke-width: 3.2;
+    stroke: #fff;
+  }
+  30% {
+    stroke-width: 1.6;
+    stroke: #bffcff;
+  }
+}
+@keyframes xa-hRun {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* 待機：慢慢上下漂浮（不擠壓）、轉頭眨眼照舊；偶爾變半透明一下，像訊號不穩 */
+.xiaoai .idle-a .body {
+  animation: xa-gFloat 3.2s ease-in-out infinite;
+}
+.xiaoai .idle-a .gbody {
+  animation:
+    xa-hemSway 1.8s ease-in-out infinite alternate,
+    xa-gPhase 7s steps(1) infinite;
+}
+@keyframes xa-gPhase {
+  0%,
+  70%,
+  73%,
+  75%,
+  100% {
+    opacity: 1;
+  }
+  71%,
+  74% {
+    opacity: 0.4;
+  }
+}
+
+/* 輸入中：一顆小星光繞著飛（前半圈在身體前面、後半圈繞到後面） */
+.xiaoai .typ .body {
+  animation: xa-gFloat 2.4s ease-in-out infinite;
+}
+.xiaoai .gorb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  offset-path: path('M 4 46 A 36 12 0 1 0 76 46 A 36 12 0 1 0 4 46');
+  offset-rotate: 0deg;
+  animation: xa-orb 2.4s linear infinite;
+}
+.xiaoai .gorb path {
+  fill: #fff;
+  stroke: #7df9ff;
+  stroke-width: 2;
+}
+@keyframes xa-orb {
+  0% {
+    offset-distance: 0%;
+    z-index: 2;
+    transform: scale(1);
+  }
+  49.9% {
+    z-index: 2;
+    transform: scale(1);
+  }
+  50% {
+    offset-distance: 50%;
+    z-index: 0;
+    transform: scale(0.6);
+  }
+  99.9% {
+    z-index: 0;
+    transform: scale(0.6);
+  }
+  100% {
+    offset-distance: 100%;
+    z-index: 2;
+    transform: scale(1);
+  }
+}
+
+/* 工作中＝在唱歌（2026-12-02 使用者）：閉著眼睛笑（^^）、沒有嘴巴；身體跟著節奏左右搖、頭歪來歪去；
+   右邊一直冒出音符（♪ ♫，青色、粉紅交錯）搖搖擺擺往上飄；光環上一道亮光一直繞、跟著拍子亮一下；偶爾故障閃 */
+.xiaoai .work-a .face {
+  transform: none;
+}
+.xiaoai .work-a .eyes {
+  opacity: 0;
+}
+.xiaoai .work-a .hp {
+  opacity: 1;
+}
+.xiaoai .work-a .mouth {
+  display: none;
+}
+.xiaoai .work-a .body {
+  animation: xa-sing 1s ease-in-out infinite;
+}
+@keyframes xa-sing {
+  0%,
+  100% {
+    transform: rotate(-4deg) translateY(0);
+  }
+  25% {
+    transform: rotate(0) translateY(-2px);
+  }
+  50% {
+    transform: rotate(4deg) translateY(0);
+  }
+  75% {
+    transform: rotate(0) translateY(-2px);
+  }
+}
+.xiaoai .work-a .hrun {
+  opacity: 1;
+  animation: xa-hRun 0.8s linear infinite;
+}
+.xiaoai .work-a .hline {
+  animation: xa-singHalo 0.5s ease-out infinite;
+}
+@keyframes xa-singHalo {
+  0% {
+    stroke: #fff;
+    stroke-width: 2.6;
+  }
+  60%,
+  100% {
+    stroke: #bffcff;
+    stroke-width: 1.6;
+  }
+}
+.xiaoai .work-a .glitch i {
+  animation: xa-glitchRare 3.6s steps(1) infinite;
+}
+@keyframes xa-glitchRare {
+  0%,
+  86%,
+  90%,
+  93%,
+  100% {
+    opacity: 0;
+  }
+  87%,
+  92% {
+    opacity: 0.75;
+  }
+}
+/* 音符（使用者：再高一些、流動一些）：從頭的高度冒出來，沿著彎彎的曲線一路搖擺往上飄得更高（約 60px），慢慢淡掉 */
+.xiaoai .gnote {
+  position: absolute;
+  font:
+    700 12px/1 'Segoe UI Symbol',
+    'Segoe UI',
+    sans-serif;
+  color: #7df9ff;
+  opacity: 0;
+  text-shadow: 0 0 3px rgba(125, 249, 255, 0.7);
+  offset-path: path('M 0 0 C 12 -10 -8 -22 4 -34 C 14 -44 -6 -54 6 -64');
+  offset-rotate: 0deg;
+  animation: xa-note 2.8s ease-in-out infinite;
+}
+.xiaoai .gnote.p {
+  color: #ff8fc4;
+  text-shadow: 0 0 3px rgba(255, 143, 196, 0.7);
+}
+.xiaoai .gnote.r {
+  offset-path: path('M 0 0 C -10 -10 8 -22 -4 -34 C -14 -44 6 -54 -6 -64');
+}
+@keyframes xa-note {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: rotate(-12deg) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: rotate(8deg) scale(1);
+  }
+  35% {
+    transform: rotate(-10deg);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(10deg);
+  }
+  85% {
+    opacity: 0.5;
+    transform: rotate(-8deg);
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: rotate(6deg) scale(0.9);
+  }
+}
+
+/* 等待確認：歪頭飄著，光環歪得更多；? 照舊 */
+.xiaoai .conf-a .body {
+  animation: xa-gConf 2.6s ease-in-out infinite;
+}
+@keyframes xa-gConf {
+  0%,
+  100% {
+    transform: rotate(-6deg) translateY(0);
+  }
+  50% {
+    transform: rotate(-6deg) translateY(-3px);
+  }
+}
+.xiaoai .conf-a .haloT {
+  transform: rotate(-9deg) translate(-2px, 1px);
+}
+
+/* 完成：不戴墨鏡；眼睛張著，星形瞳孔亮一下；光環閃一圈；撒白色星光；開心地彈兩下 */
+.xiaoai .done .eyes {
+  opacity: 1;
+}
+.xiaoai .done .hp {
+  opacity: 0;
+}
+.xiaoai .done-a .body {
+  animation: xa-gHappy 2.4s ease-in-out infinite;
+}
+@keyframes xa-gHappy {
+  0%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: translateY(-7px);
+  }
+  16% {
+    transform: translateY(-2px);
+  }
+  24% {
+    transform: translateY(-5px);
+  }
+  34% {
+    transform: none;
+  }
+}
+.xiaoai .done-a .eyes i::after {
+  animation: xa-pupilPop 2.4s ease-out infinite;
+}
+@keyframes xa-pupilPop {
+  0%,
+  30%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  8% {
+    transform: translate(-50%, -50%) scale(1.7) rotate(45deg);
+  }
+}
+.xiaoai .done-a .hline {
+  animation: xa-haloFlash 2.4s ease-out infinite;
+}
+.xiaoai .star path {
+  fill: #fff;
+  stroke: #7df9ff;
+  stroke-width: 1.5;
+}
+
+/* 失敗（使用者：像做錯事的孩子，躲在門後偷看）：右邊冒出一扇小門，小愛縮著躲到門後，
+   再從門邊探出半個頭偷看、又縮回去、再探出來；眼皮垂下來、眼睛往上瞄、臉紅；看完飄回來，門消失。
+   不哭、不變暗、不狂閃。3.2 秒跟白球一樣 */
+.xiaoai .err-a .fx {
+  animation: none;
+}
+.xiaoai .err-a .face {
+  animation: none;
+}
+/* 心虛的眼睛：眼睛形狀跟平常一樣（使用者：上緣壓平的版本怪怪的），只是星形瞳孔偷偷往左上瞄（往門外看），
+   偶爾眨一下；臉紅 */
+.xiaoai .err .eyes i {
+  width: 11px;
+  height: 15px;
+  border-radius: 50%;
+  transform: none;
+}
+.xiaoai .err .eyes i::after {
+  display: block;
+  left: 32%;
+  top: 36%;
+}
+.xiaoai .err-a .eyes i {
+  animation: blink 3.2s infinite;
+}
+.xiaoai .err .blush {
+  opacity: 1;
+}
+.xiaoai .err-a .body {
+  animation: xa-gPeek 3.2s ease-in-out infinite;
+}
+/* 門在 x 46 起：躲好時往右 14px（幾乎全躲進去），探頭時往右 6px、往左歪（左眼露出來偷看） */
+@keyframes xa-gPeek {
+  0%,
+  6% {
+    transform: none;
+  }
+  18%,
+  26% {
+    transform: translateX(14px) scale(0.95);
+  }
+  34%,
+  44% {
+    transform: translateX(6px) rotate(-7deg) scale(0.95);
+  }
+  50%,
+  56% {
+    transform: translateX(13px) scale(0.95);
+  }
+  64%,
+  76% {
+    transform: translateX(5px) rotate(-8deg) scale(0.95);
+  }
+  90%,
+  100% {
+    transform: none;
+  }
+}
+.xiaoai .err-a .haloT {
+  transform: rotate(-6deg) translateY(1px);
+}
+.xiaoai .gdoor {
+  left: 46px;
+  top: 4px;
+  opacity: 0;
+  transform-origin: 50% 100%;
+  animation: xa-gDoor 3.2s ease-in-out infinite;
+}
+@keyframes xa-gDoor {
+  0%,
+  2% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  10% {
+    opacity: 1;
+    transform: scaleY(1.05);
+  }
+  14%,
+  84% {
+    opacity: 1;
+    transform: none;
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+}
+/* 臉紅：在臉上，跟著身體動；平常看不到 */
+.xiaoai .blush {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44px;
+  height: 0;
+  opacity: 0;
+}
+.xiaoai .blush i {
+  position: absolute;
+  top: 0;
+  width: 6px;
+  height: 2.6px;
+  border-radius: 50%;
+  background: #ff5fa2;
+  opacity: 0.55;
+}
+.xiaoai .blush i:first-child {
+  left: 25px;
+}
+.xiaoai .blush i:last-child {
+  left: 49px;
+}
+
+/* 提醒到點：往上飄高再落下（不擠壓），每次光環閃一下；! 照舊 */
+.xiaoai .alert-a .unit {
+  animation: xa-gHop 0.8s ease-in-out infinite;
+}
+@keyframes xa-gHop {
+  0%,
+  100% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-12px);
+  }
+}
+.xiaoai .alert-a .body {
+  animation: none;
+}
+.xiaoai .alert-a .hline {
+  animation: xa-haloFlash 0.8s ease-out infinite;
+}
+
+/* 特效層：小愛的身體在 z-index 1，特效要蓋在身體上面（輸入中的星光例外：要能繞到身體後面） */
+.xiaoai .fx {
+  z-index: 2;
+}
+.xiaoai .typ .fx {
+  z-index: auto;
+}
+
+/* 吞檔案：不張嘴、眼睛不變 ＞＜。頭頂上方睜開一顆宇宙之眼（黑色瞳孔、藍白發光的虹膜、旋轉的能量流），
+   檔案和小方塊被吸上去；吸完眼睛閉上，小愛的星形瞳孔亮一下。時間跟白球一樣 3.4 秒 */
+.xiaoai .drag .eyewrap {
+  animation: none;
+}
+.xiaoai .drag .eyes {
+  animation: none;
+  opacity: 1;
+}
+.xiaoai .drag .cv,
+.xiaoai .drag .hp {
+  animation: none;
+  opacity: 0;
+}
+.xiaoai .drag .mouth {
+  display: none;
+}
+.xiaoai .drag-b .eyeset.eyes {
+  transform: translate(-1px, -3px);
+}
+.xiaoai .drag-b .doc {
+  offset-path: path('M -52 18 Q -14 -34 40 -16');
+}
+.xiaoai .galeph {
+  left: 12px;
+  top: -30px;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  animation: xa-alephOpen 3.4s ease-in-out infinite;
+}
+@keyframes xa-alephOpen {
+  0%,
+  12% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  20% {
+    transform: scale(1.08, 1.15);
+    opacity: 1;
+  }
+  26%,
+  66% {
+    transform: none;
+    opacity: 1;
+  }
+  71% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  79%,
+  100% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}
+.xiaoai .galeph .swirl {
+  transform-origin: 0 0;
+  animation: xa-gSpin 1.1s linear infinite;
+}
+.xiaoai .galeph .swirl2 {
+  transform-origin: 0 0;
+  animation: xa-gSpin 1.7s linear infinite reverse;
+}
+.xiaoai .galeph .pupil {
+  transform-origin: 0 0;
+  animation: xa-pupilPulse 0.8s ease-in-out infinite;
+}
+@keyframes xa-pupilPulse {
+  50% {
+    transform: scale(1.25);
+  }
+}
+.xiaoai .drag-b .body {
+  animation: xa-gFloat 3.4s ease-in-out infinite;
+}
+.xiaoai .drag-b .gbody {
+  animation:
+    xa-hemSway 1.8s ease-in-out infinite alternate,
+    xa-gInhFade 3.4s ease-in-out infinite;
+}
+@keyframes xa-gInhFade {
+  0%,
+  12%,
+  94%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  70% {
+    opacity: 0.6;
+  }
+  74% {
+    opacity: 1;
+  }
+}
+.xiaoai .drag-b .eyes i::after {
+  animation: xa-pupilPop2 3.4s ease-out infinite;
+}
+@keyframes xa-pupilPop2 {
+  0%,
+  72%,
+  86%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  77% {
+    transform: translate(-50%, -50%) scale(1.8) rotate(45deg);
+  }
+}
+@keyframes xa-gSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.xiaoai .gsk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 1px;
+  background: #7df9ff;
+  offset-rotate: 0deg;
+  animation: xa-gskf 3.4s linear infinite;
+}
+@keyframes xa-gskf {
+  0%,
+  18% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  24% {
+    opacity: 1;
+  }
+  52% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/* 拒絕（使用者：跟吞檔案類似，但宇宙之眼把它吐出來）：頭頂睜開宇宙之眼，檔案被吸上去；
+   眼睛抖一下、故障閃，把檔案吐出來往右下掉；小愛瞇眼、輕輕搖頭，跳出小 ✕；眼睛閉上。2.4 秒跟白球一樣 */
+.xiaoai .rej .eyes {
+  opacity: 1;
+}
+.xiaoai .rej .cv,
+.xiaoai .rej .xm {
+  opacity: 0;
+}
+.xiaoai .rej .eyewrap {
+  transform: none;
+}
+.xiaoai .rej-a .face {
+  animation: none;
+}
+.xiaoai .rej-a .hl {
+  animation: none;
+}
+.xiaoai .rej-a .eyeset.eyes {
+  transform: translate(-1px, -3px);
+}
+.xiaoai .rej-a .body {
+  animation: xa-gNo 2.4s ease-in-out infinite;
+}
+@keyframes xa-gNo {
+  0%,
+  40%,
+  80%,
+  100% {
+    transform: none;
+  }
+  48% {
+    transform: rotate(-5deg);
+  }
+  57% {
+    transform: rotate(4deg);
+  }
+  65% {
+    transform: rotate(-3deg);
+  }
+  73% {
+    transform: rotate(1.5deg);
+  }
+}
+.xiaoai .rej-a .eyes i {
+  animation: xa-squint 2.4s ease-out infinite;
+}
+@keyframes xa-squint {
+  0%,
+  40%,
+  80%,
+  100% {
+    transform: scaleY(1);
+  }
+  45%,
+  72% {
+    transform: scaleY(0.35);
+  }
+}
+.xiaoai .rej-a .glitch i {
+  animation: xa-glitchHit 2.4s steps(1) infinite;
+}
+@keyframes xa-glitchHit {
+  0%,
+  38%,
+  40%,
+  42%,
+  44%,
+  100% {
+    opacity: 0;
+  }
+  39%,
+  43% {
+    opacity: 0.85;
+  }
+}
+.xiaoai .rej-a .galeph {
+  animation: xa-alephSpit 2.4s ease-in-out infinite;
+}
+@keyframes xa-alephSpit {
+  0%,
+  4% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  12% {
+    transform: scale(1.08, 1.15);
+    opacity: 1;
+  }
+  16%,
+  34% {
+    transform: none;
+    opacity: 1;
+  }
+  37% {
+    transform: translateX(-2px) scale(1.06);
+  }
+  39% {
+    transform: translateX(2px) scale(1.1);
+  }
+  41% {
+    transform: translateX(-2px) scale(1.06);
+  }
+  44% {
+    transform: scale(1.22);
+  }
+  50%,
+  70% {
+    transform: none;
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}
+/* 檔案：從左邊被吸進眼睛（前半段路），在眼睛裡停一下，再從眼睛往右下吐出去（後半段路） */
+.xiaoai .gspit {
+  left: 0;
+  top: 0;
+  offset-path: path('M -52 18 Q -14 -34 40 -16 Q 86 -42 112 46');
+  offset-anchor: 50% 50%;
+  offset-rotate: 0deg;
+  animation: xa-gSpit 2.4s linear infinite;
+}
+@keyframes xa-gSpit {
+  0%,
+  10% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(1) rotate(0);
+  }
+  14% {
+    opacity: 1;
+  }
+  34% {
+    offset-distance: 47%;
+    opacity: 1;
+    transform: scale(0.4) rotate(-120deg);
+  }
+  36%,
+  43% {
+    offset-distance: 50%;
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  44% {
+    offset-distance: 51%;
+    opacity: 1;
+    transform: scale(0.6) rotate(0);
+  }
+  78% {
+    offset-distance: 100%;
+    opacity: 1;
+    transform: scale(1) rotate(260deg);
+  }
+  84%,
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(1) rotate(300deg);
+  }
+}
+.xiaoai .gno {
+  position: absolute;
+  left: 62px;
+  top: -6px;
+  font:
+    900 15px/1 'Segoe UI',
+    sans-serif;
+  color: #ff5d8f;
+  opacity: 0;
+  animation: xa-gNoMark 2.4s ease-out infinite;
+  text-shadow: 0 0 2px #fff;
+}
+@keyframes xa-gNoMark {
+  0%,
+  42% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  54%,
+  74% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  82%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ================= 以下是 App 才有的（mockup 沒有放的互動） =================
+   ball.css 的按壓、出現、抓起放下、偷看、輸入中都寫在 .body / .shadow 上，上面各狀態的 .xiaoai 規則比較強會蓋掉它們，
+   這裡再用更強的寫法讓那些回饋優先 */
+
+/* 右鍵：壓一下（ball.css press1） */
+.xiaoai.press .bot .body {
+  animation: press1 0.36s;
+}
+/* 出現：滾進來時身體晃一下（ball.css rollBA） */
+.xiaoai.appear .bot .body {
+  animation: rollBA 1.3s both;
+}
+/* 抓起、放下：光暈跟著變小變淡、再恢復（ball.css liftS / dropS） */
+.xiaoai.held .bot .shadow {
+  animation: liftS 0.48s forwards;
+}
+.xiaoai.putdown .bot .shadow {
+  animation: dropS 0.83s;
+}
+/* 偷看：沒有光暈；身體半透明，像穿牆探出來（09 §22 ⑤） */
+.xiaoai.peek-right .bot .shadow,
+.xiaoai.peek-left .bot .shadow {
+  animation: none;
+  opacity: 0;
+}
+.xiaoai.peek-right .gbody,
+.xiaoai.peek-left .gbody {
+  opacity: 0.65;
+}
+/* 輸入中（還沒送出）：ball.css 把身體的動畫關掉了，小愛照樣漂浮 */
+.xiaoai .bot.typ.loop .body {
+  animation: xa-gFloat 2.4s ease-in-out infinite;
+}
+/* 送出：繞圈的小星光換成紙飛機射出（mockup 的送出 B，2026-12-02 使用者選）；紙飛機（fx-shoot.html，跟白球的一樣）的動作照白球（ball.css .shoot）。
+   效能（使用者：紙飛機很卡）：小愛的身體有 drop-shadow 濾鏡、下襬有遮罩，3D 紙飛機在身體前後換層（plZ）時身體每次都要重畫——
+   送出時紙飛機一直在身體前面（特效層 z-index 2、不換層），只留淡出（plFade），時間照 ball.css 的 -3.46s */
+.xiaoai .bot.typ:not(.loop) .fx {
+  z-index: 2;
+}
+.xiaoai .bot.typ:not(.loop) .o3 {
+  animation: plFade 4.8s infinite;
+  animation-delay: -3.46s;
+  z-index: 2;
+}
+
+/* ---------- 切換動畫（打暗號）：宇宙之眼、被吸的小方塊（吸、吐的動作是共用的，在 ball.css 的 .swapbox） ---------- */
+.swapbox .xiaoai.swapfx .galeph {
+  position: absolute;
+  left: 12px;
+  top: -30px;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  transform: scaleY(0);
+  opacity: 0;
+}
+.swapbox.a .xiaoai.swapfx .galeph {
+  animation: xa-alephOpen 3.4s ease-in-out forwards;
+}
+.swapbox.b .xiaoai.swapfx .galeph {
+  animation: xa-alephOpen 3.4s ease-in-out reverse forwards;
+}
+.swapbox .xiaoai.swapfx .galeph .swirl {
+  transform-origin: 0 0;
+  animation: xa-gSpin 1.1s linear infinite;
+}
+.swapbox .xiaoai.swapfx .galeph .swirl2 {
+  transform-origin: 0 0;
+  animation: xa-gSpin 1.7s linear infinite reverse;
+}
+.swapbox .xiaoai.swapfx .galeph .pupil {
+  transform-origin: 0 0;
+  animation: xa-pupilPulse 0.8s ease-in-out infinite;
+}
+.swapbox .xiaoai.swapfx .gsk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 1px;
+  background: #7df9ff;
+  offset-rotate: 0deg;
+  opacity: 0;
+}
+.swapbox.a .xiaoai.swapfx .gsk {
+  animation: xa-gskf 3.4s linear forwards;
+}
+.swapbox.b .xiaoai.swapfx .gsk {
+  animation: xa-gskf 3.4s linear reverse forwards;
+}
+
+/* ---------- 主視窗打招呼、設定精靈的小角色（Bot.tsx 的 .hbot，80px）：小愛的靜態樣子＋漂浮、眨眼 ---------- */
+.hbot.xiaoai .shadow {
+  left: 20px;
+  right: 20px;
+  bottom: -10px;
+  height: 8px;
+  background: radial-gradient(closest-side, rgba(125, 249, 255, 0.5), rgba(125, 249, 255, 0));
+  filter: blur(1.5px);
+}
+.hbot.xiaoai .body {
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 0 0.8px rgba(70, 10, 55, 0.55)) drop-shadow(0 1px 1.5px rgba(70, 10, 55, 0.25));
+  animation: xa-gFloat 3.2s ease-in-out infinite;
+}
+.hbot.xiaoai .gbody {
+  position: absolute;
+  inset: 0;
+  clip-path: path(
+    'M 9 74 V 33 A 31 31 0 0 1 71 33 V 74 L 60.67 66.5 L 50.33 74 L 40 66.5 L 29.67 74 L 19.33 66.5 L 9 74 Z'
+  );
+  -webkit-mask-image: linear-gradient(#000 62%, transparent 100%);
+  mask-image: linear-gradient(#000 62%, transparent 100%);
+  background: linear-gradient(#fff5fa 0%, #ffc0dd 55%, #ff8fc4 100%);
+}
+.hbot.xiaoai .hl {
+  left: 16px;
+  top: 8px;
+  opacity: 0.55;
+}
+.hbot.xiaoai .eyes {
+  top: 27px;
+  gap: 12px;
+}
+.hbot.xiaoai .eyes i {
+  width: 11px;
+  height: 15px;
+  border-radius: 50%;
+  background: linear-gradient(#c98a1a, #ffcc4d 45%, #ffe08a);
+}
+.hbot.xiaoai .eyes i::after {
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 0;
+  transform: translate(-50%, -50%);
+  background: #fff8e1;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.hbot.xiaoai .acc {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  pointer-events: none;
+}
+.hbot.xiaoai .bits {
+  display: none;
+}
+/* 設定精靈「設定完成」的開心版：眼睛照樣張著，臉紅 */
+.hbot.xiaoai.happy .eyes {
+  display: flex;
+}
+.hbot.xiaoai.happy .hp {
+  display: none;
+}
+.hbot.xiaoai .blush {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44px;
+  height: 0;
+  opacity: 0;
+}
+.hbot.xiaoai.happy .blush {
+  opacity: 1;
+}
+.hbot.xiaoai .blush i {
+  position: absolute;
+  top: 0;
+  width: 6px;
+  height: 2.6px;
+  border-radius: 50%;
+  background: #ff5fa2;
+  opacity: 0.55;
+}
+.hbot.xiaoai .blush i:first-child {
+  left: 25px;
+}
+.hbot.xiaoai .blush i:last-child {
+  left: 49px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hbot.xiaoai .body {
+    animation: none;
+  }
+}

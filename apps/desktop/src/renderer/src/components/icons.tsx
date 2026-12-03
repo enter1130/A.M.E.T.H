@@ -61,6 +61,13 @@ export const IcGeneral = () => (
     <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />
   </S>
 );
+/** 懸浮球造型（白球：圓＋兩個長圓眼睛） */
+export const IcBall = () => (
+  <S>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M9.6 10v3.6M14.4 10v3.6" />
+  </S>
+);
 export const IcSend = () => (
   <S w={2.2}>
     <path d="M12 19V5M5 12l7-7 7 7" />

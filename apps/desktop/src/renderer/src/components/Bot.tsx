@@ -1,9 +1,12 @@
 // 懸浮球角色（照 animations.html 定案的待機樣子：每 6 秒眨眼；happy 是「完成」的笑眼）
-// 彩蛋造型開著時換成那個造型（09 §22）：身體、光環、髮飾由 ball/<造型> 提供，樣式在各自的 css 的 .hbot.<造型>
+// 換了造型時換成那個造型（09 §22）：身體、光環、髮飾由造型包提供（ballSkin.ts），樣式在包的 style.css 的 .hbot.<造型>
+import type { BallSkin } from '@projecta/shared';
 import { skinModule, useBallSkin } from '../ballSkin';
 
-export function Bot({ happy = false }: { happy?: boolean }) {
-  const skin = useBallSkin();
+/** show：畫指定的造型（設定頁的造型縮圖）；沒給就是目前用的 */
+export function Bot({ happy = false, show }: { happy?: boolean; show?: BallSkin }) {
+  const cur = useBallSkin();
+  const skin = show ?? cur;
   const m = skin ? skinModule(skin) : null;
   return (
     <div className={'hbot' + (happy ? ' happy' : '') + (m ? ' ' + m.cls : '')} aria-hidden="true">

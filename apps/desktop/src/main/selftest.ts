@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, desktopCapturer, screen, type BrowserWindow, type Tray } from 'electron';
+import { app, BrowserWindow, desktopCapturer, screen, type Tray } from 'electron';
 import {
   PRODUCT,
   RENDERER_FUNCTIONS,
@@ -2103,17 +2103,31 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       return (await until(() => phase() === 'closed')) && !pw().isVisible();
     };
 
-    // 6b-1. 開關 5 次：每次展開都真的畫在螢幕上、收起後視窗藏起來（12/01 兩次「開著卻透明」）
+    // 6b-1. 開關 5 次：每次展開都真的畫在螢幕上、收起後視窗藏起來（12/01 兩次「開著卻透明」）。
+    // 量的是螢幕擷取：沒畫出來的那次記下小面板視窗的狀態，分得出是被別的視窗蓋住，還是又「開著卻透明」（2026-12-03）
     const px: number[] = [];
+    const notPainted: unknown[] = [];
     let hid = true;
     for (let i = 0; i < 5; i++) {
       await clickBall();
-      px.push(await openAndMeasure());
+      const n = await openAndMeasure();
+      px.push(n);
+      if (n <= 5_000)
+        notPainted.push({
+          第幾次: i + 1,
+          狀態: phase(),
+          顯示: pw().isVisible(),
+          最上層: pw().isAlwaysOnTop(),
+          不透明度: pw().getOpacity(),
+          位置: pw().getBounds(),
+          焦點視窗: BrowserWindow.getFocusedWindow()?.getTitle() ?? '（不是這個 App 的視窗）',
+        });
       hid = (await closeIt()) && hid;
     }
     check('6b-1. 小面板開關 5 次：每次展開都真的畫在螢幕上，收起後視窗藏起來', px.every((n) => n > 5_000) && hid, {
       洋紅像素: px,
       收起: hid,
+      ...(notPainted.length ? { 沒畫出來時: notPainted } : {}),
     });
 
     // 6b-2. 小面板的頁面重新載入中點球（#1）：載入好才送展開，回報了才算開著，畫在螢幕上
@@ -2136,7 +2150,9 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     const closed3 = await closeIt();
     check('6b-3. 球的頁面重新載入後點：小面板展開、畫在螢幕上', px3 > 5_000 && closed3, { 洋紅像素: px3 });
 
-    // 6b-4. 小面板開著時拖球（#4）：先收起再拖；放開後球停在原位（游標沒動）
+    // 6b-4. 小面板開著時拖球（#4）：先收起再拖；放開後球停著（放開那一刻的位置＝0.5 秒後的位置）。
+    // 拖動中球跟著電腦真正的游標走：測試時有人動滑鼠，球會被拖到別的地方、記成新位置（正確行為），
+    // 所以不跟拖之前的原位比（2026-12-03：使用者同時在用電腦，三次失敗都是這樣）
     const home = ctx.ball.state().home;
     await clickBall();
     await until(() => phase() === 'open');
@@ -2144,12 +2160,13 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     const phase4 = phase();
     await wait(200);
     await ballJs(`${API}.ball.dragEnd().then(() => ${API}.ball.press(false))`);
+    const released = ctx.ball.state().at;
     await wait(500);
     const st4 = ctx.ball.state();
     check(
       '6b-4. 小面板開著時拖球：先收起小面板；放開後球停著，沒有被偷看或滑動搶著搬',
-      phase4 === 'closed' && !pw().isVisible() && Math.hypot(st4.at.x - home.x, st4.at.y - home.y) < 2,
-      { 拖的時候: phase4, 原位: home, 放開後: st4.at },
+      phase4 === 'closed' && !pw().isVisible() && Math.hypot(st4.at.x - released.x, st4.at.y - released.y) < 2,
+      { 拖的時候: phase4, 原位: home, 放開時: released, 放開後: st4.at },
     );
 
     // 6b-5. 主視窗開著時（偷看中）按住球沒移動就放開：不算拖動（畫面要移動超過 4px 才開始拖），球留在偷看的位置；主視窗關掉後回原位

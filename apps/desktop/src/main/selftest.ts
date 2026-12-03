@@ -348,9 +348,14 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   );
   const chatReq = llm.requests.filter((r) => r.body.stream).at(-1);
   const sys = JSON.stringify(((chatReq?.body.messages ?? []) as { role: string }[]).filter((m) => m.role === 'system'));
+  // 現在時間不在最前面的指示裡，在這次提問前面另一則（伺服器的前綴快取，spikes/23）
+  const ctxMsg = JSON.stringify(((chatReq?.body.messages ?? []) as { role: string }[]).at(-2));
   check(
-    '2a. Main 附上 Key、現在時間、稱呼給 LLM',
-    chatReq?.auth === `Bearer ${KEY}` && sys.includes('現在時間') && sys.includes('小明'),
+    '2a. Main 附上 Key、稱呼給 LLM；現在時間在提問前面（不在最前面的指示裡）',
+    chatReq?.auth === `Bearer ${KEY}` &&
+      !sys.includes('現在時間') &&
+      ctxMsg.includes('現在時間') &&
+      sys.includes('小明'),
   );
 
   // 2a-8. 助理的名字（10 §4.7）：設了就在指示裡說一句；稱呼寫清楚是使用者的（2026-12-02 gemma 拿使用者的稱呼叫自己）。

@@ -106,8 +106,10 @@ describe('MastraService（假 LLM 伺服器）', () => {
     const req = llm.requests.filter((x) => x.body.stream).at(-1)!;
     expect(req.auth).toBe(`Bearer ${KEY}`);
     const sys = JSON.stringify((req.body.messages as { role: string }[]).filter((m) => m.role === 'system'));
-    expect(sys).toContain('現在時間');
     expect(sys).toContain('小明');
+    // 現在時間：這次的提問前面另一則（不在最前面的指示裡，spikes/23）
+    const users = (req.body.messages as { role: string }[]).filter((m) => m.role === 'user');
+    expect(JSON.stringify(users.at(-2))).toContain('現在時間');
   });
 
   it('同一個對話接著問：LLM 看得到前面的內容', async () => {
@@ -365,10 +367,10 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
   const lastUser = () =>
     JSON.stringify((lastBody().messages as { role: string }[]).filter((m) => m.role === 'user').at(-1));
 
-  it('指示只有角色、時間、稱呼，加上看圖片設定一句；不放授權資料夾、使用規則', async () => {
+  it('指示只有角色、稱呼，加上看圖片設定一句；不放授權資料夾、使用規則；時間不在指示裡（spikes/23）', async () => {
     const { send } = makeQueue();
     await send('你能看圖片嗎？', { llm: cfg({ vision: false }), folders: ['C:/Docs'] });
-    expect(system()).toContain('現在時間');
+    expect(system()).not.toContain('現在時間');
     expect(system()).toContain('小明');
     for (const x of ['授權', 'C:/Docs', '規則']) expect(system()).not.toContain(x);
     // 看圖片：開或關都只有一句，在最上面的指示裡；使用者的訊息不加東西
@@ -379,6 +381,29 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     expect(system()).not.toContain('不能看圖片');
     const tools = (lastBody().tools as { function: { name: string } }[]).map((t) => t.function.name);
     expect(tools).toContain('getAuthorizedFolders');
+  });
+
+  it('現在時間放在舊對話後面、這次的提問前面（user 角色，不存進紀錄）；同一個對話接著問，前面的指示一模一樣（伺服器的前綴快取用得到，spikes/23）', async () => {
+    const { send } = makeQueue();
+    const a = await send('第一句');
+    const sys1 = system();
+    await send('第二句', { threadId: a.threadId });
+    const msgs = (lastBody().messages as { role: string; content: unknown }[]).map((m) => [
+      m.role,
+      JSON.stringify(m.content),
+    ]);
+    // 最前面的指示沒變
+    expect(system()).toBe(sys1);
+    // 順序：指示 → 第一句 → 回答 → 這次附上的資訊（現在時間）→ 第二句
+    const at = (s: string) => msgs.findIndex(([, c]) => c!.includes(s));
+    expect(at('第一句')).toBeLessThan(at('現在時間'));
+    expect(at('現在時間')).toBe(msgs.length - 2);
+    expect(msgs[msgs.length - 2]![0]).toBe('user');
+    expect(msgs[msgs.length - 1]![1]).toContain('第二句');
+    // 上一次附上的時間不會留在對話紀錄裡（只有這一次的一則）
+    expect(msgs.filter(([, c]) => c!.includes('現在時間'))).toHaveLength(1);
+    const saved = await svc.getThread(a.threadId, 'me');
+    expect(JSON.stringify(saved)).not.toContain('現在時間');
   });
 
   it('助理的名字：有取才說一句；稱呼寫清楚是使用者的（gemma 會拿使用者的稱呼叫自己，2026-12-02）', async () => {
@@ -652,6 +677,8 @@ describe('Skill（第二版，09 §17）', () => {
   const lastReq = () => llm.requests.filter((x) => x.body.stream).at(-1)!.body;
   const sys = () => JSON.stringify((lastReq().messages as { role: string }[]).filter((m) => m.role === 'system'));
   const toolNames = () => ((lastReq().tools ?? []) as { function: { name: string } }[]).map((t) => t.function.name);
+  /** 這次附上的資訊（提問前面那一則 user，spikes/23） */
+  const ctx = () => JSON.stringify((lastReq().messages as { role: string }[]).filter((m) => m.role === 'user').at(-2));
 
   it('啟用的 Skill：原生的清單附在指示裡、有 skill 工具；沒啟用就沒有', async () => {
     const { send } = makeQueue();
@@ -662,16 +689,17 @@ describe('Skill（第二版，09 §17）', () => {
     expect(toolNames()).not.toContain('skill');
   });
 
-  it('打 / 指定：這次的指示多一句請它啟用（決定 ① A）；沒指定時沒有這句', async () => {
+  it('打 / 指定：這次附上的資訊多一句請它啟用（決定 ① A；不在最前面的指示裡，spikes/23）；沒指定時沒有這句', async () => {
     const { send } = makeQueue();
     const d = skillDir();
     await send('這週做了報價系統', {
       skills: [d],
       skill: { id: 'skill-7f3a', name: '整理週報' },
     } as Partial<AgentChatSendArgs>);
-    expect(sys()).toContain('使用者這次指定了 Skill「整理週報」（skill-7f3a）：請先用 skill 工具啟用它');
-    await send('你好', { skills: [d] } as Partial<AgentChatSendArgs>);
+    expect(ctx()).toContain('使用者這次指定了 Skill「整理週報」（skill-7f3a）：請先用 skill 工具啟用它');
     expect(sys()).not.toContain('使用者這次指定了 Skill');
+    await send('你好', { skills: [d] } as Partial<AgentChatSendArgs>);
+    expect(ctx()).not.toContain('使用者這次指定了 Skill');
   });
 
   it('模型啟用 Skill：拿到做法（Mastra 的 skill 工具）', async () => {
@@ -683,18 +711,22 @@ describe('Skill（第二版，09 §17）', () => {
     expect(JSON.stringify(res)).toContain('照三段整理');
   });
 
-  it('任務卡（09 §19 決定 ⑤）：指令只在這次的指示多一句（不在提問裡）；回答記著任務卡，開啟對話讀得回來', async () => {
+  it('任務卡（09 §19 決定 ⑤）：指令只在這次附上的資訊多一句（不在提問裡、不存進紀錄）；回答記著任務卡，開啟對話讀得回來', async () => {
     const { send } = makeQueue();
     const taskCard = { id: 'task-card1', name: '整理下載', prompt: '把下載資料夾依類型分類' };
     const r = await send('只要這個月的', { resourceId: 'tc', taskCard } as Partial<AgentChatSendArgs>);
-    // sys() 是 JSON 字串：換行是「\n」兩個字元
-    expect(sys()).toContain('使用者這次執行任務「整理下載」，照這段指令做：\\n把下載資料夾依類型分類');
-    const msgs = (lastReq().messages as { role: string; content: unknown }[]).filter((m) => m.role === 'user');
-    expect(JSON.stringify(msgs)).not.toContain('把下載資料夾依類型分類');
+    // ctx() 是 JSON 字串：換行是「\n」兩個字元
+    expect(ctx()).toContain('使用者這次執行任務「整理下載」，照這段指令做：\\n把下載資料夾依類型分類');
+    const question = (lastReq().messages as { role: string; content: unknown }[])
+      .filter((m) => m.role === 'user')
+      .at(-1);
+    expect(JSON.stringify(question)).not.toContain('把下載資料夾依類型分類');
     const thread = await svc.getThread(r.threadId, 'tc');
     expect(thread.find((m) => m.role === 'assistant')?.taskCard).toEqual(taskCard);
+    // 對話紀錄的文字裡沒有（任務卡本身記在回答上，開啟對話讀得回來）
+    expect(thread.map((m) => m.text).join()).not.toContain('把下載資料夾依類型分類');
     await send('你好', { threadId: r.threadId, resourceId: 'tc' } as Partial<AgentChatSendArgs>);
-    expect(sys()).not.toContain('使用者這次執行任務');
+    expect(ctx()).not.toContain('使用者這次執行任務');
   });
 
   it('任務執行的對話（09 §19）：先建好，固定標題不被蓋掉，清單帶著任務', async () => {

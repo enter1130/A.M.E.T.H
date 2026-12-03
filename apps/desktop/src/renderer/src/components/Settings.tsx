@@ -1,10 +1,17 @@
-// 設定頁（10 §4、§4.2）：個人檔案、模型、授權資料夾、MCP、長期記憶、任務、LLM 提供者、一般；解開造型後多一頁懸浮球造型（09 §22）
-import { useState } from 'react';
-import { isCustomKind, OLLAMA_DEFAULT_URL, type CatalogProvider, type ProviderInfo } from '@projecta/shared';
+// 設定頁（10 §4、§4.2）：個人檔案、助理設定（模型、角色；解開造型後角色多懸浮球造型，09 §22）、授權資料夾、MCP、長期記憶、任務、LLM 提供者、一般
+import { useEffect, useState } from 'react';
+import {
+  DEFAULT_PERSONA,
+  isCustomKind,
+  OLLAMA_DEFAULT_URL,
+  PERSONA_MAX,
+  PROFILE_NAME_MAX,
+  type CatalogProvider,
+  type ProviderInfo,
+} from '@projecta/shared';
 import { api, type AppState } from '../state';
 import {
   IcBack,
-  IcBall,
   IcBulb,
   IcChev,
   IcFolder,
@@ -22,7 +29,7 @@ import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
 import { SkillsPage } from './Skills';
 import { ActivityPage } from './Activity';
-import { BallSkinsPage, useHasBallSkins } from './BallSkins';
+import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
 import { modelsFor } from './Onboarding';
 import { colorOf, GeneralPage, ProfilePage } from './Profiles';
@@ -30,24 +37,21 @@ import { TasksPage } from './Tasks';
 
 const DESC = {
   profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
-  model: '這個個人檔案對話時用的模型。',
+  model: '這個個人檔案的助理：用哪個模型、叫什麼、怎麼說話',
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
   tasks: '時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。',
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
-  skins: '你解開的造型，點一下就換。所有個人檔案共用。',
 };
-type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general' | 'skins';
+type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
 const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const hasSkins = useHasBallSkins();
-  const v0 = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  // 造型區只在解開後才有：沒有的時候（例如重新載入後包不見了）回到一般
-  const v = v0.cat === 'skins' && !hasSkins ? { ...v0, cat: 'general' as const } : v0;
+  const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
   const go = (cat: Cat, edit?: string | 'new') => s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
@@ -70,7 +74,7 @@ export function Settings({ s }: { s: AppState }) {
         </button>
         <button className={'item' + (v.cat === 'model' ? ' on' : '')} onClick={() => go('model')}>
           <IcModel />
-          模型
+          助理設定
         </button>
         <button className={'item' + (v.cat === 'folders' ? ' on' : '')} onClick={() => go('folders')}>
           <IcFolder />
@@ -97,13 +101,6 @@ export function Settings({ s }: { s: AppState }) {
           <IcProviders />
           LLM 提供者
         </button>
-        {/* 懸浮球造型：解開後才有，放在「一般」上面（2026-12-03 使用者決定） */}
-        {hasSkins && (
-          <button className={'item' + (v.cat === 'skins' ? ' on' : '')} onClick={() => go('skins')}>
-            <IcBall />
-            懸浮球造型
-          </button>
-        )}
         <button className={'item' + (v.cat === 'general' ? ' on' : '')} onClick={() => go('general')}>
           <IcGeneral />
           一般
@@ -123,14 +120,6 @@ export function Settings({ s }: { s: AppState }) {
           </>
         )}
         {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} back={back} />}
-        {v.cat === 'skins' && (
-          <>
-            {back}
-            <h3>懸浮球造型</h3>
-            <p className="hint">{DESC.skins}</p>
-            <BallSkinsPage />
-          </>
-        )}
         {v.cat === 'general' && (
           <>
             {back}
@@ -142,9 +131,14 @@ export function Settings({ s }: { s: AppState }) {
         {v.cat === 'model' && (
           <>
             {back}
-            <h3>模型</h3>
-            <p className="hint">{DESC.model}</p>
+            <h3>助理設定</h3>
+            {/* 解開過造型才提「長什麼樣子」：沒解開的看不出有這個功能（09 §22） */}
+            <p className="hint">{DESC.model + (hasSkins ? '、長什麼樣子。' : '。')}</p>
+            <div className="ghd">模型</div>
             <ModelPage s={s} catalog={catalog} onAdd={() => go('providers', 'new')} />
+            <div className="ghd">角色</div>
+            <RoleGroup s={s} />
+            <SkinPacks />
           </>
         )}
         {v.cat === 'folders' && (
@@ -214,7 +208,7 @@ export function Settings({ s }: { s: AppState }) {
   );
 }
 
-/** 模型頁：下拉選單依提供者分組；看圖片、深度思考開關；發布日期 */
+/** 助理設定頁的「模型」：下拉選單依提供者分組；看圖片、深度思考開關；發布日期 */
 function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvider[]; onAdd: () => void }) {
   const cur = s.profile?.model ?? null;
   if (!s.providers.length)
@@ -320,6 +314,94 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * 助理設定頁的「角色」（UI-10）：助理的名字（每個個人檔案一個，2026-12-03 從一般設定搬過來）、角色設定（App 原本寫死的那句指示，
+ * 每個個人檔案可以改；一開始就是預設那句，清空＝預設；改過才在文字區左下角出現紅字的「還原預設」）。最上面是懸浮球造型（解開過才有，SkinPicker），
+ * 順序是選造型 → 名字 → 角色設定（2026-12-03 使用者決定）。
+ * 離開輸入框就存；字數在文字區右下，存好時旁邊顯示「已儲存」（跟長期記憶頁一樣）
+ */
+function RoleGroup({ s }: { s: AppState }) {
+  const p = s.profile;
+  const savedPersona = p?.persona ?? DEFAULT_PERSONA;
+  const savedName = p?.assistantName ?? '';
+  const [text, setText] = useState(savedPersona);
+  const [name, setName] = useState(savedName);
+  const [ok, setOk] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    setText(savedPersona);
+    setName(savedName);
+    setErr('');
+  }, [p?.id, savedPersona, savedName]);
+  useEffect(() => {
+    if (!ok) return;
+    const t = setTimeout(() => setOk(false), 1600);
+    return () => clearTimeout(t);
+  }, [ok]);
+  if (!p) return null;
+  const update = (u: { persona?: string; assistantName?: string }) => {
+    setErr('');
+    api.profiles
+      .update({ id: p.id, ...u })
+      .then(s.refreshConfig)
+      .then(() => setOk(true))
+      .catch((e: unknown) => setErr(String((e as Error)?.message ?? e)));
+  };
+  const savePersona = (v: string) => {
+    const t = v.trim() || DEFAULT_PERSONA;
+    if (t === savedPersona) setText(savedPersona);
+    else update({ persona: t });
+  };
+  const n = text.length;
+  return (
+    <>
+      <div className="group role">
+        <SkinPicker />
+        <div className="gr">
+          <span className="lbl">
+            助理的名字<small>助理介紹自己時用，可以不填</small>
+          </span>
+          <input
+            type="text"
+            aria-label="助理的名字"
+            maxLength={PROFILE_NAME_MAX}
+            placeholder="可以不填"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() !== savedName && update({ assistantName: name.trim() })}
+          />
+        </div>
+        <div className="gr">
+          <span className="lbl">
+            角色設定<small>助理的角色和回答方式，下一則訊息生效</small>
+          </span>
+        </div>
+        <div className="pbox">
+          <textarea
+            value={text}
+            maxLength={PERSONA_MAX}
+            aria-label="角色設定"
+            onChange={(e) => setText(e.target.value)}
+            onBlur={() => savePersona(text)}
+          />
+          <div className={'cnt' + (PERSONA_MAX - n <= 200 ? ' near' : '')}>
+            {/* 還原預設：文字區左下角的紅字（沒有框），改過才出現（2026-12-03 使用者決定） */}
+            {savedPersona !== DEFAULT_PERSONA && (
+              <button className="reset" onClick={() => savePersona(DEFAULT_PERSONA)}>
+                還原預設
+              </button>
+            )}
+            {err ? <span className="err">{err}</span> : ok ? <span className="okt">已儲存</span> : null}
+            <span>
+              {n.toLocaleString()} / {PERSONA_MAX.toLocaleString()}
+            </span>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

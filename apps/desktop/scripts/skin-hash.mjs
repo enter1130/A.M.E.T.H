@@ -9,4 +9,10 @@ if (!phrase || phrase.length > 24) {
   process.stderr.write('用法：npm run skin:hash -- "暗號"（1～24 個字）\n');
   process.exit(1);
 }
-process.stdout.write(createHash('sha256').update('ameth-ball:' + phrase).digest('hex') + '\n');
+// 不分大小寫、全形半形：跟 ballPhraseHash 一樣先 NFKC＋小寫
+const norm = phrase.normalize('NFKC').toLowerCase();
+process.stdout.write(
+  createHash('sha256')
+    .update('ameth-ball:' + norm)
+    .digest('hex') + '\n',
+);

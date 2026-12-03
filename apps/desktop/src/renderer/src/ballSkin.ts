@@ -1,4 +1,4 @@
-// 懸浮球的角色（09 §22）：白球是預設，其他是造型包裡的造型（輸入框打暗號切換，設定存在 Main）
+// 懸浮球的角色（09 §22）：白球是預設，其他是造型包裡的造型（Main 決定目前用哪個、通知所有視窗；設定存在 Main）
 // 造型包由 Main 讀（src/main/skins.ts），這裡只拿得到解開的；每個包的 CSS 用瀏覽器解析，檢查過每條規則都在包自己的 class 底下才套用
 import { useSyncExternalStore } from 'react';
 import { getApi, type BallSkin, type BallSkinDef, type BallSkinsView } from '@projecta/shared';
@@ -181,8 +181,8 @@ const subscribe = (f: () => void) => {
 const snapshot = () => (current === null ? null : skinModule(current) ? current : 'ball');
 
 /**
- * 目前的角色：一開始問 Main（造型和 CSS 一起拿），之後跟著暗號切換（所有視窗一起換）。
- * 還沒拿到是 null——懸浮球靠這個分辨「剛打開 App」（直接顯示）和「打了暗號」（播切換動畫）。
+ * 目前的角色：一開始問 Main（造型和 CSS 一起拿），之後跟著 Main 的通知切換（出現條件、設定頁、重新載入；所有視窗一起換）。
+ * 還沒拿到是 null——懸浮球靠這個分辨「剛打開 App」（直接顯示）和「換了造型」（播切換動畫）。
  * 拿不到的造型當成白球
  */
 export function useBallSkin(): BallSkin | null {

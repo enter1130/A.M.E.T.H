@@ -51,7 +51,7 @@ export function prepareAttachments(
         `「${name}」太大（${MB(st.size)}），${kind === 'image' ? '圖片' : '這種檔案'}最多 ${MB(max)}`,
       );
     if (kind === 'image' && !vision)
-      throw new AttachmentError('目前的模型設定不看圖片：可以到設定頁「模型」打開「看圖片」，或換一個能看圖的模型');
+      throw new AttachmentError('目前的模型設定不看圖片：可以到設定頁「助理設定」打開「看圖片」，或換一個能看圖的模型');
     return { src: p, name, kind };
   });
   if (!checked.length) return [];

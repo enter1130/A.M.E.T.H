@@ -77,7 +77,6 @@ export interface LiveRun {
   lastSeq?: number;
 }
 
-/** 回答結束後記下的提示（步數上限、思考幾秒、錯誤詳細資訊），重新讀紀錄後接在那則回答下面 */
 /** 回答出錯時，這個 App 開著時才有的細節（提供者、模型）。思考秒數、步驟秒數、步數上限記在紀錄裡（ThreadMessage.timing，2026-12-02） */
 export interface AnswerNote {
   error?: LiveRun['error'] & { provider: string; model: string };

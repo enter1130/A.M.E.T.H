@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：個人檔案的角色設定</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+.opts{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.opts .lab{font-size:12px;color:var(--ink-3);margin-right:6px}
+.ghd{font-size:13px;font-weight:600;color:var(--ink);margin:20px 2px 8px}
+.gr.ic{gap:10px}
+.gr.ic > svg{width:16px;height:16px;color:var(--ink-2);flex:none}
+/* 角色設定（系統設定的寫法）：同一個群組，第一列是標題＋還原預設，下面是文字區（跟其他輸入框一樣的填色、圓角，聚焦時光環）；字數在群組外面右下 */
+.persona .pbox{padding:0 14px 12px}
+.persona .gr .btn{height:28px;font-size:12.5px;padding:0 11px}
+/* 停用：沒改過的時候（跟 App 的 apple.css 一樣） */
+.persona .gr .btn:disabled{color:var(--ink-3);cursor:default;transform:none;opacity:.6}
+.persona .gr .btn:disabled:hover{background:var(--fill)}
+/* 跟其他輸入框一樣：填色（--fill）、圓角 8px、聚焦時光環 */
+.persona textarea{display:block;width:100%;box-sizing:border-box;min-height:118px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:13px/1.7 var(--sans);padding:8px 10px;outline:0;resize:vertical;transition:box-shadow .15s cubic-bezier(.16,1,.3,1)}
+.persona textarea:focus{box-shadow:0 0 0 3px var(--focus)}
+@media (prefers-reduced-motion:reduce){.persona textarea{transition:none}}
+.gfoot{display:flex;justify-content:flex-end;gap:10px;margin:6px 4px 0;font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.gfoot .okt{font-size:11.5px}
+.gfoot .reset{margin-right:auto;border:0;background:none;padding:0;font:500 12px var(--sans);color:var(--danger,#d70015);cursor:pointer}.gfoot .reset:hover{text-decoration:underline}
+.gfoot.near{color:#b25000}
+[data-theme="dark"] .gfoot.near{color:#ffb340}
+.toast{position:absolute;left:50%;bottom:18px;transform:translate(-50%,6px);background:rgba(29,29,31,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:#fff;font-size:12.5px;font-weight:500;padding:8px 14px;border-radius:12px;opacity:0;transition:opacity .2s cubic-bezier(.16,1,.3,1),transform .2s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.notes{margin-top:16px;background:var(--surface);border-radius:12px;padding:12px 18px;font-size:13px}
+.notes li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Mockup：個人檔案的角色設定</h1>
+  <p class="sub">（2026-12-03 起「模型」頁改名「助理設定」，分「模型」「角色」兩組。）設定 →「模型」頁多一組：<b>助理的名字</b>（從「一般」搬過來，改成每個個人檔案各一個）和<b>角色設定</b>（原本寫死在 App 裡的那句指示「你是使用者的個人助理…」，每個個人檔案可以自己改；一開始就是那句，「還原預設」換回原本那句）。離開輸入框就儲存，下一則訊息生效。用上面的按鈕切個人檔案：「工作」是預設、「私人」改過。</p>
+  <div class="opts">
+    <span><span class="lab">個人檔案</span><span class="seg" id="optProf"><button data-v="work" class="on">工作</button><button data-v="home">私人</button></span></span>
+    <span><span class="lab">模式</span><span class="seg" id="optTheme"><button data-v="light">淺色</button><button data-v="dark" class="on">深色</button></span></span>
+  </div>
+  <div class="desk">
+    <div class="win set" id="win">
+      <div class="top"><span class="ttl">Ameth</span><span class="sp"></span></div>
+      <div class="settings">
+        <nav class="scat" id="scat"></nav>
+        <div class="scon" id="scon"></div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <div class="notes">
+    <b>說明</b>
+    <ul>
+      <li><b>位置</b>：「模型」頁最下面一組，每個個人檔案各一份（切「工作」「私人」看看）。照系統設定的寫法：第一列「助理的名字」（單行輸入），第二列「角色設定」和「還原預設」，下面是文字區，跟其他輸入框（例如模型的下拉選單）一樣的填色和圓角，聚焦時光環；字數在群組外面右下。</li>
+      <li><b>助理的名字</b>：從「一般」頁搬過來（那一欄拿掉），改成每個個人檔案各一個，最多 20 字、可以不填。原本在「一般」設的名字，每個個人檔案都先帶入同一個，之後各自改。單獨一欄、不混進角色設定的文字：App 固定在指示裡寫「你的名字是…」「稱呼是使用者的，不是你」（gemma 會拿使用者的稱呼叫自己，2026-12-02）。</li>
+      <li><b>內容</b>：一開始就是 App 原本的那句（「你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。」），直接改。多行文字框，最多 2,000 字；右下角是字數，剩 200 字以內變橘色。</li>
+      <li><b>還原預設</b>：文字區左下角的紅字（沒有框），改過才出現，換回原本那句（2026-12-03 使用者決定）。整個清空也一樣當作預設（不會變成沒有指示）。</li>
+      <li><b>App 另外加的</b>：稱呼（「個人檔案」頁）、看圖片的設定還是 App 自己加在後面。</li>
+      <li><b>儲存</b>：離開輸入框就存（跟「稱呼」一樣），字數旁邊顯示「已儲存」（跟長期記憶頁一樣）；下一則訊息生效，正在回答的不受影響。</li>
+      <li><b>送給模型</b>：用 Mastra 原生的 <code>instructions</code>：角色設定在最前面，接著名字、稱呼、看圖片，合成同一則 system 訊息（gemma 的樣板只把第一則 system 放進系統區）；只有改的時候才會變，伺服器的快取照樣用得到。</li>
+    </ul>
+  </div>
+</div>
+<script>
+const MAX = 2000;
+const DEFAULT = '你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。';
+const P = {
+  work: { name: '工作', color: '#0A84FF', aname: '', persona: DEFAULT },
+  home: { name: '私人', color: '#FF9F0A', aname: '小筆', persona: '你是我的寫作教練。回答時先給結論，再用一兩句說明理由；需要的話給一個改寫的例子。語氣輕鬆，不用敬語。' },
+};
+let cur = 'work';
+const ic = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I = {
+  model: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  mcp: '<path d="M8 3v5M16 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3"/>', skill: '<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>',
+  memory: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 0V7a3 3 0 0 0-3-3zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 0"/>',
+  tasks: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>', prov: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  general: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  img: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-8 8"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+};
+function nav() {
+  const it = (k, icon, t) => `<button class="item${k === 'model' ? ' on' : ''}">${ic(icon)}${t}</button>`;
+  const p = P[cur];
+  return `<button class="item acct"><span class="av" style="background:${p.color}">${p.name[0]}</span><span class="who"><b>${p.name}</b><small>個人檔案</small></span></button>` +
+    it('model', I.model, '助理設定') + it('folders', I.folder, '授權資料夾') + it('mcp', I.mcp, 'MCP 伺服器') + it('skill', I.skill, 'Skill') + it('memory', I.memory, '長期記憶') + it('tasks', I.tasks, '任務') +
+    '<div class="sep"></div>' + it('prov', I.prov, 'LLM 提供者') + it('general', I.general, '一般');
+}
+function body() {
+  const p = P[cur];
+  const n = p.persona.length;
+  return `<h3>助理設定</h3><p class="hint">這個個人檔案的助理：用哪個模型、叫什麼、怎麼說話。</p>
+  <div class="ghd">模型</div>
+  <div class="group"><div class="gr"><span class="lbl">模型<small>OpenAI 相容（自訂網址）</small></span><select><option>gemma4-26b</option></select></div></div>
+  <div class="group" style="margin-top:12px">
+    <div class="gr ic">${ic(I.img)}<span class="lbl">看圖片<small>判斷不出來，確定支援再打開</small></span><button class="switch on"></button></div>
+    <div class="gr ic">${ic(I.bulb)}<span class="lbl">深度思考<small>判斷不出來，確定支援再打開</small></span><button class="switch on"></button></div>
+  </div>
+  <div class="ghd">角色</div>
+  <div class="group persona">
+    <div class="gr"><span class="lbl">助理的名字<small>助理介紹自己時用，可以不填</small></span><input type="text" id="an" maxlength="20" placeholder="可以不填" aria-label="助理的名字" value="${p.aname}"></div>
+    <div class="gr"><span class="lbl">角色設定<small>助理的角色和回答方式，下一則訊息生效</small></span></div>
+    <div class="pbox"><textarea id="ta" maxlength="${MAX}" aria-label="角色設定">${p.persona}</textarea></div>
+  </div>
+  <div class="gfoot${MAX - n <= 200 ? ' near' : ''}">${p.persona === DEFAULT ? '' : '<button class="reset" id="reset">還原預設</button>'}<span class="okt" id="ok"></span><span id="cnt">${n.toLocaleString()} / ${MAX.toLocaleString()}</span></div>`;
+}
+function render() {
+  document.getElementById('scat').innerHTML = nav();
+  document.getElementById('scon').innerHTML = body();
+  const ta = document.getElementById('ta');
+  const saved = P[cur].persona;
+  ta.addEventListener('input', () => {
+    const n = ta.value.length;
+    document.getElementById('cnt').textContent = `${n.toLocaleString()} / ${MAX.toLocaleString()}`;
+    document.querySelector('.gfoot').classList.toggle('near', MAX - n <= 200);
+  });
+  ta.addEventListener('blur', () => {
+    // 清空＝預設
+    const v = ta.value.trim() || DEFAULT;
+    if (v === saved.trim()) { ta.value = saved; return; }
+    P[cur].persona = v;
+    render();
+    savedNote();
+  });
+  const an = document.getElementById('an');
+  an.addEventListener('blur', () => {
+    const v = an.value.trim();
+    if (v === P[cur].aname) return;
+    P[cur].aname = v;
+    savedNote();
+  });
+  document.getElementById('reset')?.addEventListener('click', () => {
+    P[cur].persona = DEFAULT;
+    render();
+    savedNote();
+  });
+}
+// 存好：字數旁邊顯示「已儲存」一下（跟長期記憶頁一樣，App 沒有另外的提示訊息）
+let tt;
+function savedNote() {
+  const el = document.getElementById('ok');
+  el.textContent = '已儲存'; clearTimeout(tt); tt = setTimeout(() => { el.textContent = ''; }, 1600);
+}
+const seg = (id, f) => document.getElementById(id).addEventListener('click', (e) => {
+  const v = e.target.dataset.v; if (!v) return;
+  for (const x of e.currentTarget.children) x.classList.toggle('on', x === e.target);
+  f(v);
+});
+seg('optProf', (v) => { cur = v; render(); });
+seg('optTheme', (v) => { document.documentElement.dataset.theme = v; });
+render();
+</script>
+</body>
+</html>

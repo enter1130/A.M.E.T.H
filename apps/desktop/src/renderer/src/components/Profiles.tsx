@@ -262,30 +262,6 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
 }
 
 /** 設定頁「一般」（10 §4.7、UI-03） */
-/** 助理的名字（10 §4.7）：跟「怎麼稱呼你」一樣，離開輸入框就存；下一則訊息生效 */
-function AssistantName({ s }: { s: AppState }) {
-  const saved = s.settings?.assistantName ?? '';
-  const [name, setName] = useState(saved);
-  useEffect(() => setName(saved), [saved]);
-  return (
-    <input
-      type="text"
-      aria-label="助理的名字"
-      maxLength={PROFILE_NAME_MAX}
-      placeholder="例如：小球"
-      value={name}
-      onChange={(e) => setName(e.target.value)}
-      onBlur={() =>
-        name.trim() !== saved &&
-        void api.app
-          .setAssistantName(name.trim())
-          .then(s.refreshConfig)
-          .catch(() => {})
-      }
-    />
-  );
-}
-
 export function GeneralPage({ s }: { s: AppState }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => {
@@ -330,12 +306,6 @@ export function GeneralPage({ s }: { s: AppState }) {
         </div>
       </div>
       <div className="group">
-        <div className="gr">
-          <span className="lbl">
-            助理的名字<small>助理介紹自己時用；所有個人檔案共用，可以不填</small>
-          </span>
-          <AssistantName s={s} />
-        </div>
         <div className="gr">
           <span className="lbl">
             步數上限<small>每次回答最多呼叫幾次 LLM，5～50，預設 20；下一則訊息生效</small>

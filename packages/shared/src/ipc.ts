@@ -54,7 +54,7 @@ export const HEARTBEAT_MAX_MISSES = 3;
 export const CRASH_WINDOW_MS = 60_000;
 export const CRASH_MAX_IN_WINDOW = 3;
 
-/** Agent 可以向 Main 發的請求（03 §3.7 白名單）；第 1 階段還沒有，一律拒絕 */
+/** Agent 可以向 Main 發的請求（03 §3.7 白名單）；不在這裡的一律拒絕 */
 export const AGENT_TO_MAIN_ALLOWED: readonly string[] = [
   'files.trash',
   'tasks.create',

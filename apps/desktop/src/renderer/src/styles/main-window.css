@@ -1688,7 +1688,7 @@ img.thumb {
   min-height: 60px;
 }
 
-/* ---------- 設定頁的懸浮球造型（09 §22，mockup docs/private/設定-懸浮球造型.html）：系統設定「外觀」那種縮圖 ---------- */
+/* ---------- 設定頁的分組標題；助理設定頁「角色」裡的懸浮球造型（09 §22，mockup docs/private/設定-助理設定.html）：系統設定「外觀」那種縮圖 ---------- */
 .ghd {
   font-size: 13px;
   font-weight: 600;
@@ -1702,7 +1702,11 @@ img.thumb {
   display: flex;
   flex-wrap: wrap;
   gap: 18px 22px;
-  padding: 16px 16px 14px;
+  padding: 2px 16px 16px;
+}
+/* 縮圖下面接著別的列（助理的名字）：跟列和列之間一樣的分隔線 */
+.skins + .gr {
+  border-top: 0.5px solid var(--line-soft);
 }
 .skins .sk {
   border: 0;
@@ -1817,6 +1821,70 @@ img.thumb {
 }
 @media (prefers-reduced-motion: reduce) {
   .skins .pic {
+    transition: none;
+  }
+}
+
+/* ---------- 助理設定頁的「角色」（UI-10）：名字、角色設定（標題＋還原預設，下面是文字區：跟其他輸入框一樣的填色、圓角，聚焦時光環；字數在文字區右下）、懸浮球造型 ---------- */
+.role .pbox {
+  padding: 0 14px 12px;
+}
+.role textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 118px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--ink);
+  font: 13px/1.7 var(--sans);
+  padding: 8px 10px;
+  outline: 0;
+  resize: vertical;
+  transition: box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.role textarea:focus {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.role .cnt {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.role .cnt.near {
+  color: #b25000;
+}
+[data-theme='dark'] .role .cnt.near {
+  color: #ffb340;
+}
+/* 還原預設：左下角的紅字，沒有框（系統設定裡「還原」這類動作的寫法） */
+.role .cnt .reset {
+  margin-right: auto;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: 500 12px var(--sans);
+  color: var(--danger);
+  cursor: pointer;
+}
+.role .cnt .reset:hover {
+  text-decoration: underline;
+}
+.role .cnt .reset:focus-visible {
+  outline: 0;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.role .cnt .err {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .role textarea {
     transition: none;
   }
 }

@@ -1,5 +1,4 @@
-// 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步）→ 選模型 → 設定完成
-// 「授權資料夾」那一步在第 3 階段跟白名單一起做（09 §6）
+// 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
 import { useState } from 'react';
 import { isCustomKind, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
 import { api, type AppState } from '../state';

@@ -70,7 +70,6 @@ function Think({ text, live, sec }: { text: string; live: boolean; sec?: number 
   );
 }
 
-/** 錯誤：一行小字，只有圖示是紅色；可以重試的是「重試」，不能的是「前往設定」；「詳細資訊」展開 */
 /** 回答完成的時間（UI-04，2026-12-02）：今天只寫時間，其他天加日期，例如 12/1（一）09:15 */
 function answerTime(at: string | number): string {
   const d = new Date(at);
@@ -78,6 +77,7 @@ function answerTime(at: string | number): string {
   return d.toDateString() === new Date().toDateString() ? full.slice(-5) : full;
 }
 
+/** 錯誤：一行小字，只有圖示是紅色；可以重試的是「重試」，不能的是「前往設定」；「詳細資訊」展開 */
 function ErrorLine({
   e,
   onRetry,

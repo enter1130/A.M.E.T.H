@@ -929,7 +929,7 @@
 .xiaoai.putdown .bot .shadow {
   animation: dropS 0.83s;
 }
-/* 偷看：沒有光暈；身體半透明，像穿牆探出來（09 §22 ⑤） */
+/* 偷看：沒有光暈；身體半透明，像穿牆探出來 */
 .xiaoai.peek-right .bot .shadow,
 .xiaoai.peek-left .bot .shadow {
   animation: none;

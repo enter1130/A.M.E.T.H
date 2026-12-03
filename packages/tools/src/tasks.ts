@@ -16,14 +16,6 @@ export interface TaskToolEnv {
   ): Promise<unknown>;
 }
 
-export const TASK_TOOL_LEVELS = {
-  createReminder: 'safe',
-  listReminders: 'safe',
-  cancelReminder: 'confirm',
-  // 建立任務（09 §19 決定 ①）：每次都跳「建立任務」確認卡，沒有「一律允許」
-  createTask: 'danger',
-} as const;
-
 type Pending = { id: string; time: string; text: string };
 const errText = (e: unknown) => String((e as Error)?.message ?? e);
 

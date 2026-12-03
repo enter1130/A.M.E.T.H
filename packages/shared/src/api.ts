@@ -88,8 +88,7 @@ export interface AppApi {
     onSent(handler: (sent: ChatSent) => void): Unsubscribe;
     /** 進行中的回答：畫面載入（或重新載入）時拿來補上，之後再接著收新的事件（流水號重複的略過） */
     live(): Promise<LiveRunEvents[]>;
-    /** 回覆「需要確認」（04 §5）：允許 / 一律允許（只在這個對話）/ 拒絕 */
-    /** 回覆確認（09 §21：接回暫停中的回答）；content：可以改內容的卡片（新增 Skill、建立任務）改好的內容 */
+    /** 回覆「需要確認」（04 §5、09 §21：接回暫停中的回答）：允許 / 一律允許（只在這個對話）/ 拒絕；content：可以改內容的卡片（新增 Skill、建立任務）改好的內容 */
     respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown): Promise<void>;
   };
   /** 授權資料夾（07 §3.3、§7.5）：作用在目前的個人檔案 */
@@ -246,8 +245,6 @@ export interface AppApi {
     ballSkins(): Promise<BallSkinsView>;
     /** 輸入框送出的那句是暗號嗎（ballPhraseCandidate 先篩過）：是就切換（解開、換成它，已經是就換回白球），回傳 true、不送給助理 */
     trySkinPhrase(text: string): Promise<boolean>;
-    /** 切換到 skin（已經是就換回白球）、記成解開的；回傳換完的。所有視窗和系統匣都會換 */
-    toggleBallSkin(skin: BallSkin): Promise<BallSkin>;
     /** 設定頁直接選（'ball'＝白球）：只能選畫面拿得到的造型；所有視窗和系統匣都會換 */
     setBallSkin(skin: BallSkin): Promise<BallSkin>;
     /** 打開自己做的造型包的資料夾（沒有就建一個） */
@@ -257,8 +254,6 @@ export interface AppApi {
     onBallSkinsChanged(handler: (view: BallSkinsView) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
-    /** 助理的名字（10 §4.7）：最多 20 字，空白＝沒取；下一則訊息生效 */
-    setAssistantName(name: string): Promise<void>;
     /** 打開主視窗（或叫到最前面）並切到指定頁面（懸浮球右鍵選單，03 §2.3） */
     openMainWindow(page?: 'chat' | 'settings'): Promise<void>;
     /** Main 要畫面換頁（點「你有 N 個錯過的提醒」通知 → 任務頁） */
@@ -336,8 +331,6 @@ export const RENDERER_FUNCTIONS = [
   'app.setAppearance',
   'app.setMaxSteps',
   'app.setLaunchAtLogin',
-  'app.setAssistantName',
-  'app.toggleBallSkin',
   'app.ballSkins',
   'app.trySkinPhrase',
   'app.setBallSkin',

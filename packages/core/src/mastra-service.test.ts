@@ -406,6 +406,24 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     expect(JSON.stringify(saved)).not.toContain('現在時間');
   });
 
+  it('角色設定（UI-10）：沒改過用預設；改過用改的；跟 App 加的合成同一則 system 訊息（不多一則，gemma 的樣板只把第一則放進系統區）', async () => {
+    const { send } = makeQueue();
+    const systems = () =>
+      (lastBody().messages as { role: string; content: unknown }[])
+        .filter((m) => m.role === 'system')
+        .map((m) => String(m.content));
+    await send('你好');
+    const before = systems().length;
+    expect(systems()[0]).toMatch(/^你是使用者的個人助理。用繁體中文（台灣用語）回答/);
+    await send('你好', { persona: '你是我的寫作教練，先給結論再給理由。' } as Partial<AgentChatSendArgs>);
+    // 第一則 system：角色設定在最前面，接著 App 加的稱呼、看圖片
+    expect(systems()[0]).toMatch(/^你是我的寫作教練，先給結論再給理由。\n/);
+    expect(systems()[0]).toContain('小明');
+    expect(systems()[0]).toContain('看圖片');
+    expect(system()).not.toContain('你是使用者的個人助理');
+    expect(systems()).toHaveLength(before);
+  });
+
   it('助理的名字：有取才說一句；稱呼寫清楚是使用者的（gemma 會拿使用者的稱呼叫自己，2026-12-02）', async () => {
     const { send } = makeQueue();
     await send('你叫什麼名字？');

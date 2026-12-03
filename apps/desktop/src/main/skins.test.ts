@@ -29,46 +29,53 @@ const tmpDir = () => {
 describe('內建的造型包', () => {
   const load = loadSkins(BUILTIN, null);
 
-  it('全部讀得進來', () => {
+  it('全部讀得進來；每個都有名字（設定頁顯示用，跟出現條件分開）', () => {
     expect(load.problems).toEqual([]);
     expect([...load.skins.keys()].sort()).toEqual(['halo', 'halo-alt', 'xiaoai']);
     for (const s of load.skins.values()) {
       expect(s.builtin).toBe(true);
-      expect(s.name).toBeUndefined();
+      expect(s.name?.trim()).toBeTruthy();
       expect(s.phrase).toMatch(/^[0-9a-f]{64}$/);
       expect(fs.existsSync(path.join(s.dir, 'tray.png'))).toBe(true);
     }
   });
 
-  it('暗號：阿列夫一是小愛；其他的原文在私人檔案（沒有就只測小愛）', async () => {
-    expect(skinOfPhrase(load, await ballPhraseHash('阿列夫一'))).toBe('xiaoai');
-    expect(skinOfPhrase(load, await ballPhraseHash('阿列夫'))).toBeNull();
-    const privateFile = path.resolve(import.meta.dirname, '../../../../docs/private/ball-phrases.json');
-    if (!fs.existsSync(privateFile)) return;
+  // 出現條件的原文只在本機的私人檔案（不進 git），沒有就跳過
+  const privateFile = path.resolve(import.meta.dirname, '../../../../docs/private/ball-phrases.json');
+  it.skipIf(!fs.existsSync(privateFile))('出現條件對得上每個內建造型；只差一個字的不算（原文在私人檔案）', async () => {
     const phrases = JSON.parse(fs.readFileSync(privateFile, 'utf8')) as Record<string, string>;
-    expect(Object.keys(phrases).sort()).toEqual(['halo', 'halo-alt']);
-    for (const [id, phrase] of Object.entries(phrases))
+    expect(Object.keys(phrases).sort()).toEqual(['halo', 'halo-alt', 'xiaoai']);
+    for (const [id, phrase] of Object.entries(phrases)) {
       expect(skinOfPhrase(load, await ballPhraseHash(phrase))).toBe(id);
+      // 不分大小寫
+      expect(skinOfPhrase(load, await ballPhraseHash(phrase.toUpperCase()))).toBe(id);
+      expect(skinOfPhrase(load, await ballPhraseHash(phrase.slice(0, -1)))).toBeNull();
+    }
   });
 
   it('畫面只拿得到目前用的、解開的；暗號的雜湊、資料夾不給', () => {
-    const none = skinsView(load, {}, '/f');
+    const none = skinsView(load, 'ball', {}, '/f');
     expect(none).toEqual({ current: 'ball', skins: [], packs: [], problems: [], folder: '/f' });
-    const v = skinsView(load, { ballSkin: 'halo', unlockedSkins: ['xiaoai'] });
+    const v = skinsView(load, 'halo', { unlockedSkins: ['xiaoai'] });
     expect(v.current).toBe('halo');
     expect(v.skins.map((s) => s.id).sort()).toEqual(['halo', 'xiaoai']);
     expect(v.packs.map((p) => p.id).sort()).toEqual(['halo', 'xiaoai']);
     expect(JSON.stringify(v)).not.toMatch(/phrase|"dir"|builtin/);
     // 包被拿掉的造型當白球
-    expect(skinsView(load, { ballSkin: 'gone' }).current).toBe('ball');
+    expect(skinsView(load, 'gone', {}).current).toBe('ball');
   });
 
-  it('設定頁的名字：內建的用解開時打的那句（只存在這台電腦），沒有就用 id；內建的不算自己做的', () => {
-    const v = skinsView(load, { unlockedSkins: ['xiaoai', 'halo'], skinLabels: { xiaoai: '那句話' } });
-    const by = Object.fromEntries(v.skins.map((s) => [s.id, s]));
-    expect(by.xiaoai?.label).toBe('那句話');
-    expect(by.halo?.label).toBe('halo');
-    expect(by.xiaoai?.own).toBe(false);
+  it('設定頁的名字：造型包裡的 name（內建的也有），跟出現條件不一樣也沒關係；內建的不算自己做的', () => {
+    const v = skinsView(load, 'ball', { unlockedSkins: ['xiaoai', 'halo', 'halo-alt'] });
+    for (const s of v.skins) {
+      expect(s.label).toBe(load.skins.get(s.id)?.name);
+      expect(s.label).not.toBe(s.id);
+      expect(s.own).toBe(false);
+    }
+    // 沒有 name 的用 id
+    const bare = loadSkins(BUILTIN, null);
+    for (const s of bare.skins.values()) delete s.name;
+    expect(skinsView(bare, 'halo', {}).skins[0]?.label).toBe('halo');
   });
 
   it('base：另一個配色只放不一樣的檔案，其他用 base 的；只有某些狀態才有的放 body-<狀態>', () => {
@@ -90,16 +97,16 @@ describe('自己做的造型包', () => {
   it('沒有暗號的直接拿得到；同名的包取代內建的', () => {
     const user = tmpDir();
     makePack(user, 'mine', ok, { 'style.css': '.mine .body{opacity:.9}', 'mine/face.html': '<i class="x"></i>' });
-    makePack(user, 'xiaoai', { ...ok, scope: 'xiaoai', skins: { xiaoai: { class: 'xiaoai', name: '我的小愛' } } });
+    makePack(user, 'xiaoai', { ...ok, scope: 'xiaoai', skins: { xiaoai: { class: 'xiaoai', name: '我的造型' } } });
     const load = loadSkins(BUILTIN, user);
     expect(load.problems).toEqual([]);
     expect(load.skins.get('xiaoai')?.builtin).toBe(false);
-    expect(load.skins.get('xiaoai')?.name).toBe('我的小愛');
-    const v = skinsView(load, { skinLabels: { xiaoai: '那句話' } });
+    expect(load.skins.get('xiaoai')?.name).toBe('我的造型');
+    const v = skinsView(load, 'ball', {});
     expect(v.skins.map((s) => s.id).sort()).toEqual(['mine', 'xiaoai']);
     expect(v.skins.find((s) => s.id === 'mine')?.parts.face).toBe('<i class="x"></i>');
     // 自己做的：包裡的名字優先、標成自己做的
-    expect(v.skins.find((s) => s.id === 'xiaoai')).toMatchObject({ label: '我的小愛', own: true });
+    expect(v.skins.find((s) => s.id === 'xiaoai')).toMatchObject({ label: '我的造型', own: true });
     expect(v.skins.find((s) => s.id === 'mine')).toMatchObject({ label: 'mine', own: true });
   });
 
@@ -179,7 +186,7 @@ describe('自己做的造型包', () => {
     expect(load.skins.get('xiaoai')?.builtin).toBe(true);
     expect(load.problems.map((p) => p.pack)).toEqual(['xiaoai']);
     // 設定頁看得到問題
-    expect(skinsView(load, {}).problems).toEqual(load.problems);
+    expect(skinsView(load, 'ball', {}).problems).toEqual(load.problems);
   });
 
   it('HTML 片段：不能有程式、外部連結', () => {

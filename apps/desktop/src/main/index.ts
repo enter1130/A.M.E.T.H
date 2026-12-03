@@ -180,7 +180,8 @@ const restoreSuspended = async () => {
     liveRuns.set(s.runId, { sent, events: [] });
     broadcast(CHANNELS.chatSent, sent);
     let seq = 0;
-    const ev = (body: ChatEventBody) => onChatEvent({ runId: s.runId, threadId: s.threadId, seq: ++seq, ...body } as ChatEvent);
+    const ev = (body: ChatEventBody) =>
+      onChatEvent({ runId: s.runId, threadId: s.threadId, seq: ++seq, ...body } as ChatEvent);
     ev({ type: 'start', provider: '', model: '' });
     ev({ type: 'state', state: 'usingTool' });
     ev({ type: 'toolCall', toolCallId: s.toolCallId, toolName: s.toolName, args: s.args });
@@ -190,7 +191,8 @@ const restoreSuspended = async () => {
   if (list.length) log.info('暫停中、等確認的回答', { count: list.length });
 };
 host.on('status', (s) => {
-  if (s === 'running') void restoreSuspended().catch((e: unknown) => log.error('找暫停中的回答時出錯', { name: (e as Error)?.name }));
+  if (s === 'running')
+    void restoreSuspended().catch((e: unknown) => log.error('找暫停中的回答時出錯', { name: (e as Error)?.name }));
 });
 host.on('status', (s) => {
   if (s !== 'running') activeRuns.clear();
@@ -247,7 +249,7 @@ const reloadSkins = () => {
   skinLoad = loadSkins(BUILTIN_SKINS, USER_SKINS);
   for (const p of skinLoad.problems) log.warn('造型包讀不進來', p);
 };
-const skinDir = (skin: BallSkin | undefined) => (skin ? skinLoad.skins.get(skin)?.dir : undefined);
+const skinDir = (skin: BallSkin) => skinLoad.skins.get(skin)?.dir; // 白球（'ball'）沒有
 
 // 設定和機密：app ready 之後才能用 safeStorage，所以在 whenReady 裡建立
 let handlers: Record<string, (args: unknown) => unknown> = {};
@@ -560,7 +562,7 @@ app.whenReady().then(async () => {
     },
     applyBallSkin: (skin) => {
       setTraySkin(skin);
-      broadcast(CHANNELS.ballSkin, skinsView(skinLoad, cfg.getSettings(), USER_SKINS));
+      broadcast(CHANNELS.ballSkin, skinsView(skinLoad, cfg.ballSkin(), cfg.getSettings(), USER_SKINS));
     },
     skins: () => skinLoad,
     skinsFolder: USER_SKINS,
@@ -655,7 +657,10 @@ app.whenReady().then(async () => {
         const draft = (args as { draft?: TaskDraft })?.draft;
         if (!draft || typeof draft !== 'object') throw new Error('任務的內容不正確');
         const ok = new Set(TASK_PREALLOW.map((x) => x.tool));
-        const t = tasks.save(rid, ta.threadId ?? null, { ...draft, allow: (draft.allow ?? []).filter((x) => ok.has(x)) });
+        const t = tasks.save(rid, ta.threadId ?? null, {
+          ...draft,
+          allow: (draft.allow ?? []).filter((x) => ok.has(x)),
+        });
         onTasksChanged();
         log.info('新增任務');
         return t.id;
@@ -783,7 +788,7 @@ app.whenReady().then(async () => {
   );
 
   const tray = createTray({
-    icon: () => trayIcon(iconDir, skinDir(cfg.getSettings().ballSkin)),
+    icon: () => trayIcon(iconDir, skinDir(cfg.ballSkin())),
     ballHidden: () => ball?.hidden ?? false,
     setBallHidden: (h) => ball?.setHidden(h),
     openMain: () => void showMain(),

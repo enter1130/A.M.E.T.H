@@ -3,7 +3,18 @@
   "scope": "halo",
   "keyframes": "hx-",
   "skins": {
-    "halo": { "class": "halo tablet", "swap": "ring", "phrase": "2adc953c9c72da10a63f9feb4e8abec93bc7490a93ff7435357024cc00bbfcff" },
-    "halo-alt": { "class": "halo alt tablet", "base": "halo", "swap": "ring", "phrase": "3fe5711cf8f6a6f75ad0e55a7b0d10d4cc0aa6652e6ff435068a0c9a759fc627" }
+    "halo": {
+      "class": "halo tablet",
+      "swap": "ring",
+      "phrase": "c2351708d3a15d1eba1e9ae0d0516e497a40fee24629ee30f4391ca59acb99ed",
+      "name": "熱狗奈"
+    },
+    "halo-alt": {
+      "class": "halo alt tablet",
+      "base": "halo",
+      "swap": "ring",
+      "phrase": "3fe5711cf8f6a6f75ad0e55a7b0d10d4cc0aa6652e6ff435068a0c9a759fc627",
+      "name": "星奈"
+    }
   }
 }

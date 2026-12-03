@@ -37,6 +37,7 @@ import {
   type SuspendedRun,
   type ThreadTask,
   type TaskCardInfo,
+  DEFAULT_PERSONA,
   HABITS_HEADING,
   RECENT_HEADING,
   writeSection,
@@ -86,7 +87,8 @@ interface HiddenTool {
 /** 常用的提供者放最上面（06 §4） */
 export const POPULAR = ['openai', 'anthropic', 'google', 'openrouter'] as const;
 
-const INSTRUCTIONS = '你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。';
+/** 建立 Agent 時的預設指示；每次回答都用 runInstructions 換掉（含個人檔案的角色設定，UI-10） */
+const INSTRUCTIONS = DEFAULT_PERSONA;
 const TITLE_INSTRUCTIONS =
   '根據使用者的第一則訊息，用繁體中文產生 4～12 個字的對話標題。只回標題本身，不要標點、引號或說明。';
 /** 模型產生的標題超過這個長度就當作失敗（gemma 有時把回答當成標題，2026-11-30），改用第一則提問的開頭 */
@@ -345,12 +347,16 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
  * 授權資料夾由工具 getAuthorizedFolders 提供；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
  * 每次都會變的（現在時間、這次的 Skill、任務卡）放在 runContext：指示在送給模型的最前面，一變伺服器的前綴快取就整段用不上（spikes/23）
  */
-export function runInstructions(nickname: string, vision = true, assistantName = ''): string {
-  const lines = [INSTRUCTIONS];
+function runInstructions(nickname: string, vision = true, assistantName = '', persona?: string): string {
+  // 角色設定（個人檔案可以改，UI-10；沒改過是預設）放最前面，接著 App 加的。
+  // 合成一段：Mastra 的 instructions 給好幾段會變成好幾則 system 訊息，gemma 的樣板只把第一則放進系統區（spikes/13）
+  const lines: string[] = [persona?.trim() || DEFAULT_PERSONA];
   // 稱呼寫清楚是使用者的：助理沒有名字時，gemma 會拿使用者的稱呼叫自己（2026-12-02）
   if (assistantName.trim()) lines.push(`你的名字是「${assistantName.trim()}」。`);
   if (nickname.trim()) lines.push(`請稱呼使用者「${nickname.trim()}」（這是使用者，不是你）。`);
-  lines.push(vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「模型」打開「看圖片」）。');
+  lines.push(
+    vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。',
+  );
   return lines.join('\n');
 }
 
@@ -359,8 +365,8 @@ export function runInstructions(nickname: string, vision = true, assistantName =
  * 不存進對話紀錄；前面的指示和舊對話每次都一樣，伺服器的前綴快取用得到（實測快了將近 10 倍）。
  * 要用 user 角色：system 角色的訊息 Mastra 一律放到最前面
  */
-export function runContext(
-  now = new Date(),
+function runContext(
+  now: Date,
   skill?: { id: string; name: string },
   taskCard?: { name: string; prompt: string },
 ): string {
@@ -572,7 +578,7 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, llm.vision, args.assistantName),
+      instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona),
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
       context: [{ role: 'user' as const, content: runContext(new Date(), args.skill, args.taskCard) }],
       maxSteps: args.maxSteps,
@@ -1158,7 +1164,6 @@ export function pickTestModel(llm: LlmConfig, serverModels?: string[]): string {
   return preferred && list.includes(preferred) ? preferred : (list[0] ?? '');
 }
 
-/** 側欄的回答開頭：拿掉 Markdown 符號（粗體、標題、程式碼、表格），換行變空格 */
 /** 拿掉數學寫法（側欄是純文字，顯示不了公式）；價格的 $ 先保護起來（跟畫面顯示同一套規則） */
 export function withoutMath(text: string): string {
   return protectCurrency(text)
@@ -1168,6 +1173,7 @@ export function withoutMath(text: string): string {
     .replace(/ {2,}/g, ' ');
 }
 
+/** 側欄的回答開頭：拿掉 Markdown 符號（粗體、標題、程式碼、表格），換行變空格 */
 export function plainText(md: string): string {
   return withoutMath(md)
     .replace(/```[\s\S]*?```/g, ' ')

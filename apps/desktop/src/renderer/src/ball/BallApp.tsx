@@ -76,7 +76,7 @@ export function BallApp() {
   const [sq, setSq] = useState(false);
   const [shoot, setShoot] = useState(false);
 
-  // ---- 角色（09 §22）：打暗號時播切換動畫；剛打開 App（還不知道角色）、球看不到、被抓著時直接換 ----
+  // ---- 角色（09 §22）：換了造型（出現條件、設定頁、重新載入）就播切換動畫；剛打開 App（還不知道角色）、球看不到、被抓著時直接換 ----
   const skin = useBallSkin();
   const [swap, setSwap] = useState<Swap | null>(null);
   /** 畫面上現在是哪個角色（null：還沒問到）；角色換了但動畫還沒開始的那一下，畫面維持舊的，不會閃一下新的 */
@@ -166,7 +166,10 @@ export function BallApp() {
     });
     const offView = api.ball.onView(onView);
     // 訂閱之前 Main 送的會漏掉：問一次目前的狀態（頁面重新載入也是，09 §20 #3）
-    api.ball.getView().then((nv) => !prev.current && onView(nv), () => {});
+    api.ball.getView().then(
+      (nv) => !prev.current && onView(nv),
+      () => {},
+    );
     return () => {
       offEv();
       offStatus();
@@ -234,7 +237,7 @@ export function BallApp() {
       if (once === 'inhale' || once === 'reject') return;
       if (onceTimer.current) clearTimeout(onceTimer.current);
       if (e.dataTransfer && looksUnsupported(e.dataTransfer)) {
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+        e.dataTransfer.dropEffect = 'none';
         setOnce('reject');
         onceTimer.current = setTimeout(() => setOnce(null), REJECT_MS);
         return;
@@ -333,19 +336,15 @@ export function BallApp() {
 
 /** 換角色的動畫；兩個都是待機的樣子，各自外面包一層自己的 class（白球那一顆不能被造型的樣式套到） */
 function swapView(swap: Swap) {
-  const side = (cls: string, sk: BallSkin) => (
-    <div className={cls + ' ' + skinClass(sk)}>{botOf(sk, 'idle')}</div>
-  );
+  const side = (cls: string, sk: BallSkin) => <div className={cls + ' ' + skinClass(sk)}>{botOf(sk, 'idle')}</div>;
   /** 造型提供的特效：包一層那個造型的 class（造型的樣式只能寫在自己的 class 底下） */
   const fx = (sk: BallSkin | null, key?: string) => {
     const m = sk && skinModule(sk);
-    return m ? (
-      <div key={key} className={'swapfx ' + m.cls} dangerouslySetInnerHTML={{ __html: m.swapFx }} />
-    ) : null;
+    return m ? <div key={key} className={'swapfx ' + m.cls} dangerouslySetInnerHTML={{ __html: m.swapFx }} /> : null;
   };
   if (swap.kind === 'swallow')
     return (
-      // 吸進去（a），再倒著播吐出新的（b）：直接用吞檔案的動畫
+      // 吸進去（a），再倒著播吐出新的（b）：動作跟吞檔案一樣（ball.css 的 sw-swallow）
       <div className={'swapbox ' + swap.phase}>
         {/* key：吐的時候換一個新的元素——同一組動畫播完後只改方向（reverse）不會重新播，眼睛會一直閉著（2026-12-02 使用者試用） */}
         {fx(swap.via, swap.phase)}

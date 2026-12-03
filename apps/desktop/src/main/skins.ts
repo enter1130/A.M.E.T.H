@@ -3,10 +3,10 @@
 // 這裡只檢查、讀檔，不碰 Electron（單元測試直接用）；CSS 的範圍（每條規則都要在包自己的 class 底下）由畫面用瀏覽器解析後再檢查一次
 import fs from 'node:fs';
 import path from 'node:path';
-import type { BallSkinDef, BallSkinsView, BallSkinPackCss, BallSwapStyle } from '@projecta/shared';
+import type { BallSkin, BallSkinDef, BallSkinsView, BallSkinPackCss, BallSwapStyle } from '@projecta/shared';
 
-/** 球的狀態（ball/fx.ts 的 BallState）：fx-<狀態>.html、face-<狀態>.html、body-<狀態>.html */
-export const SKIN_STATES = [
+/** 球的狀態（照 renderer 的 ball/fx.ts 的 BallState 抄的，改那邊要一起改）：fx-<狀態>.html、face-<狀態>.html、body-<狀態>.html */
+const SKIN_STATES = [
   'idle',
   'typing',
   'shoot',
@@ -188,25 +188,25 @@ export function loadSkins(builtinDir: string, userDir: string | null): SkinLoad 
 }
 
 /**
- * 畫面拿得到的：解開的、自己做的沒有暗號的、目前用的（還沒解開的造型連名字都不給）。
+ * 畫面拿得到的：解開的（所有個人檔案共用）、自己做的沒有暗號的、目前個人檔案用的（還沒解開的造型連名字都不給）。
  * current 不在了（包被拿掉）就當白球
  */
 export function skinsView(
   load: SkinLoad,
-  st: { ballSkin?: string; unlockedSkins?: readonly string[]; skinLabels?: Readonly<Record<string, string>> },
+  current: BallSkin,
+  st: { unlockedSkins?: readonly string[] },
   folder = '',
 ): BallSkinsView {
-  const current = st.ballSkin;
   const unlocked = st.unlockedSkins ?? [];
   const open = (s: LoadedSkin) => s.id === current || unlocked.includes(s.id) || (!s.builtin && !s.phrase);
   const skins = [...load.skins.values()].filter(open);
   const packs = load.packs.filter((p) => skins.some((s) => s.pack === p.id));
   return {
-    current: current && load.skins.has(current) ? current : 'ball',
-    // 名字：自己做的包裡的 name ＞ 解開時打的那句（只存在這台電腦）＞ id
+    current: load.skins.has(current) ? current : 'ball',
+    // 名字：造型包裡的 name，沒有就用 id（跟出現條件分開，2026-12-03）
     skins: skins.map(({ phrase: _p, dir: _d, builtin, ...def }) => ({
       ...def,
-      label: def.name ?? st.skinLabels?.[def.id] ?? def.id,
+      label: def.name ?? def.id,
       own: !builtin,
     })),
     packs: packs.map(({ dir: _d, builtin: _b, ...css }) => css),

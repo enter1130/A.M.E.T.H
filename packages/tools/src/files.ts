@@ -22,7 +22,7 @@ export interface FileToolEnv {
   track<T>(toolCallId: string, p: Promise<T>): Promise<T>;
 }
 
-export const TOOL_LEVELS: Record<string, ToolLevel> = {
+const TOOL_LEVELS: Record<string, ToolLevel> = {
   getAuthorizedFolders: 'safe',
   listFolder: 'safe',
   searchFiles: 'safe',

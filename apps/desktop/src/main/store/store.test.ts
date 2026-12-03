@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_PERSONA } from '@projecta/shared';
 import { ConfigStore } from './config.js';
 import { SecretStore, type Crypto } from './secrets.js';
 
@@ -131,49 +132,97 @@ describe('設定（profiles、providers、settings）', () => {
     expect(cfg.listProviders()[0]?.hasKey).toBe(false);
   });
 
-  it('稱呼、目前的對話、設定精靈完成、步數上限、助理的名字都會存檔', () => {
+  it('角色設定（UI-10）：每個個人檔案一份；空白或跟預設一樣＝還原預設（不留欄位）；最多 2,000 字；重開還在', () => {
+    const a = open().cfg;
+    const id = a.currentProfile().id;
+    expect(a.currentProfile().persona).toBeUndefined();
+    a.updateProfile({ id, persona: '  你是我的寫作教練。 ' });
+    expect(open().cfg.currentProfile().persona).toBe('你是我的寫作教練。');
+    expect(a.persona(id)).toBe('你是我的寫作教練。');
+    expect(() => a.updateProfile({ id, persona: 'x'.repeat(2001) })).toThrow('2,000');
+    a.updateProfile({ id, persona: DEFAULT_PERSONA });
+    expect(open().cfg.currentProfile().persona).toBeUndefined();
+    a.updateProfile({ id, persona: '別的' });
+    a.updateProfile({ id, persona: '   ' });
+    expect(open().cfg.persona(id)).toBeUndefined();
+    // 別的個人檔案不受影響
+    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
+    a.updateProfile({ id: other, persona: '私人的角色' });
+    expect(open().cfg.persona(id)).toBeUndefined();
+    expect(open().cfg.persona(other)).toBe('私人的角色');
+  });
+
+  it('稱呼、目前的對話、設定精靈完成、步數上限都會存檔', () => {
     const a = open().cfg;
     a.updateProfile({ id: a.currentProfile().id, nickname: '  小明 ' });
     a.setCurrentThread('thread-1');
     a.finishOnboarding();
     expect(() => a.setMaxSteps(51)).toThrow('超出範圍');
     a.setMaxSteps(30);
-    // 助理的名字：前後空白拿掉、最多 20 字（10 §4.7）
-    a.setAssistantName('  小球 ');
     const b = open().cfg;
     expect(b.currentProfile().nickname).toBe('小明');
     expect(b.currentThread).toBe('thread-1');
     expect(b.getSettings()).toEqual({
       maxSteps: 30,
-      assistantName: '小球',
       onboarded: true,
       appearance: 'system',
       launchAtLogin: false,
     });
-    b.setAssistantName('一二三四五六七八九十一二三四五六七八九十多');
-    expect(b.getSettings().assistantName).toHaveLength(20);
   });
 
-  it('懸浮球的角色（09 §22 彩蛋）：預設白球；切換到小愛後重開還在；再切回白球不留欄位', () => {
+  it('助理的名字（UI-10）：每個個人檔案一個；前後空白拿掉、最多 20 字、空白＝沒取（不留欄位）；重開還在', () => {
     const a = open().cfg;
-    expect(a.getSettings().ballSkin).toBeUndefined();
+    const id = a.currentProfile().id;
+    expect(a.assistantName(id)).toBe('');
+    a.updateProfile({ id, assistantName: '  小球 ' });
+    expect(open().cfg.currentProfile().assistantName).toBe('小球');
+    a.updateProfile({ id, assistantName: '一二三四五六七八九十一二三四五六七八九十多' });
+    expect(open().cfg.assistantName(id)).toHaveLength(20);
+    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
+    a.updateProfile({ id: other, assistantName: '小筆' });
+    a.updateProfile({ id, assistantName: '  ' });
+    const b = open().cfg;
+    expect(b.assistantName(id)).toBe('');
+    expect(b.currentProfile().assistantName).toBeUndefined();
+    expect(b.assistantName(other)).toBe('小筆');
+  });
+
+  it('助理的名字以前是共用設定：舊的帶入每個還沒有名字的個人檔案，共用設定不再留（2026-12-03）', () => {
+    const a = open().cfg;
+    const id = a.currentProfile().id;
+    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
+    a.updateProfile({ id: other, assistantName: '小筆' });
+    // 舊版的 settings.json：有共用的 assistantName
+    const f = path.join(dir, 'settings.json');
+    const old = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>) : {};
+    fs.writeFileSync(f, JSON.stringify({ ...old, assistantName: ' 小球 ' }));
+    const b = open().cfg;
+    expect(b.assistantName(id)).toBe('小球');
+    expect(b.assistantName(other)).toBe('小筆');
+    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('assistantName');
+    expect(b.getSettings()).not.toHaveProperty('assistantName');
+  });
+
+  it('懸浮球的造型（09 §22）：預設白球；換過去後重開還在；再換回白球不留欄位', () => {
+    const a = open().cfg;
+    expect(a.ballSkin()).toBe('ball');
     expect(a.toggleBallSkin('xiaoai')).toBe('xiaoai');
     const b = open().cfg;
-    expect(b.getSettings().ballSkin).toBe('xiaoai');
+    expect(b.ballSkin()).toBe('xiaoai');
     expect(b.toggleBallSkin('xiaoai')).toBe('ball');
-    expect(open().cfg.getSettings().ballSkin).toBeUndefined();
+    expect(open().cfg.currentProfile()).not.toHaveProperty('ballSkin');
   });
 
   it('其他造型：打別的角色的那句話直接換過去，同一句再打一次回白球；重開還在', () => {
     const a = open().cfg;
     expect(a.toggleBallSkin('halo')).toBe('halo');
     const b = open().cfg;
-    expect(b.getSettings().ballSkin).toBe('halo');
+    expect(b.ballSkin()).toBe('halo');
     expect(b.toggleBallSkin('halo-alt')).toBe('halo-alt');
     expect(b.toggleBallSkin('xiaoai')).toBe('xiaoai');
     expect(b.toggleBallSkin('halo')).toBe('halo');
     expect(b.toggleBallSkin('halo')).toBe('ball');
-    expect(open().cfg.getSettings().ballSkin).toBeUndefined();
+    expect(open().cfg.ballSkin()).toBe('ball');
     expect(() => b.toggleBallSkin('ball')).toThrow();
     // 名字的格式不對（有沒有這個造型由 handler 看造型包）
     expect(() => b.toggleBallSkin('Nope!')).toThrow();
@@ -194,16 +243,61 @@ describe('設定（profiles、providers、settings）', () => {
     expect(open().cfg.getSettings().unlockedSkins).toEqual(['halo-alt']);
   });
 
-  it('設定頁的造型區（09 §22）：直接選（白球不留欄位）；解開時打的那句只記第一次、重開還在', () => {
+  it('每個個人檔案一個造型（2026-12-03）：切換個人檔案就換；新的個人檔案是白球；解開的所有個人檔案共用', () => {
+    const a = open().cfg;
+    const id = a.currentProfile().id;
+    a.toggleBallSkin('halo');
+    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
+    a.setCurrentProfile(other);
+    expect(a.ballSkin()).toBe('ball');
+    // 另一個個人檔案解開的，回到原本的也算解開
+    a.toggleBallSkin('xiaoai');
+    const b = open().cfg;
+    expect(b.ballSkin()).toBe('xiaoai');
+    expect(b.getSettings().unlockedSkins).toEqual(['halo', 'xiaoai']);
+    b.setCurrentProfile(id);
+    expect(b.ballSkin()).toBe('halo');
+    // 刪掉目前的個人檔案：換成剩下那個的造型
+    b.setCurrentProfile(other);
+    b.removeProfile(other);
+    expect(b.ballSkin()).toBe('halo');
+  });
+
+  it('造型以前是共用設定：舊版正在用的帶入每個還沒選的個人檔案，共用設定不再留（2026-12-03）', () => {
+    const a = open().cfg;
+    const id = a.currentProfile().id;
+    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
+    a.setCurrentProfile(other);
+    a.setBallSkin('xiaoai');
+    a.setCurrentProfile(id);
+    // 舊版的 settings.json：有共用的 ballSkin
+    const f = path.join(dir, 'settings.json');
+    const old = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>) : {};
+    fs.writeFileSync(f, JSON.stringify({ ...old, ballSkin: 'halo' }));
+    const b = open().cfg;
+    expect(b.ballSkin()).toBe('halo');
+    expect(b.getSettings().unlockedSkins).toContain('halo');
+    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('ballSkin');
+    b.setCurrentProfile(other);
+    expect(b.ballSkin()).toBe('xiaoai');
+  });
+
+  it('設定頁的造型區（09 §22）：直接選（白球不留欄位）', () => {
     const a = open().cfg;
     expect(a.setBallSkin('halo')).toBe('halo');
     expect(a.setBallSkin('ball')).toBe('ball');
-    expect(a.getSettings().ballSkin).toBeUndefined();
+    expect(a.currentProfile()).not.toHaveProperty('ballSkin');
     expect(() => a.setBallSkin('Nope!')).toThrow();
-    a.setSkinLabel('xiaoai', ' 那句話 ');
-    a.setSkinLabel('xiaoai', '另一句');
-    a.setSkinLabel('halo', 'x'.repeat(25));
-    expect(open().cfg.getSettings().skinLabels).toEqual({ xiaoai: '那句話' });
+  });
+
+  it('舊版記著的「解開時打的那句」（skinLabels）：啟動時清掉，原文不留（2026-12-03 名字改寫在造型包）', () => {
+    open();
+    const f = path.join(dir, 'settings.json');
+    const old = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>) : {};
+    fs.writeFileSync(f, JSON.stringify({ ...old, skinLabels: { xiaoai: '那句話' } }));
+    const b = open().cfg;
+    expect(b.getSettings()).not.toHaveProperty('skinLabels');
+    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('skinLabels');
   });
 });
 

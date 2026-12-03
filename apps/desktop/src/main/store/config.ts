@@ -1,5 +1,5 @@
 // Main 保管的設定（docs/08 §2）：profiles.json、providers.json、settings.json，機密在 SecretStore
-// 第 2 階段只有一個預設個人檔案「我的」；多個個人檔案在第 4 階段
+// 第一次啟動自動建立「我的」；可以有多個個人檔案（10 §3）
 import path from 'node:path';
 import {
   ACTIVITY_KEYWORD_LEN,
@@ -9,6 +9,8 @@ import {
   ACCENT_COLORS,
   isCustomKind,
   PROFILE_NAME_MAX,
+  DEFAULT_PERSONA,
+  PERSONA_MAX,
   PROFILE_TYPES,
   type AccentColor,
   type Appearance,
@@ -93,9 +95,10 @@ export class ConfigStore {
     }
     this.providers = readJson<{ providers: StoredProvider[] }>(this.f.providers, { providers: [] }).providers;
     const s = readJson<Partial<AppSettings>>(this.f.settings, {});
+    // 舊版放在共用設定的欄位（2026-12-03 起每個個人檔案一個）：下面帶入個人檔案
+    const legacySkin = (s as { ballSkin?: unknown }).ballSkin;
     this.settings = {
       maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
-      assistantName: String(s.assistantName ?? '').trim().slice(0, PROFILE_NAME_MAX),
       onboarded: s.onboarded ?? false,
       appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
       launchAtLogin: s.launchAtLogin === true,
@@ -104,21 +107,28 @@ export class ConfigStore {
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
       ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
-      // 懸浮球的角色（09 §22）：白球是預設不記
-      ...(isSkinId(s.ballSkin) ? { ballSkin: s.ballSkin } : {}),
-      // 解開的造型（09 §22）：正在用的一定算解開（這個欄位出現以前就換過的）
+      // 解開的造型（09 §22，所有個人檔案共用）：舊版正在用的一定算解開（這個欄位出現以前就換過的）
       ...(() => {
-        const u = [...new Set([...(Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []), s.ballSkin].filter(isSkinId))];
+        const u = [
+          ...new Set([...(Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []), legacySkin].filter(isSkinId)),
+        ];
         return u.length ? { unlockedSkins: u } : {};
       })(),
-      // 設定頁的名字：解開時打的那句
-      ...(() => {
-        const l = Object.entries(s.skinLabels && typeof s.skinLabels === 'object' ? s.skinLabels : {}).filter(
-          ([id, t]) => isSkinId(id) && typeof t === 'string' && t.trim() && t.length <= 24,
-        );
-        return l.length ? { skinLabels: Object.fromEntries(l) } : {};
-      })(),
     };
+    // 助理的名字以前是共用設定（2026-12-03 起每個個人檔案一個，UI-10）：舊的帶入每個還沒有名字的個人檔案，共用設定不再留
+    const legacyName = String((s as { assistantName?: unknown }).assistantName ?? '')
+      .trim()
+      .slice(0, PROFILE_NAME_MAX);
+    // 懸浮球的造型也是（09 §22）：舊版正在用的帶入每個還沒選的個人檔案。
+    // 舊版記著的「解開時打的那句」（skinLabels，當時拿來當名字）：名字改寫在造型包裡（2026-12-03），原文不留，重寫一次就沒了
+    if ('assistantName' in s || 'ballSkin' in s || 'skinLabels' in s) {
+      for (const p of this.profiles.profiles) {
+        if (legacyName) p.assistantName ??= legacyName;
+        if (isSkinId(legacySkin)) p.ballSkin ??= legacySkin;
+      }
+      writeJson(this.f.profiles, this.profiles);
+      writeJson(this.f.settings, this.settings);
+    }
   }
 
   /** 啟動時：解不開的 Key 已被 SecretStore 刪掉，把那些提供者標成「需要重新輸入」 */
@@ -147,6 +157,16 @@ export class ConfigStore {
   /** 這個個人檔案希望怎麼稱呼（任務執行用任務所屬的個人檔案，09 §19） */
   nickname(profileId: string): string {
     return this.profiles.profiles.find((x) => x.id === profileId)?.nickname ?? '';
+  }
+
+  /** 這個個人檔案的助理的名字（UI-10）；沒取是空字串 */
+  assistantName(profileId: string): string {
+    return this.profiles.profiles.find((x) => x.id === profileId)?.assistantName ?? '';
+  }
+
+  /** 這個個人檔案的角色設定（UI-10）；沒改過是 undefined（Agent 用預設） */
+  persona(profileId: string): string | undefined {
+    return this.profiles.profiles.find((x) => x.id === profileId)?.persona;
   }
 
   listProfiles(): ProfileSummary[] {
@@ -191,6 +211,19 @@ export class ConfigStore {
     if (!p) throw new UserError('找不到這個個人檔案');
     if (u.name !== undefined) p.name = this.checkName(u.name, p.id);
     if (u.nickname !== undefined) p.nickname = String(u.nickname).trim().slice(0, PROFILE_NAME_MAX);
+    // 助理的名字（UI-10）：最多 20 字（跟稱呼一樣），空白＝沒取（不留欄位）
+    if (u.assistantName !== undefined) {
+      const n = String(u.assistantName).trim().slice(0, PROFILE_NAME_MAX);
+      if (n) p.assistantName = n;
+      else delete p.assistantName;
+    }
+    // 角色設定（UI-10）：空白或跟預設一樣＝還原預設（不留欄位）；最多 PERSONA_MAX 字
+    if (u.persona !== undefined) {
+      const t = String(u.persona).trim();
+      if (t.length > PERSONA_MAX) throw new UserError(`角色設定最多 ${PERSONA_MAX.toLocaleString()} 個字`);
+      if (!t || t === DEFAULT_PERSONA) delete p.persona;
+      else p.persona = t;
+    }
     if (u.type !== undefined) p.type = checkType(u.type);
     if (u.color !== undefined) p.color = checkColor(u.color);
     writeJson(this.f.profiles, this.profiles);
@@ -390,8 +423,7 @@ export class ConfigStore {
     return this.llm(p, m?.providerId === id ? m : { providerId: id, model: '', vision: false, reasoning: false });
   }
 
-  /** chat.send：目前個人檔案選的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
-  /** 對話（目前的個人檔案）或指定的個人檔案（電腦使用習慣整理，09 §16）用的模型 */
+  /** 對話（目前的個人檔案）或指定的個人檔案（電腦使用習慣整理，09 §16）用的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
   llmForChat(profileId?: string): LlmConfig {
     const prof = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
     if (!prof) throw new UserError('找不到這個個人檔案');
@@ -439,32 +471,29 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
-  /** 懸浮球的造型（09 §22）：不是 target 就換成它、已經是就換回白球，並記成解開的；白球時不寫 ballSkin 欄位 */
+  /** 目前個人檔案的懸浮球造型（09 §22，每個個人檔案一個）：沒選是白球 */
+  ballSkin(): BallSkin {
+    return this.current().ballSkin ?? 'ball';
+  }
+
+  /** 用出現條件換造型（09 §22）：目前的個人檔案不是 target 就換成它、已經是就換回白球；記成解開的（所有個人檔案共用） */
   toggleBallSkin(target: BallSkin): BallSkin {
     if (!isSkinId(target)) throw new UserError('角色不正確');
-    if (!this.settings.unlockedSkins?.includes(target))
+    if (!this.settings.unlockedSkins?.includes(target)) {
       this.settings.unlockedSkins = [...(this.settings.unlockedSkins ?? []), target];
-    if (this.settings.ballSkin === target) delete this.settings.ballSkin;
-    else this.settings.ballSkin = target;
-    writeJson(this.f.settings, this.settings);
-    return this.settings.ballSkin ?? 'ball';
+      writeJson(this.f.settings, this.settings);
+    }
+    return this.setBallSkin(this.current().ballSkin === target ? 'ball' : target);
   }
 
-  /** 設定頁直接選（09 §22）：'ball'＝白球；能不能選（畫面拿得到的）由 handler 看造型包 */
+  /** 設定頁直接選目前個人檔案的造型（09 §22）：'ball'＝白球（不留欄位）；能不能選（畫面拿得到的）由 handler 看造型包 */
   setBallSkin(target: BallSkin): BallSkin {
-    if (target === 'ball') delete this.settings.ballSkin;
-    else if (isSkinId(target)) this.settings.ballSkin = target;
+    const p = this.current();
+    if (target === 'ball') delete p.ballSkin;
+    else if (isSkinId(target)) p.ballSkin = target;
     else throw new UserError('角色不正確');
-    writeJson(this.f.settings, this.settings);
-    return this.settings.ballSkin ?? 'ball';
-  }
-
-  /** 第一次打對暗號時記下那句，當設定頁的名字（只存在這台電腦）；已經有的不改 */
-  setSkinLabel(id: BallSkin, phrase: string): void {
-    const t = phrase.trim();
-    if (!isSkinId(id) || !t || t.length > 24 || this.settings.skinLabels?.[id]) return;
-    this.settings.skinLabels = { ...this.settings.skinLabels, [id]: t };
-    writeJson(this.f.settings, this.settings);
+    writeJson(this.f.profiles, this.profiles);
+    return this.ballSkin();
   }
 
   /** 懸浮球的位置、隱藏（Main 自己用，畫面不能改） */
@@ -480,12 +509,6 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
-  /** 助理的名字（10 §4.7）：最多 20 字（跟稱呼一樣），空白＝沒取 */
-  setAssistantName(name: string): void {
-    this.settings.assistantName = String(name ?? '').trim().slice(0, PROFILE_NAME_MAX);
-    writeJson(this.f.settings, this.settings);
-  }
-
   setLaunchAtLogin(on: boolean): void {
     this.settings.launchAtLogin = on;
     writeJson(this.f.settings, this.settings);
@@ -493,9 +516,16 @@ export class ConfigStore {
 
   /** 電腦使用習慣的設定（09 §16）：打開、記到哪個個人檔案、整理時間、不記錄的關鍵字 */
   setActivity(u: Partial<ActivitySettings>): ActivitySettings {
-    const cur = this.settings.activity ?? { enabled: false, profileId: this.currentProfileId, time: '18:00', keywords: [] };
-    if (u.profileId !== undefined && !this.profiles.profiles.some((p) => p.id === u.profileId)) throw new UserError('找不到這個個人檔案');
-    if (u.time !== undefined && !(ACTIVITY_TIMES as readonly string[]).includes(u.time)) throw new UserError('時間不正確');
+    const cur = this.settings.activity ?? {
+      enabled: false,
+      profileId: this.currentProfileId,
+      time: '18:00',
+      keywords: [],
+    };
+    if (u.profileId !== undefined && !this.profiles.profiles.some((p) => p.id === u.profileId))
+      throw new UserError('找不到這個個人檔案');
+    if (u.time !== undefined && !(ACTIVITY_TIMES as readonly string[]).includes(u.time))
+      throw new UserError('時間不正確');
     const next = cleanActivity({ ...cur, ...u });
     this.settings.activity = next;
     writeJson(this.f.settings, this.settings);
@@ -532,7 +562,9 @@ function sanitizeHeaders(h: unknown): Record<string, string> {
 /** 設定檔裡的電腦使用習慣：型別、範圍不對的改成預設；關鍵字去重、去空白、限制數量和長度 */
 function cleanActivity(a: Partial<ActivitySettings>): ActivitySettings {
   const keywords = [
-    ...new Set((Array.isArray(a.keywords) ? a.keywords : []).map((k) => String(k).trim().slice(0, ACTIVITY_KEYWORD_LEN))),
+    ...new Set(
+      (Array.isArray(a.keywords) ? a.keywords : []).map((k) => String(k).trim().slice(0, ACTIVITY_KEYWORD_LEN)),
+    ),
   ]
     .filter(Boolean)
     .slice(0, ACTIVITY_KEYWORDS_MAX);

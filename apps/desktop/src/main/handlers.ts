@@ -76,7 +76,6 @@ export interface HandlerDeps {
   host: AgentHost;
   cfg: ConfigStore;
   log: Logger;
-  /** 送出了一則提問：通知所有視窗（chat.onSent，03 §2） */
   /** 送出了：通知所有視窗；記著這個回答屬於哪個個人檔案（接回暫停的回答時用，09 §21） */
   onChatSent: (sent: ChatSent, profileId: string) => void;
   /** 暫停中、等這個確認的回答：哪個回答、對話、個人檔案、Main 手上最後的流水號（09 §21） */
@@ -136,6 +135,10 @@ const str = (v: unknown, what: string): string => {
 
 export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const { host, cfg, log, onCurrentThreadChanged } = d;
+  /** 換了個人檔案（09 §22）：懸浮球、系統匣換成那個個人檔案的造型；跟原本一樣就不動（不播換造型的動畫） */
+  const skinFollowsProfile = (before: string) => {
+    if (cfg.ballSkin() !== before) d.applyBallSkin(cfg.ballSkin());
+  };
   /** 檔案標籤要開的檔案：只接受目前個人檔案白名單內的路徑（03 §2.3） */
   const allowedFile = async (p: unknown): Promise<string> => {
     if (typeof p !== 'string') throw new UserError('找不到檔案');
@@ -158,7 +161,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const resourceId = () => cfg.currentProfile().id;
 
   /**
-   * 送給 Agent 的一次回答（03 §4）：模型、步數上限、稱呼、授權資料夾、MCP、Skill 都用這個個人檔案的。
+   * 送給 Agent 的一次回答（03 §4）：模型、步數上限、稱呼、助理的名字、角色設定、授權資料夾、MCP、Skill 都用這個個人檔案的。
    * 對話用目前的個人檔案；任務執行用任務所屬的個人檔案（09 §19）。打 / 指定或任務指定的 Skill 要是啟用的
    */
   const agentArgs = (profileId: string, threadId: string, text: string, skillId?: string): AgentChatSendArgs => {
@@ -173,7 +176,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       llm,
       maxSteps: cfg.getSettings().maxSteps,
       nickname: cfg.nickname(profileId),
-      assistantName: cfg.getSettings().assistantName,
+      persona: cfg.persona(profileId),
+      assistantName: cfg.assistantName(profileId),
       folders: cfg.folders(profileId),
       // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
       mcpServers: cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)),
@@ -587,7 +591,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'providers.catalog': () => host.request('providers.catalog'),
 
-    // ---- 個人檔案（第 2 階段只有「我的」） ----
     // ---- 個人檔案（10 §3、§5；09 §8） ----
     'profiles.list': () => {
       const missed = d.tasks.profilesWithMissed();
@@ -595,10 +598,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'profiles.getCurrent': () => cfg.currentProfile(),
     'profiles.setCurrent': (id) => {
+      const skin = cfg.ballSkin();
       cfg.setCurrentProfile(str(id, '個人檔案'));
       // 換成這個個人檔案的設定和上次開著的對話；正在回答的不受影響（送出時就決定了，10 §5.2）
       d.onProfilesChanged();
       onCurrentThreadChanged(cfg.currentThread);
+      skinFollowsProfile(skin);
     },
     'profiles.create': (input) => {
       const id = cfg.createProfile(input as ProfileInput);
@@ -620,12 +625,16 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.activity.profileDeleted(pid); // 電腦使用習慣記到它的話就關掉、刪資料（09 §16 決定 ⑥）
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
       const wasCurrent = cfg.currentProfileId === pid;
+      const skin = cfg.ballSkin();
       cfg.removeProfile(pid);
       // 它的任務一起刪掉、停掉計時（10 §5.3）
       if (d.tasks.removeProfile(pid)) d.onTasksChanged();
       log.info('刪除個人檔案', { threads: r?.threadIds?.length ?? 0 });
       d.onProfilesChanged();
-      if (wasCurrent) onCurrentThreadChanged(cfg.currentThread);
+      if (wasCurrent) {
+        onCurrentThreadChanged(cfg.currentThread);
+        skinFollowsProfile(skin);
+      }
       // 它啟用的 MCP 伺服器可能已經沒有任何個人檔案在用：重送設定（03 §3.8）
       await d.configureMcp();
     },
@@ -638,21 +647,20 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.applyAppearance(a as Appearance);
     },
     // 懸浮球的造型（09 §22）：畫面只拿得到解開的（skinsView）；暗號在這裡比對，原文不留
-    'app.ballSkins': () => skinsView(d.skins(), cfg.getSettings(), d.skinsFolder),
+    'app.ballSkins': () => skinsView(d.skins(), cfg.ballSkin(), cfg.getSettings(), d.skinsFolder),
     'app.trySkinPhrase': async (text) => {
       if (typeof text !== 'string' || !text || text.length > 24) return false;
       const id = skinOfPhrase(d.skins(), await ballPhraseHash(text));
       if (!id) return false;
-      // 第一次解開時記下這句，當設定頁的名字（只存在這台電腦）
-      cfg.setSkinLabel(id, text);
       d.applyBallSkin(cfg.toggleBallSkin(id));
       return true;
     },
-    // 設定頁的造型區（09 §22）：只能選畫面拿得到的（目前用的、解開的、自己做的沒暗號的）
+    // 設定頁的造型區（09 §22）：換目前個人檔案的造型；只能選畫面拿得到的（目前用的、解開的、自己做的沒暗號的）
     'app.setBallSkin': (skin) => {
       const ok =
         skin === 'ball' ||
-        (typeof skin === 'string' && skinsView(d.skins(), cfg.getSettings()).skins.some((s) => s.id === skin));
+        (typeof skin === 'string' &&
+          skinsView(d.skins(), cfg.ballSkin(), cfg.getSettings()).skins.some((s) => s.id === skin));
       if (!ok) throw new UserError('沒有這個造型');
       const now = cfg.setBallSkin(skin as string);
       d.applyBallSkin(now);
@@ -665,16 +673,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'app.reloadSkins': () => {
       d.reloadSkins();
-      d.applyBallSkin(cfg.getSettings().ballSkin ?? 'ball');
-    },
-    'app.toggleBallSkin': (skin) => {
-      if (typeof skin !== 'string' || !d.skins().skins.has(skin)) throw new UserError('沒有這個造型');
-      const now = cfg.toggleBallSkin(skin);
-      d.applyBallSkin(now);
-      return now;
+      d.applyBallSkin(cfg.ballSkin());
     },
     'app.setMaxSteps': (n) => cfg.setMaxSteps(Number(n)),
-    'app.setAssistantName': (name) => cfg.setAssistantName(typeof name === 'string' ? name : ''),
     'app.setLaunchAtLogin': (on) => {
       cfg.setLaunchAtLogin(on === true);
       d.applyLaunchAtLogin(on === true);

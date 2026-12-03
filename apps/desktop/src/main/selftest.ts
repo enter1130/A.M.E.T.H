@@ -79,7 +79,9 @@ function windowAbove(a: BrowserWindow, b: BrowserWindow): boolean {
 function inputChildVisible(win: BrowserWindow): boolean | 'no-child' {
   const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
   const user32 = koffi.load('user32.dll');
-  const FindWindowExW = user32.func('intptr_t __stdcall FindWindowExW(intptr_t p, intptr_t after, str16 cls, str16 title)');
+  const FindWindowExW = user32.func(
+    'intptr_t __stdcall FindWindowExW(intptr_t p, intptr_t after, str16 cls, str16 title)',
+  );
   const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr_t h)');
   const hwnd = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
   const child = FindWindowExW(hwnd, 0, 'Chrome_RenderWidgetHostHWND', null) as number;
@@ -358,23 +360,59 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
       sys.includes('小明'),
   );
 
-  // 2a-8. 助理的名字（10 §4.7）：設了就在指示裡說一句；稱呼寫清楚是使用者的（2026-12-02 gemma 拿使用者的稱呼叫自己）。
+  // 2a-8. 助理的名字（UI-10，每個個人檔案一個）：設了就在指示裡說一句；稱呼寫清楚是使用者的（2026-12-02 gemma 拿使用者的稱呼叫自己）。
   // 在另一個對話測，測完刪掉、名字清回空白，不影響後面的檢查
   {
     const cur = await t.call<string | null>('threads.getCurrent()');
-    await t.call('app.setAssistantName("小球")');
+    // 助理的名字是每個個人檔案一個（UI-10，2026-12-03 從一般設定搬過來）
+    const pid0 = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    await t.call(`profiles.update(${JSON.stringify({ id: pid0, assistantName: '小球' })})`);
     const r = await t.send('你叫什麼名字');
     await t.untilFinish(r.runId);
     const req = llm.requests.filter((x) => x.body.stream).at(-1);
     const sys6 = JSON.stringify(((req?.body.messages ?? []) as { role: string }[]).filter((m) => m.role === 'system'));
-    const saved = (await t.call<{ assistantName: string }>('app.getSettings()')).assistantName;
-    await t.call('app.setAssistantName("")');
+    const saved = (await t.call<{ assistantName?: string }>('profiles.getCurrent()')).assistantName;
+    await t.call(`profiles.update(${JSON.stringify({ id: pid0, assistantName: '' })})`);
     await t.call(`threads.delete(${JSON.stringify(r.threadId)})`).catch(() => {});
     await t.call(`threads.setCurrent(${JSON.stringify(cur)})`);
     check(
       '2a-8. 助理的名字：設定會存；指示裡有「你的名字是…」，稱呼寫清楚是使用者的',
-      saved === '小球' && sys6.includes('你的名字是「小球」') && sys6.includes('請稱呼使用者「小明」（這是使用者，不是你）'),
+      saved === '小球' &&
+        sys6.includes('你的名字是「小球」') &&
+        sys6.includes('請稱呼使用者「小明」（這是使用者，不是你）'),
       { 存的: saved },
+    );
+  }
+
+  // 2a-9. 角色設定（UI-10）：個人檔案改了，下一則的指示最前面就是改的那段（取代預設那句）；還原預設後換回來
+  {
+    const cur = await t.call<string | null>('threads.getCurrent()');
+    const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    const firstSys = () => {
+      const req = llm.requests.filter((x) => x.body.stream).at(-1);
+      const sys = ((req?.body.messages ?? []) as { role: string; content: unknown }[]).find((m) => m.role === 'system');
+      return String(sys?.content ?? '');
+    };
+    await t.call(`profiles.update(${JSON.stringify({ id: pid, persona: '你是自動測試用的角色。' })})`);
+    const saved = (await t.call<{ persona?: string }>('profiles.getCurrent()')).persona;
+    const r = await t.send('你好');
+    await t.untilFinish(r.runId);
+    const withPersona = firstSys();
+    await t.call(`profiles.update(${JSON.stringify({ id: pid, persona: '' })})`);
+    const after = (await t.call<{ persona?: string }>('profiles.getCurrent()')).persona;
+    const r2 = await t.send('你好', r.threadId);
+    await t.untilFinish(r2.runId);
+    const back = firstSys();
+    await t.call(`threads.delete(${JSON.stringify(r.threadId)})`).catch(() => {});
+    await t.call(`threads.setCurrent(${JSON.stringify(cur)})`);
+    check(
+      '2a-9. 角色設定：存起來、下一則的指示最前面是改的那段（沒有預設那句）；清空後還原預設',
+      saved === '你是自動測試用的角色。' &&
+        withPersona.startsWith('你是自動測試用的角色。') &&
+        !withPersona.includes('你是使用者的個人助理') &&
+        after === undefined &&
+        back.startsWith('你是使用者的個人助理'),
+      { 存的: saved, 指示開頭: withPersona.slice(0, 30), 還原後: after, 還原後的指示開頭: back.slice(0, 30) },
     );
   }
 
@@ -597,7 +635,11 @@ async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
     let done = false;
     for (let i = 0; i < 200 && !done; i++) {
       await wait(100);
-      done = fs.existsSync(pending.path) && !(await t.call<{ events: ChatEvent[] }[]>('chat.live()')).some((r) => r.events.some((e) => e.runId === pending.runId));
+      done =
+        fs.existsSync(pending.path) &&
+        !(await t.call<{ events: ChatEvent[] }[]>('chat.live()')).some((r) =>
+          r.events.some((e) => e.runId === pending.runId),
+        );
     }
     check(
       '21-3. App 重開後：等確認的回答還在（提問和確認卡補上），允許後接著完成',
@@ -1787,8 +1829,17 @@ async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   const ev1 = await t.untilFinish(r1.runId, 30_000);
   check(
     '21-1. 等確認時 Agent 重新啟動：回答沒被收尾、確認卡還在；允許後接著完成（09 §21）',
-    waited && !!still && ev1.at(-1)?.type === 'finish' && (ev1.at(-1) as { reason?: string }).reason === 'complete' && fs.existsSync(a),
-    { 等到確認: waited, 重新啟動後還在: !!still, 結束: (ev1.at(-1) as { reason?: string })?.reason, 建好: fs.existsSync(a) },
+    waited &&
+      !!still &&
+      ev1.at(-1)?.type === 'finish' &&
+      (ev1.at(-1) as { reason?: string }).reason === 'complete' &&
+      fs.existsSync(a),
+    {
+      等到確認: waited,
+      重新啟動後還在: !!still,
+      結束: (ev1.at(-1) as { reason?: string })?.reason,
+      建好: fs.existsSync(a),
+    },
   );
   await t.call(`threads.delete(${JSON.stringify(r1.threadId)})`).catch(() => {});
 
@@ -1816,14 +1867,22 @@ async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   };
   // App 自己的資料：Agent 的資料庫（data）和最上層的設定檔（Chromium 自己的快取、Local Storage 正被鎖著，也不會有 Key）
   scan(path.join(ctx.userData, 'data'));
-  for (const n of fs.readdirSync(ctx.userData)) if (fs.statSync(path.join(ctx.userData, n)).isFile()) read(path.join(ctx.userData, n));
+  for (const n of fs.readdirSync(ctx.userData))
+    if (fs.statSync(path.join(ctx.userData, n)).isFile()) read(path.join(ctx.userData, n));
   const dbRead = !unreadable.some((x) => x.includes('assistant.db'));
-  check('21-2. 暫停等確認中：資料庫和設定檔裡都找不到 Key（09 §21）', parked && hits.length === 0 && dbRead && unreadable.length === 0, {
-    暫停: parked,
-    找到: hits,
-    讀不到: unreadable,
-  });
-  fs.writeFileSync(path.join(ctx.userData, PENDING_FILE), JSON.stringify({ threadId: r2.threadId, runId: r2.runId, path: b }));
+  check(
+    '21-2. 暫停等確認中：資料庫和設定檔裡都找不到 Key（09 §21）',
+    parked && hits.length === 0 && dbRead && unreadable.length === 0,
+    {
+      暫停: parked,
+      找到: hits,
+      讀不到: unreadable,
+    },
+  );
+  fs.writeFileSync(
+    path.join(ctx.userData, PENDING_FILE),
+    JSON.stringify({ threadId: r2.threadId, runId: r2.runId, path: b }),
+  );
   await t.call(`threads.setCurrent(${JSON.stringify(prev)})`);
 }
 
@@ -1913,7 +1972,12 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   await wait(200);
   check(
     '6a-4. 提醒到點：球一直跳；點球就停、展開小面板（另一個視窗）；球的視窗不能呼叫 panel.*',
-    jumping === 'alert' && stopped === 'idle' && panelShown && /不允許/.test(panelFromBall) && !ctx.ball.state().panel && !pw.isVisible(),
+    jumping === 'alert' &&
+      stopped === 'idle' &&
+      panelShown &&
+      /不允許/.test(panelFromBall) &&
+      !ctx.ball.state().panel &&
+      !pw.isVisible(),
     { 到點: jumping, 點了: stopped, 面板展開: panelShown, 球呼叫panel: panelFromBall, 收起後: ctx.ball.state().panel },
   );
 
@@ -2090,7 +2154,8 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       while (Date.now() - t0 < ms && !ok()) await wait(100);
       return ok();
     };
-    const clickBall = () => ctx.ball.win!.webContents.executeJavaScript(`${API}.ball.click()`, true) as Promise<unknown>;
+    const clickBall = () =>
+      ctx.ball.win!.webContents.executeJavaScript(`${API}.ball.click()`, true) as Promise<unknown>;
     const phase = () => ctx.ball.state().panelPhase;
 
     // 6b-7. 小面板展開後被 Windows 排到最前面（打字、拿焦點時會這樣）：球還是在小面板前面
@@ -2114,8 +2179,7 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     const oldPanel = ctx.ball.panelWin!;
     oldPanel.webContents.forcefullyCrashRenderer();
     const back = await until(
-      () =>
-        !!ctx.ball.panelWin && ctx.ball.panelWin !== oldPanel && !!ctx.ball.win && ctx.ball.state().vis === 'shown',
+      () => !!ctx.ball.panelWin && ctx.ball.panelWin !== oldPanel && !!ctx.ball.win && ctx.ball.state().vis === 'shown',
       12_000,
     );
     await until(() => !ctx.ball.panelWin!.webContents.isLoading());
@@ -2128,123 +2192,194 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       await clickBall();
       await until(() => phase() === 'closed');
     }
-    check('6b-8. 小面板的頁面當掉：兩個視窗都重建，球畫在螢幕上、還是小面板的子視窗，點得開', back && px8 > 500 && child8 && open8, {
-      重建: back,
-      洋紅像素: px8,
-      子視窗: child8,
-      點得開: open8,
-    });
+    check(
+      '6b-8. 小面板的頁面當掉：兩個視窗都重建，球畫在螢幕上、還是小面板的子視窗，點得開',
+      back && px8 > 500 && child8 && open8,
+      {
+        重建: back,
+        洋紅像素: px8,
+        子視窗: child8,
+        點得開: open8,
+      },
+    );
   }
 
-  // 6a-9. 暗號「阿列夫一」（09 §22，造型包）：Main 比對暗號、換成小愛（先播切換動畫：吸掉、吐出，約 6.8 秒）、設定記住、記成解開的、
-  //       系統匣有造型的圖；沒解開的造型畫面拿不到；再打一次換回白球（輸入框先篩：ballPhraseCandidate 的單元測試）
+  // 6a-9～6a-12. 懸浮球造型（09 §22）：出現條件的原文只在本機的 docs/private/ball-phrases.json（不進 git），沒有就跳過這幾項
+  const phraseFile = path.resolve(import.meta.dirname, '../../../../docs/private/ball-phrases.json');
+  const phrases = fs.existsSync(phraseFile)
+    ? (JSON.parse(fs.readFileSync(phraseFile, 'utf8')) as Record<string, string>)
+    : null;
   // 球的視窗可能在 6b-8 被重建過：用現在的那個
-  const bjsNow = <T,>(code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<T>;
+  const bjsNow = <T>(code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<T>;
   const skinClass = () => bjsNow<string>(`document.querySelector('[data-state]')?.className ?? ''`);
-  const swapping = () => bjsNow<boolean>(`!!document.querySelector('.swapbox')`);
-  const notPhrase = await t.call<boolean>(`app.trySkinPhrase('阿列夫')`);
-  const toX = await t.call<boolean>(`app.trySkinPhrase('阿列夫一')`);
-  await wait(400);
-  const swapPlayed = await swapping();
-  await wait(7_000);
-  const xClass = await skinClass();
-  const xSet = await t.call<{ ballSkin?: string; unlockedSkins?: string[] }>('app.getSettings()');
-  const seen = await t.call<{ current: string; skins: { id: string }[] }>('app.ballSkins()');
-  const toB = await t.call<boolean>(`app.trySkinPhrase('阿列夫一')`);
-  await wait(7_400);
-  const bClass = await skinClass();
-  const bSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
-  check(
-    '6a-9. 暗號：換成小愛（播切換動畫）、設定記住、記成解開的、沒解開的拿不到、系統匣有造型的圖；再打一次換回白球',
-    !notPhrase &&
-      toX &&
-      swapPlayed &&
-      / xiaoai\b/.test(xClass) &&
-      xSet.ballSkin === 'xiaoai' &&
-      (xSet.unlockedSkins ?? []).includes('xiaoai') &&
-      seen.current === 'xiaoai' &&
-      seen.skins.map((x) => x.id).join() === 'xiaoai' &&
-      ctx.traySkinsOk &&
-      toB &&
-      !/xiaoai/.test(bClass) &&
-      bSaved === undefined,
-    {
-      不是暗號: notPhrase,
-      換成: toX,
-      播動畫: swapPlayed,
-      小愛的class: xClass,
-      存檔: xSet,
-      畫面拿得到: seen.skins.map((x) => x.id),
-      造型系統匣圖: ctx.traySkinsOk,
-      換回: toB,
-      白球的class: bClass,
-    },
-  );
+  const swapping = (cls: string) => bjsNow<boolean>(`!!document.querySelector('.${cls}')`);
+  const skinNow = async () => (await t.call<{ ballSkin?: string }>('profiles.getCurrent()')).ballSkin;
+  if (!phrases?.xiaoai || !phrases.halo) {
+    for (const n of ['6a-9', '6a-10', '6a-11', '6a-12'])
+      check(`${n}. 懸浮球造型（略過：本機沒有 docs/private/ball-phrases.json）`, true);
+  } else {
+    const say = (text: string) => t.call<boolean>(`app.trySkinPhrase(${JSON.stringify(text)})`);
 
-  // 6a-10. 另一個造型（09 §22）：換過去（光環降下來的動畫）、設定記住；同一句再打一次回白球（光環飛走）
-  const hswapping = () => bjsNow<boolean>(`!!document.querySelector('.hswap')`);
-  const toH = await t.call<string>(`app.toggleBallSkin('halo')`);
-  await wait(400);
-  const hIn = await hswapping();
-  await wait(2_600);
-  const hClass = await skinClass();
-  const hSaved = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
-  const toB2 = await t.call<string>(`app.toggleBallSkin('halo')`);
-  await wait(400);
-  const hOut = await hswapping();
-  await wait(2_600);
-  const b2Class = await skinClass();
-  check(
-    '6a-10. 彩蛋：另一個造型——換過去（播動畫）、設定記住；再打一次回白球（播動畫）',
-    toH === 'halo' &&
-      hIn &&
-      / halo\b/.test(hClass) &&
-      /\btablet\b/.test(hClass) &&
-      hSaved === 'halo' &&
-      toB2 === 'ball' &&
-      hOut &&
-      !/halo|tablet/.test(b2Class),
-    { 換成: toH, 播動畫: hIn, class: hClass, 存檔: hSaved, 換回: toB2, 換回的動畫: hOut, 白球的class: b2Class },
-  );
+    // 6a-9. Main 比對出現條件、換過去（吸掉、吐出的動畫，約 6.8 秒）、設定記住、記成解開的、系統匣有造型的圖；
+    //       沒解開的造型畫面拿不到；再說一次換回白球（輸入框先篩：ballPhraseCandidate 的單元測試）
+    const near = await say(phrases.xiaoai.slice(0, -1));
+    const toX = await say(phrases.xiaoai);
+    await wait(400);
+    const swapPlayed = await swapping('swapbox');
+    await wait(7_000);
+    const xClass = await skinClass();
+    const xSet = {
+      ballSkin: await skinNow(),
+      unlockedSkins: (await t.call<{ unlockedSkins?: string[] }>('app.getSettings()')).unlockedSkins,
+    };
+    const seen = await t.call<{ current: string; skins: { id: string }[] }>('app.ballSkins()');
+    const toB = await say(phrases.xiaoai);
+    await wait(7_400);
+    const bClass = await skinClass();
+    const bSaved = await skinNow();
+    check(
+      '6a-9. 懸浮球造型：換過去（播換造型的動畫）、設定記住、記成解開的、沒解開的拿不到、系統匣有造型的圖；再說一次換回白球',
+      !near &&
+        toX &&
+        swapPlayed &&
+        / xiaoai\b/.test(xClass) &&
+        xSet.ballSkin === 'xiaoai' &&
+        (xSet.unlockedSkins ?? []).includes('xiaoai') &&
+        seen.current === 'xiaoai' &&
+        seen.skins.map((x) => x.id).join() === 'xiaoai' &&
+        ctx.traySkinsOk &&
+        toB &&
+        !/xiaoai/.test(bClass) &&
+        bSaved === undefined,
+      {
+        差一個字: near,
+        換過去: toX,
+        播動畫: swapPlayed,
+        class: xClass,
+        存檔: xSet,
+        畫面拿得到: seen.skins.map((x) => x.id),
+        造型系統匣圖: ctx.traySkinsOk,
+        換回: toB,
+        白球的class: bClass,
+      },
+    );
 
-  // 6a-11. 設定頁的懸浮球造型（09 §22）：解開後側欄多一頁；縮圖是白球＋解開的（名字是解開時打的那句，沒有就是 id）；
-  //        點縮圖換造型（球跟著換）；沒解開的選不到；重新載入
-  const seen2 = await t.call<{ skins: { id: string; label: string }[] }>('app.ballSkins()');
-  const labels = Object.fromEntries(seen2.skins.map((x) => [x.id, x.label]));
-  await t.js(`document.querySelector('.side .foot')?.click(); true`);
-  await wait(300);
-  const navOk = await t.js<boolean>(
-    `(() => { const b = [...document.querySelectorAll('.scat .item')].find((x) => x.textContent.includes('懸浮球造型')); b?.click(); return !!b; })()`,
-  );
-  await wait(400);
-  const tiles = await t.js<string[]>(`[...document.querySelectorAll('.skins .sk .nm')].map((x) => x.textContent)`);
-  // 用名字那一格找（縮圖裡的造型 SVG 也有文字節點）
-  await t.js(
-    `[...document.querySelectorAll('.skins .sk')].find((x) => x.querySelector('.nm')?.textContent === '${labels.xiaoai ?? ''}')?.click(); true`,
-  );
-  await wait(7_400);
-  const picked = (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin;
-  const pickedClass = await skinClass();
-  const locked = await t
-    .call<string>(`app.setBallSkin('halo-alt')`)
-    .then(() => 'ok', (e: unknown) => String(e));
-  await t.call<string>(`app.setBallSkin('ball')`);
-  await wait(7_400);
-  const reload = await t.call<unknown>('app.reloadSkins()').then(() => 'ok', (e: unknown) => String(e));
-  await t.js(`document.querySelector('.scat .foot')?.click(); true`);
-  check(
-    '6a-11. 設定頁的懸浮球造型：側欄有這一頁、縮圖是白球和解開的（名字是解開時打的那句）、點縮圖換造型、沒解開的選不到、重新載入',
-    navOk &&
-      labels.xiaoai === '阿列夫一' &&
-      labels.halo === 'halo' &&
-      tiles.join() === ['白球', ...seen2.skins.map((x) => x.label)].join() &&
-      picked === 'xiaoai' &&
-      / xiaoai\b/.test(pickedClass) &&
-      locked !== 'ok' &&
-      reload === 'ok' &&
-      (await t.call<{ ballSkin?: string }>('app.getSettings()')).ballSkin === undefined,
-    { 側欄: navOk, 名字: labels, 縮圖: tiles, 點了之後: picked, 球的class: pickedClass, 沒解開的: locked, 重新載入: reload },
-  );
+    // 6a-10. 另一個造型：換過去（降下來套上的動畫）、設定記住；再說一次回白球（飛走的動畫）
+    const toH = await say(phrases.halo);
+    await wait(400);
+    const hIn = await swapping('hswap');
+    await wait(2_600);
+    const hClass = await skinClass();
+    const hSaved = await skinNow();
+    const toB2 = await say(phrases.halo);
+    await wait(400);
+    const hOut = await swapping('hswap');
+    await wait(2_600);
+    const b2Class = await skinClass();
+    check(
+      '6a-10. 另一個造型：換過去（播動畫）、設定記住；再說一次回白球（播動畫）',
+      toH &&
+        hIn &&
+        / halo\b/.test(hClass) &&
+        /\btablet\b/.test(hClass) &&
+        hSaved === 'halo' &&
+        toB2 &&
+        hOut &&
+        !/halo|tablet/.test(b2Class) &&
+        (await skinNow()) === undefined,
+      { 換過去: toH, 播動畫: hIn, class: hClass, 存檔: hSaved, 換回: toB2, 換回的動畫: hOut, 白球的class: b2Class },
+    );
+
+    // 6a-11. 設定頁「助理設定」的懸浮球造型：縮圖是白球＋解開的（名字是造型包裡的 name，不是說的那句）；
+    //        點縮圖換造型（球跟著換）；沒解開的選不到；重新載入
+    const seen2 = await t.call<{ skins: { id: string; label: string; name?: string }[] }>('app.ballSkins()');
+    const labels = Object.fromEntries(seen2.skins.map((x) => [x.id, x.label]));
+    await t.js(`document.querySelector('.side .foot')?.click(); true`);
+    await wait(300);
+    const navOk = await t.js<boolean>(
+      `(() => { const b = [...document.querySelectorAll('.scat .item')].find((x) => x.textContent.includes('助理設定')); b?.click(); return !!b; })()`,
+    );
+    await wait(400);
+    const tiles = await t.js<string[]>(`[...document.querySelectorAll('.skins .sk .nm')].map((x) => x.textContent)`);
+    // 用名字那一格找（縮圖裡的造型 SVG 也有文字節點）
+    await t.js(
+      `[...document.querySelectorAll('.skins .sk')].find((x) => x.querySelector('.nm')?.textContent === ${JSON.stringify(labels.xiaoai ?? '')})?.click(); true`,
+    );
+    await wait(7_400);
+    const picked = await skinNow();
+    const pickedClass = await skinClass();
+    const locked = await t.call<string>(`app.setBallSkin('halo-alt')`).then(
+      () => 'ok',
+      (e: unknown) => String(e),
+    );
+    await t.call<string>(`app.setBallSkin('ball')`);
+    await wait(7_400);
+    const reload = await t.call<unknown>('app.reloadSkins()').then(
+      () => 'ok',
+      (e: unknown) => String(e),
+    );
+    await t.js(`document.querySelector('.scat .foot')?.click(); true`);
+    check(
+      '6a-11. 設定頁的懸浮球造型：在助理設定頁、縮圖是白球和解開的（名字是造型包裡的）、點縮圖換造型、沒解開的選不到、重新載入',
+      navOk &&
+        seen2.skins.every((x) => !!x.name && x.label === x.name) &&
+        labels.xiaoai !== phrases.xiaoai &&
+        tiles.join() === ['白球', ...seen2.skins.map((x) => x.label)].join() &&
+        picked === 'xiaoai' &&
+        / xiaoai\b/.test(pickedClass) &&
+        locked !== 'ok' &&
+        reload === 'ok' &&
+        (await skinNow()) === undefined,
+      {
+        助理設定頁: navOk,
+        縮圖數: tiles.length,
+        點了之後: picked,
+        球的class: pickedClass,
+        沒解開的: locked,
+        重新載入: reload,
+      },
+    );
+
+    // 6a-12. 每個個人檔案一個造型（2026-12-03）：換到另一個個人檔案，球換成它的（白球）；換回來，球換回原本的（播動畫）；
+    //        解開的造型兩個個人檔案都拿得到
+    await t.call(`app.setBallSkin('halo')`);
+    await wait(3_000);
+    const pa = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    const pb = await t.call<string>(
+      `profiles.create(${JSON.stringify({ name: '造型測試', type: 'other', color: 'orange' })})`,
+    );
+    await t.call(`profiles.setCurrent(${JSON.stringify(pb)})`);
+    await wait(400);
+    const outPlayed = await swapping('hswap');
+    await wait(2_600);
+    const bView = await t.call<{ current: string; skins: { id: string }[] }>('app.ballSkins()');
+    const bCls = await skinClass();
+    await t.call(`profiles.setCurrent(${JSON.stringify(pa)})`);
+    await wait(400);
+    const inPlayed = await swapping('hswap');
+    await wait(2_600);
+    const aView = await t.call<{ current: string }>('app.ballSkins()');
+    const aCls = await skinClass();
+    // 收拾：回白球、刪掉測試用的個人檔案
+    await t.call(`app.setBallSkin('ball')`);
+    await wait(3_000);
+    await t.call(`profiles.delete(${JSON.stringify(pb)})`);
+    check(
+      '6a-12. 每個個人檔案一個造型：換個人檔案球跟著換（播動畫），新的個人檔案是白球；解開的造型共用',
+      bView.current === 'ball' &&
+        !/halo|tablet/.test(bCls) &&
+        bView.skins.some((x) => x.id === 'halo') &&
+        outPlayed &&
+        aView.current === 'halo' &&
+        / halo\b/.test(aCls) &&
+        inPlayed &&
+        (await skinNow()) === undefined,
+      {
+        另一個: { 目前: bView.current, class: bCls, 拿得到: bView.skins.map((x) => x.id), 動畫: outPlayed },
+        換回來: { 目前: aView.current, class: aCls, 動畫: inPlayed },
+      },
+    );
+  }
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）
   ctx.ball.setHidden(true);

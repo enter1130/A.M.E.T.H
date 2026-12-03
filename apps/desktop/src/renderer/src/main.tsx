@@ -8,7 +8,7 @@ import { App } from './App';
 
 document.title = PRODUCT.name;
 
-// 外觀：第 2 階段先跟隨系統（淺色 / 深色的切換在第 4 階段的「一般」）
+// 外觀：照系統的深淺色；使用者在「一般」選的外觀由 Main 設成 nativeTheme（10 §4.7），這裡跟著 prefers-color-scheme 就會換
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = () => (document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light');
 applyTheme();

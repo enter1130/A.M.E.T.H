@@ -88,4 +88,3 @@ export type ChatEventBody =
 export type RemoteTaskStatus = 'working' | 'input_required' | 'completed' | 'failed' | 'cancelled';
 
 export type ChatEvent = EventBase & ChatEventBody;
-export type ChatEventType = ChatEventBody['type'];

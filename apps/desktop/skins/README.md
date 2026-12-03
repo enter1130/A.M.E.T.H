@@ -2,12 +2,12 @@
 
 懸浮球和主視窗打招呼的小角色，可以換成造型包裡的造型（[docs/09](../../../docs/09-開發階段.md) §22）。這份是做造型包的標準：內建的包和自己做的包都照這份。
 
-| 種類 | 放在哪 |
-|---|---|
-| 內建的包 | 這個資料夾（打包後在安裝資料夾的 `resources/skins/`） |
+| 種類       | 放在哪                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 內建的包   | 這個資料夾（打包後在安裝資料夾的 `resources/skins/`）                                                                    |
 | 自己做的包 | App 資料夾的 `skins/`（Windows：`%APPDATA%\ameth\skins\`）。資料夾名稱跟內建的一樣時取代內建的；讀不進來的話照常用內建的 |
 
-App 啟動時讀造型包；改了之後重開 App（設定頁的「重新載入」做好之後不用重開）。讀不進來的包整包不用，原因記在 log。
+App 啟動時讀造型包；改了之後按設定頁「懸浮球造型」的「重新載入」，不用重開 App。讀不進來的包整包不用，原因記在 log。
 
 ## 1. 檔案
 
@@ -26,6 +26,7 @@ App 啟動時讀造型包；改了之後重開 App（設定頁的「重新載入
     swap.html                 換造型動畫的特效
     tray.png  tray@1.5x.png  tray@2x.png     系統匣圖示 16、24、32px（沒有就用白球的）
     icon.svg  icon-small.svg                 （內建的包）圖示原稿：scripts/make-icons.mjs 用它們產生 tray*.png，icon-small 是 32px 以下的簡化版
+    icon.png                                 （內建的包）make-icons.mjs 產生的 512px 參考圖
 ```
 
 - 檔名都是固定的，沒有的檔案就是空的。每個檔案 256 KB 以內。
@@ -39,31 +40,33 @@ App 啟動時讀造型包；改了之後重開 App（設定頁的「重新載入
   "scope": "mint",
   "keyframes": "mn-",
   "skins": {
-    "mint": { "class": "mint", "swap": "flash", "phrase": "<64 個字的雜湊>", "name": "薄荷" },
+    "mint": { "class": "mint", "swap": "flash", "phrase": "<npm run skin:hash 產生的值>", "name": "薄荷" },
     "mint-dark": { "class": "mint dark", "base": "mint", "swap": "flash", "name": "薄荷（深色）" }
   }
 }
 ```
 
-| 欄位 | 說明 |
-|---|---|
-| `format` | 固定是 `1` |
-| `scope` | 這包的 class。`style.css` 的每個選擇器都要有 `.<scope>` |
-| `keyframes` | 這包的前綴（`-` 結尾）。`@keyframes` 的名字和 HTML 裡的 `id` 都要用它開頭 |
-| `skins.<造型>.class` | 外層加的 class，要包含 scope；同一包的造型可以多加自己的 class 區分（例如 `"halo alt tablet"`） |
-| `base` | 沒有的 HTML 片段用同一包另一個造型的（例如只差配色、左右鏡射的）；只能一層，base 本身不能再有 base。系統匣圖示不會借 |
-| `swap` | 換成或換掉這個造型時的動畫：`swallow`（吸進去、吐出另一個，3.4＋3.4 秒；換進或換出都用它）、`ring`（從白球換來時降下來套上、換回白球時飛走，2.4 秒）、`flash`（只閃一下，2.4 秒，預設） |
-| `phrase` | 選填：出現條件的雜湊值（`npm run skin:hash` 產生）。沒有的話，放進資料夾就出現在設定頁 |
-| `name` | 設定頁顯示的名字，只有自己做的包可以用（內建的不取名字） |
+| 欄位                 | 說明                                                                                                                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`             | 固定是 `1`                                                                                                                                                                              |
+| `scope`              | 這包的 class。`style.css` 的每個選擇器都要有 `.<scope>`                                                                                                                                 |
+| `keyframes`          | 這包的前綴（`-` 結尾）。`@keyframes` 的名字和 HTML 裡的 `id` 都要用它開頭                                                                                                               |
+| `skins.<造型>.class` | 外層加的 class，要包含 scope；同一包的造型可以多加自己的 class 區分（例如 `"halo alt tablet"`）                                                                                         |
+| `base`               | 沒有的 HTML 片段用同一包另一個造型的（例如只差配色、左右鏡射的）；只能一層，base 本身不能再有 base。系統匣圖示不會借                                                                    |
+| `swap`               | 換成或換掉這個造型時的動畫：`swallow`（吸進去、吐出另一個，3.4＋3.4 秒；換進或換出都用它）、`ring`（從白球換來時降下來套上、換回白球時飛走，2.4 秒）、`flash`（只閃一下，2.4 秒，預設） |
+| `phrase`             | 選填：出現條件（用 `npm run skin:hash` 產生；不分大小寫、全形半形）。沒有的話，放進資料夾就出現在設定頁                                                                                 |
+| `name`               | 設定頁顯示的名字，40 字以內；沒有就顯示造型名稱（id）。名字跟 `phrase` 分開，是給人看的                                                                                                 |
 
 ## 3. 寫法的規定
 
 **會被檢查的**（不符合整包不用）：
+
 - HTML 片段：不能有 `<script>`、`<style>`、`<img>`、`<iframe>`、`<foreignObject>` 等標籤、`on…` 事件屬性、`javascript:`；`href`、`url()` 只能指向 `#id`。可以用 `style="…"`、SVG。
 - HTML 裡的 `id`（SVG 的漸層、clipPath）：用包的前綴開頭，例如 `hx-milk`、`xa-iris`。id 在同一個視窗裡是共用的，不加前綴會跟別的包撞。
 - `style.css`：每個選擇器都要有 `.<scope>`；`@keyframes` 用包的前綴開頭；只能用一般規則、`@keyframes`、`@media`、`@supports`，不能用 `@import`、`@font-face`、外部 `url()`。
 
 **約定**（不會被檢查，但內建的包都照這樣）：
+
 - **只有某個狀態才有的東西，放進那個狀態的檔案**（`body-<狀態>`、`face-<狀態>`、`fx-<狀態>`），不要全部放進 `accessories.html` 再用 CSS 藏起來、打開。
 - **會被藏起來的東西不要放**：例如不要放白球的「? !」再用 CSS 藏掉；不要就讓那個 `fx-<狀態>.html` 空著。
 - **只差配色或鏡射的造型用 `base`**，只放不一樣的檔案，不要整份複製。
@@ -98,18 +101,18 @@ App 啟動時讀造型包；改了之後重開 App（設定頁的「重新載入
         .fx            ← fx-<狀態>.html
 ```
 
-| 狀態 | `.bot` 的 class | 什麼時候 |
-|---|---|---|
-| `idle` | `idle-a` | 待機 |
-| `typing` | `typ loop` | 小面板有字還沒送出 |
-| `shoot` | `typ` | 送出那一下（1.1 秒） |
-| `work` | `work work-a` | 回答中 |
-| `confirm` | `conf conf-a` | 等你確認 |
-| `done` | `done done-a` | 完成（播一輪 2.4 秒） |
-| `error` | `err err-a` | 失敗（播一輪 3.2 秒） |
-| `alert` | `alert alert-a` | 提醒到點 |
-| `inhale` | `drag drag-b` | 拖檔案進來（吸） |
-| `reject` | `rej rej-a` | 拖了不支援的檔案（搖頭） |
+| 狀態      | `.bot` 的 class | 什麼時候                 |
+| --------- | --------------- | ------------------------ |
+| `idle`    | `idle-a`        | 待機                     |
+| `typing`  | `typ loop`      | 小面板有字還沒送出       |
+| `shoot`   | `typ`           | 送出那一下（1.1 秒）     |
+| `work`    | `work work-a`   | 回答中                   |
+| `confirm` | `conf conf-a`   | 等你確認                 |
+| `done`    | `done done-a`   | 完成（播一輪 2.4 秒）    |
+| `error`   | `err err-a`     | 失敗（播一輪 3.2 秒）    |
+| `alert`   | `alert alert-a` | 提醒到點                 |
+| `inhale`  | `drag drag-b`   | 拖檔案進來（吸）         |
+| `reject`  | `rej rej-a`     | 拖了不支援的檔案（搖頭） |
 
 `.fb` 上的外層狀態：`appear`、`vanish`（出現、隱藏）、`from-left`、`peek-left`、`peek-right`（在邊緣偷看）、`land`、`press`、`held`、`putdown`（按住、抓起、放下）、`hold`（吸檔案停在吸氣）、`sq`（小面板展開收起時壓一下）、`shoot`。
 
@@ -151,8 +154,8 @@ ring、flash：.hswap.in / .hswap.out / .hswap.morph（2.4 秒）
 1. 在 `skins/` 開一個資料夾，寫 `pack.json`（選好 scope、前綴）。
 2. 寫 `style.css`（照第 3 節的開頭格式），每條規則都在 `.<scope>` 底下。
 3. 每個造型開一個資料夾，放需要的 HTML 片段（只放有用到的檔名）。
-4. 需要出現條件的話：用 `npm run skin:hash` 產生雜湊值，貼進 `phrase`。
+4. 需要出現條件的話：用 `npm run skin:hash` 產生，填進 pack.json。
 5. 系統匣圖示：放 `tray*.png`；內建的包放 `icon.svg`、`icon-small.svg`，再跑 `npx electron scripts/make-icons.mjs`。
-6. 重開 App 看；讀不進來的話看 log（`%APPDATA%\ameth\logs\main.log`，「造型包讀不進來」）。
+6. 按設定頁的「重新載入」（或重開 App）看；讀不進來的話看 log（`%APPDATA%\ameth\logs\main.log`，「造型包讀不進來」）。
 
 內建的兩個包可以當範例：`xiaoai/`（特效放在 `fx-<狀態>`）、`halo/`（螢幕畫面放在 `body-<狀態>`，`halo-alt` 用 `base`）。

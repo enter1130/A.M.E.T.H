@@ -8,7 +8,7 @@ const dir = (deg: number) => [Math.cos(rad(deg)), Math.sin(rad(deg))] as const;
 const f = (n: number) => n.toFixed(1);
 const O = [A[0] - dir(-45)[0] * 2, A[1] - dir(-45)[1] * 2] as const;
 
-export const drops = () =>
+const drops = () =>
   (
     [
       [-83, 11],
@@ -41,9 +41,9 @@ const starsAt = (P: readonly [number, number], dl: number) =>
     })
     .join('');
 /** 完成：大星中心在墨鏡右緣外側 */
-export const doneStars = () => starsAt([76, 30], 0.12);
+const doneStars = () => starsAt([76, 30], 0.12);
 
-export const lines = (len: number, dl: number) =>
+const lines = (len: number, dl: number) =>
   (
     [
       [0, len * 0.75],
@@ -57,7 +57,7 @@ export const lines = (len: number, dl: number) =>
     )
     .join('');
 
-export const suck = () =>
+const suck = () =>
   `<div class="suck">${[
     'M -40 8 Q 0 18 40 52',
     'M -48 44 Q 0 38 40 52',
@@ -70,15 +70,15 @@ export const suck = () =>
     )
     .join('')}</div>`;
 
-export const mark = (cls: 'q' | 'x', ch: string) =>
+const mark = (cls: 'q' | 'x', ch: string) =>
   `<span class="mk ${cls}" style="left:${f(A[0] - 4)}px;top:${f(A[1] - 26)}px">${ch}</span>`;
 
-export const doc = () =>
+const doc = () =>
   `<svg class="doc" viewBox="0 0 14 16" width="14" height="16"><path d="M1 1h8l4 4v10H1z" fill="#fff" stroke="#6b7280" stroke-width="1.3"/><path d="M9 1v4h4M4 9h6M4 12h6" fill="none" stroke="#6b7280" stroke-width="1.3"/></svg>`;
 
-export const PLANE =
+const PLANE =
   '<div class="o3"><div class="o3s"><div class="o3r"><div class="p3"><i class="pw1"></i><i class="pw2"></i><i class="pk"></i></div></div></div></div>';
-export const SG = '<b class="sg"><i></i><i></i></b>';
+const SG = '<b class="sg"><i></i><i></i></b>';
 
 /** 每種狀態：球的 class、右上角特效、臉上的配件（animations.html 的 ROWS） */
 export type BallState =

@@ -363,28 +363,182 @@ body,
 }
 
 /* ================= 換造型的動畫（09 §22，造型包共用）：哪一種由造型宣告（swap），造型只提供特效（.swapfx 裡）=================
-   ring：光環降下來套上（in）、往上飛走（out）、只閃一下（morph），2.4 秒；.fly 是造型提供的那個會飛的東西 */
-.hswap{position:relative;width:80px;height:80px}
-.hswap .from,.hswap .to{position:absolute;inset:0}
-.hswap .to{opacity:0}
-.hswap .fly{position:absolute;left:0;top:0;width:80px;height:80px;overflow:visible;opacity:0}
-.hswap .burst{position:absolute;left:0;top:0;width:80px;height:80px;border-radius:50%;background:radial-gradient(closest-side,#fff,rgba(191,232,255,.8) 45%,rgba(127,227,255,0));opacity:0}
-.hswap.in .fly{animation:sw-descend 2.4s ease-in-out forwards}
-@keyframes sw-descend{0%{transform:translateY(-44px) scale(.5);opacity:0}12%{opacity:1}42%{transform:none;opacity:1}48%,100%{transform:none;opacity:0}}
-.hswap.in .burst{animation:sw-burst 2.4s ease-out forwards}
-@keyframes sw-burst{0%,40%{transform:scale(.3);opacity:0}46%{transform:scale(1.25);opacity:1}62%,100%{transform:scale(1.6);opacity:0}}
-.hswap.in .from{animation:sw-xOut 2.4s forwards}
-.hswap.in .to{animation:sw-xIn 2.4s forwards}
-@keyframes sw-xOut{0%,44%{opacity:1}48%,100%{opacity:0}}
-@keyframes sw-xIn{0%,44%{opacity:0}48%{opacity:1;transform:scale(1.08)}60%,100%{opacity:1;transform:none}}
-.hswap.out .burst,.hswap.morph .burst{animation:sw-burst2 2.4s ease-out forwards}
-@keyframes sw-burst2{0%{transform:scale(.3);opacity:0}6%{transform:scale(1.25);opacity:1}22%,100%{transform:scale(1.6);opacity:0}}
-.hswap.out .from,.hswap.morph .from{animation:sw-xOut2 2.4s forwards}
-.hswap.out .to,.hswap.morph .to{animation:sw-xIn2 2.4s forwards}
-@keyframes sw-xOut2{0%,4%{opacity:1}8%,100%{opacity:0}}
-@keyframes sw-xIn2{0%,4%{opacity:0}8%{opacity:1;transform:scale(1.08)}20%,100%{opacity:1;transform:none}}
-.hswap.out .fly{animation:sw-ascend 2.4s ease-in forwards}
-@keyframes sw-ascend{0%,6%{transform:none;opacity:0}8%{opacity:1}70%{transform:translateY(-48px) scale(.5);opacity:0}100%{opacity:0}}
+   ring：造型提供的會飛的東西（.fly）降下來套上（in）、往上飛走（out）；flash（或兩邊都不是 ring）：只閃一下（morph）；都是 2.4 秒 */
+.hswap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+.hswap .from,
+.hswap .to {
+  position: absolute;
+  inset: 0;
+}
+.hswap .to {
+  opacity: 0;
+}
+.hswap .fly {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  opacity: 0;
+}
+.hswap .burst {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff, rgba(191, 232, 255, 0.8) 45%, rgba(127, 227, 255, 0));
+  opacity: 0;
+}
+.hswap.in .fly {
+  animation: sw-descend 2.4s ease-in-out forwards;
+}
+@keyframes sw-descend {
+  0% {
+    transform: translateY(-44px) scale(0.5);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  42% {
+    transform: none;
+    opacity: 1;
+  }
+  48%,
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+.hswap.in .burst {
+  animation: sw-burst 2.4s ease-out forwards;
+}
+@keyframes sw-burst {
+  0%,
+  40% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  46% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  62%,
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.hswap.in .from {
+  animation: sw-xOut 2.4s forwards;
+}
+.hswap.in .to {
+  animation: sw-xIn 2.4s forwards;
+}
+@keyframes sw-xOut {
+  0%,
+  44% {
+    opacity: 1;
+  }
+  48%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sw-xIn {
+  0%,
+  44% {
+    opacity: 0;
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  60%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hswap.out .burst,
+.hswap.morph .burst {
+  animation: sw-burst2 2.4s ease-out forwards;
+}
+@keyframes sw-burst2 {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  6% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  22%,
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.hswap.out .from,
+.hswap.morph .from {
+  animation: sw-xOut2 2.4s forwards;
+}
+.hswap.out .to,
+.hswap.morph .to {
+  animation: sw-xIn2 2.4s forwards;
+}
+@keyframes sw-xOut2 {
+  0%,
+  4% {
+    opacity: 1;
+  }
+  8%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sw-xIn2 {
+  0%,
+  4% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  20%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hswap.out .fly {
+  animation: sw-ascend 2.4s ease-in forwards;
+}
+@keyframes sw-ascend {
+  0%,
+  6% {
+    transform: none;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(-48px) scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 /* swallow：吸進去（a，3.4 秒）、再倒著播吐出另一個（b，3.4 秒）；跟吞檔案一樣，唯一不同：檔案在 docIn 的前 26% 是隱形的，角色本來就站著，所以這段看得見（sw-swallow 只改這一點） */
 .swapbox {
   position: relative;

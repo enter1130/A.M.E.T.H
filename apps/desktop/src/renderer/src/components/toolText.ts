@@ -138,7 +138,7 @@ export function stepResult(name: string, result: unknown): { text: string; cut?:
 }
 
 /** 確認卡的項目清單：[名稱, 所在的資料夾] */
-export function approvalItems(name: string, args: unknown): [string, string][] {
+export function approvalItems(args: unknown): [string, string][] {
   const a = obj(args);
   const dir = (p: unknown) => {
     const parts = String(p ?? '')

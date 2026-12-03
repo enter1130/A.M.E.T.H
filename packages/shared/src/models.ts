@@ -121,7 +121,7 @@ export interface ProviderInfo {
   /** Key 解不開，已清除，要重新輸入（08 §5） */
   keyNeedsReentry: boolean;
   hasHeaders: boolean;
-  /** 自訂網址：上次測試連線查到的伺服器模型（模型頁的下拉清單用） */
+  /** 自訂網址：上次測試連線查到的伺服器模型（助理設定頁的模型下拉清單用） */
   models?: string[];
 }
 
@@ -207,10 +207,22 @@ export interface ProfileSummary {
   hasMissed?: boolean;
 }
 
+/** 角色設定的預設（助理設定頁可以改，UI-10）：App 原本寫死的那句指示 */
+export const DEFAULT_PERSONA =
+  '你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。';
+/** 角色設定最多幾個字 */
+export const PERSONA_MAX = 2000;
+
 export interface Profile extends ProfileSummary {
   /** 怎麼稱呼你（10 §4.1），可以空白 */
   nickname: string;
   model: ModelChoice | null;
+  /** 角色設定（UI-10）：沒有＝預設（DEFAULT_PERSONA） */
+  persona?: string;
+  /** 助理的名字（UI-10，2026-12-03 從一般設定搬過來）：沒有＝沒取，指示裡不提 */
+  assistantName?: string;
+  /** 懸浮球的造型（09 §22，2026-12-03 起每個個人檔案一個）：沒有＝白球；解開過的造型所有個人檔案共用（AppSettings.unlockedSkins） */
+  ballSkin?: BallSkin;
 }
 
 export interface ProfileInput {
@@ -224,6 +236,10 @@ export interface ProfileUpdate {
   id: string;
   name?: string;
   nickname?: string;
+  /** 角色設定：空白或跟預設一樣＝還原預設 */
+  persona?: string;
+  /** 助理的名字：最多 20 字，空白＝沒取 */
+  assistantName?: string;
   type?: ProfileType;
   color?: AccentColor;
 }
@@ -245,7 +261,7 @@ export type BallSwapStyle = 'swallow' | 'ring' | 'flash';
 export interface BallSkinParts {
   /** .body 最前面：身體的形狀等 */
   bodyBack: string;
-  /** .body 最後面：光環、髮飾、螢幕畫面 */
+  /** .body 最後面（每個狀態都有）：光環、髮飾 */
   accessories: string;
   /** .face 裡（每個狀態都有） */
   face: string;
@@ -267,7 +283,7 @@ export interface BallSkinDef {
   /** 外層加的 class（包含包的 scope） */
   cls: string;
   swap: BallSwapStyle;
-  /** 自己做的包可以取名字；內建的沒有（名字會洩漏暗號） */
+  /** 設定頁顯示的名字（造型包裡寫的；跟出現條件分開，2026-12-03）；沒有就用 id */
   name?: string;
   parts: BallSkinParts;
 }
@@ -282,7 +298,7 @@ export interface BallSkinPackCss {
 /** 畫面拿得到的造型：目前用的、解開的、自己做的沒暗號的（沒解開的連名字都不給） */
 export interface BallSkinsView {
   current: BallSkin;
-  /** label：設定頁顯示的名字（自己做的包用包裡的 name；內建的用解開時打的那句，只存在這台電腦；都沒有就是 id） */
+  /** label：設定頁顯示的名字（造型包裡的 name，沒有就是 id） */
   skins: (BallSkinDef & { label: string; own: boolean })[];
   packs: BallSkinPackCss[];
   /** 讀不進來的包（設定頁的造型區顯示） */
@@ -291,15 +307,17 @@ export interface BallSkinsView {
   folder: string;
 }
 
-/** 暗號只存雜湊（SHA-256，前面加 BALL_PHRASE_SALT）：程式碼、造型包裡都看不到原文；npm run skin:hash 算 */
-export const BALL_PHRASE_SALT = 'ameth-ball:';
+/** 出現條件只存雜湊（SHA-256，前面加 BALL_PHRASE_SALT；跟 scripts/skin-hash.mjs 一樣）：程式碼、測試、造型包裡都沒有原文（原文只在本機的 docs/private） */
+const BALL_PHRASE_SALT = 'ameth-ball:';
 export async function ballPhraseHash(phrase: string): Promise<string> {
-  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(BALL_PHRASE_SALT + phrase));
+  // 不分大小寫、全形半形（NFKC＋小寫，2026-12-03）；scripts/skin-hash.mjs 要做一樣的事
+  const norm = phrase.normalize('NFKC').toLowerCase();
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(BALL_PHRASE_SALT + norm));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
- * 送出的內容可能是暗號嗎（09 §22 決定 ②'）：去掉前後空白後 1～24 個字，而且沒有附件、Skill、任務。
+ * 送出的內容可能是懸浮球造型的出現條件嗎（細節見 docs/private）：去掉前後空白後 1～24 個字，而且沒有附件、Skill、任務。
  * 是的話回傳去掉空白的那句（交給 Main 比對），不是回傳 null
  */
 export function ballPhraseCandidate(
@@ -313,8 +331,6 @@ export function ballPhraseCandidate(
 
 export interface AppSettings {
   maxSteps: number;
-  /** 助理的名字（10 §4.7，所有個人檔案共用）；空白＝沒取，指示裡不提 */
-  assistantName: string;
   onboarded: boolean;
   appearance: Appearance;
   /** 開機自動啟動（07 §5.7），預設關 */
@@ -325,12 +341,8 @@ export interface AppSettings {
   ballPosition?: { x: number; y: number };
   /** 電腦使用習慣（09 §16）：沒有＝從來沒打開過 */
   activity?: ActivitySettings;
-  /** 懸浮球的角色（09 §22）：沒有＝白球 */
-  ballSkin?: BallSkin;
-  /** 打過暗號解開的造型（09 §22）：設定頁的造型區只列這些 */
+  /** 解開過的造型（09 §22，所有個人檔案共用）：設定頁的造型區只列這些 */
   unlockedSkins?: string[];
-  /** 解開時打的那句（09 §22，設定頁的名字；只存在這台電腦，內建的包裡不寫名字） */
-  skinLabels?: Record<string, string>;
 }
 
 // ---- Main 交給 Agent 的 chat.send（03 §4：Main 附上 LLM 設定和 Key） ----
@@ -372,7 +384,9 @@ export interface AgentChatSendArgs {
   llm: LlmConfig;
   maxSteps: number;
   nickname: string;
-  /** 助理的名字（10 §4.7），空白＝沒取 */
+  /** 這個個人檔案的角色設定（UI-10）：沒有＝預設 */
+  persona?: string;
+  /** 這個個人檔案的助理的名字（UI-10），空白＝沒取 */
   assistantName: string;
   /** 這個個人檔案授權的資料夾（07 §3.4，每次附上） */
   folders: string[];
@@ -384,11 +398,11 @@ export interface AgentChatSendArgs {
   mcpServers?: string[];
   /** 這個個人檔案啟用的 Skill（SKILL.md 資料夾的路徑，Main 附上；07 §5.9、09 §17） */
   skills?: string[];
-  /** 使用者打 / 指定的 Skill（內部名稱、中文名稱）：這次的指示加一句請它啟用（09 §17 決定 ① A） */
+  /** 使用者打 / 指定的 Skill（內部名稱、中文名稱）：這次附上的資訊（runContext）多一句請它啟用（09 §17 決定 ① A） */
   skill?: { id: string; name: string };
   /** 任務執行（09 §19 決定 ③）：你不在電腦前時不用問就可以做的工具（只對需確認等級的有用，危險的照樣問） */
   allow?: string[];
-  /** 任務卡（09 §19 決定 ⑤）：在目前的對話裡跑；這次的指示加一句任務的指令，回答記著是哪個任務 */
+  /** 任務卡（09 §19 決定 ⑤）：在目前的對話裡跑；這次附上的資訊（runContext）多一句任務的指令，回答記著是哪個任務 */
   taskCard?: TaskCardInfo;
   /** 任務執行（09 §19 決定 ②）：新對話先建好（固定標題，metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20） */
   task?: ThreadTask & { title: string };

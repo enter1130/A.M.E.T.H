@@ -100,7 +100,7 @@ function Step({
 }) {
   const [showRes, setShowRes] = useState(false);
   const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
-  const items = s.approval ? approvalItems(s.toolName, s.args) : [];
+  const items = s.approval ? approvalItems(s.args) : [];
   const decided = s.approval?.decided;
   return (
     <div className={'st' + (showRes ? ' show' : '')}>

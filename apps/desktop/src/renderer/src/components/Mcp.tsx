@@ -238,7 +238,10 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
                 }}
               />
               {parsed?.err && <small className="ferr">{parsed.err}</small>}
-              <small>可以一次貼好幾個伺服器；env、headers 裡的值會加密保存。</small>
+              <small>
+                格式是 {'{'}"mcpServers": {'{'}…{'}'}
+                {'}'}（Claude Desktop、Cursor 用的寫法），可以一次貼好幾個；env、headers 裡的值會加密保存。
+              </small>
             </div>
           </div>
           {parsed?.servers ? (

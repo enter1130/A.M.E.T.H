@@ -33,19 +33,66 @@ describe('parseMcpJson', () => {
     ]);
   });
 
-  it('只有伺服器那一層、單一伺服器', () => {
-    expect(parseMcpJson('{"fs": {"command": "node", "args": ["a.js"]}}')).toMatchObject({
+  it('網址可以寫 type "http" / "sse"、本機程式可以寫 "stdio"（Claude Code 的寫法）', () => {
+    const r = parseMcpJson(
+      JSON.stringify({
+        mcpServers: {
+          a: { type: 'stdio', command: 'uvx', args: ['t'] },
+          b: { type: 'sse', url: 'http://localhost:8000/sse' },
+        },
+      }),
+    );
+    expect(r).toMatchObject({
       ok: true,
-      servers: [{ name: 'fs', command: 'node' }],
-    });
-    expect(parseMcpJson('{"command": "uvx", "args": ["mcp-server-time"]}')).toMatchObject({
-      ok: true,
-      servers: [{ name: 'MCP 伺服器', command: 'uvx' }],
+      servers: [
+        { name: 'a', type: 'local' },
+        { name: 'b', type: 'url' },
+      ],
     });
   });
 
-  it('格式錯誤、找不到伺服器', () => {
+  it('只收 {"mcpServers": {...}}：單一伺服器、沒有外層、servers 都不收（2026-12-03 使用者決定）', () => {
+    const fmt = { ok: false, reason: '格式要是 {"mcpServers": {"名稱": {…}}}' };
+    expect(parseMcpJson('{"command": "uvx", "args": ["mcp-server-time"]}')).toEqual(fmt);
+    expect(parseMcpJson('{"fs": {"command": "node"}}')).toEqual(fmt);
+    expect(parseMcpJson('{"servers": {"fs": {"command": "node"}}}')).toEqual(fmt);
+    // 使用者回報的那段：單一伺服器、多了 name 和 type "local"
+    expect(parseMcpJson('{"name": "rba", "type": "local", "command": "C:\\\\x\\\\rba-mcp.exe", "args": []}')).toEqual(
+      fmt,
+    );
+    expect(parseMcpJson('{"mcpServers": {"a": {"command": "x"}}, "globalShortcut": "x"}')).toEqual({
+      ok: false,
+      reason: '格式要是 {"mcpServers": {"名稱": {…}}}；不認得最外層的 globalShortcut',
+    });
+    expect(parseMcpJson('{"mcpServers": {}}')).toEqual({ ok: false, reason: 'mcpServers 裡沒有伺服器' });
+  });
+
+  it('每個伺服器嚴格檢查：不認得的欄位、值不對都整份不收，訊息指出是哪一個', () => {
+    const one = (v: unknown) => parseMcpJson(JSON.stringify({ mcpServers: { rba: v } }));
+    const no = (reason: string) => ({ ok: false, reason: '「rba」：' + reason });
+    expect(one({ type: 'local', command: 'x' })).toEqual(no('type 只能是 "stdio"'));
+    expect(one({ command: 'x', disabled: false, autoApprove: [] })).toEqual(no('不認得的欄位 disabled、autoApprove'));
+    expect(one({ command: 'x', url: 'https://a' })).toEqual(
+      no('要有 command（本機程式）或 url（網址），而且只能有一個'),
+    );
+    expect(one({ args: [] })).toEqual(no('要有 command（本機程式）或 url（網址），而且只能有一個'));
+    expect(one({ command: ' ' })).toEqual(no('command 要是文字'));
+    expect(one({ command: 'x', args: ['a', 1] })).toEqual(no('args 要是文字的陣列，例如 ["-y", "套件名稱"]'));
+    expect(one({ command: 'x', env: { A: 1 } })).toEqual(no('env 要是 {"名稱": "值"}'));
+    expect(one({ url: 'ftp://a' })).toEqual(no('url 要是 http:// 或 https:// 開頭的網址'));
+    expect(one({ url: 'https://a', type: 'streamable' })).toEqual(no('type 只能是 "http" 或 "sse"'));
+    expect(one({ url: 'https://a', headers: { A: true } })).toEqual(no('headers 要是 {"名稱": "值"}'));
+    expect(one('npx')).toEqual(no('要是 {…}'));
+    // 好幾個錯：全部列出來
+    const two = parseMcpJson(JSON.stringify({ mcpServers: { a: { command: 'x', name: 'a' }, b: { url: 'x' } } }));
+    expect(two).toEqual({
+      ok: false,
+      reason: '「a」：不認得的欄位 name；「b」：url 要是 http:// 或 https:// 開頭的網址',
+    });
+  });
+
+  it('格式錯誤', () => {
     expect(parseMcpJson('{不是 json')).toEqual({ ok: false, reason: '不是正確的 JSON' });
-    expect(parseMcpJson('{"a": 1}')).toEqual({ ok: false, reason: '找不到伺服器設定（需要 command 或 url）' });
+    expect(parseMcpJson('[1]')).toEqual({ ok: false, reason: '格式要是 {"mcpServers": {"名稱": {…}}}' });
   });
 });

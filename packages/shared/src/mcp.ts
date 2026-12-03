@@ -109,10 +109,17 @@ export interface McpServerConfig {
 export const mcpPermissionOf = (perms: Record<string, McpPermission>, tool: string): McpPermission =>
   perms[tool] ?? perms[MCP_ALL_TOOLS] ?? 'ask';
 
+/** 本機程式、網址各自可以有的欄位（照 mcpServers 的寫法；type 可以不寫） */
+const LOCAL_KEYS = ['type', 'command', 'args', 'env'];
+const URL_KEYS = ['type', 'url', 'headers'];
+const MCP_FORMAT = '格式要是 {"mcpServers": {"名稱": {…}}}';
+
 /**
- * 「貼上 JSON」（07 §7.2）：接受 {"mcpServers": {...}}（Claude Desktop、Cursor 等 App 用的）、
- * 只有伺服器那一層 {"名稱": {...}}、或單一伺服器 {"command": ...}；env、headers 的值是機密。
- * Main 的 mcp.parseJson 只把名稱回給畫面顯示；按「新增」時畫面用同一個函式取出值，透過 mcp.save 寫入（只能寫入）
+ * 「貼上 JSON」（07 §7.2）：只接受 {"mcpServers": {"名稱": 伺服器}}（Claude Desktop、Cursor、Claude Code 用的寫法），
+ * 每個伺服器嚴格檢查，有一個不對就整份不收，不猜、不補預設值（2026-12-03 使用者決定）：
+ * 本機程式 command（必填）、args（文字陣列）、env（名稱 → 文字）、type 只能 "stdio"；
+ * 網址 url（必填，http/https）、headers（名稱 → 文字）、type 只能 "http" 或 "sse"；其他欄位都不收。
+ * env、headers 的值是機密：Main 的 mcp.parseJson 只把名稱回給畫面顯示；按「新增」時畫面用同一個函式取出值，透過 mcp.save 寫入（只能寫入）
  */
 export function parseMcpConfig(
   text: string,
@@ -123,41 +130,70 @@ export function parseMcpConfig(
   } catch {
     return { ok: false, reason: '不是正確的 JSON' };
   }
-  const isServer = (v: unknown): v is Record<string, unknown> =>
-    !!v && typeof v === 'object' && !Array.isArray(v) && ('command' in v || 'url' in v || 'serverUrl' in v);
-  let entries: [string, Record<string, unknown>][] = [];
-  if (isServer(data)) entries = [['MCP 伺服器', data]];
-  else if (data && typeof data === 'object') {
-    const root = data as Record<string, unknown>;
-    const map = (root.mcpServers ?? root.servers ?? root) as Record<string, unknown>;
-    if (map && typeof map === 'object')
-      entries = Object.entries(map).filter((e): e is [string, Record<string, unknown>] => isServer(e[1]));
+  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const isStrMap = (v: unknown): v is Record<string, string> =>
+    isObj(v) && Object.values(v).every((x) => typeof x === 'string');
+  if (!isObj(data) || !isObj(data.mcpServers)) return { ok: false, reason: MCP_FORMAT };
+  const extraTop = Object.keys(data).filter((k) => k !== 'mcpServers');
+  if (extraTop.length) return { ok: false, reason: `${MCP_FORMAT}；不認得最外層的 ${extraTop.join('、')}` };
+  const entries = Object.entries(data.mcpServers);
+  if (!entries.length) return { ok: false, reason: 'mcpServers 裡沒有伺服器' };
+
+  const errors: string[] = [];
+  const servers: (McpParsedServer & { secrets: Record<string, string> })[] = [];
+  for (const [rawName, v] of entries) {
+    const name = rawName.trim();
+    if (!name) {
+      errors.push('伺服器名稱不能空白');
+      continue;
+    }
+    const bad = (msg: string) => errors.push(`「${name}」：${msg}`);
+    if (!isObj(v)) {
+      bad('要是 {…}');
+      continue;
+    }
+    const isUrl = 'url' in v;
+    if (isUrl === 'command' in v) {
+      bad('要有 command（本機程式）或 url（網址），而且只能有一個');
+      continue;
+    }
+    const extra = Object.keys(v).filter((k) => !(isUrl ? URL_KEYS : LOCAL_KEYS).includes(k));
+    if (extra.length) {
+      bad(`不認得的欄位 ${extra.join('、')}`);
+      continue;
+    }
+    if (isUrl) {
+      if (v.type !== undefined && v.type !== 'http' && v.type !== 'sse') bad('type 只能是 "http" 或 "sse"');
+      else if (typeof v.url !== 'string' || !/^https?:\/\/\S+$/i.test(v.url.trim()))
+        bad('url 要是 http:// 或 https:// 開頭的網址');
+      else if (v.headers !== undefined && !isStrMap(v.headers)) bad('headers 要是 {"名稱": "值"}');
+      else {
+        const secrets = { ...(v.headers as Record<string, string> | undefined) };
+        servers.push({ name, type: 'url', url: v.url.trim(), secretNames: Object.keys(secrets), secrets });
+      }
+    } else {
+      if (v.type !== undefined && v.type !== 'stdio') bad('type 只能是 "stdio"');
+      else if (typeof v.command !== 'string' || !v.command.trim()) bad('command 要是文字');
+      else if (v.args !== undefined && !(Array.isArray(v.args) && v.args.every((a) => typeof a === 'string')))
+        bad('args 要是文字的陣列，例如 ["-y", "套件名稱"]');
+      else if (v.env !== undefined && !isStrMap(v.env)) bad('env 要是 {"名稱": "值"}');
+      else {
+        const secrets = { ...(v.env as Record<string, string> | undefined) };
+        servers.push({
+          name,
+          type: 'local',
+          command: v.command.trim(),
+          args: (v.args as string[] | undefined) ?? [],
+          secretNames: Object.keys(secrets),
+          secrets,
+        });
+      }
+    }
   }
-  if (!entries.length) return { ok: false, reason: '找不到伺服器設定（需要 command 或 url）' };
-  const values = (v: unknown) =>
-    Object.fromEntries(
-      Object.entries((v as Record<string, unknown> | undefined) ?? {}).map(([k, x]) => [k, String(x)]),
-    );
-  return {
-    ok: true,
-    servers: entries.map(([name, v]) => {
-      const url = String(v.url ?? v.serverUrl ?? '');
-      const secrets = values(url ? v.headers : v.env);
-      return url
-        ? { name, type: 'url' as const, url, secretNames: Object.keys(secrets), secrets }
-        : {
-            name,
-            type: 'local' as const,
-            command: String(v.command ?? ''),
-            args: Array.isArray(v.args) ? v.args.map(String) : [],
-            secretNames: Object.keys(secrets),
-            secrets,
-          };
-    }),
-  };
+  if (errors.length) return { ok: false, reason: errors.join('；') };
+  return { ok: true, servers };
 }
 
-/** mcp.parseJson：同上，但只回機密的名稱（給畫面顯示） */
 export function parseMcpJson(text: string): McpParseResult {
   const r = parseMcpConfig(text);
   return r.ok ? { ok: true, servers: r.servers.map(({ secrets: _drop, ...s }) => s) } : r;

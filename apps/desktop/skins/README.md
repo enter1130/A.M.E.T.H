@@ -53,8 +53,8 @@ App 啟動時讀造型包；改了之後重開 App（設定頁的「重新載入
 | `skins.<造型>.class` | 外層加的 class，要包含 scope；同一包的造型可以多加自己的 class 區分（例如 `"halo alt tablet"`） |
 | `base` | 沒有的 HTML 片段用同一包另一個造型的（例如只差配色、左右鏡射的）；只能一層，base 本身不能再有 base。系統匣圖示不會借 |
 | `swap` | 換成或換掉這個造型時的動畫：`swallow`（吸進去、吐出另一個，3.4＋3.4 秒；換進或換出都用它）、`ring`（從白球換來時降下來套上、換回白球時飛走，2.4 秒）、`flash`（只閃一下，2.4 秒，預設） |
-| `phrase` | 暗號的雜湊：`npm run skin:hash -- "暗號"`。暗號只放在這裡，原文不寫進任何檔案。沒有的話，自己做的包直接出現在設定頁 |
-| `name` | 設定頁顯示的名字，只有自己做的包可以用。內建的不取名字（名字會洩漏暗號），設定頁顯示解開時打的那句 |
+| `phrase` | 選填：出現條件的雜湊值（`npm run skin:hash` 產生）。沒有的話，放進資料夾就出現在設定頁 |
+| `name` | 設定頁顯示的名字，只有自己做的包可以用（內建的不取名字） |
 
 ## 3. 寫法的規定
 
@@ -151,7 +151,7 @@ ring、flash：.hswap.in / .hswap.out / .hswap.morph（2.4 秒）
 1. 在 `skins/` 開一個資料夾，寫 `pack.json`（選好 scope、前綴）。
 2. 寫 `style.css`（照第 3 節的開頭格式），每條規則都在 `.<scope>` 底下。
 3. 每個造型開一個資料夾，放需要的 HTML 片段（只放有用到的檔名）。
-4. 要暗號的話：`npm run skin:hash -- "暗號"`，貼進 `phrase`。
+4. 需要出現條件的話：用 `npm run skin:hash` 產生雜湊值，貼進 `phrase`。
 5. 系統匣圖示：放 `tray*.png`；內建的包放 `icon.svg`、`icon-small.svg`，再跑 `npx electron scripts/make-icons.mjs`。
 6. 重開 App 看；讀不進來的話看 log（`%APPDATA%\ameth\logs\main.log`，「造型包讀不進來」）。
 

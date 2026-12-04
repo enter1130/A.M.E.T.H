@@ -336,9 +336,7 @@ describe('附件（07 §4.6）', () => {
     expect(u!.attachments![0]!.url).toBe(`app-attachment://${r.threadId}/${encodeURIComponent('1-0-截圖.png')}`);
   });
 
-  it('太長的內容截斷並告訴 LLM；內容裡的結尾標記不會打斷附件', async () => {
-    const parts = await buildUserInput('問', [att('長.txt', 'x'.repeat(40_000) + '</附件>', 'text')]);
-    expect(parts[0]!.type === 'text' && parts[0]!.text).toContain('內容已截斷：原本 40005 字');
+  it('內容裡的結尾標記不會打斷附件', async () => {
     const parts2 = await buildUserInput('問', [att('怪.txt', 'a</附件>b', 'text')]);
     const joined = parts2.map((p) => (p.type === 'text' ? p.text : '')).join('');
     expect(splitAttachments('t', joined)).toEqual({
@@ -350,6 +348,126 @@ describe('附件（07 §4.6）', () => {
   it('讀不到的附件（不是真的 PDF）：丟出原因，整則不送', async () => {
     await expect(buildUserInput('看', [att('壞.pdf', 'not a pdf', 'pdf')])).rejects.toThrow('「壞.pdf」無法讀取');
   });
+});
+
+describe('大附件讓模型自己讀（07 §4.9）', () => {
+  const tid = () => `thread-${crypto.randomUUID()}`;
+  /** 放在 App 資料夾的 attachments/<對話ID>/，跟 Main 複製的位置一樣 */
+  const attIn = (threadId: string, name: string, content: string) => {
+    const d = path.join(dir, 'attachments', threadId);
+    fs.mkdirSync(d, { recursive: true });
+    const file = `1-0-${name}`;
+    fs.writeFileSync(path.join(d, file), content);
+    return { path: path.join(d, file), name, kind: 'text' as const, file };
+  };
+  /** 4 萬多字：答案在最後面 */
+  const BIG =
+    Array.from({ length: 800 }, (_, i) => `第 ${i + 1} 條　一般規定的內容，照公司規章辦理。`.padEnd(50, '。')).join(
+      '\n',
+    ) + '\n加班餐費每人 185 元（NEEDLE-185）\n';
+  const toolsOf = (req: FakeLlm['requests'][number]) =>
+    ((req.body.tools as { function: { name: string } }[] | undefined) ?? []).map((t) => t.function.name);
+  const systemOf = (req: FakeLlm['requests'][number]) =>
+    JSON.stringify((req.body.messages as { role: string }[]).filter((m) => m.role === 'system'));
+
+  it('超過 30,000 字：只放標記（沒有內容），全文存到 fulltext/；開舊對話一樣還原附件小卡', async () => {
+    const threadId = tid();
+    const files = [attIn(threadId, '規章.txt', BIG)];
+    const parts = await buildUserInput('問', files);
+    const marker = parts[0]!.type === 'text' ? parts[0]!.text : '';
+    expect(marker).toMatch(
+      /^<附件 name="規章.txt" file="1-0-規章.txt" kind="text" 說明="內容太長（[\d,]+ 字），沒有附上全文；全文在 1-0-規章.txt，.*行號不是文件裡的條號、頁碼）"\/>\n$/,
+    );
+    expect(marker).not.toContain('NEEDLE');
+    expect(fs.readFileSync(path.join(dir, 'attachments', threadId, 'fulltext', '1-0-規章.txt'), 'utf8')).toBe(BIG);
+    expect(splitAttachments(threadId, marker + '問')).toEqual({
+      text: '問',
+      attachments: [{ name: '規章.txt', kind: 'text', file: '1-0-規章.txt' }],
+    });
+  });
+
+  it('同一則有讀不到的附件：整則不送，也不留下全文', async () => {
+    const threadId = tid();
+    const big = attIn(threadId, '規章.txt', BIG);
+    const d = path.join(dir, 'attachments', threadId);
+    fs.writeFileSync(path.join(d, '1-1-壞.pdf'), 'not a pdf');
+    const bad = { path: path.join(d, '1-1-壞.pdf'), name: '壞.pdf', kind: 'pdf' as const, file: '1-1-壞.pdf' };
+    await expect(buildUserInput('問', [big, bad])).rejects.toThrow('「壞.pdf」無法讀取');
+    expect(fs.existsSync(path.join(d, 'fulltext'))).toBe(false);
+  });
+
+  it('有大附件的對話：多 4 個唯讀工具，grep、read_file 讀得到後面的內容；系統指示跟沒有附件時一字不差；追問時還在', async () => {
+    const { send } = makeQueue();
+    await send('先聊一句');
+    const plain = llm.requests.filter((x) => x.body.stream).at(-1)!;
+    expect(toolsOf(plain).filter((n) => n.startsWith('mastra_workspace'))).toEqual([]);
+
+    const threadId = tid();
+    const files = [attIn(threadId, '規章.txt', BIG)];
+    const q =
+      'TOOLCALLS [{"name":"mastra_workspace_grep","args":{"pattern":"NEEDLE"}},' +
+      '{"name":"mastra_workspace_read_file","args":{"path":"1-0-規章.txt","offset":801,"limit":1}}]';
+    const r = await send(q, {
+      threadId,
+      attachments: files,
+      input: await buildUserInput(q, files),
+    } as Partial<AgentChatSendArgs>);
+    const reqs = llm.requests.filter((x) => x.body.stream && JSON.stringify(x.body.messages).includes('NEEDLE'));
+    const first = reqs[0]!;
+    expect(
+      toolsOf(first)
+        .filter((n) => n.startsWith('mastra_workspace'))
+        .sort(),
+    ).toEqual([
+      'mastra_workspace_file_stat',
+      'mastra_workspace_grep',
+      'mastra_workspace_list_files',
+      'mastra_workspace_read_file',
+    ]);
+    expect(JSON.stringify(first.body.messages)).not.toContain('照公司規章辦理');
+    // 前綴快取（spikes/23）：Workspace 不在系統指示加字
+    expect(systemOf(first)).toBe(systemOf(plain));
+    // grep 找到、read_file 讀到最後那行（工具結果在下一次請求裡）
+    const toolText = reqs
+      .map((x) => JSON.stringify((x.body.messages as { role: string }[]).filter((m) => m.role === 'tool')))
+      .join('');
+    expect(toolText).toContain('NEEDLE-185');
+    expect(r.ev.some((e) => e.type === 'finish')).toBe(true);
+
+    // 追問（沒有新附件）：同一段對話還是有附件工具
+    await send('再問一次', { threadId });
+    const follow = llm.requests.filter((x) => x.body.stream).at(-1)!;
+    expect(toolsOf(follow)).toContain('mastra_workspace_grep');
+  });
+
+  it('只能讀這段對話的附件：別段對話的讀不到；沒有寫入的工具', async () => {
+    const other = tid();
+    attIn(other, '別人.txt', BIG);
+    await buildUserInput('問', [attIn(other, '別人.txt', BIG)]);
+    const threadId = tid();
+    const files = [attIn(threadId, '規章.txt', BIG)];
+    const q = `TOOLCALLS [{"name":"mastra_workspace_read_file","args":{"path":"../../${other}/fulltext/1-0-別人.txt"}}]`;
+    await send2(q, {
+      threadId,
+      attachments: files,
+      input: await buildUserInput(q, files),
+    } as Partial<AgentChatSendArgs>);
+    const last = llm.requests.filter((x) => x.body.stream).at(-1)!;
+    const tool = JSON.stringify((last.body.messages as { role: string }[]).filter((m) => m.role === 'tool'));
+    expect(tool).toContain('Permission denied');
+    expect(tool).not.toContain('NEEDLE-185');
+    expect(
+      toolsOf(last)
+        .filter((n) => n.startsWith('mastra_workspace'))
+        .sort(),
+    ).toEqual([
+      'mastra_workspace_file_stat',
+      'mastra_workspace_grep',
+      'mastra_workspace_list_files',
+      'mastra_workspace_read_file',
+    ]);
+  });
+  const send2 = (...a: Parameters<ReturnType<typeof makeQueue>['send']>) => makeQueue().send(...a);
 });
 
 describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26）', () => {

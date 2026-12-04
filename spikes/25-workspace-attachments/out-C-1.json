@@ -1,0 +1,15 @@
+[
+  {
+    "mode": "C",
+    "q": "海獺計畫為什麼延期？",
+    "ok": true,
+    "steps": 3,
+    "input": 8570,
+    "output": 78,
+    "sec": 3.337,
+    "calls": [
+      "mastra_workspace_read_file({\"path\":\"會議紀錄彙編.txt\"})",
+      "mastra_workspace_grep({\"pattern\":\"海獺計畫\"})"
+    ]
+  }
+]

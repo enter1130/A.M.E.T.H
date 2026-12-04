@@ -84,7 +84,14 @@ export async function startFakeLlm(opts: { key?: string; models?: string[] } = {
     if (m) return fail(Number(m[1]));
     const messages = (body.messages ?? []) as { role: string; content: unknown }[];
     const lastUser = [...messages].reverse().find((x) => x.role === 'user');
-    const lastText = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+    // 好幾段的（附件＋提問）：文字段接起來，TOOLCALLS 的 JSON 才不會被跳脫
+    const lastText =
+      typeof lastUser?.content === 'string'
+        ? lastUser.content
+        : Array.isArray(lastUser?.content) &&
+            (lastUser.content as { type?: string }[]).every((p) => p.type === 'text' || p.type === 'image_url')
+          ? (lastUser.content as { type: string; text?: string }[]).map((p) => p.text ?? '').join('')
+          : JSON.stringify(lastUser?.content ?? '');
     if (!body.stream)
       return json(200, {
         id: 'x',

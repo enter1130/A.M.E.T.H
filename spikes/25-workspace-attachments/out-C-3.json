@@ -1,0 +1,17 @@
+[
+  {
+    "mode": "C",
+    "q": "第 12 節的負責人是誰？預算多少？",
+    "ok": true,
+    "steps": 5,
+    "input": 21592,
+    "output": 149,
+    "sec": 6.206,
+    "calls": [
+      "mastra_workspace_read_file({\"path\":\"會議紀錄彙編.txt\"})",
+      "mastra_workspace_read_file({\"offset\":1000,\"path\":\"會議紀錄彙編.txt\"})",
+      "mastra_workspace_grep({\"pattern\":\"第 12 節\"})",
+      "mastra_workspace_read_file({\"limit\":10,\"offset\":65,\"path\":\"會議紀錄彙編.txt\"})"
+    ]
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "mode": "A",
+    "q": "第 12 節的負責人是誰？預算多少？",
+    "ok": true,
+    "steps": 1,
+    "input": 24209,
+    "output": 34,
+    "sec": 6.834,
+    "calls": []
+  },
+  {
+    "mode": "A",
+    "q": "海獺計畫為什麼延期？",
+    "ok": false,
+    "steps": 1,
+    "input": 24200,
+    "output": 38,
+    "sec": 2.4,
+    "calls": []
+  },
+  {
+    "mode": "A",
+    "q": "第 290 節的會議日期是哪一天？主題是什麼？",
+    "ok": false,
+    "steps": 1,
+    "input": 24210,
+    "output": 48,
+    "sec": 1.594,
+    "calls": []
+  }
+]

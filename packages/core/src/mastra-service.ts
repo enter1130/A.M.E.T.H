@@ -6,6 +6,7 @@ import { Mastra } from '@mastra/core';
 import { Agent, type AgentExecutionOptions } from '@mastra/core/agent';
 import { RequestContext } from '@mastra/core/request-context';
 import { ToolSearchProcessor } from '@mastra/core/processors';
+import type { Workspace } from '@mastra/core/workspace';
 import {
   ModelRouterLanguageModel,
   PROVIDER_REGISTRY,
@@ -43,7 +44,15 @@ import {
   writeSection,
 } from '@projecta/shared';
 import type { Resumer, Runner } from './chat-queue.js';
-import { createFileTools, createSkillTools, createTaskTools, MAX_CHARS, readText, type Reply } from '@projecta/tools';
+import {
+  createFileTools,
+  createSkillTools,
+  createTaskTools,
+  readFullText,
+  readText,
+  type Reply,
+} from '@projecta/tools';
+import { attachmentWorkspace, FULLTEXT_DIR, fullTextName, largeNote } from './attachments.js';
 import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
@@ -139,13 +148,15 @@ const ATTACHMENT_BLOCK =
 
 /**
  * 把附件和訊息組成交給 LLM 的內容：附件在前、使用者的話在最後
- * 圖片直接附上；PDF、文字類讀出文字（最多 30,000 字）；讀不到就丟出原因（07 §4.6：回覆失敗）
+ * 圖片直接附上；PDF、文字類讀出文字；讀不到就丟出原因（07 §4.6：回覆失敗）。
+ * 超過 30,000 字的不附內容（07 §4.9）：全文存到附件資料夾的 fulltext/，只放標記，模型用 Workspace 的工具自己讀
  */
 export async function buildUserInput(
   text: string,
   attachments: AgentChatSendArgs['attachments'] = [],
 ): Promise<UserPart[]> {
   const parts: UserPart[] = [];
+  const fullTexts: { dir: string; name: string; text: string }[] = [];
   for (const a of attachments) {
     const head = `<附件 name="${attr(a.name)}" file="${attr(a.file)}" kind="${a.kind}"`;
     if (a.kind === 'image') {
@@ -155,14 +166,25 @@ export async function buildUserInput(
       continue;
     }
     // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
-    const r = await readText(a.path).catch(() => ({ ok: false as const, reason: '檔案損壞或格式不正確' }));
+    const broken = { ok: false as const, reason: '檔案損壞或格式不正確' };
+    const r = await readText(a.path).catch(() => broken);
     if (!r.ok) throw new Error(`「${a.name}」無法讀取：${r.reason}`);
-    const note = r.truncated
-      ? ` 說明="內容已截斷：原本 ${r.truncated.originalLength} 字，只附上前 ${MAX_CHARS} 字"`
-      : '';
+    if (r.truncated) {
+      const full = await readFullText(a.path).catch(() => broken);
+      if (!full.ok) throw new Error(`「${a.name}」無法讀取：${full.reason}`);
+      const name = fullTextName(a.file);
+      fullTexts.push({ dir: path.join(path.dirname(a.path), FULLTEXT_DIR), name, text: full.text });
+      parts.push({ type: 'text', text: `${head} 說明="${attr(largeNote(full.text.length, full.pages, name))}"/>\n` });
+      continue;
+    }
     // 內容裡如果剛好有結尾標記，換掉，避免把附件和訊息混在一起
     const body = r.text.replace(/<\/附件>/g, '<\\/附件>');
-    parts.push({ type: 'text', text: `${head}${note}>\n${body}\n</附件>\n` });
+    parts.push({ type: 'text', text: `${head}>\n${body}\n</附件>\n` });
+  }
+  // 全部都讀得到才存全文：有一個讀不到就整則不送（Main 刪掉剛複製的檔案），不留沒用到的全文
+  for (const f of fullTexts) {
+    await fs.promises.mkdir(f.dir, { recursive: true });
+    await fs.promises.writeFile(path.join(f.dir, f.name), f.text);
   }
   if (text.trim()) parts.push({ type: 'text', text });
   return parts;
@@ -417,7 +439,7 @@ export class MastraService {
    */
   private readonly assistant: Agent;
   /** 正在跑的這一段：模型（含金鑰，只在記憶體）、Skill */
-  private readonly live = new Map<string, { model: unknown; skills: string[] }>();
+  private readonly live = new Map<string, { model: unknown; skills: string[]; workspace?: Workspace }>();
   /** 回答的時間和結果（回答 ID → 記到一半的；暫停中也留著，回答結束時寫進回答的 metadata） */
   private readonly timings = new Map<string, RunTiming>();
   /** 確認（09 §21）：要不要問、「一律允許」記在這裡 */
@@ -450,6 +472,8 @@ export class MastraService {
       },
       // Skill（09 §17）：原樣使用 Mastra 的 skills（SKILL.md 路徑）；它自己附上清單和 skill / skill_read / skill_search 工具
       skills: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.skills ?? [],
+      // 大附件（07 §4.9）：這段對話附過大附件才有唯讀的附件 Workspace（Mastra 原生的讀檔、grep 工具）
+      workspace: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.workspace,
       memory: this.memory,
     });
     // Mastra 自己的日誌會把整個請求（含對話內容）印到主控台，關掉（spikes/10 發現；註冊到 Mastra 後也一樣，技術驗證 21 P4）
@@ -555,7 +579,12 @@ export class MastraService {
       ...(searchMcp ? {} : mcpTools),
       ...(this.debugTools ? { ping: PING_TOOL } : {}),
     };
-    this.live.set(runId, { model: createModel(llm, this.onModelCall, startedAt), skills: args.skills ?? [] });
+    const workspace = attachmentWorkspace(path.join(args.appDataDir, 'attachments', threadId));
+    this.live.set(runId, {
+      model: createModel(llm, this.onModelCall, startedAt),
+      skills: args.skills ?? [],
+      ...(workspace ? { workspace } : {}),
+    });
     const requestContext = new RequestContext();
     requestContext.set(RUN_ID, runId);
     const options = {

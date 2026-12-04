@@ -28,6 +28,11 @@ export const TOOL_LABELS: Record<string, string> = {
   skill_create: '新增 Skill',
   // 對話中建立任務（09 §19 步驟 4）
   createTask: '建立任務',
+  // 大附件（07 §4.9）：Mastra Workspace 原生的四個唯讀工具
+  mastra_workspace_read_file: '讀附件',
+  mastra_workspace_grep: '在附件裡找',
+  mastra_workspace_list_files: '列出附件',
+  mastra_workspace_file_stat: '附件資訊',
 };
 /** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
 export const DANGER_TOOLS = ['deleteFiles'];
@@ -40,6 +45,11 @@ const base = (p: unknown) => {
 };
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
+/** 附件全文的檔名 → 使用者附的檔名：拿掉複本的「時間-序號-」、PDF 讀出文字加的 .txt（07 §4.9） */
+const attName = (p: unknown) =>
+  base(p)
+    .replace(/^\d+-\d+-/, '')
+    .replace(/(\.pdf)\.txt$/i, '$1');
 
 /** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
 let mcpServers: { id: string; prefix: string; name: string }[] = [];
@@ -121,6 +131,15 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
       return String(a.name ?? '');
     case 'search_tools':
       return `「${String(a.query ?? '')}」${Array.isArray(r.results) ? ` · 找到 ${r.results.length} 個` : ''}`;
+    case 'mastra_workspace_read_file': {
+      const from = Number(a.offset) || 1;
+      const lines = a.limit ? `第 ${from}～${from + Number(a.limit) - 1} 行` : a.offset ? `第 ${from} 行起` : '';
+      return [attName(a.path), lines].filter(Boolean).join(' ');
+    }
+    case 'mastra_workspace_grep':
+      return `「${String(a.pattern ?? '')}」`;
+    case 'mastra_workspace_file_stat':
+      return attName(a.path);
     case 'load_tool': {
       const names = (Array.isArray(a.toolNames) ? a.toolNames : [a.toolName]).filter(Boolean).map(String);
       return names.map((n) => toolLabel(n) + (toolSource(n) ? `（${toolSource(n)}）` : '')).join('、');

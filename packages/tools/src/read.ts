@@ -47,25 +47,52 @@ export function kindOf(file: string): 'text' | 'pdf' | 'image' | null {
 const cut = (text: string): { text: string; truncated?: { originalLength: number } } =>
   text.length > MAX_CHARS ? { text: text.slice(0, MAX_CHARS), truncated: { originalLength: text.length } } : { text };
 
-export async function readText(file: string): Promise<ReadResult> {
+/** 讀之前的檢查（種類、大小）：通過回傳 null */
+async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
   const kind = kindOf(file);
   if (kind !== 'text' && kind !== 'pdf')
     return { ok: false, reason: '第一版只能讀文字類（txt、md、csv、json、log）和 PDF' };
   const st = await fs.promises.stat(file);
   if (st.size > MAX_READ_BYTES)
     return { ok: false, reason: `檔案太大（${(st.size / 1024 / 1024).toFixed(1)} MB），最多 20 MB` };
-  if (kind === 'text') {
-    const raw = await fs.promises.readFile(file, 'utf8');
-    // 拿掉 UTF-8 BOM（Excel 存的 CSV 常有）
-    return { ok: true, ...cut(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw) };
-  }
+  return null;
+}
+
+/** 文字類：拿掉 UTF-8 BOM（Excel 存的 CSV 常有） */
+const readPlain = async (file: string) => {
+  const raw = await fs.promises.readFile(file, 'utf8');
+  return raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+};
+
+const openPdf = async (file: string) => {
   const url = cMapUrl();
-  const doc = await getDocumentProxy(
+  return getDocumentProxy(
     new Uint8Array(await fs.promises.readFile(file)),
     url ? ({ cMapUrl: url, cMapPacked: true, useWorkerFetch: false, BinaryDataFactory: LocalBinaryData } as never) : {},
   );
-  const { text, totalPages } = await extractText(doc, { mergePages: true });
+};
+const NO_PDF_TEXT = '這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取';
+
+export async function readText(file: string): Promise<ReadResult> {
+  const bad = await precheck(file);
+  if (bad) return bad;
+  if (kindOf(file) === 'text') return { ok: true, ...cut(await readPlain(file)) };
+  const { text, totalPages } = await extractText(await openPdf(file), { mergePages: true });
   const t = String(text).trim();
-  if (!t) return { ok: false, reason: '這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取' };
+  if (!t) return { ok: false, reason: NO_PDF_TEXT };
   return { ok: true, pages: totalPages, ...cut(t) };
+}
+
+/**
+ * 讀出全文、不截斷（大附件讓模型自己讀，07 §4.9）：PDF 每頁前面標「--- 第 N 頁 ---」，
+ * 模型問第幾頁時先用搜尋找到那一行
+ */
+export async function readFullText(file: string): Promise<ReadResult> {
+  const bad = await precheck(file);
+  if (bad) return bad;
+  if (kindOf(file) === 'text') return { ok: true, text: await readPlain(file) };
+  const { text, totalPages } = await extractText(await openPdf(file), { mergePages: false });
+  const pages = text.map((t) => String(t).trim());
+  if (!pages.some(Boolean)) return { ok: false, reason: NO_PDF_TEXT };
+  return { ok: true, pages: totalPages, text: pages.map((t, i) => `--- 第 ${i + 1} 頁 ---\n${t}`).join('\n\n') };
 }

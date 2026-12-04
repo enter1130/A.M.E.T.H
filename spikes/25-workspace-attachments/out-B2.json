@@ -1,0 +1,35 @@
+[
+  {
+    "mode": "B2",
+    "q": "第 12 節的負責人是誰？預算多少？",
+    "ok": true,
+    "steps": 1,
+    "input": 3986,
+    "output": 34,
+    "sec": 1.691,
+    "calls": []
+  },
+  {
+    "mode": "B2",
+    "q": "海獺計畫為什麼延期？",
+    "ok": false,
+    "steps": 1,
+    "input": 3977,
+    "output": 32,
+    "sec": 1.533,
+    "calls": []
+  },
+  {
+    "mode": "B2",
+    "q": "第 290 節的會議日期是哪一天？主題是什麼？",
+    "ok": true,
+    "steps": 3,
+    "input": 14055,
+    "output": 100,
+    "sec": 4.066,
+    "calls": [
+      "mastra_workspace_grep({\"path\":\"會議紀錄彙編.txt\",\"pattern\":\"第 290 節\"})",
+      "mastra_workspace_read_file({\"offset\":1735,\"path\":\"會議紀錄彙編.txt\"})"
+    ]
+  }
+]

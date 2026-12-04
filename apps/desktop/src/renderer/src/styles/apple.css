@@ -1550,17 +1550,40 @@ button:focus-visible {
   width: 120px;
   margin-right: 6px;
 }
+/* 提醒（UI-12，2026-12-04 使用者選）：圖示＋一行橘色小字，沒有底色和框（原本整塊橘底太突兀） */
 .warn {
-  background: var(--warn-bg, #fff4e5);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   color: var(--warn-ink, #b25000);
-  border-radius: 10px;
-  padding: 10px 14px;
   font-size: 12.5px;
-  margin-bottom: 12px;
+  line-height: 1.45;
+  margin: 0 2px 10px;
+}
+.warn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 1.5px;
 }
 [data-theme='dark'] .warn {
-  background: rgba(255, 159, 10, 0.16);
   color: #ffb340;
+}
+/* 列裡的提醒（UI-12 A，貼上 JSON 的本機伺服器）：跟 Skill 頁「需要，但沒開啟」同一種，顏色是提醒的橘色 */
+.gr .lbl small.warnt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--warn-ink, #b25000);
+}
+[data-theme='dark'] .gr .lbl small.warnt {
+  color: #ffb340;
+}
+.gr .lbl small.warnt svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 /* MCP v2：貼上 JSON、工具權限 */
 .segrow {

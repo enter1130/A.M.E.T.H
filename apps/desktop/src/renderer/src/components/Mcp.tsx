@@ -12,7 +12,7 @@ import {
   type McpToolInfo,
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcChev, IcMcp } from './icons';
+import { IcBack, IcChev, IcMcp, IcWarn } from './icons';
 
 const PERM: [McpPermission, string][] = [
   ['allow', '允許'],
@@ -22,6 +22,8 @@ const PERM: [McpPermission, string][] = [
 const JSON_EG =
   '{\n  "mcpServers": {\n    "github": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-github"],\n      "env": { "GITHUB_TOKEN": "ghp_..." }\n    }\n  }\n}';
 const LOCAL_WARN = '需要先安裝 Node.js 或 Python。';
+/** 貼上 JSON 的清單：本機的伺服器那一列多一行（UI-12 A） */
+const LOCAL_ROW_WARN = '本機程式，會在你的電腦上執行，請確認來源可信；需要 Node.js 或 Python';
 
 /** 「npx -y @x/server」→ 指令和參數；雙引號裡的空白不切開 */
 export function splitCommand(line: string): { command: string; args: string[] } {
@@ -246,9 +248,6 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
           </div>
           {parsed?.servers ? (
             <>
-              {parsed.servers.some((x) => x.type === 'local') && (
-                <div className="warn">裡面有本機程式，會在你的電腦上執行，請確認來源可信。{LOCAL_WARN}</div>
-              )}
               <div className="group">
                 {parsed.servers.map((x, i) => (
                   <div key={i} className="gr cap">
@@ -259,6 +258,12 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
                         {x.type === 'local' ? joinCommand(x.command, x.args) : x.url}
                         {x.secretNames.length ? ` · 機密：${x.secretNames.join('、')}` : ''}
                       </small>
+                      {x.type === 'local' && (
+                        <small className="warnt">
+                          <IcWarn />
+                          {LOCAL_ROW_WARN}
+                        </small>
+                      )}
                     </span>
                   </div>
                 ))}
@@ -285,7 +290,12 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
         </>
       ) : (
         <>
-          {type === 'local' && <div className="warn">這會在你的電腦上執行一個程式，請確認來源可信。{LOCAL_WARN}</div>}
+          {type === 'local' && (
+            <div className="warn">
+              <IcWarn />
+              這會在你的電腦上執行一個程式，請確認來源可信。{LOCAL_WARN}
+            </div>
+          )}
           <ServerFields
             name={name}
             type={type}

@@ -12,7 +12,7 @@ import {
   type SkillSummary,
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcChev, IcDoc, IcSkill } from './icons';
+import { IcBack, IcChev, IcDoc, IcSkill, IcWarn } from './icons';
 import { McpMissingTag, McpNeedRows } from './McpNeeds';
 
 const TYPE_TEXT: Record<SkillFieldType, string> = {
@@ -174,11 +174,13 @@ function SkillEditor({
       <p className="hint">{imported ? `從 ${initial.importedFrom} 讀入，確認後再匯入。` : '所有個人檔案共用。'}</p>
       {!!skipped && (
         <div className="warn">
+          <IcWarn />
           略過 {skipped} 個不是文字檔的檔案（例如程式腳本）：腳本不會匯入、也不會執行，助理只會讀做法和參考檔。
         </div>
       )}
       {!!dropped?.length && (
         <div className="warn">
+          <IcWarn />
           參考檔最多 {SKILL_LIMITS.references} 個，這 {dropped.length} 個沒有帶入：{dropped.join('、')}
         </div>
       )}

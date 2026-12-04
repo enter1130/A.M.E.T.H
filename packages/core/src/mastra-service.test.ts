@@ -367,6 +367,8 @@ describe('大附件讓模型自己讀（07 §4.9）', () => {
     ) + '\n加班餐費每人 185 元（NEEDLE-185）\n';
   const toolsOf = (req: FakeLlm['requests'][number]) =>
     ((req.body.tools as { function: { name: string } }[] | undefined) ?? []).map((t) => t.function.name);
+  /** Workspace 原生的檔案工具（09 §24） */
+  const isWs = (n: string) => n.startsWith('mastra_workspace_');
   const systemOf = (req: FakeLlm['requests'][number]) =>
     JSON.stringify((req.body.messages as { role: string }[]).filter((m) => m.role === 'system'));
 
@@ -376,7 +378,7 @@ describe('大附件讓模型自己讀（07 §4.9）', () => {
     const parts = await buildUserInput('問', files);
     const marker = parts[0]!.type === 'text' ? parts[0]!.text : '';
     expect(marker).toMatch(
-      /^<附件 name="規章.txt" file="1-0-規章.txt" kind="text" 說明="內容太長（[\d,]+ 字），沒有附上全文；全文在 1-0-規章.txt，.*行號不是文件裡的條號、頁碼）"\/>\n$/,
+      /^<附件 name="規章.txt" file="1-0-規章.txt" kind="text" 說明="內容太長（[\d,]+ 字），沒有附上全文；全文在 \/附件\/1-0-規章.txt，用讀檔、搜尋的工具讀需要的部分；.*行號不是文件裡的條號、頁碼）"\/>\n$/,
     );
     expect(marker).not.toContain('NEEDLE');
     expect(fs.readFileSync(path.join(dir, 'attachments', threadId, 'fulltext', '1-0-規章.txt'), 'utf8')).toBe(BIG);
@@ -396,17 +398,19 @@ describe('大附件讓模型自己讀（07 §4.9）', () => {
     expect(fs.existsSync(path.join(d, 'fulltext'))).toBe(false);
   });
 
-  it('有大附件的對話：多 4 個唯讀工具，grep、read_file 讀得到後面的內容；系統指示跟沒有附件時一字不差；追問時還在', async () => {
+  it('有大附件的對話：Workspace 掛上 /附件（唯讀），用原生的搜尋、讀檔讀得到後面的內容；掛載清單是 Workspace 原生加的；追問時還在', async () => {
     const { send } = makeQueue();
     await send('先聊一句');
     const plain = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    expect(toolsOf(plain).filter((n) => n.startsWith('mastra_workspace'))).toEqual([]);
+    // 沒有授權資料夾也沒有大附件：不掛 Workspace，沒有檔案工具
+    expect(toolsOf(plain).filter(isWs)).toEqual([]);
+    expect(toolsOf(plain)).not.toContain('moveFiles');
 
     const threadId = tid();
     const files = [attIn(threadId, '規章.txt', BIG)];
     const q =
       'TOOLCALLS [{"name":"mastra_workspace_grep","args":{"pattern":"NEEDLE"}},' +
-      '{"name":"mastra_workspace_read_file","args":{"path":"1-0-規章.txt","offset":801,"limit":1}}]';
+      '{"name":"mastra_workspace_read_file","args":{"path":"/附件/1-0-規章.txt","offset":801,"limit":1}}]';
     const r = await send(q, {
       threadId,
       attachments: files,
@@ -414,19 +418,14 @@ describe('大附件讓模型自己讀（07 §4.9）', () => {
     } as Partial<AgentChatSendArgs>);
     const reqs = llm.requests.filter((x) => x.body.stream && JSON.stringify(x.body.messages).includes('NEEDLE'));
     const first = reqs[0]!;
-    expect(
-      toolsOf(first)
-        .filter((n) => n.startsWith('mastra_workspace'))
-        .sort(),
-    ).toEqual([
-      'mastra_workspace_file_stat',
-      'mastra_workspace_grep',
-      'mastra_workspace_list_files',
-      'mastra_workspace_read_file',
-    ]);
+    expect(toolsOf(first)).toEqual(
+      expect.arrayContaining(['mastra_workspace_read_file', 'mastra_workspace_grep', 'readDocument']),
+    );
+    // 刪除用 App 的（進回收筒），Mastra 的 delete 關掉
+    expect(toolsOf(first)).not.toContain('mastra_workspace_delete');
     expect(JSON.stringify(first.body.messages)).not.toContain('照公司規章辦理');
-    // 前綴快取（spikes/23）：Workspace 不在系統指示加字
-    expect(systemOf(first)).toBe(systemOf(plain));
+    expect(systemOf(first)).toContain('- /附件: local (read-only)');
+    expect(systemOf(plain)).not.toContain('/附件');
     // grep 找到、read_file 讀到最後那行（工具結果在下一次請求裡）
     const toolText = reqs
       .map((x) => JSON.stringify((x.body.messages as { role: string }[]).filter((m) => m.role === 'tool')))
@@ -434,40 +433,43 @@ describe('大附件讓模型自己讀（07 §4.9）', () => {
     expect(toolText).toContain('NEEDLE-185');
     expect(r.ev.some((e) => e.type === 'finish')).toBe(true);
 
-    // 追問（沒有新附件）：同一段對話還是有附件工具
+    // 追問（沒有新附件）：同一段對話還是掛著 /附件
     await send('再問一次', { threadId });
     const follow = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    expect(toolsOf(follow)).toContain('mastra_workspace_grep');
+    expect(systemOf(follow)).toContain('- /附件: local (read-only)');
   });
 
-  it('只能讀這段對話的附件：別段對話的讀不到；沒有寫入的工具', async () => {
+  it('只能讀這段對話的附件：別段對話的讀不到；/附件 寫不進去', async () => {
     const other = tid();
     attIn(other, '別人.txt', BIG);
     await buildUserInput('問', [attIn(other, '別人.txt', BIG)]);
     const threadId = tid();
     const files = [attIn(threadId, '規章.txt', BIG)];
-    const q = `TOOLCALLS [{"name":"mastra_workspace_read_file","args":{"path":"../../${other}/fulltext/1-0-別人.txt"}}]`;
-    await send2(q, {
+    const q = `TOOLCALLS ${JSON.stringify([
+      { name: 'mastra_workspace_read_file', args: { path: `/附件/../../${other}/fulltext/1-0-別人.txt` } },
+      { name: 'mastra_workspace_write_file', args: { path: '/附件/新.txt', content: 'x' } },
+    ])}`;
+    await makeQueue().send(q, {
       threadId,
       attachments: files,
       input: await buildUserInput(q, files),
     } as Partial<AgentChatSendArgs>);
     const last = llm.requests.filter((x) => x.body.stream).at(-1)!;
     const tool = JSON.stringify((last.body.messages as { role: string }[]).filter((m) => m.role === 'tool'));
-    expect(tool).toContain('Permission denied');
     expect(tool).not.toContain('NEEDLE-185');
-    expect(
-      toolsOf(last)
-        .filter((n) => n.startsWith('mastra_workspace'))
-        .sort(),
-    ).toEqual([
-      'mastra_workspace_file_stat',
-      'mastra_workspace_grep',
-      'mastra_workspace_list_files',
-      'mastra_workspace_read_file',
-    ]);
+    expect(tool).toContain('No mount for path');
+    // 只有唯讀的 /附件：沒有任何會改東西的工具（Mastra 看 filesystem.readOnly，App 的搬移、複製、刪除跟著）
+    for (const n of [
+      'mastra_workspace_write_file',
+      'mastra_workspace_edit_file',
+      'mastra_workspace_mkdir',
+      'moveFiles',
+      'copyFiles',
+      'deleteFiles',
+    ])
+      expect(toolsOf(last)).not.toContain(n);
+    expect(fs.existsSync(path.join(dir, 'attachments', threadId, 'fulltext', '新.txt'))).toBe(false);
   });
-  const send2 = (...a: Parameters<ReturnType<typeof makeQueue>['send']>) => makeQueue().send(...a);
 });
 
 describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26）', () => {
@@ -487,10 +489,14 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
 
   it('指示只有角色、稱呼，加上看圖片設定一句；不放授權資料夾、使用規則；時間不在指示裡（spikes/23）', async () => {
     const { send } = makeQueue();
-    await send('你能看圖片嗎？', { llm: cfg({ vision: false }), folders: ['C:/Docs'] });
+    const docs = path.join(dir, 'Docs');
+    fs.mkdirSync(docs, { recursive: true });
+    await send('你能看圖片嗎？', { llm: cfg({ vision: false }), folders: [docs] });
     expect(system()).not.toContain('現在時間');
     expect(system()).toContain('小明');
-    for (const x of ['授權', 'C:/Docs', '規則']) expect(system()).not.toContain(x);
+    // 授權資料夾：Workspace 原生的掛載清單（09 §24），只有掛載名稱
+    expect(system()).toContain('- /Docs: local (read-write)');
+    for (const x of ['授權', JSON.stringify(docs).slice(1, -1), '規則']) expect(system()).not.toContain(x);
     // 看圖片：開或關都只有一句，在最上面的指示裡；使用者的訊息不加東西
     expect(system()).toContain('目前的設定不能看圖片');
     expect(lastUser()).not.toContain('看圖片（');
@@ -498,7 +504,7 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     expect(system()).toContain('目前的設定可以看圖片。');
     expect(system()).not.toContain('不能看圖片');
     const tools = (lastBody().tools as { function: { name: string } }[]).map((t) => t.function.name);
-    expect(tools).toContain('getAuthorizedFolders');
+    expect(tools).toContain('createReminder');
   });
 
   it('現在時間放在舊對話後面、這次的提問前面（user 角色，不存進紀錄）；同一個對話接著問，前面的指示一模一樣（伺服器的前綴快取用得到，spikes/23）', async () => {
@@ -643,24 +649,29 @@ describe('長期記憶（3b-1，07 §6）', () => {
 describe('「更新記憶」重開對話後還在（bug，2026-11-26）', () => {
   it('Mastra 沒存的記憶工具放回原本的位置；下一輪送給模型的紀錄裡沒有它', async () => {
     const { send } = makeQueue();
+    const docs = path.join(dir, 'MemDocs');
+    fs.mkdirSync(docs, { recursive: true });
     const calls = [
-      { name: 'getAuthorizedFolders', args: {} },
+      { name: 'mastra_workspace_list_files', args: { path: '/MemDocs' } },
       { name: 'updateWorkingMemory', args: { memory: '- 住台北' } },
     ];
-    const r = await send(`TOOLCALLS ${JSON.stringify(calls)}`, { resourceId: 'hid' } as Partial<AgentChatSendArgs>);
+    const r = await send(`TOOLCALLS ${JSON.stringify(calls)}`, {
+      resourceId: 'hid',
+      folders: [docs],
+    } as Partial<AgentChatSendArgs>);
     const live = r.ev.filter((e) => e.type === 'toolCall').map((e) => (e.type === 'toolCall' ? e.toolName : ''));
     const [, answer] = await svc.getThread(r.threadId, 'hid');
     const stored = (answer?.parts ?? [])
       .filter((p) => p.type === 'tool')
       .map((p) => (p.type === 'tool' ? p.toolName : ''));
     expect(stored).toEqual(live);
-    expect(stored).toEqual(['getAuthorizedFolders', 'updateWorkingMemory']);
+    expect(stored).toEqual(['mastra_workspace_list_files', 'updateWorkingMemory']);
     const step = answer!.parts!.find((p) => p.type === 'tool' && p.toolName === 'updateWorkingMemory');
     expect(step).toMatchObject({ args: { memory: '- 住台北' }, isError: false });
 
-    await send('下一句', { resourceId: 'hid', threadId: r.threadId } as Partial<AgentChatSendArgs>);
+    await send('下一句', { resourceId: 'hid', threadId: r.threadId, folders: [docs] } as Partial<AgentChatSendArgs>);
     const req = JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages);
-    expect(req).toContain('getAuthorizedFolders');
+    expect(req).toContain('mastra_workspace_list_files');
     expect(req).not.toContain('"updateWorkingMemory"');
   });
 });
@@ -733,7 +744,7 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
       const { send } = makeQueue();
       const over = { mcpServers: ['x'] } as Partial<AgentChatSendArgs>;
       const r1 = await send('一般問題', over);
-      expect(toolsSent()).toEqual(expect.arrayContaining(['search_tools', 'load_tool', 'getAuthorizedFolders']));
+      expect(toolsSent()).toEqual(expect.arrayContaining(['search_tools', 'load_tool', 'createReminder']));
       expect(toolsSent().some((n) => n.startsWith('fake_'))).toBe(false);
       // 可用工具清單（injectCatalog）：指示裡有 MCP 工具的名稱和短說明，模型才知道有哪些可以載入
       const system = JSON.stringify(

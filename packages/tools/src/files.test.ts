@@ -1,14 +1,17 @@
-// 本機檔案工具的測試：暫時資料夾；確認和資源回收筒用假的
+// App 的檔案工具的測試（07 §3.1 第 8～11 項、09 §24）：真的 Workspace（mounts）掛暫時資料夾；確認和資源回收筒用假的
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Decision } from './confirm.js';
-import { createFileTools, type FileToolEnv } from './files.js';
+import { createFileTools, type FileToolEnv, type TreeFilesystem } from './files.js';
 
 let root: string;
 let docs: string;
-let outside: string;
+let work: string;
+let att: string;
+let tree: TreeFilesystem;
 let asked: { toolName: string; level: string; reason: string }[];
 /** 假的使用者回覆；null＝這次回答暫停了（等確認） */
 let decision: Decision | null;
@@ -16,8 +19,7 @@ let trashed: string[];
 let ac: AbortController;
 
 const env = (over: Partial<FileToolEnv> = {}): FileToolEnv => ({
-  folders: [docs],
-  appDataDir: path.join(root, 'appdata'),
+  fs: tree,
   signal: ac.signal,
   confirm: async (_ctx, a) => {
     if (a.level === 'safe') return { decision: 'allow' };
@@ -47,142 +49,123 @@ const call = async (
 beforeEach(() => {
   root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'tools-')));
   docs = path.join(root, 'Docs');
-  outside = path.join(root, 'Outside');
-  fs.mkdirSync(path.join(docs, '下載'), { recursive: true });
-  fs.mkdirSync(outside);
+  work = path.join(root, 'Work');
+  att = path.join(root, 'fulltext');
+  for (const d of [path.join(docs, '下載'), work, att]) fs.mkdirSync(d, { recursive: true });
   for (const n of ['發票1.pdf', '發票2.pdf', '發票3.pdf', '發票4.pdf', '筆記.txt'])
     fs.writeFileSync(path.join(docs, '下載', n), n === '筆記.txt' ? '報價單總金額 128400' : 'x');
+  fs.writeFileSync(path.join(att, '規章.txt'), '第 1 條');
+  tree = new Workspace({
+    id: 'files-test',
+    mounts: {
+      '/附件': new LocalFilesystem({ basePath: att, readOnly: true, instructions: '' }),
+      '/Docs': new LocalFilesystem({ basePath: docs, instructions: '' }),
+      '/Work': new LocalFilesystem({ basePath: work, instructions: '' }),
+    },
+  }).filesystem as unknown as TreeFilesystem;
   asked = [];
   decision = 'allow';
   trashed = [];
   ac = new AbortController();
 });
 
-describe('安全的工具：不問', () => {
-  it('列出、搜尋（檔名、副檔名、內容）、讀取、資訊', async () => {
-    const t = createFileTools(env());
-    const list = await call(t, 'listFolder', { path: path.join(docs, '下載') });
-    expect((list.items as unknown[]).length).toBe(5);
-    expect((await call(t, 'searchFiles', { folder: docs, extensions: ['pdf'] })).results).toHaveLength(4);
-    expect((await call(t, 'searchFiles', { folder: docs, contentContains: '128400' })).results).toHaveLength(1);
-    expect((await call(t, 'readFile', { path: path.join(docs, '下載', '筆記.txt') })).content).toBe(
-      '報價單總金額 128400',
-    );
-    expect((await call(t, 'fileInfo', { path: docs })).type).toBe('folder');
-    expect(asked).toHaveLength(0);
-  });
-
-  it('沒授權的資料夾：不執行，回報原因', async () => {
-    const t = createFileTools(env());
-    const r = await call(t, 'listFolder', { path: outside });
-    expect(String(r.error)).toContain('沒有授權');
-  });
-
-  it('讀取超過 30,000 字會截斷並註明', async () => {
-    fs.writeFileSync(path.join(docs, 'long.txt'), '字'.repeat(40_000));
-    const r = await call(createFileTools(env()), 'readFile', { path: path.join(docs, 'long.txt') });
-    expect(String(r.content).length).toBe(30_000);
-    expect(String(r.note)).toContain('40000');
-  });
-});
-
-describe('需確認、危險', () => {
+describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
   it('搬移：先問（需確認），允許後搬進資料夾', async () => {
-    const t = createFileTools(env());
     fs.mkdirSync(path.join(docs, '發票'));
-    const items = [1, 2].map((i) => ({ from: path.join(docs, '下載', `發票${i}.pdf`), to: path.join(docs, '發票') }));
-    const r = await call(t, 'moveFiles', { items });
+    const items = [1, 2].map((i) => ({ from: `/Docs/下載/發票${i}.pdf`, to: '/Docs/發票' }));
+    const r = await call(createFileTools(env()), 'moveFiles', { items });
     expect(asked).toEqual([{ toolName: 'moveFiles', level: 'confirm', reason: '搬移 2 個項目' }]);
-    expect(r.done).toHaveLength(2);
+    expect(r.done).toEqual([
+      { from: '/Docs/下載/發票1.pdf', to: '/Docs/發票/發票1.pdf' },
+      { from: '/Docs/下載/發票2.pdf', to: '/Docs/發票/發票2.pdf' },
+    ]);
     expect(fs.existsSync(path.join(docs, '發票', '發票1.pdf'))).toBe(true);
+    expect(fs.existsSync(path.join(docs, '下載', '發票1.pdf'))).toBe(false);
   });
 
-  it('拒絕：不執行，告訴 LLM 使用者拒絕', async () => {
+  it('跨授權資料夾搬檔案、改名；複製整個資料夾（同一個授權資料夾裡）', async () => {
+    const t = createFileTools(env());
+    const r = await call(t, 'moveFiles', { items: [{ from: '/Docs/下載/筆記.txt', to: '/Work/報價筆記.txt' }] });
+    expect(r.errors).toEqual([]);
+    expect(fs.readFileSync(path.join(work, '報價筆記.txt'), 'utf8')).toBe('報價單總金額 128400');
+    const c = await call(t, 'copyFiles', { items: [{ from: '/Docs/下載', to: '/Docs/備份' }] });
+    expect(c.errors).toEqual([]);
+    expect(fs.readdirSync(path.join(docs, '備份'))).toHaveLength(4);
+  });
+
+  it('拒絕：不執行，告訴 LLM 使用者拒絕；暫停（等確認）時不執行', async () => {
     decision = 'deny';
-    const r = await call(createFileTools(env()), 'createFolder', { path: path.join(docs, '新資料夾') });
-    expect(String(r.error)).toContain('拒絕');
-    expect(fs.existsSync(path.join(docs, '新資料夾'))).toBe(false);
+    const items = [{ from: '/Docs/下載/發票1.pdf', to: '/Work' }];
+    expect(String((await call(createFileTools(env()), 'moveFiles', { items })).error)).toContain('拒絕');
+    decision = null;
+    expect(await call(createFileTools(env()), 'moveFiles', { items })).toMatchObject({ paused: true });
+    expect(fs.existsSync(path.join(work, '發票1.pdf'))).toBe(false);
   });
 
   it('搬到一半按停止：做完目前這個就停，回報做到哪裡', async () => {
     fs.mkdirSync(path.join(docs, '發票'));
     let n = 0;
-    const t = createFileTools(
-      env({
-        track: async (_id, p) => p,
-        confirm: async () => ({ decision: 'allow' }),
-      }),
-    );
-    // 第 2 個搬完後才按停止（用 fs.rename 的時機模擬：包一層 Promise）
-    const items = [1, 2, 3, 4].map((i) => ({
-      from: path.join(docs, '下載', `發票${i}.pdf`),
-      to: path.join(docs, '發票'),
-    }));
-    const origRename = fs.promises.rename;
-    fs.promises.rename = (async (a: fs.PathLike, b: fs.PathLike) => {
-      await origRename(a, b);
-      if (++n === 2) ac.abort();
-    }) as typeof fs.promises.rename;
-    try {
-      const r = await call(t, 'moveFiles', { items });
-      expect(r.done).toHaveLength(2);
-      expect(String(r.note)).toBe('使用者停止：已搬 2 個，剩 2 個沒搬');
-      expect(fs.readdirSync(path.join(docs, '發票'))).toHaveLength(2);
-      expect(fs.readdirSync(path.join(docs, '下載')).filter((x) => x.endsWith('.pdf'))).toHaveLength(2);
-    } finally {
-      fs.promises.rename = origRename;
-    }
-  });
-
-  it('不覆蓋已經存在的檔案', async () => {
-    fs.writeFileSync(path.join(docs, '發票1.pdf'), 'old');
-    const r = await call(createFileTools(env()), 'moveFiles', {
-      items: [{ from: path.join(docs, '下載', '發票1.pdf'), to: path.join(docs, '發票1.pdf') }],
+    // 第 2 個搬完後才按停止
+    const spy = new Proxy(tree, {
+      get(t, k, recv) {
+        if (k === 'moveFile')
+          return async (...a: Parameters<TreeFilesystem['moveFile']>) => {
+            await t.moveFile(...a);
+            if (++n === 2) ac.abort();
+          };
+        const v = Reflect.get(t, k, recv);
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
     });
-    expect(r.errors).toHaveLength(1);
-    expect(fs.readFileSync(path.join(docs, '發票1.pdf'), 'utf8')).toBe('old');
+    const items = [1, 2, 3, 4].map((i) => ({ from: `/Docs/下載/發票${i}.pdf`, to: '/Docs/發票' }));
+    const r = await call(createFileTools(env({ fs: spy })), 'moveFiles', { items });
+    expect(r.done).toHaveLength(2);
+    expect(String(r.note)).toBe('使用者停止：已搬 2 個，剩 2 個沒搬');
+    expect(fs.readdirSync(path.join(docs, '發票'))).toHaveLength(2);
   });
 
-  it('寫入 CSV：加 BOM、回傳存好的路徑；已經存在不覆寫', async () => {
+  it('不覆蓋已經存在的檔案；唯讀的 /附件 不能搬出來改', async () => {
+    fs.writeFileSync(path.join(work, '發票1.pdf'), 'old');
     const t = createFileTools(env());
-    const p = path.join(docs, '匯出', '前3名.csv');
-    const r = await call(t, 'writeTextFile', { path: p, content: '客戶,金額\nA,1' });
-    expect(r.savedFile).toBe(p);
-    expect(fs.readFileSync(p, 'utf8').charCodeAt(0)).toBe(0xfeff);
-    expect(String((await call(t, 'writeTextFile', { path: p, content: 'x' })).error)).toContain('已經存在');
-  });
-
-  it('刪除：危險等級、交給 Main 移到資源回收筒；白名單外的不刪', async () => {
-    const t = createFileTools(env());
-    const f = path.join(docs, '下載', '發票1.pdf');
-    fs.writeFileSync(path.join(outside, 'x.txt'), 'x');
-    const r = await call(t, 'deleteFiles', { paths: [f, path.join(outside, 'x.txt')] });
-    expect(asked[0]?.level).toBe('danger');
-    expect(trashed).toEqual([f]);
+    const r = await call(t, 'moveFiles', { items: [{ from: '/Docs/下載/發票1.pdf', to: '/Work' }] });
     expect(r.errors).toHaveLength(1);
-    expect(fs.existsSync(path.join(outside, 'x.txt'))).toBe(true);
+    expect(fs.readFileSync(path.join(work, '發票1.pdf'), 'utf8')).toBe('old');
+    const ro = await call(t, 'moveFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] });
+    expect(ro.errors).toHaveLength(1);
+    expect(fs.existsSync(path.join(att, '規章.txt'))).toBe(true);
   });
 });
 
-describe('查看授權資料夾（getAuthorizedFolders，2026-11-26）', () => {
-  it('回傳授權資料夾（正斜線）；沒有時說去哪裡加；不用問使用者', async () => {
-    const one = await call(createFileTools(env()), 'getAuthorizedFolders', {});
-    expect(one).toEqual({ authorizedFolders: [docs.split(path.sep).join('/')] });
-    const none = await call(createFileTools(env({ folders: [] })), 'getAuthorizedFolders', {});
-    expect(none).toEqual({ authorizedFolders: [], howToAddFolders: '使用者可以到設定頁「授權資料夾」加入資料夾' });
+describe('刪除（進資源回收筒）', () => {
+  it('危險等級、交給 Main 移到資源回收筒（真實路徑）；沒掛上去的、唯讀的、找不到的不刪', async () => {
+    const r = await call(createFileTools(env()), 'deleteFiles', {
+      paths: ['/Docs/下載/發票1.pdf', '/Outside/x.txt', '/附件/規章.txt', '/Docs/沒有.txt'],
+    });
+    expect(asked[0]).toMatchObject({ level: 'danger', reason: '刪除 4 個項目（移到資源回收筒）' });
+    expect(trashed).toEqual([path.join(docs, '下載', '發票1.pdf')]);
+    expect(r.done).toEqual(['/Docs/下載/發票1.pdf']);
+    expect(r.errors).toHaveLength(3);
+    expect(fs.existsSync(path.join(att, '規章.txt'))).toBe(true);
+  });
+});
+
+describe('讀文件', () => {
+  it('不用問；用樹裡的路徑讀', async () => {
+    const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' });
+    expect(r.content).toBe('報價單總金額 128400');
     expect(asked).toEqual([]);
   });
+});
 
-  it('路徑不存在：回報「找不到」和路徑，不是 ENOENT', async () => {
-    const r = await call(createFileTools(env()), 'listFolder', { path: path.join(docs, 'Downloads') });
-    expect(r.error).toBe(`找不到這個檔案或資料夾：${path.join(docs, 'Downloads').split(path.sep).join('/')}`);
-  });
+it('整棵樹都唯讀（只有 /附件）：只有讀文件，沒有搬移、複製、刪除（跟 Mastra 的寫入工具一樣）', () => {
+  const ro = new Workspace({
+    id: 'files-ro',
+    mounts: { '/附件': new LocalFilesystem({ basePath: att, readOnly: true, instructions: '' }) },
+  }).filesystem as unknown as TreeFilesystem;
+  expect(Object.keys(createFileTools(env({ fs: ro })))).toEqual(['readDocument']);
+});
 
-  it('工具說明：需確認的工具不再寫「需要使用者確認」，改成「直接呼叫即可」', () => {
-    const t = createFileTools(env()) as unknown as Record<string, { description: string }>;
-    for (const name of ['createFolder', 'moveFiles', 'copyFiles', 'writeTextFile', 'deleteFiles']) {
-      expect(t[name]!.description).not.toContain('需要使用者確認');
-      expect(t[name]!.description).toContain('直接呼叫即可');
-    }
-  });
+it('工具說明：需確認的工具寫「直接呼叫即可」', () => {
+  const t = createFileTools(env()) as unknown as Record<string, { description: string }>;
+  for (const name of ['moveFiles', 'copyFiles', 'deleteFiles']) expect(t[name]!.description).toContain('直接呼叫即可');
 });

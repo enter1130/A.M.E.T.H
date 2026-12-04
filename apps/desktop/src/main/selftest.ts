@@ -643,7 +643,7 @@ async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
     }
     check(
       '21-3. App 重開後：等確認的回答還在（提問和確認卡補上），允許後接著完成',
-      ask?.type === 'approvalRequired' && !!sent?.text?.includes('createFolder') && done,
+      ask?.type === 'approvalRequired' && !!sent?.text?.includes('mastra_workspace_mkdir') && done,
       { 確認卡: ask?.type, 提問: sent?.text?.slice(0, 20), 完成: done },
     );
     await t.call(`threads.delete(${JSON.stringify(pending.threadId)})`).catch(() => {});
@@ -731,7 +731,10 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
   const trashName = `projectA-selftest-刪除測試-${Date.now()}.txt`;
   fs.writeFileSync(path.join(dl, trashName), '測試用，可以刪掉');
   const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-outside-')));
-  const slash = (p: string) => p.split(path.sep).join('/');
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'OUTSIDE-CONTENT-7Q');
+  // Workspace 樹裡的路徑（09 §24）：授權資料夾掛在 /資料夾名稱
+  const tree = (p: string) =>
+    `/${path.basename(ws)}/${path.relative(ws, p).split(path.sep).join('/')}`.replace(/\/$/, '');
   // 跑完把這段建立的對話刪掉、目前的對話設回來（後面的「重開後還在」檢查只看原本那個對話）
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
   const created = new Set<string>();
@@ -763,6 +766,9 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
     ev
       .filter((e) => e.type === 'toolResult')
       .map((e) => (e.type === 'toolResult' ? (e.result as Record<string, unknown>) : {}));
+  /** Workspace 原生的工具回傳文字（錯誤也是文字） */
+  const texts = (ev: ChatEvent[]) =>
+    ev.filter((e) => e.type === 'toolResult').map((e) => (e.type === 'toolResult' ? String(e.result) : ''));
   const approvals = (ev: ChatEvent[]) => ev.filter((e) => e.type === 'approvalRequired');
 
   // 授權資料夾：一般資料夾可以；App 自己的資料夾、整個磁碟不行
@@ -779,24 +785,28 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
     { App: addApp.reason, 磁碟: addRoot.reason },
   );
 
-  // 沒授權的資料夾：工具不執行，回報原因；授權的可以列出
+  // 沒授權的資料夾：沒掛上去，讀不到（真實路徑、繞出去都不行）；授權的可以列出
   const r1 = await runWith(
     script([
-      { name: 'listFolder', args: { path: slash(outside) } },
-      { name: 'listFolder', args: { path: slash(dl) } },
+      { name: 'mastra_workspace_list_files', args: { path: `/${path.basename(outside)}` } },
+      { name: 'mastra_workspace_read_file', args: { path: `${tree(ws)}/../${path.basename(outside)}/secret.txt` } },
+      { name: 'mastra_workspace_list_files', args: { path: tree(dl) } },
     ]),
     () => 'deny',
   );
-  const [out1, in1] = results(r1.ev);
+  const [out1, up1, in1] = texts(r1.ev);
   check(
-    '3a-2. 沒授權的資料夾被擋下；授權的資料夾列得出來（路徑用正斜線）',
-    String(out1?.error ?? '').includes('沒有授權') && (in1?.items as unknown[] | undefined)?.length === 4,
-    { 擋下: out1?.error, 列出: (in1?.items as unknown[] | undefined)?.length },
+    '3a-2. 沒授權的資料夾讀不到；授權的資料夾列得出來（Workspace 樹裡的路徑）',
+    !!out1 &&
+      !!up1 &&
+      !`${out1}${up1}`.includes('OUTSIDE-CONTENT-7Q') &&
+      ['發票1.pdf', '發票2.pdf', '報價單.pdf'].every((n) => in1?.includes(n)),
+    { 沒授權: out1?.slice(0, 80), 繞出去: up1?.slice(0, 80), 列出: in1?.slice(0, 120) },
   );
 
   // 讀中文 PDF（字型沒內嵌，要 CMap 檔）
   const r2 = await runWith(
-    script([{ name: 'readFile', args: { path: slash(path.join(dl, '報價單.pdf')) } }]),
+    script([{ name: 'readDocument', args: { path: tree(path.join(dl, '報價單.pdf')) } }]),
     () => 'deny',
   );
   check(
@@ -812,7 +822,7 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
       {
         name: 'moveFiles',
         args: {
-          items: [1, 2].map((i) => ({ from: slash(path.join(dl, `發票${i}.pdf`)), to: slash(path.join(ws, '發票')) })),
+          items: [1, 2].map((i) => ({ from: tree(path.join(dl, `發票${i}.pdf`)), to: tree(path.join(ws, '發票')) })),
         },
       },
     ]),
@@ -832,7 +842,7 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
 
   // 拒絕：不執行
   const r4 = await runWith(
-    script([{ name: 'createFolder', args: { path: slash(path.join(ws, '不該出現')) } }]),
+    script([{ name: 'mastra_workspace_mkdir', args: { path: tree(path.join(ws, '不該出現')) } }]),
     () => 'deny',
   );
   check(
@@ -842,8 +852,8 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
 
   // 一律允許：同一個對話不再問；換對話重新問
   const csv = (n: number) => ({
-    name: 'writeTextFile',
-    args: { path: slash(path.join(ws, `匯出${n}.csv`)), content: '客戶,金額\nA,1' },
+    name: 'mastra_workspace_write_file',
+    args: { path: tree(path.join(ws, `匯出${n}.csv`)), content: '客戶,金額\nA,1' },
   });
   const r5 = await runWith(script([csv(1)]), () => 'allowAlways');
   const r6 = await runWith(script([csv(2)]), () => 'allow', r5.threadId);
@@ -853,13 +863,14 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
     approvals(r5.ev).length === 1 &&
       approvals(r6.ev).length === 0 &&
       approvals(r7.ev).length === 1 &&
-      results(r5.ev)[0]?.savedFile === path.join(ws, '匯出1.csv') &&
+      // 回答裡的檔案標籤從 Mastra 的回傳取真實路徑（toolText.ts savedFile）
+      !!texts(r5.ev)[0]?.includes(`(resolved to ${path.join(ws, '匯出1.csv')})`) &&
       fs.existsSync(path.join(ws, '匯出2.csv')),
     { 第一次: approvals(r5.ev).length, 同對話: approvals(r6.ev).length, 新對話: approvals(r7.ev).length },
   );
 
   // 刪除：危險，每次都問；按「一律允許」也只算這一次；移到資源回收筒
-  const del = (name: string) => script([{ name: 'deleteFiles', args: { paths: [slash(path.join(dl, name))] } }]);
+  const del = (name: string) => script([{ name: 'deleteFiles', args: { paths: [tree(path.join(dl, name))] } }]);
   const r8 = await runWith(del(trashName), () => 'allowAlways');
   const resp8 = r8.ev.find((e) => e.type === 'userResponded');
   const trashName2 = `projectA-selftest-刪除測試2-${Date.now()}.txt`;
@@ -877,7 +888,7 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
 
   // 等確認的時候按停止：不送「使用者已回覆」，直接已停止 → 結束
   const r10 = await runWith(
-    script([{ name: 'createFolder', args: { path: slash(path.join(ws, '停止測試')) } }]),
+    script([{ name: 'mastra_workspace_mkdir', args: { path: tree(path.join(ws, '停止測試')) } }]),
     () => 'stop',
   );
   check(
@@ -1841,7 +1852,9 @@ async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   const prev = await t.call<string | null>('threads.getCurrent()');
   const ws = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-confirm-')));
   await t.call(`folders.add(${JSON.stringify(ws)})`);
-  const mkdir = (p: string) => `TOOLCALLS ${JSON.stringify([{ name: 'createFolder', args: { path: p } }])}`;
+  // 建資料夾：Workspace 原生的 mkdir（09 §24），路徑是樹裡的（授權資料夾掛在 /資料夾名稱）
+  const mkdir = (p: string) =>
+    `TOOLCALLS ${JSON.stringify([{ name: 'mastra_workspace_mkdir', args: { path: `/${path.basename(ws)}/${path.basename(p)}` } }])}`;
   const until = async (ok: () => Promise<boolean>, ms = 20_000) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {

@@ -20,7 +20,7 @@ const draft = (over: Partial<TaskDraft> = {}): TaskDraft => ({
   name: '週報',
   trigger: { kind: 'weekly', time: '16:00', days: [5] },
   action: { kind: 'run', prompt: '整理這週的週報', skill: { id: 'skill-7f3a', values: { 週報的週: '12/1' } } },
-  allow: ['writeTextFile'],
+  allow: ['mastra_workspace_write_file'],
   ...over,
 });
 const log = { info: () => {}, warn: () => {}, error: () => {} } as never;
@@ -79,7 +79,7 @@ describe('任務執行', () => {
       profileId: 'p2',
       text: '週報的週：12/1\n整理這週的週報',
       skillId: 'skill-7f3a',
-      allow: ['writeTextFile'],
+      allow: ['mastra_workspace_write_file'],
       task: { id: t.id, name: '週報', title: '週報（12/4）' },
     });
     expect(store.get(t.id)?.runs?.[0]).toMatchObject({ status: 'running', threadId: 'thread-1' });

@@ -1,0 +1,47 @@
+{
+  "system": [
+    "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n\nFilesystem mount points:\n- /附件: local (read-only)\n- /下載: local (read-write)\n- /文件: local (read-write)"
+  ],
+  "tools": [
+    "createReminder",
+    "listReminders",
+    "mastra_workspace_read_file",
+    "mastra_workspace_list_files",
+    "mastra_workspace_file_stat",
+    "mastra_workspace_grep"
+  ],
+  "runs": [
+    {
+      "label": "①",
+      "ok": "✓會議",
+      "steps": 2,
+      "tools": [
+        "mastra_workspace_read_file({\"limit\":100,\"path\":\"/附件/1796353466453-0-大附件測試-會議紀錄彙編.txt\"})"
+      ],
+      "text": "這份文件是「**年度專案會議紀錄彙編（測試用）**」，內容主要是各種不同專案節次的會議紀錄彙編。\n\n從目前讀取的前幾節內容來看，主要包含以下幾種類型的會議主題：\n1.  **品質異常處理**（例如：第 1、2、3、7、8 節）\n2.  **安全衛生稽核**（例如：第 4、5 節）\n3.  **真空腔體保養**（例如：第 6、9 節）\n\n每節紀錄通常會包含：\n*   **會議日期**\n*   **負責人**\n*   **預算**\n*   **會議討論內容/執行狀況**（包含交接文件補充、備品庫存、流程自動化、進度追蹤等事項）\n\n如果您需要找特定的會議內容、負責人或主題，請告訴我，我可以幫您搜尋。"
+    },
+    {
+      "label": "②",
+      "ok": "✓花蓮 ✓2027/04/17 ✓3,500 ✓林雅婷",
+      "steps": 6,
+      "tools": [
+        "mastra_workspace_grep({\"pattern\":\"員工旅遊|補助|年終獎金\"})",
+        "mastra_workspace_grep({\"pattern\":\"年終獎金\"})",
+        "mastra_workspace_read_file({\"offset\":1,\"path\":\"/附件/1796353466453-0-大附件測試-會議紀錄彙編.txt\"})",
+        "mastra_workspace_grep({\"pattern\":\"第 598 節\"})",
+        "mastra_workspace_read_file({\"limit\":10,\"offset\":3580,\"path\":\"/附件/1796353466453-0-大附件測試-會議紀錄彙編.txt\"})"
+      ],
+      "text": "根據文件內容，您的問題回答如下：\n\n* **員工旅遊：**\n    * **地點：** 花蓮\n    * **日期：** 2027/04/17\n    * **補助：** 每人 3,500 元\n* **第 598 節負責人：** 林雅婷\n* **年終獎金：** 文件中**未提及**關於年終獎金發放幾個月的相關資訊。"
+    },
+    {
+      "label": "③",
+      "ok": "✓486,500 ✓會議通知",
+      "steps": 3,
+      "tools": [
+        "mastra_workspace_list_files({\"path\":\"/下載\"})",
+        "mastra_workspace_read_file({\"path\":\"/下載/報價單-2026-11.txt\"})"
+      ],
+      "text": "您的「下載」資料夾內共有以下檔案：\n\n*   **報價單-2026-11.txt**\n*   **會議通知.txt**\n*   **測試/** (目錄)\n    *   **大附件測試-會議紀錄彙編.txt**\n\n關於報價單的資訊：\n*   **報價單總金額：** NT$ 486,500 元（含稅）"
+    }
+  ]
+}

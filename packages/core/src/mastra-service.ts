@@ -6,7 +6,6 @@ import { Mastra } from '@mastra/core';
 import { Agent, type AgentExecutionOptions } from '@mastra/core/agent';
 import { RequestContext } from '@mastra/core/request-context';
 import { ToolSearchProcessor } from '@mastra/core/processors';
-import type { Workspace } from '@mastra/core/workspace';
 import {
   ModelRouterLanguageModel,
   PROVIDER_REGISTRY,
@@ -51,8 +50,9 @@ import {
   readFullText,
   readText,
   type Reply,
+  type TreeFilesystem,
 } from '@projecta/tools';
-import { attachmentWorkspace, FULLTEXT_DIR, fullTextName, largeNote } from './attachments.js';
+import { buildWorkspace, FULLTEXT_DIR, fullTextName, largeNote, type FilesWorkspace } from './workspace.js';
 import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
@@ -366,7 +366,7 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
  * 每次呼叫 LLM 附上的指示（不存進對話紀錄）：只放不會變的——角色、稱呼、助理的名字（05「三層」，2026-11-26）；
  * 唯一的例外是「看圖片」的設定（開或關都說一句）：模型對自己能不能看圖有既定認知，實測不會去查工具。
  * 已知限制：同一個對話裡先看過圖、再關掉，gemma 會相信對話紀錄而不是這句（放在問題前面也一樣，實測 2026-11-26）。
- * 授權資料夾由工具 getAuthorizedFolders 提供；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
+ * 授權資料夾由 Workspace 原生的掛載清單提供（09 §24）；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
  * 每次都會變的（現在時間、這次的 Skill、任務卡）放在 runContext：指示在送給模型的最前面，一變伺服器的前綴快取就整段用不上（spikes/23）
  */
 function runInstructions(nickname: string, vision = true, assistantName = '', persona?: string): string {
@@ -439,7 +439,7 @@ export class MastraService {
    */
   private readonly assistant: Agent;
   /** 正在跑的這一段：模型（含金鑰，只在記憶體）、Skill */
-  private readonly live = new Map<string, { model: unknown; skills: string[]; workspace?: Workspace }>();
+  private readonly live = new Map<string, { model: unknown; skills: string[]; workspace?: FilesWorkspace }>();
   /** 回答的時間和結果（回答 ID → 記到一半的；暫停中也留著，回答結束時寫進回答的 metadata） */
   private readonly timings = new Map<string, RunTiming>();
   /** 確認（09 §21）：要不要問、「一律允許」記在這裡 */
@@ -472,7 +472,7 @@ export class MastraService {
       },
       // Skill（09 §17）：原樣使用 Mastra 的 skills（SKILL.md 路徑）；它自己附上清單和 skill / skill_read / skill_search 工具
       skills: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.skills ?? [],
-      // 大附件（07 §4.9）：這段對話附過大附件才有唯讀的附件 Workspace（Mastra 原生的讀檔、grep 工具）
+      // 本機檔案和大附件（07 §3、§4.9、09 §24）：一個 Workspace，授權資料夾和 /附件 掛成一棵樹（Mastra 原生的檔案工具）
       workspace: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.workspace,
       memory: this.memory,
     });
@@ -514,7 +514,7 @@ export class MastraService {
     };
     // 確認：這次回答的工具都走同一個；任務執行時帶著預先允許的工具（09 §19 決定 ③）
     const confirm = this.confirmations.for(threadId, args.allow ?? [], send);
-    // 這次回答的檔案工具：白名單、確認、資源回收筒、記下執行中的工具（spikes/12：按停止時要等它們真的結束）
+    // 記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
     const track = <T>(toolCallId: string, p: Promise<T>): Promise<T> => {
@@ -529,17 +529,26 @@ export class MastraService {
       );
       return tracked;
     };
-    const fileTools = createFileTools({
+    // 本機檔案和大附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；都沒有就不掛
+    const workspace = buildWorkspace({
       folders: args.folders ?? [],
-      appDataDir: args.appDataDir,
+      attachmentDir: path.join(args.appDataDir, 'attachments', threadId),
       signal,
       confirm,
-      trash: async (paths) => {
-        if (!this.bridge) throw new Error('無法使用資源回收筒');
-        await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
-      },
-      track,
     });
+    // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
+    const fileTools = workspace
+      ? createFileTools({
+          fs: workspace.filesystem as TreeFilesystem,
+          signal,
+          confirm,
+          trash: async (paths) => {
+            if (!this.bridge) throw new Error('無法使用資源回收筒');
+            await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
+          },
+          track,
+        })
+      : {};
     // 提醒（07 §5.3）：保存和計時在 Main；附上送出訊息的個人檔案和對話
     const taskTools = createTaskTools({
       signal,
@@ -579,7 +588,6 @@ export class MastraService {
       ...(searchMcp ? {} : mcpTools),
       ...(this.debugTools ? { ping: PING_TOOL } : {}),
     };
-    const workspace = attachmentWorkspace(path.join(args.appDataDir, 'attachments', threadId));
     this.live.set(runId, {
       model: createModel(llm, this.onModelCall, startedAt),
       skills: args.skills ?? [],

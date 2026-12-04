@@ -78,6 +78,14 @@ describe('checkFolderToAdd', () => {
     expect(!r.ok && r.reason).toContain('系統資料夾');
     expect(checkFolderToAdd(appData, [], appData)).toMatchObject({ ok: false });
   });
+  it('包含 App 自己資料夾的上層（例如家目錄）不能加（09 §24 決定 ①：授權資料夾整個交給助理）', () => {
+    const r = checkFolderToAdd(docs, [], appData);
+    expect(!r.ok && r.reason).toBe('「Docs」裡面有 App 自己的資料夾，不能授權，請選裡面的資料夾');
+    expect(checkFolderToAdd(root, [], appData)).toMatchObject({ ok: false });
+    // 旁邊的資料夾、App 資料夾的兄弟資料夾都可以
+    expect(checkFolderToAdd(docs2, [], appData)).toMatchObject({ ok: true });
+    expect(checkFolderToAdd(path.join(docs, '發票'), [], appData)).toMatchObject({ ok: true });
+  });
   it('已經包含在別的授權資料夾裡：提示包含在哪裡', () => {
     const r = checkFolderToAdd(path.join(docs, '發票'), [docs], appData);
     expect(!r.ok && r.reason).toBe('「發票」已經包含在「Docs」裡');

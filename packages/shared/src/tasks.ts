@@ -73,8 +73,10 @@ export interface TaskDraft {
  * 刪除是危險等級，一律會問，不能選
  */
 export const TASK_PREALLOW: readonly { tool: string; label: string }[] = [
-  { tool: 'writeTextFile', label: '寫入文字檔' },
-  { tool: 'createFolder', label: '建立資料夾' },
+  // 寫入、修改、建資料夾是 Mastra Workspace 的工具（09 §24）
+  { tool: 'mastra_workspace_write_file', label: '寫入檔案' },
+  { tool: 'mastra_workspace_edit_file', label: '修改檔案' },
+  { tool: 'mastra_workspace_mkdir', label: '建立資料夾' },
   { tool: 'moveFiles', label: '搬移 / 改名' },
   { tool: 'copyFiles', label: '複製' },
 ];

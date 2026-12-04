@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：授權資料夾不能選「家目錄」</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+.win.set{height:auto;min-height:300px}
+.win.set .settings{display:flex}
+.case{margin:0 0 28px}
+.case h2{font-size:16px;margin:0 0 4px}
+.case p.d{color:var(--ink-3);font-size:13px;margin:0 0 12px;max-width:900px}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gr svg.fd{width:18px;height:18px;color:var(--ink-2);flex:none}
+
+.why{background:var(--surface);border-radius:12px;box-shadow:var(--card-shadow,0 0 0 .5px rgba(255,255,255,.1));padding:14px 18px;margin:0 0 22px;max-width:900px;font-size:13.5px}
+.why b{font-weight:600}
+.why ul{margin:6px 0 0;padding-left:20px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>授權資料夾：不能選「家目錄」</h1>
+  <p class="sub">畫面：設定 → 授權資料夾（設定精靈的「授權資料夾」是同一個清單）</p>
+  <div class="bar">
+    <span class="lab">模式</span>
+    <div class="seg" id="themeSeg"><button data-v="light">淺色</button><button data-v="dark" class="on">深色</button></div>
+  </div>
+
+  <div class="why">
+    <b>為什麼要改</b>：App 自己的資料夾（加密的 API Key、對話紀錄）在 <code>C:\Users\你\AppData\Roaming\Ameth</code>。
+    改成 Mastra Workspace 之後，授權的資料夾會整個交給助理；如果授權的是 <code>C:\Users\你</code>（家目錄），助理就讀得到 App 自己的資料夾。所以：
+    <ul>
+      <li><b>下載、文件、桌面、專案資料夾</b>：跟現在一樣，可以授權。</li>
+      <li><b>家目錄（<code>C:\Users\你</code>）、<code>AppData</code></b>：不能授權，要改選裡面的資料夾。</li>
+    </ul>
+  </div>
+
+  <section class="case">
+    <h2>想加入家目錄時</h2>
+    <p class="d">在系統的選資料夾視窗選了 <code>C:\Users\me</code> 之後：不會加進清單，「加入資料夾…」下面用紅字說原因。跟現在選到「系統資料夾」「整個磁碟」時一模一樣，只是多一種原因。</p>
+    <div class="desk"><div class="win set"><div class="settings">
+      <nav class="scat" data-nav></nav>
+      <div class="scon">
+        <h3>授權資料夾</h3>
+        <p class="hint">助理只能讀寫這裡列出的資料夾，包含子資料夾。</p>
+        <div class="group">
+          <div class="gr cap"><span data-i="folder"></span><span class="lbl">下載<small>C:\Users\me\Downloads</small></span><button class="act">移除</button></div>
+          <div class="gr link"><span class="lbl">加入資料夾…<small class="ferr">「me」裡面有 App 自己的資料夾，不能授權，請選裡面的資料夾</small></span></div>
+        </div>
+      </div>
+    </div></div></div>
+  </section>
+</div>
+
+<script>
+const I={
+  folder:'<path d="M3 7h6l2 2h10v10H3z"/>',
+  profile:'<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0"/>',
+  model:'<path d="M4 6h16v10H8l-4 4z"/>',
+  mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',
+  reminders:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+};
+const svg=(k,c='')=>'<svg viewBox="0 0 24 24" class="i '+c+'">'+I[k]+'</svg>';
+const NAV=[['model','助理設定'],['folder','授權資料夾',1],['mcp','MCP 伺服器'],['memory','長期記憶'],['reminders','任務']];
+document.querySelectorAll('[data-nav]').forEach(n=>{n.innerHTML='<button class="item acct"><span class="av" style="background:#0071E3">工</span><span class="who"><b>工作</b><small>個人檔案</small></span></button>'+NAV.map(x=>'<button class="item'+(x[2]?' on':'')+'">'+svg(x[0])+x[1]+'</button>').join('')});
+document.querySelectorAll('[data-i]').forEach(e=>{e.outerHTML=svg(e.dataset.i,e.dataset.i==='folder'?'fd':'')});
+document.querySelectorAll('#themeSeg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.v;document.querySelectorAll('#themeSeg button').forEach(x=>x.classList.toggle('on',x===b))});
+</script>
+</body>
+</html>

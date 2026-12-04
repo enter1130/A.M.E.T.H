@@ -1,0 +1,14 @@
+{
+  "gone": {
+    "results": [
+      ".\n已刪除\n文件\n\ta.txt\n\n2 directories, 1 file",
+      ".\n\n0 directories, 0 files",
+      "a.txt (1 bytes)\n     1→A"
+    ],
+    "recreated": true,
+    "status": "ready"
+  },
+  "explicitInit": {
+    "recreated": true
+  }
+}

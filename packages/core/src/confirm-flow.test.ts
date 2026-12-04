@@ -71,7 +71,10 @@ function setup(dataDir: string, docs: string) {
   return { svc, q, events, args, until, of, label };
 }
 
-const mkdirCall = (p: string) => `TOOLCALLS ${JSON.stringify([{ name: 'createFolder', args: { path: p } }])}`;
+/** 建資料夾：Workspace 原生的 mkdir（09 §24），路徑是樹裡的（授權資料夾掛在 /資料夾名稱） */
+const MKDIR = 'mastra_workspace_mkdir';
+const mkdirCall = (docs: string, name: string) =>
+  `TOOLCALLS ${JSON.stringify([{ name: MKDIR, args: { path: `/${path.basename(docs)}/${name}` } }])}`;
 
 describe('暫停等確認、接回（09 §21）', () => {
   it('暫停中：不送「結束」、同一個對話後面的排隊、不算進行中；允許後接著完成，排隊的接著開始', async () => {
@@ -80,7 +83,7 @@ describe('暫停等確認、接回（09 §21）', () => {
     fs.mkdirSync(docs, { recursive: true });
     const s = setup(data, docs);
     const target = path.join(docs, '週報');
-    const r = s.q.send(s.args({ text: mkdirCall(target) }));
+    const r = s.q.send(s.args({ text: mkdirCall(docs, '週報') }));
     expect(await s.until(() => s.of(r.runId).some((e) => e.type === 'approvalRequired'))).toBe(true);
     await new Promise((x) => setTimeout(x, 200));
     expect(s.of(r.runId).map(s.label)).toEqual([
@@ -92,7 +95,7 @@ describe('暫停等確認、接回（09 §21）', () => {
       'approvalRequired',
     ]);
     const ask = s.of(r.runId).find((e) => e.type === 'approvalRequired');
-    expect(ask).toMatchObject({ toolName: 'createFolder', reason: expect.stringContaining('建立資料夾') });
+    expect(ask).toMatchObject({ toolName: MKDIR, reason: expect.stringContaining('建立資料夾') });
     expect(s.q.activeCount).toBe(0);
     expect(s.q.parkedRuns()).toEqual([
       { runId: r.runId, threadId: r.threadId, toolCallId: (ask as { toolCallId: string }).toolCallId },
@@ -119,7 +122,7 @@ describe('暫停等確認、接回（09 §21）', () => {
     const msgs = await s.svc.getThread(r.threadId, 'me');
     const answers = msgs.filter((m) => m.role === 'assistant');
     expect(answers).toHaveLength(2); // 這個回答一則、排隊的「你好」一則
-    expect(answers[0]!.parts?.some((p) => p.type === 'tool' && p.toolName === 'createFolder')).toBe(true);
+    expect(answers[0]!.parts?.some((p) => p.type === 'tool' && p.toolName === MKDIR)).toBe(true);
     expect(answers[0]!.text).toContain('工具都做完了');
     // 時間和決定記在紀錄裡（重開 App 後還在）：那一步的秒數含等確認的時間、按了允許；回答結束後暫存的拿掉
     const callId = (ask as { toolCallId: string }).toolCallId;
@@ -135,7 +138,7 @@ describe('暫停等確認、接回（09 §21）', () => {
     fs.mkdirSync(docs, { recursive: true });
     const s = setup(data, docs);
     const target = path.join(docs, '不要建');
-    const r = s.q.send(s.args({ text: mkdirCall(target) }));
+    const r = s.q.send(s.args({ text: mkdirCall(docs, '不要建') }));
     await s.until(() => s.of(r.runId).some((e) => e.type === 'approvalRequired'));
     expect(s.q.stop(r.runId)).toBe(true);
     expect(await s.until(() => s.of(r.runId).some((e) => e.type === 'finish'))).toBe(true);
@@ -157,7 +160,7 @@ describe('暫停等確認、接回（09 §21）', () => {
     fs.mkdirSync(docs, { recursive: true });
     const target = path.join(docs, '重開後');
     const s1 = setup(data, docs);
-    const r = s1.q.send(s1.args({ text: mkdirCall(target) }));
+    const r = s1.q.send(s1.args({ text: mkdirCall(docs, '重開後') }));
     await s1.until(() => s1.of(r.runId).some((e) => e.type === 'approvalRequired'));
     await new Promise((x) => setTimeout(x, 300));
     const lastSeq = s1.of(r.runId).at(-1)!.seq;
@@ -180,8 +183,8 @@ describe('暫停等確認、接回（09 §21）', () => {
         threadId: r.threadId,
         resourceId: 'me',
         toolCallId: expect.any(String),
-        toolName: 'createFolder',
-        args: expect.objectContaining({ path: target }),
+        toolName: MKDIR,
+        args: expect.objectContaining({ path: '/c-docs/重開後' }),
         reason: expect.stringContaining('建立資料夾'),
         suspendedAt: expect.any(String),
       },
@@ -211,7 +214,7 @@ describe('對話紀錄合成一則（09 §21 決定 ⑤）', () => {
     ...over,
   });
   it('同一個回答 ID 的連續回答合成一則：照順序接起來，id 用後面那則；不同 ID、中間有提問的不合', () => {
-    const tool = { type: 'tool' as const, toolCallId: 'c1', toolName: 'createFolder', args: {}, isError: false };
+    const tool = { type: 'tool' as const, toolCallId: 'c1', toolName: MKDIR, args: {}, isError: false };
     const out = mergeSameRun(
       [
         { id: 'u1', role: 'user', text: '建資料夾', createdAt: '2026-12-02T00:00:00.000Z' },

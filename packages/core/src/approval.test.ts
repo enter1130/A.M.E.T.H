@@ -86,7 +86,7 @@ describe('預先允許（任務執行，09 §19 決定 ③）', () => {
   });
 
   it('不在預先允許裡：照樣暫停等回覆', async () => {
-    expect(await new Confirmations().for('t', ['writeTextFile'])(ctxOf().ctx, req())).toBeNull();
+    expect(await new Confirmations().for('t', ['mastra_workspace_write_file'])(ctxOf().ctx, req())).toBeNull();
   });
 
   it('危險等級（例如刪除）：就算在預先允許裡也要問', async () => {

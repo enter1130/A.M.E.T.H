@@ -69,11 +69,19 @@ export function systemFolders(): string[] {
 
 const isDriveRoot = (p: string) => norm(p) === norm(path.parse(path.resolve(p)).root);
 
-/** 禁止的地方：整個磁碟、系統資料夾、App 自己的資料夾（裡面有加密的 Key 和對話紀錄） */
+/**
+ * 禁止的地方：整個磁碟、系統資料夾、App 自己的資料夾（裡面有加密的 Key 和對話紀錄），
+ * 以及包含 App 自己資料夾的上層（例如家目錄）：授權資料夾整個掛進 Workspace 交給助理，
+ * Mastra 沒有排除子資料夾的選項（07 §3.3、09 §24 決定 ①、技術驗證 26）
+ */
 export function forbiddenReason(real: string, appDataDir: string, name = path.basename(real) || real): string | null {
   if (isDriveRoot(real)) return `${real} 是整個磁碟，不能授權，請選裡面的資料夾`;
   for (const s of systemFolders()) if (isInside(real, s)) return `「${name}」是系統資料夾，不能使用`;
-  if (appDataDir && isInside(real, realPathDeep(appDataDir))) return `「${name}」是 App 自己的資料夾，不能使用`;
+  if (appDataDir) {
+    const app = realPathDeep(appDataDir);
+    if (isInside(real, app)) return `「${name}」是 App 自己的資料夾，不能使用`;
+    if (isInside(app, real)) return `「${name}」裡面有 App 自己的資料夾，不能授權，請選裡面的資料夾`;
+  }
   return null;
 }
 

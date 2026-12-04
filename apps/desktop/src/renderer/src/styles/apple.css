@@ -1785,6 +1785,29 @@ button:focus-visible {
 .gr textarea.sk.sm {
   min-height: 64px;
 }
+/* Skill 的文字區下面：左邊說明、右邊字數（跟角色設定的 .role .cnt 一樣的字級和顏色） */
+.gr.col .cnt {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.gr.col .cnt > span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.gr.col .cnt.near > span {
+  color: #b25000;
+}
+[data-theme='dark'] .gr.col .cnt.near > span {
+  color: #ffb340;
+}
+.gr.col .cnt.over > span,
+.gr .lbl small.over {
+  color: var(--danger);
+}
 .gr.skf {
   gap: 8px;
 }

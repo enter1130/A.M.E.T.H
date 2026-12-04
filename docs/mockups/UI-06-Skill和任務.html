@@ -189,7 +189,7 @@ function skillEditor(){
   if(s.scripts)h+='<div class="warn">這個 Skill 附有程式腳本，腳本不會執行，助理只會讀說明和參考檔。</div>';
   h+='<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" id="skName" class="wide" maxlength="30" placeholder="例如：整理週報" value="'+esc(s.n)+'"></div>'+
     '<div class="gr col"><span>什麼時候用</span><textarea id="skWhen" class="sm" placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。">'+esc(s.when)+'</textarea><small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small></div>'+
-    '<div class="gr col"><span>做法</span><textarea id="skHow" class="md" placeholder="一步一步寫下怎麼做">'+esc(s.how)+'</textarea><small>可以用 Markdown；最多 20,000 字。</small></div></div>';
+    '<div class="gr col"><span>做法</span><textarea id="skHow" class="md" placeholder="一步一步寫下怎麼做">'+esc(s.how)+'</textarea><small>可以用 Markdown；最多 30,000 字。</small></div></div>';
   const F=s.fields||(s.fields=[]);
   h+='<div class="group"><div class="gr col"><span>使用時要填的欄位</span><small>選填。只有從 / 選這個 Skill 時會先跳出表單請你填；助理自己挑的時候看不到欄位，要它先問什麼請寫在做法裡。</small></div>'+
     F.map((f,i)=>'<div class="gr"><span class="lbl">'+esc(f.n)+'<small>'+f.t+' · '+(f.req?'必填':'選填')+(f.hint?' · '+esc(f.hint):'')+'</small></span><select class="sm" data-ft="'+i+'">'+FTYPES.map(x=>'<option'+(x===f.t?' selected':'')+'>'+x+'</option>').join('')+'</select><label class="chk"><input type="checkbox" data-freq="'+i+'"'+(f.req?' checked':'')+'>必填</label><button class="act" data-rmf2="'+i+'">移除</button></div>').join('')+

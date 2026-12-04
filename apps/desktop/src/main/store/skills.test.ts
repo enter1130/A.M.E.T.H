@@ -99,7 +99,28 @@ describe('Skill 的存放', () => {
     expect(() =>
       s.save({ ...weekly, fields: [{ label: '格式', type: 'select', required: false, options: [] }] }),
     ).toThrow('至少要有一個選項');
-    expect(() => s.save({ ...weekly, instructions: 'x'.repeat(20_001) })).toThrow('做法最多');
+    expect(() => s.save({ ...weekly, instructions: 'x'.repeat(30_001) })).toThrow('做法最多 30,000 個字');
+    // 2026-12-04 加大：2 萬多字的做法存得進去
+    expect(() => s.save({ ...weekly, instructions: 'x'.repeat(21_588) })).not.toThrow();
+  });
+
+  it('匯入：參考檔超過 30 個列出沒帶入的；超過字數的不截斷，存的時候擋下（2026-12-04）', () => {
+    const src = path.join(tmp(), 'audit');
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(src, 'SKILL.md'), '---\nname: audit\ndescription: Use when auditing\n---\n\nAudit.\n');
+    for (let i = 1; i <= 32; i++) fs.writeFileSync(path.join(src, `R${String(i).padStart(2, '0')}.md`), 'ref');
+    const s = new SkillStore(tmp());
+    const r = s.readImport(path.join(src, 'SKILL.md'));
+    expect(r.draft.references).toHaveLength(30);
+    expect(r.dropped).toEqual(['R31.md', 'R32.md']);
+    expect(r.skipped).toBe(0);
+
+    fs.rmSync(path.join(src, 'R31.md'));
+    fs.rmSync(path.join(src, 'R32.md'));
+    fs.writeFileSync(path.join(src, 'R01.md'), 'y'.repeat(30_005));
+    const big = s.readImport(path.join(src, 'SKILL.md'));
+    expect(big.draft.references[0]!.text).toHaveLength(30_005);
+    expect(() => s.save(big.draft)).toThrow('參考檔「R01.md」最多 30,000 個字');
   });
 
   it('匯入：讀 SKILL.md 和同資料夾的 .md、.txt；腳本不帶（決定 ⑤）；原本的名稱當中文名稱', () => {

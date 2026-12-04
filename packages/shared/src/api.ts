@@ -148,7 +148,7 @@ export interface AppApi {
     delete(id: string): Promise<void>;
     setEnabled(id: string, enabled: boolean): Promise<void>;
     /** 匯入：打開系統的選檔視窗選 SKILL.md，讀成草稿給畫面確認；取消回傳 null */
-    pickImport(): Promise<{ draft: SkillDraft; skipped: number } | null>;
+    pickImport(): Promise<{ draft: SkillDraft; skipped: number; dropped: string[] } | null>;
   };
   /** 電腦使用習慣（09 §16、UI-08）：設定頁「長期記憶」的開關和下一層 */
   activity: {

@@ -24,7 +24,7 @@ const TYPE_TEXT: Record<SkillFieldType, string> = {
 };
 const EMPTY: SkillDraft = { name: '', description: '', instructions: '', fields: [], references: [] };
 
-type Mode = { kind: 'list' } | { kind: 'edit'; id?: string; draft: SkillDraft; skipped?: number };
+type Mode = { kind: 'list' } | { kind: 'edit'; id?: string; draft: SkillDraft; skipped?: number; dropped?: string[] };
 
 export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) {
   const [list, setList] = useState<SkillSummary[] | null>(null);
@@ -48,6 +48,7 @@ export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) 
         id={mode.id}
         initial={mode.draft}
         skipped={mode.skipped}
+        dropped={mode.dropped}
         onDone={() => {
           setMode({ kind: 'list' });
           load();
@@ -65,7 +66,7 @@ export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) 
     void api.skills.setEnabled(sk.id, !sk.enabled).then(load, (e: Error) => setErr(e.message));
   const pickImport = () =>
     void api.skills.pickImport().then(
-      (r) => r && setMode({ kind: 'edit', draft: r.draft, skipped: r.skipped }),
+      (r) => r && setMode({ kind: 'edit', draft: r.draft, skipped: r.skipped, dropped: r.dropped }),
       (e: Error) => setErr(e.message),
     );
 
@@ -118,12 +119,14 @@ function SkillEditor({
   id,
   initial,
   skipped,
+  dropped,
   onDone,
   onGoMcp,
 }: {
   id?: string;
   initial: SkillDraft;
   skipped?: number;
+  dropped?: string[];
   onDone: () => void;
   onGoMcp: () => void;
 }) {
@@ -174,6 +177,11 @@ function SkillEditor({
           略過 {skipped} 個不是文字檔的檔案（例如程式腳本）：腳本不會匯入、也不會執行，助理只會讀做法和參考檔。
         </div>
       )}
+      {!!dropped?.length && (
+        <div className="warn">
+          參考檔最多 {SKILL_LIMITS.references} 個，這 {dropped.length} 個沒有帶入：{dropped.join('、')}
+        </div>
+      )}
       <div className="group">
         <div className="gr">
           <span className="lbl">名稱</span>
@@ -190,23 +198,25 @@ function SkillEditor({
           <span>什麼時候用</span>
           <textarea
             className="sk sm"
-            maxLength={SKILL_LIMITS.description}
             placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。做法寫在下面，不要寫在這裡"
             value={d.description}
             onChange={(e) => set({ description: e.target.value })}
           />
-          <small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small>
+          <Count n={d.description.length} max={SKILL_LIMITS.description}>
+            助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。
+          </Count>
         </div>
         <div className="gr col">
           <span>做法</span>
           <textarea
             className="sk"
-            maxLength={SKILL_LIMITS.instructions}
             placeholder="一步一步寫下怎麼做"
             value={d.instructions}
             onChange={(e) => set({ instructions: e.target.value })}
           />
-          <small>可以用 Markdown；最多 20,000 字。</small>
+          <Count n={d.instructions.length} max={SKILL_LIMITS.instructions}>
+            可以用 Markdown；太長的內容可以移到參考檔，助理需要時才讀。
+          </Count>
         </div>
       </div>
 
@@ -280,7 +290,13 @@ function SkillEditor({
               <IcDoc />
               <span className="lbl">
                 {r.file}
-                <small>{r.text.length.toLocaleString()} 字</small>
+                {r.text.length > SKILL_LIMITS.referenceText ? (
+                  <small className="over">
+                    {r.text.length.toLocaleString()} 字，超過 {SKILL_LIMITS.referenceText.toLocaleString()} 字，請移除
+                  </small>
+                ) : (
+                  <small>{r.text.length.toLocaleString()} 字</small>
+                )}
               </span>
               <button className="act" onClick={() => set({ references: d.references.filter((x) => x !== r) })}>
                 移除
@@ -294,7 +310,11 @@ function SkillEditor({
         )}
         <div className="gr link" onClick={() => fileRef.current?.click()}>
           <span className="lbl">
-            加入參考檔…<small>範本、檢查清單等文字檔（.md、.txt），助理需要時才讀；每個最多 30,000 字</small>
+            加入參考檔…
+            <small>
+              範本、檢查清單等文字檔（.md、.txt），助理需要時才讀；最多 {SKILL_LIMITS.references} 個，每個最多{' '}
+              {SKILL_LIMITS.referenceText.toLocaleString()} 字
+            </small>
           </span>
         </div>
         <input
@@ -348,5 +368,21 @@ function SkillEditor({
         document.body,
       )}
     </>
+  );
+}
+
+/**
+ * 文字區下面那一行（跟角色設定一樣）：左邊說明、右邊「字數 / 上限」；快到上限變橘色，超過變紅色（匯入的可能超過，存的時候 Main 會擋）
+ */
+function Count({ n, max, children }: { n: number; max: number; children: React.ReactNode }) {
+  const state = n > max ? ' over' : max - n <= max * 0.05 ? ' near' : '';
+  return (
+    <div className={'cnt' + state}>
+      <small>{children}</small>
+      <span>
+        {n.toLocaleString()} / {max.toLocaleString()}
+        {n > max && `，超過 ${(n - max).toLocaleString()} 字`}
+      </span>
+    </div>
   );
 }

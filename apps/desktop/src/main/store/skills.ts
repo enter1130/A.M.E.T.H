@@ -185,26 +185,35 @@ export class SkillStore {
    * 匯入（決定 ⑤）：讀使用者選的 SKILL.md 和同資料夾的 .md、.txt 當參考檔；腳本和其他檔案不帶。
    * 回傳草稿給畫面確認（可以改），按「匯入」才用 save 存
    */
-  readImport(file: string): { draft: SkillDraft; skipped: number } {
+  readImport(file: string): { draft: SkillDraft; skipped: number; dropped: string[] } {
     if (!/^skill\.md$/i.test(path.basename(file))) throw new UserError('請選 SKILL.md');
     const content = fs.readFileSync(file, 'utf8');
     const p = parse(content);
     const dir = path.dirname(file);
+    /** 不是文字檔（腳本等）：不帶 */
     let skipped = 0;
+    /** 參考檔超過個數上限的：列出檔名，畫面提示（不默默丟掉） */
+    const dropped: string[] = [];
     const references: SkillReference[] = [];
     for (const f of fs.readdirSync(dir).sort()) {
       const full = path.join(dir, f);
       if (/^skill\.md$/i.test(f) || !fs.statSync(full).isFile()) continue;
-      if (!isSkillReferenceFile(f) || references.length >= SKILL_LIMITS.references) {
+      if (!isSkillReferenceFile(f)) {
         skipped++;
         continue;
       }
-      references.push({ file: f, text: fs.readFileSync(full, 'utf8').slice(0, SKILL_LIMITS.referenceText) });
+      if (references.length >= SKILL_LIMITS.references) {
+        dropped.push(f);
+        continue;
+      }
+      // 超過字數的不截斷：原樣帶進編輯頁標紅，使用者自己決定移除（存的時候 save 會擋）
+      references.push({ file: f, text: fs.readFileSync(full, 'utf8') });
     }
     const { rawName: _raw, importedFrom: _from, ...rest } = p;
     return {
       draft: { ...rest, name: rest.name.slice(0, SKILL_LIMITS.name), references, importedFrom: path.basename(dir) },
       skipped,
+      dropped,
     };
   }
 

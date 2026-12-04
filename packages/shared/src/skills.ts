@@ -63,12 +63,16 @@ export interface SkillSummary {
   missingMcp: string[];
 }
 
-/** 上限（07 §5.9 ②；Mastra 的描述最多 1,024 字） */
+/**
+ * 上限（07 §5.9 ②；Mastra 的描述最多 1,024 字）。
+ * 做法、參考檔是用工具結果交給模型的，App 內建工具的結果超過 40,000 字會截斷（tool-output.ts 的 OTHER_RESULT_MAX），
+ * 所以每份最多 30,000 字（跟讀檔、附件同一個數字）；2026-12-04 做法從 20,000 加大、參考檔從 10 個加到 30 個（使用者匯入的 Skill 超過）
+ */
 export const SKILL_LIMITS = {
   name: 30,
   description: 1_024,
-  instructions: 20_000,
-  references: 10,
+  instructions: 30_000,
+  references: 30,
   referenceText: 30_000,
   fields: 10,
   fieldLabel: 30,

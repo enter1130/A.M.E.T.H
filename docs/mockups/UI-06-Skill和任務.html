@@ -164,11 +164,11 @@ let SK=[
 /* Skill 的「使用時要填的欄位」：存在 SKILL.md 的 metadata；類型：一行文字、多行文字、日期、選項、資料夾 */
 const FTYPES=['一行文字','多行文字','日期','選項','資料夾'];
 let TK=[
- {n:'週報草稿',when:{k:'repeat',r:'week',days:[5],time:'16:00'},what:'agent',cmd:'用「整理週報」，這週多寫一段客戶拜訪。',skill:'整理週報',pre:['寫入文字檔'],notify:true,on:true,runs:[['11/22（五）16:00','完成'],['11/15（五）16:00','完成'],['11/08（五）16:00','失敗：網路連線失敗']]},
+ {n:'週報草稿',when:{k:'repeat',r:'week',days:[5],time:'16:00'},what:'agent',cmd:'用「整理週報」，這週多寫一段客戶拜訪。',skill:'整理週報',pre:['寫入檔案'],notify:true,on:true,runs:[['11/22（五）16:00','完成'],['11/15（五）16:00','完成'],['11/08（五）16:00','失敗：網路連線失敗']]},
  {n:'整理下載資料夾',when:{k:'manual'},what:'agent',cmd:'把下載資料夾的檔案依類型分到「文件」「圖片」「壓縮檔」。',skill:'',pre:['建立資料夾','搬移 / 改名'],notify:true,on:true,runs:[['11/20（三）10:12','完成']]},
  {n:'繳電話費',when:{k:'once',date:'2026-11-28',time:'09:00'},what:'remind',cmd:'繳電話費',notify:true,on:true,runs:[]},
  {n:'每月帳單整理',when:{k:'repeat',r:'month',dom:1,time:'09:00'},what:'agent',cmd:'整理上個月的帳單 PDF，列出各類支出。',skill:'',pre:[],notify:true,on:false,runs:[]}];
-const CONFIRM_TOOLS=['建立資料夾','搬移 / 改名','複製','寫入文字檔','GitHub：建立 issue','Notion：建立頁面'];
+const CONFIRM_TOOLS=['寫入檔案','修改檔案','建立資料夾','搬移 / 改名','複製','GitHub：建立 issue','Notion：建立頁面'];
 const S={cat:'skills',sk:null,tk:null,draft:null};
 
 const DOW='日一二三四五六';
@@ -325,7 +325,7 @@ const SC2={
  mktask:{t:'週報',h:'<div class="u">每週五下午 4 點幫我整理週報，做完通知我</div>'+
    '<div class="card card2"><span class="k info">建立任務</span><b>週報草稿</b>'+
    '<div class="sumr"><span>什麼時候</span>每週五 16:00</div><div class="sumr"><span>做什麼</span>讓助理做事：整理這週的週報</div><div class="sumr"><span>使用 Skill</span>整理週報</div><div class="sumr"><span>做完通知</span>開</div>'+
-   '<div class="fl">不用問就可以做的操作（你不在電腦前時）</div><div class="chks"><label class="chk"><input type="checkbox" checked>寫入文字檔</label><label class="chk"><input type="checkbox">搬移 / 改名</label></div>'+
+   '<div class="fl">不用問就可以做的操作（你不在電腦前時）</div><div class="chks"><label class="chk"><input type="checkbox" checked>寫入檔案</label><label class="chk"><input type="checkbox">搬移 / 改名</label></div>'+
    '<p class="note2">沒勾的操作會暫停等你確認；之後可以在設定的「任務」修改。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">建立</button></div></div>'},
  taskrun:{t:'週報草稿（11/29）',cur:'週報草稿（11/29）',h:'<span class="line" style="cursor:default">'+SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')+'任務「週報草稿」· 11/29（五）16:00 自動執行</span>'+
    '<span class="line" data-x>執行任務：週報草稿 '+CH2+'</span><div class="tdetail" hidden>任務的指令：用「整理週報」，這週多寫一段客戶拜訪。</div>'+

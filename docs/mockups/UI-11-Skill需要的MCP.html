@@ -231,7 +231,7 @@ function skillEdit(none){
   let h=BACK('Skill')+'<h3>'+esc(s.n)+'</h3><p class="hint">所有個人檔案共用。</p>'+
     '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="'+esc(s.n)+'"></div>'+
     '<div class="gr col"><span>什麼時候用</span><textarea class="sm">'+esc(s.when)+'</textarea><small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small></div>'+
-    '<div class="gr col"><span>做法</span><textarea class="md">1. 確認查詢主題：詢問使用者想搜尋的內容。&#10;2. 執行搜尋：用瀏覽器搜尋並彙整。&#10;3. 呈現結果與建議。&#10;4. 整理成 Markdown，用 writeTextFile 存檔。</textarea><small>可以用 Markdown；最多 20,000 字。</small></div></div>';
+    '<div class="gr col"><span>做法</span><textarea class="md">1. 確認查詢主題：詢問使用者想搜尋的內容。&#10;2. 執行搜尋：用瀏覽器搜尋並彙整。&#10;3. 呈現結果與建議。&#10;4. 整理成 Markdown，用寫入檔案的工具存檔。</textarea><small>可以用 Markdown；最多 20,000 字。</small></div></div>';
   h+='<div class="group"><div class="gr col"><span>需要的 MCP 伺服器</span><small>選填。個人檔案沒開啟選取的伺服器時，助理不會用這個 Skill。</small></div>'+
     (none?'<div class="gr"><span class="lbl val">還沒有 MCP 伺服器</span></div><div class="gr link">前往 MCP 伺服器…</div>':mcpRows(MCPS))+'</div>';
   h+='<div class="group"><div class="gr col"><span>使用時要填的欄位</span><small>選填。只有從 / 選這個 Skill 時會先跳出表單請你填。</small></div><div class="gr link">加入欄位…</div></div>';

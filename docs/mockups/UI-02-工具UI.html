@@ -73,21 +73,21 @@ function stepHTML(s){
 }
 function groupHTML(title,meta,steps,open){return '<div class="steps'+(open?' open':'')+'"><div class="sh">'+I.chev+'<b>'+title+'</b><span class="sp"></span><small>'+meta+'</small></div><div class="sl">'+steps.map(stepHTML).join('')+'</div></div>'}
 const CONFIRM='<div class="card"><span class="k">需要確認</span><b>搬移 4 個檔案到「發票」</b><ul class="list"><li>發票_2026-10.pdf<span>下載</span></li><li>發票_2026-11.pdf<span>下載</span></li><li>收據_全聯.pdf<span>下載</span></li><li>收據_台電.pdf<span>下載</span></li></ul><div class="acts"><button class="btn txt" data-a="no">拒絕</button><button class="btn" data-a="always">一律允許</button><button class="btn pri" data-a="yes">允許</button></div></div>';
-const INPUT='<div class="card"><span class="k info">需要你提供資料</span><b>要存到哪個資料夾？</b><p>「寫入文字檔」需要知道存放位置</p><div class="field"><label for="f1">資料夾</label><input id="f1" value="文件/報價"></div><div class="acts"><button class="btn txt">停止回答</button><button class="btn pri">送出</button></div></div>';
+const INPUT='<div class="card"><span class="k info">需要你提供資料</span><b>要存到哪個資料夾？</b><p>「寫入檔案」需要知道存放位置</p><div class="field"><label for="f1">資料夾</label><input id="f1" value="文件/報價"></div><div class="acts"><button class="btn txt">停止回答</button><button class="btn pri">送出</button></div></div>';
 
 /* ---------- 狀態一覽 ---------- */
 const CELLS=[
-  ['執行中','工具正在執行',groupHTML('正在執行','第 1 步',[{st:'run',nm:'搜尋檔案',ds:'下載 · 檔名含「發票」'}],true)],
-  ['完成（可以展開結果）','點這一步展開工具結果',groupHTML('執行了 2 個步驟','0.9 秒',[{st:'ok',nm:'列出資料夾',ds:'下載 · 37 個項目',tm:'0.3 秒'},{st:'ok',nm:'搜尋檔案',ds:'找到 4 個檔案',tm:'0.6 秒',open:true,res:'發票_2026-10.pdf  182 KB\n發票_2026-11.pdf  176 KB\n收據_全聯.pdf     58 KB\n收據_台電.pdf     61 KB'}],true)],
+  ['執行中','工具正在執行',groupHTML('正在執行','第 1 步',[{st:'run',nm:'搜尋內容',ds:'「發票」'}],true)],
+  ['完成（可以展開結果）','點這一步展開工具結果',groupHTML('執行了 2 個步驟','0.9 秒',[{st:'ok',nm:'列出資料夾',ds:'下載 · 37 個項目',tm:'0.3 秒'},{st:'ok',nm:'搜尋內容',ds:'找到 4 個檔案',tm:'0.6 秒',open:true,res:'發票_2026-10.pdf  182 KB\n發票_2026-11.pdf  176 KB\n收據_全聯.pdf     58 KB\n收據_台電.pdf     61 KB'}],true)],
   ['結果被截斷','超過 5,000 字時只顯示前 5,000 字（04 §7 規則 6）',groupHTML('執行了 1 個步驟','0.4 秒',[{st:'ok',nm:'讀取檔案',ds:'會議紀錄.md',tm:'0.4 秒',open:true,res:'# 11 月例會\n1. 報價系統上線時程……\n2. 新人教育訓練……',cut:'已截斷：只顯示前 5,000 字（共 18,240 字）'}],true)],
   ['失敗','錯誤交回給助理處理，回答不中斷（04 §6）',groupHTML('執行了 1 個步驟','0.1 秒',[{st:'bad',nm:'讀取檔案',ds:'沒有授權這個資料夾',tm:'0.1 秒',extra:'<div class="note">已交給助理處理</div>'}],true)],
-  ['需要確認（本機檔案）','「拒絕」在左邊、紅色；「一律允許」只在這個對話內有效',groupHTML('等待你確認','第 3 步',[{st:'ok',nm:'列出資料夾',ds:'下載 · 37 個項目',tm:'0.3 秒'},{st:'ok',nm:'搜尋檔案',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'wait',nm:'搬移檔案',ds:'4 個檔案 → 發票',extra:CONFIRM}],true)],
+  ['需要確認（本機檔案）','「拒絕」在左邊、紅色；「一律允許」只在這個對話內有效',groupHTML('等待你確認','第 3 步',[{st:'ok',nm:'列出資料夾',ds:'下載 · 37 個項目',tm:'0.3 秒'},{st:'ok',nm:'搜尋內容',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'wait',nm:'搬移',ds:'4 個檔案 → 發票',extra:CONFIRM}],true)],
   ['需要確認（MCP 工具）','標出來源，例如「GitHub · MCP」',groupHTML('等待你確認','第 1 步',[{st:'wait',nm:'建立 issue',tag:'GitHub · MCP',ds:'projectA',extra:'<div class="card"><span class="k">需要確認</span><b>在 projectA 建立 issue</b><p>標題：附件球的子選單在深色模式看不清楚</p><div class="acts"><button class="btn txt">拒絕</button><button class="btn">一律允許</button><button class="btn pri">允許</button></div></div>'}],true)],
-  ['需要輸入','「停止回答」在左邊、紅色',groupHTML('等待你提供資料','第 1 步',[{st:'ask',nm:'寫入文字檔',ds:'報價整理.txt',extra:INPUT}],true)],
-  ['已允許（收合成一行）','回覆後，確認卡片收合成一行結果',groupHTML('執行了 2 個步驟','2.1 秒',[{st:'ok',nm:'搜尋檔案',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'ok',nm:'搬移檔案',ds:'4 個檔案 → 發票',tm:'1.5 秒',extra:'<span class="result">已允許這一次</span>'}],true)],
-  ['已拒絕','工具不執行，助理會改用別的方式或說明',groupHTML('執行了 2 個步驟','0.6 秒',[{st:'ok',nm:'搜尋檔案',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'bad',nm:'搬移檔案',ds:'4 個檔案 → 發票',extra:'<span class="result no">你拒絕了這個操作</span>'}],true)],
-  ['使用者按了停止','做到哪裡就標到哪裡（05：處理完目前項目才停）',groupHTML('已停止','2 個步驟',[{st:'ok',nm:'搜尋檔案',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'stop',nm:'搬移檔案',ds:'已搬 2 個，剩 2 個未搬'}],true)],
-  ['收合','回答完成後，整張卡片收合成一行',groupHTML('執行了 3 個步驟','2.1 秒',[{st:'ok',nm:'列出資料夾'},{st:'ok',nm:'搜尋檔案'},{st:'ok',nm:'搬移檔案'}],false)],
+  ['需要輸入','「停止回答」在左邊、紅色',groupHTML('等待你提供資料','第 1 步',[{st:'ask',nm:'寫入檔案',ds:'報價整理.txt',extra:INPUT}],true)],
+  ['已允許（收合成一行）','回覆後，確認卡片收合成一行結果',groupHTML('執行了 2 個步驟','2.1 秒',[{st:'ok',nm:'搜尋內容',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'ok',nm:'搬移',ds:'4 個檔案 → 發票',tm:'1.5 秒',extra:'<span class="result">已允許這一次</span>'}],true)],
+  ['已拒絕','工具不執行，助理會改用別的方式或說明',groupHTML('執行了 2 個步驟','0.6 秒',[{st:'ok',nm:'搜尋內容',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'bad',nm:'搬移',ds:'4 個檔案 → 發票',extra:'<span class="result no">你拒絕了這個操作</span>'}],true)],
+  ['使用者按了停止','做到哪裡就標到哪裡（05：處理完目前項目才停）',groupHTML('已停止','2 個步驟',[{st:'ok',nm:'搜尋內容',ds:'找到 4 個檔案',tm:'0.6 秒'},{st:'stop',nm:'搬移',ds:'已搬 2 個，剩 2 個未搬'}],true)],
+  ['收合','回答完成後，整張卡片收合成一行',groupHTML('執行了 3 個步驟','2.1 秒',[{st:'ok',nm:'列出資料夾'},{st:'ok',nm:'搜尋內容'},{st:'ok',nm:'搬移'}],false)],
 ];
 document.getElementById('grid').innerHTML=CELLS.map(c=>'<div class="cell"><h4>'+c[0]+'</h4><p class="why">'+c[1]+'</p>'+c[2]+'</div>').join('');
 document.addEventListener('click',e=>{
@@ -104,7 +104,7 @@ function newGroup(){const g=add(groupHTML('正在執行','',[],true));const o={g
 async function runStep(o,s,ms,result,id){o.steps.push(Object.assign({st:'run'},s));o.title.textContent='正在執行';o.meta.textContent='第 '+o.steps.length+' 步';o.render();await w(ms,id);Object.assign(o.steps[o.steps.length-1],result);o.render()}
 function finish(o,meta){o.title.textContent='執行了 '+o.steps.length+' 個步驟';o.meta.textContent=meta;o.render()}
 async function say(text,id){const ty=add('<div class="typing"><i></i><i></i><i></i></div>');await w(700,id);ty.remove();add('<div class="a">'+text+'</div>');await w(500,id)}
-async function confirm(o,id){o.steps.push({st:'wait',nm:'搬移檔案',ds:'4 個檔案 → 發票',extra:CONFIRM});o.title.textContent='等待你確認';o.meta.textContent='第 '+o.steps.length+' 步';o.render();
+async function confirm(o,id){o.steps.push({st:'wait',nm:'搬移',ds:'4 個檔案 → 發票',extra:CONFIRM});o.title.textContent='等待你確認';o.meta.textContent='第 '+o.steps.length+' 步';o.render();
   const choice=await new Promise(res=>{const h=e=>{const btn=e.target.closest('[data-a]');if(btn&&o.g.contains(btn)){chat.removeEventListener('click',h);res(btn.dataset.a)}};chat.addEventListener('click',h);
     setTimeout(()=>{if(id===run){const btn=o.g.querySelector('[data-a="yes"]');if(btn)btn.click()}},4500)});
   if(id!==run)throw 'stop';const s=o.steps[o.steps.length-1];
@@ -115,7 +115,7 @@ async function play(){run++;const id=run;chat.innerHTML='';try{
   await say('我先看看下載資料夾裡有哪些檔案。',id);
   const g1=newGroup();
   await runStep(g1,{nm:'列出資料夾',ds:'下載'},1000,{st:'ok',ds:'下載 · 37 個項目',tm:'0.3 秒',res:'發票_2026-10.pdf\n發票_2026-11.pdf\n收據_全聯.pdf\n收據_台電.pdf\n……共 37 個項目'},id);
-  await runStep(g1,{nm:'搜尋檔案',ds:'檔名含「發票」「收據」'},1000,{st:'ok',ds:'找到 4 個檔案',tm:'0.6 秒'},id);finish(g1,'0.9 秒');
+  await runStep(g1,{nm:'搜尋內容',ds:'檔名含「發票」「收據」'},1000,{st:'ok',ds:'找到 4 個檔案',tm:'0.6 秒'},id);finish(g1,'0.9 秒');
   await say('找到 4 個檔案：2 張發票、2 張收據。接著幫你搬到「發票」。',id);
   const g2=newGroup();const ok=await confirm(g2,id);finish(g2,ok?'1.4 秒':'');
   await say(ok?'已經把 4 個檔案搬到「發票」。':'好的，檔案沒有搬移。',id);

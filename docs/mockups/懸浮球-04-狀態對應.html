@@ -544,7 +544,7 @@ const SC=[
    ball('work');agent('思考中','think');await wait(1800,id);agent('使用工具中（建立提醒）','tool');await wait(1400,id);msg('ai','好的，明天 9:00 會提醒你。');
    ball('done');agent('完成','done');await backToIdle(2400,id,'完成：播完一輪後回到待機')}],
  ['confirm','需要確認的工具','思考中 → 等待確認 → 允許 → 使用工具中 → 完成',async id=>{reset(true);await wait(400,id);sent('把下載資料夾的發票搬到「發票」');ball('work');agent('思考中','think');await wait(1600,id);
-   agent('使用工具中（搜尋檔案）','tool');await wait(1200,id);ball('conf');agent('等待確認','conf');
+   agent('使用工具中（搜尋內容）','tool');await wait(1200,id);ball('conf');agent('等待確認','conf');
    const c=card('<p>需要你確認</p><b>搬移 4 個檔案到「發票」</b><div class="acts"><span>拒絕</span><span>一律允許</span><span class="p">允許</span></div>');await wait(2600,id);
    c.querySelector('.p').classList.add('press');await wait(250,id);c.innerHTML='<p>✓ 已允許這一次</p>';ball('work');agent('使用工具中（搬移）','tool');await wait(1600,id);
    msg('ai','已經把 4 個檔案搬到「發票」。');ball('done');agent('完成','done');await backToIdle(2400,id,'完成：播完一輪後回到待機')}],

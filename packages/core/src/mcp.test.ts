@@ -81,6 +81,22 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     expect(mgr.toolsFor([], e)).toEqual({});
   });
 
+  it('改名：模型看到的工具名稱跟著換（重新連線）；前綴沒變的改名不重新連線（2026-12-04 使用者回報）', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server()]);
+    await connected();
+    mgr.configure([server({ name: 'Files' })]);
+    await until(() => statuses.at(-1)?.state === 'connected' && statuses.at(-1)?.prefix === 'files');
+    expect(statuses.at(-1)?.prefix).toBe('files');
+    expect(Object.keys(mgr.toolsFor(['mcp-1'], env().e))).toEqual(['files_echo', 'files_add', 'files_slow']);
+    // 只改大小寫：前綴一樣是 files，不用重新連線
+    const n = statuses.filter((s) => s.state === 'connecting').length;
+    mgr.configure([server({ name: 'FILES' })]);
+    expect(statuses.filter((s) => s.state === 'connecting').length).toBe(n);
+    expect(Object.keys(mgr.toolsFor(['mcp-1'], env().e))).toEqual(['files_echo', 'files_add', 'files_slow']);
+  });
+
   it('連不上：狀態「錯誤」，原因裡沒有機密；移除後狀態「關」', async () => {
     statuses = [];
     mgr = new McpManager((s) => statuses.push(s));

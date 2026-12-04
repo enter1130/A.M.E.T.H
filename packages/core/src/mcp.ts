@@ -176,8 +176,11 @@ export class McpManager {
       }
     for (const [cid, w] of want) {
       const old = this.conns.get(cid);
-      if (old && old.key === connKey(w.cfg)) {
-        old.cfg = w.cfg; // 只改了名稱或權限：不用重新連線（登入資料以 Agent 記憶體裡的為準）
+      // 只改了名稱或權限：不用重新連線（登入資料以 Agent 記憶體裡的為準）。
+      // 但名稱改了、前綴跟著變時要重新連線：前綴在連線時決定（也是 Mastra MCPClient 裡伺服器的名稱），
+      // 原本這裡只換 cfg，模型看到的還是舊名稱的工具，要刪掉重加才會變（2026-12-04 使用者回報）
+      if (old && old.key === connKey(w.cfg) && this.prefixFor(w.cfg) === old.prefix) {
+        old.cfg = w.cfg;
         continue;
       }
       if (old) void old.client?.disconnect().catch(() => {});

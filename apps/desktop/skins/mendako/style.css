@@ -1,0 +1,764 @@
+/* 造型包 mendako：扁面蛸（粉紅、圓滾滾、兩片大耳鰭、身上三排斑點），右邊趴著白色的 FUSHI，左邊斜靠一把紅色和傘
+   造型：mendako（只有一個）
+   自己的元素：.mx-base 身體、耳鰭、傘柄（body-back.html）、.mx-acc FUSHI 和傘面（accessories.html）、
+     .mx-back 身體後面的東西（直播框、月亮、檔案；body-<狀態>.html）、.mx-front 身體前面的東西（留言、？、大 FUSHI）、
+     .mx-xeyes 失敗的 × ×（face-error.html）、.mx-fxsvg 狐狸兔子音符、星星（fx-<狀態>.html）、.mx-torii 鳥居（swap.html）
+   規則：每條規則都在 .mendako 底下；@keyframes、SVG id 用 mx- 開頭。定案的樣子在 docs/private 的 mockup（懸浮球-09-扁面蛸），改樣子先改 mockup */
+
+/* ================= 共用：身體換成扁面蛸的 SVG，白球的圓、高光、嘴巴不要 ================= */
+.mendako .body {
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  /* 自己一層：.mx-back（z-index -1）畫在身體後面，但不會跑到身體外面那層之下 */
+  z-index: 0;
+}
+.mendako .hl,
+.mendako .mouth,
+.mendako .xm {
+  display: none;
+}
+.mendako .shadow {
+  left: 10px;
+  right: 10px;
+}
+.mendako .mx-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  overflow: visible;
+  pointer-events: none;
+}
+.mendako .mx-back {
+  z-index: -1;
+}
+/* 扁面蛸本身的三層（身體、眼睛、配件）一起動時，都從底部中間變形 */
+.mendako .mx-base,
+.mendako .mx-top,
+.mendako .bot .face {
+  transform-origin: 50% 100%;
+}
+/* 會動的元素用自己的框當變形基準（SVG 裡寫好的 transform 屬性在外層，不受影響） */
+.mendako .mx-flap,
+.mendako .mx-fushi,
+.mendako .mx-cm > g,
+.mendako .mx-hts path,
+.mendako .mx-msg,
+.mendako .mx-trail circle,
+.mendako .mx-smoon,
+.mendako .mx-livedot,
+.mendako .mx-sstar,
+.mendako .mx-doc,
+.mendako .mx-spit,
+.mendako .mx-moon,
+.mendako .mx-tw,
+.mendako .mx-q,
+.mendako .mx-bigf,
+.mendako .mx-spark,
+.mendako .mx-band,
+.mendako .mx-note {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.mendako .mx-flap,
+.mendako .mx-band,
+.mendako .mx-q {
+  transform-origin: 50% 100%;
+}
+
+/* ---- 眼睛：用白球的眼睛（眨眼、抓起放下、偷看都照舊），改成黑豆眼；笑眼改細 ---- */
+.mendako .eyeset {
+  gap: 16.3px;
+}
+.mendako .bot .eyes i {
+  width: 5.7px;
+  height: 5.7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #5a5058 0, #141012 70%);
+}
+.mendako .bot .eyes i::after {
+  display: block;
+  left: 0.9px;
+  top: 0.8px;
+  width: 1.9px;
+  height: 1.5px;
+  transform: none;
+}
+.mendako .hp i {
+  width: 5.9px;
+  height: 2.6px;
+  border-width: 1.35px;
+  border-color: #2a1a22;
+}
+
+/* ---- 白球各狀態自己的身體、臉、眼睛動作不要（扁面蛸的動作在下面）；按一下、出現時的動作照舊 ---- */
+.mendako .bot .body,
+.mendako .bot .face,
+.mendako .bot .eyewrap,
+.mendako .bot .eyes,
+.mendako .bot .cv,
+.mendako .bot .hp,
+.mendako .work-a .shadow,
+.mendako .err-a .shadow,
+.mendako .drag .shadow,
+.mendako .alert-a .shadow,
+.mendako .alert-a .unit,
+.mendako .err-a .fx {
+  animation: none;
+}
+.mendako .bot .cv {
+  opacity: 0;
+}
+.mendako .work-a .face,
+.mendako .conf-a .face,
+.mendako .rej .eyewrap {
+  transform: none;
+}
+/* 偷看：白球的臉往內移 10px，扁面蛸的眼睛會跑到身體邊緣，只移 4px */
+.mendako.peek-right .bot .face {
+  transform: translateX(-4px) scaleX(0.92);
+}
+.mendako.peek-left .bot .face {
+  transform: translateX(4px) scaleX(0.92);
+}
+.mendako.press .bot .body {
+  animation: press1 0.36s;
+}
+.mendako.appear .bot .body {
+  animation: rollBA 1.3s both;
+}
+.mendako.appear .bot .face {
+  animation: rollFA 1.3s both;
+}
+.mendako.vanish .bot .face {
+  animation: rollFA 1.3s reverse both;
+}
+.mendako.putdown .bot .eyes {
+  animation: dropEyes 0.83s;
+}
+.mendako.putdown .bot .hp {
+  animation: dropHp 0.83s;
+}
+
+/* ================= 待機：輕輕浮動，兩片耳鰭慢慢拍（扁面蛸靠拍耳鰭游泳），偶爾眨眼（白球的） ================= */
+.mendako .idle-a .body {
+  animation: mx-float 3.2s ease-in-out infinite;
+}
+.mendako .idle-a .mx-l {
+  animation: mx-flapL 3.2s ease-in-out infinite;
+}
+.mendako .idle-a .mx-r {
+  animation: mx-flapR 3.2s ease-in-out infinite;
+}
+@keyframes mx-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes mx-flapL {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(-14deg);
+  }
+}
+@keyframes mx-flapR {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  50% {
+    transform: rotate(14deg);
+  }
+}
+
+/* ================= 輸入中、送出：直播畫面框（夜空、LIVE），像 VTuber 直播 ================= */
+.mendako .typ .mx-livedot {
+  animation: mx-live 1.2s steps(1) infinite;
+}
+.mendako .typ .mx-sstar {
+  animation: mx-glow 2.4s ease-in-out infinite;
+}
+.mendako .typ .mx-sstar:nth-of-type(2n) {
+  animation-delay: 1.2s;
+}
+@keyframes mx-live {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes mx-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---- 輸入中：眼睛看向右下的留言、耳鰭輕拍；留言一則一則往上捲、愛心往上飄 ---- */
+.mendako .bot.typ .face {
+  transform: translate(1.2px, 0.6px);
+}
+.mendako .typ.loop .mx-l {
+  animation: mx-flapL 1.4s ease-in-out infinite;
+}
+.mendako .typ.loop .mx-r {
+  animation: mx-flapR 1.4s ease-in-out infinite 0.7s;
+}
+.mendako .mx-cm > g {
+  animation: mx-cm 2.7s ease-out infinite both;
+}
+.mendako .mx-cm > g:nth-child(2) {
+  animation-delay: 0.9s;
+}
+.mendako .mx-cm > g:nth-child(3) {
+  animation-delay: 1.8s;
+}
+.mendako .mx-hts path {
+  animation: mx-ht 1.8s ease-out infinite both;
+}
+.mendako .mx-hts > g:nth-child(2) path {
+  animation-delay: 0.6s;
+}
+.mendako .mx-hts > g:nth-child(3) path {
+  animation-delay: 1.2s;
+}
+@keyframes mx-cm {
+  0% {
+    opacity: 0;
+    transform: translate(8px, 0);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(0, -18px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -22px);
+  }
+}
+@keyframes mx-ht {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-1px, -4px) scale(1);
+  }
+  60% {
+    transform: translate(2px, -12px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-1px, -20px) scale(0.8);
+  }
+}
+
+/* ---- 送出（1.1 秒）：身體縮一下，訊息化成一道光、拖著光點飛進右上角的月亮（ツクヨミ），月亮亮一下 ---- */
+.mendako .bot.typ:not(.loop) .mx-base,
+.mendako .bot.typ:not(.loop) .face,
+.mendako .bot.typ:not(.loop) .mx-top {
+  animation: mx-squirt 1.1s ease-out both;
+}
+.mendako .mx-msg {
+  animation: mx-msg 1.1s ease-in both;
+}
+.mendako .mx-trail circle {
+  animation: mx-trail 1.1s ease-out both;
+}
+.mendako .mx-trail circle:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.mendako .mx-trail circle:nth-child(3) {
+  animation-delay: 0.08s;
+}
+.mendako .mx-smoon {
+  animation: mx-smoon 1.1s ease-out both;
+}
+@keyframes mx-squirt {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  16% {
+    transform: scale(1.06, 0.9);
+  }
+  32% {
+    transform: scale(0.96, 1.06);
+  }
+  50% {
+    transform: scale(1);
+  }
+}
+@keyframes mx-msg {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  24% {
+    opacity: 1;
+    transform: translate(0, -3px) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(31px, -16px) scale(0.3);
+  }
+  86%,
+  100% {
+    opacity: 0;
+    transform: translate(31px, -17px) scale(0.2);
+  }
+}
+@keyframes mx-trail {
+  0%,
+  24% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  34% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.6;
+    transform: translate(28px, -14px);
+  }
+  88%,
+  100% {
+    opacity: 0;
+    transform: translate(29px, -15px);
+  }
+}
+@keyframes mx-smoon {
+  0%,
+  80% {
+    transform: scale(1);
+  }
+  90% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ================= 吞檔案（3.4 秒，拖著時停在 62%）：檔案從身體下方往上被吸進去（扁面蛸的嘴在下面），身體鼓一下 ================= */
+.mendako .drag .mx-base,
+.mendako .drag .face,
+.mendako .drag .mx-top {
+  animation: mx-bulge 3.4s ease-in-out both;
+}
+.mendako .mx-doc {
+  animation: mx-suck 3.4s ease-in both;
+}
+@keyframes mx-suck {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px) rotate(-10deg);
+  }
+  10% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 1;
+    transform: translate(0, -6px) scale(0.75) rotate(-4deg);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(0, -16px) scale(0.4) rotate(0);
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translate(0, -18px) scale(0.2);
+  }
+}
+@keyframes mx-bulge {
+  0% {
+    transform: scale(1);
+  }
+  62% {
+    transform: scale(0.98, 1.03);
+  }
+  88% {
+    transform: scale(1.07, 1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ================= 工作中：狐狸、兔子和扁面蛸一起唱歌——三個都笑眼、跟著拍子晃，音符往上飄，耳鰭打拍子 ================= */
+.mendako .work .eyes {
+  opacity: 0;
+}
+.mendako .work .hp {
+  opacity: 1;
+}
+.mendako .work-a .body {
+  animation: mx-sway 1.2s ease-in-out infinite;
+}
+.mendako .work-a .mx-l {
+  animation: mx-flapL 0.6s ease-in-out infinite;
+}
+.mendako .work-a .mx-r {
+  animation: mx-flapR 0.6s ease-in-out infinite 0.3s;
+}
+.mendako .mx-band {
+  animation: mx-sing 0.6s ease-in-out infinite;
+}
+.mendako .mx-b2 {
+  animation-delay: 0.3s;
+}
+.mendako .mx-note {
+  animation: mx-note 1.8s ease-out infinite both;
+}
+.mendako .mx-note:nth-child(2) {
+  animation-delay: 0.45s;
+}
+.mendako .mx-note:nth-child(3) {
+  animation-delay: 0.9s;
+}
+.mendako .mx-note:nth-child(4) {
+  animation-delay: 1.35s;
+}
+.mendako .mx-note:nth-child(5) {
+  animation-delay: 0.2s;
+}
+.mendako .mx-note:nth-child(6) {
+  animation-delay: 1.1s;
+}
+@keyframes mx-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes mx-sing {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+}
+@keyframes mx-note {
+  0% {
+    opacity: 0;
+    transform: translate(0, 4px) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -16px) scale(1.1) rotate(12deg);
+  }
+}
+
+/* ================= 等待確認：FUSHI 自己有疑問——頭上冒「？」、歪頭晃；本體歪頭 ================= */
+.mendako .conf-a .body {
+  transform: rotate(-5deg);
+}
+.mendako .conf-a .mx-fushi {
+  animation: mx-wiggle 2s ease-in-out infinite;
+}
+.mendako .mx-q {
+  animation: mx-q 2s ease-in-out infinite;
+}
+@keyframes mx-wiggle {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes mx-q {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-8deg) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) rotate(8deg) scale(1.08);
+  }
+}
+
+/* ================= 提醒到點：整顆變成一隻大 FUSHI，眼睛一閃一閃發黃光，旁邊冒光點 ================= */
+.mendako .alert-a .mx-base,
+.mendako .alert-a .face,
+.mendako .alert-a .mx-acc {
+  display: none;
+}
+.mendako .mx-bigf {
+  animation: mx-fbob 1.2s ease-in-out infinite;
+}
+.mendako .mx-fglow {
+  animation: mx-glow 1.2s ease-in-out infinite;
+}
+.mendako .mx-spark {
+  animation: mx-spark 1.2s ease-out infinite;
+}
+.mendako .mx-s2 {
+  animation-delay: 0.4s;
+}
+.mendako .alert-a .mx-bigf [stroke='#c8d0e2'] {
+  stroke-width: 0.35;
+}
+@keyframes mx-fbob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-1px) rotate(3deg);
+  }
+}
+@keyframes mx-spark {
+  0%,
+  30% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+/* ================= 完成（2.4 秒）：背後升起一顆很大的滿月（月見）、星星閃、開心跳一下、眼睛笑彎（白球的） ================= */
+.mendako .done-a .mx-base,
+.mendako .done-a .face,
+.mendako .done-a .mx-top {
+  animation: mx-hop 2.4s ease-out both;
+}
+.mendako .mx-moon {
+  animation: mx-moon 2.4s ease-out both;
+}
+.mendako .mx-tw {
+  animation: mx-twinkle 2.4s ease-out both;
+}
+@keyframes mx-moon {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  35%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes mx-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  15% {
+    transform: translateY(-8px);
+  }
+  28% {
+    transform: translateY(0) scale(1.05, 0.94);
+  }
+  38% {
+    transform: scale(1);
+  }
+}
+@keyframes mx-twinkle {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0.5;
+  }
+  85%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ================= 失敗（3.2 秒）：沒有紅傘；洩氣變扁、顏色變淡、耳鰭垂下來、眼睛變 × ×，再慢慢恢復 ================= */
+.mendako .err .mx-umb,
+.mendako .err .eyes {
+  display: none;
+}
+.mendako .err-a .body {
+  animation: mx-deflate 3.2s ease-in-out both;
+}
+.mendako .err-a .mx-l {
+  animation: mx-droopL 3.2s ease-in-out both;
+}
+.mendako .err-a .mx-r {
+  animation: mx-droopR 3.2s ease-in-out both;
+}
+@keyframes mx-deflate {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+  25%,
+  72% {
+    transform: scale(1.1, 0.84);
+    filter: saturate(0.45) brightness(0.95);
+  }
+}
+@keyframes mx-droopL {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  72% {
+    transform: rotate(-35deg);
+  }
+}
+@keyframes mx-droopR {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25%,
+  72% {
+    transform: rotate(35deg);
+  }
+}
+
+/* ================= 拒絕（2.4 秒）：跟吞檔案反過來——身體縮一下，從下方把檔案吐掉（往下掉），接著閉眼搖頭 ================= */
+.mendako .rej .eyes {
+  opacity: 1;
+}
+.mendako .rej .eyes i {
+  transform: scaleY(0.15);
+}
+.mendako .rej-a .mx-base,
+.mendako .rej-a .face,
+.mendako .rej-a .mx-top {
+  animation: mx-spitb 2.4s ease-in-out both;
+}
+.mendako .mx-spit {
+  animation: mx-spit 2.4s ease-out both;
+}
+@keyframes mx-spitb {
+  0%,
+  100% {
+    transform: scale(1) rotate(0);
+  }
+  12% {
+    transform: scale(1.06, 0.94);
+  }
+  22% {
+    transform: scale(0.96, 1.05);
+  }
+  32% {
+    transform: scale(1);
+  }
+  50% {
+    transform: rotate(-8deg);
+  }
+  62% {
+    transform: rotate(8deg);
+  }
+  74% {
+    transform: rotate(-5deg);
+  }
+  84% {
+    transform: rotate(0);
+  }
+}
+@keyframes mx-spit {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translate(0, -14px) scale(0.35) rotate(0);
+  }
+  24% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: translate(9px, 14px) scale(1) rotate(28deg);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translate(12px, 20px) scale(1) rotate(36deg);
+  }
+}
+
+/* ================= 主視窗的小角色：同一份身體，眼睛改黑豆眼，.happy 是笑眼 ================= */
+.hbot.mendako .body {
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+}
+.hbot.mendako .hl {
+  display: none;
+}
+.hbot.mendako .shadow {
+  left: 10px;
+  right: 10px;
+}
+.hbot.mendako .eyes {
+  gap: 16.3px;
+}
+.hbot.mendako .eyes i {
+  width: 5.7px;
+  height: 5.7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #5a5058 0, #141012 70%);
+}
+.hbot.mendako .eyes i::after {
+  left: 0.9px;
+  top: 0.8px;
+  width: 1.9px;
+  height: 1.5px;
+}
+.hbot.mendako.happy .hp {
+  opacity: 1;
+}
+.hbot.mendako .hp {
+  top: 38.7px;
+  gap: 16.3px;
+}
+.hbot.mendako .hp i {
+  width: 5.9px;
+  height: 2.6px;
+  border-width: 1.35px;
+  border-color: #2a1a22;
+}

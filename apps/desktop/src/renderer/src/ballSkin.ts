@@ -1,7 +1,7 @@
 // 懸浮球的角色（09 §22）：白球是預設，其他是造型包裡的造型（Main 決定目前用哪個、通知所有視窗；設定存在 Main）
 // 造型包由 Main 讀（src/main/skins.ts），這裡只拿得到解開的；每個包的 CSS 用瀏覽器解析，檢查過每條規則都在包自己的 class 底下才套用
 import { useSyncExternalStore } from 'react';
-import { getApi, type BallSkin, type BallSkinDef, type BallSkinsView } from '@projecta/shared';
+import { getApi, type BallSkin, type BallSkinDef, type BallSkinsView, type BallSwapStyle } from '@projecta/shared';
 import { STATES, type BallState } from './ball/fx';
 
 /** 一個造型提供的東西（都是固定的 HTML 字串，不含使用者的內容） */
@@ -10,9 +10,10 @@ export interface SkinModule {
   cls: string;
   /**
    * 換造型的動畫用哪一種（動作是共用的，在 ball.css；造型只提供 swapFx）：
-   * swallow（吸進去、吐出另一個；換進或換出這個造型都用它）、ring（從白球換來時降下來套上、換回白球時飛走）、flash（只閃一下）
+   * swallow（吸進去、吐出另一個；換進或換出這個造型都用它）、ring（從白球換來時降下來套上、換回白球時飛走）、flash（只閃一下）、
+   * torii（鳥居從地面升起、裡面的光蓋住時換好、鳥居沉回去；換進或換出這個造型都用它）
    */
-  swap: 'swallow' | 'ring' | 'flash';
+  swap: BallSwapStyle;
   /** 放在 .body 最前面：身體的形狀等 */
   bodyBack: string;
   /** 放在 .body 最後面（每個狀態都有）：光環、髮飾 */
@@ -27,7 +28,7 @@ export interface SkinModule {
   outside?: string;
   /** 每種狀態的特效（取代白球的） */
   fx: Record<BallState, string>;
-  /** 切換動畫的特效（swallow：吸東西的那個；ring：會飛的那個，最外層 class 是 fly） */
+  /** 切換動畫的特效（swallow：吸東西的那個；ring：會飛的那個，最外層 class 是 fly；torii：鳥居，整層在角色後面升起、沉回去） */
   swapFx: string;
 }
 

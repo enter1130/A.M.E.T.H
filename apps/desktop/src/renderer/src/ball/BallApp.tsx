@@ -22,27 +22,31 @@ const SHOOT_MS = 1_100;
 const SWAP_HALF_MS = 3_400;
 /** 其他的（降下來、飛走、閃一下）：2.4 秒 */
 const SWAP_MS = 2_400;
+/** 鳥居：升起、光蓋住時換好、沉回去，3 秒（ball.css 的 .hswap.torii） */
+const SWAP_TORII_MS = 3_000;
 
 /**
  * 換角色的動畫：從哪個換到哪個、哪一種、播到哪一半、特效用哪個造型的（via）。
- * swallow：吸掉、吐出（a 吸、b 吐）；in：從白球換來，降下來套上；out：換回白球，飛走；morph：只閃一下
+ * swallow：吸掉、吐出（a 吸、b 吐）；in：從白球換來，降下來套上；out：換回白球，飛走；morph：只閃一下；torii：鳥居升起、換好、沉回去
  */
 interface Swap {
   from: BallSkin;
   to: BallSkin;
-  kind: 'swallow' | 'in' | 'out' | 'morph';
+  kind: 'swallow' | 'in' | 'out' | 'morph' | 'torii';
   via: BallSkin | null;
   phase: 'a' | 'b';
 }
 
 /**
  * 從 from 換到 to 播哪一種動畫（看造型宣告的 swap）：
- * 有一邊是 swallow 就用它的（兩邊都是用換過去的那個）；白球換來的 ring 降下來、換回白球的 ring 飛走；其他只閃一下
+ * 有一邊是 swallow 就用它的、再來有一邊是 torii 就用它的（兩邊都是用換過去的那個）；白球換來的 ring 降下來、換回白球的 ring 飛走；其他只閃一下
  */
 function swapKind(from: BallSkin, to: BallSkin): Pick<Swap, 'kind' | 'via'> {
   const swapOf = (sk: BallSkin) => skinModule(sk)?.swap;
   const eat = [to, from].find((sk) => swapOf(sk) === 'swallow');
   if (eat) return { kind: 'swallow', via: eat };
+  const gate = [to, from].find((sk) => swapOf(sk) === 'torii');
+  if (gate) return { kind: 'torii', via: gate };
   if (from === 'ball' && swapOf(to) === 'ring') return { kind: 'in', via: to };
   if (to === 'ball' && swapOf(from) === 'ring') return { kind: 'out', via: from };
   return { kind: 'morph', via: null };
@@ -100,7 +104,7 @@ export function BallApp() {
         setTimeout(() => setSwap((w) => w && { ...w, phase: 'b' }), SWAP_HALF_MS),
         setTimeout(() => setSwap(null), SWAP_HALF_MS * 2),
       );
-    else swapTimers.current.push(setTimeout(() => setSwap(null), SWAP_MS));
+    else swapTimers.current.push(setTimeout(() => setSwap(null), kind === 'torii' ? SWAP_TORII_MS : SWAP_MS));
     // 只看角色換了沒；v、grab 用當下的值就好
   }, [skin]);
   useEffect(() => () => swapTimers.current.forEach(clearTimeout), []);
@@ -350,6 +354,16 @@ function swapView(swap: Swap) {
         {fx(swap.via, swap.phase)}
         {side('from', swap.from)}
         {side('to', swap.to)}
+      </div>
+    );
+  // torii：鳥居（造型的特效）在兩個角色後面，光（burst）蓋在前面
+  if (swap.kind === 'torii')
+    return (
+      <div className="hswap torii">
+        {fx(swap.via)}
+        {side('from', swap.from)}
+        {side('to', swap.to)}
+        <div className="burst" />
       </div>
     );
   // in 降下來套上、out 往上飛走（用那個造型的特效）；morph 只閃一下

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scope": "mendako",
+  "keyframes": "mx-",
+  "skins": {
+    "mendako": {
+      "class": "mendako",
+      "swap": "torii",
+      "phrase": "c60da7352aeec7932d5200de937298a8a159372d3a2e6d5967e56e1f0aefcb4d",
+      "name": "酒寄八千代"
+    }
+  }
+}

@@ -31,7 +31,7 @@ describe('內建的造型包', () => {
 
   it('全部讀得進來；每個都有名字（設定頁顯示用，跟出現條件分開）', () => {
     expect(load.problems).toEqual([]);
-    expect([...load.skins.keys()].sort()).toEqual(['halo', 'halo-alt', 'xiaoai']);
+    expect([...load.skins.keys()].sort()).toEqual(['halo', 'halo-alt', 'mendako', 'xiaoai']);
     for (const s of load.skins.values()) {
       expect(s.builtin).toBe(true);
       expect(s.name?.trim()).toBeTruthy();
@@ -44,7 +44,7 @@ describe('內建的造型包', () => {
   const privateFile = path.resolve(import.meta.dirname, '../../../../docs/private/ball-phrases.json');
   it.skipIf(!fs.existsSync(privateFile))('出現條件對得上每個內建造型；只差一個字的不算（原文在私人檔案）', async () => {
     const phrases = JSON.parse(fs.readFileSync(privateFile, 'utf8')) as Record<string, string>;
-    expect(Object.keys(phrases).sort()).toEqual(['halo', 'halo-alt', 'xiaoai']);
+    expect(Object.keys(phrases).sort()).toEqual(['halo', 'halo-alt', 'mendako', 'xiaoai']);
     for (const [id, phrase] of Object.entries(phrases)) {
       expect(skinOfPhrase(load, await ballPhraseHash(phrase))).toBe(id);
       // 不分大小寫
@@ -108,6 +108,16 @@ describe('自己做的造型包', () => {
     // 自己做的：包裡的名字優先、標成自己做的
     expect(v.skins.find((s) => s.id === 'xiaoai')).toMatchObject({ label: '我的造型', own: true });
     expect(v.skins.find((s) => s.id === 'mine')).toMatchObject({ label: 'mine', own: true });
+  });
+
+  it('換造型的動畫可以是 torii（鳥居）；不認得的整包不要', () => {
+    const user = tmpDir();
+    makePack(user, 'mine', { ...ok, skins: { mine: { class: 'mine', swap: 'torii' } } });
+    makePack(user, 'spin', { ...ok, scope: 'spin', skins: { spin: { class: 'spin', swap: 'spin' } } });
+    const load = loadSkins(BUILTIN, user);
+    expect(load.skins.get('mine')?.swap).toBe('torii');
+    expect(load.skins.has('spin')).toBe(false);
+    expect(load.problems.map((p) => p.pack)).toContain('spin');
   });
 
   it('有問題的包不要，原因記下來', () => {

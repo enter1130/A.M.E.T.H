@@ -363,7 +363,8 @@ body,
 }
 
 /* ================= 換造型的動畫（09 §22，造型包共用）：哪一種由造型宣告（swap），造型只提供特效（.swapfx 裡）=================
-   ring：造型提供的會飛的東西（.fly）降下來套上（in）、往上飛走（out）；flash（或兩邊都不是 ring）：只閃一下（morph）；都是 2.4 秒 */
+   ring：造型提供的會飛的東西（.fly）降下來套上（in）、往上飛走（out）；flash（或兩邊都不是 ring）：只閃一下（morph）；都是 2.4 秒；
+   torii 在下面（3 秒） */
 .hswap {
   position: relative;
   width: 80px;
@@ -537,6 +538,85 @@ body,
   }
   100% {
     opacity: 0;
+  }
+}
+/* torii（3 秒，BallApp.tsx 的 SWAP_TORII_MS）：造型提供的鳥居（.swapfx，在兩個角色後面）從地面升起，
+   鳥居裡的光（.burst，在最前面）越來越亮蓋住角色，光最亮時換好，光散開、鳥居沉回地面 */
+.hswap.torii .swapfx {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: sw-torii 3s ease-in-out forwards;
+}
+@keyframes sw-torii {
+  0% {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  22%,
+  78% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+.hswap.torii .burst {
+  left: -6px;
+  top: -14px;
+  width: 92px;
+  height: 104px;
+  background: radial-gradient(closest-side, #fff, rgba(255, 246, 224, 0.95) 55%, rgba(255, 215, 168, 0));
+  animation: sw-glow 3s ease-in-out forwards;
+}
+@keyframes sw-glow {
+  0%,
+  22% {
+    opacity: 0;
+  }
+  42%,
+  56% {
+    opacity: 1;
+  }
+  76%,
+  100% {
+    opacity: 0;
+  }
+}
+.hswap.torii .from {
+  animation: sw-tFrom 3s ease-in-out forwards;
+}
+.hswap.torii .to {
+  animation: sw-tTo 3s ease-out forwards;
+}
+@keyframes sw-tFrom {
+  0%,
+  34% {
+    opacity: 1;
+    transform: none;
+  }
+  48%,
+  100% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@keyframes sw-tTo {
+  0%,
+  50% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  66% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  76%,
+  100% {
+    opacity: 1;
+    transform: none;
   }
 }
 /* swallow：吸進去（a，3.4 秒）、再倒著播吐出另一個（b，3.4 秒）；跟吞檔案一樣，唯一不同：檔案在 docIn 的前 26% 是隱形的，角色本來就站著，所以這段看得見（sw-swallow 只改這一點） */

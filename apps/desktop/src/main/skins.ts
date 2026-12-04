@@ -19,7 +19,7 @@ const SKIN_STATES = [
   'reject',
 ] as const;
 const PARTS = ['body-back', 'accessories', 'face', 'outside', 'swap'] as const;
-const SWAPS: readonly BallSwapStyle[] = ['swallow', 'ring', 'flash'];
+const SWAPS: readonly BallSwapStyle[] = ['swallow', 'ring', 'flash', 'torii'];
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const MAX_FILE = 256 * 1024;
 

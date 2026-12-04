@@ -53,7 +53,7 @@ App 啟動時讀造型包；改了之後按設定頁「懸浮球造型」的「�
 | `keyframes`          | 這包的前綴（`-` 結尾）。`@keyframes` 的名字和 HTML 裡的 `id` 都要用它開頭                                                                                                               |
 | `skins.<造型>.class` | 外層加的 class，要包含 scope；同一包的造型可以多加自己的 class 區分（例如 `"halo alt tablet"`）                                                                                         |
 | `base`               | 沒有的 HTML 片段用同一包另一個造型的（例如只差配色、左右鏡射的）；只能一層，base 本身不能再有 base。系統匣圖示不會借                                                                    |
-| `swap`               | 換成或換掉這個造型時的動畫：`swallow`（吸進去、吐出另一個，3.4＋3.4 秒；換進或換出都用它）、`ring`（從白球換來時降下來套上、換回白球時飛走，2.4 秒）、`flash`（只閃一下，2.4 秒，預設） |
+| `swap`               | 換成或換掉這個造型時的動畫：`swallow`（吸進去、吐出另一個，3.4＋3.4 秒；換進或換出都用它）、`ring`（從白球換來時降下來套上、換回白球時飛走，2.4 秒）、`flash`（只閃一下，2.4 秒，預設）、`torii`（鳥居從地面升起、光蓋住時換好、鳥居沉回去，3 秒；換進或換出都用它） |
 | `phrase`             | 選填：出現條件（用 `npm run skin:hash` 產生；不分大小寫、全形半形）。沒有的話，放進資料夾就出現在設定頁                                                                                 |
 | `name`               | 設定頁顯示的名字，40 字以內；沒有就顯示造型名稱（id）。名字跟 `phrase` 分開，是給人看的                                                                                                 |
 
@@ -145,7 +145,13 @@ ring、flash：.hswap.in / .hswap.out / .hswap.morph（2.4 秒）
   div.from  div.to
   div.swapfx.<class>   ← swap.html；最外層 class 是 fly 的，in 時從上面降下來、out 時往上飛走
   div.burst            閃一下
+torii：.hswap.torii（3 秒）
+  div.swapfx.<class>   ← swap.html（鳥居）；在兩個角色後面，整層從地面升起、最後沉回去
+  div.from  div.to
+  div.burst            鳥居裡的光，蓋在最前面，最亮時換好
 ```
+
+兩邊一個是 `swallow`、一個是 `torii` 時用 `swallow`；有一邊是 `torii`（另一邊不是 `swallow`）就用 `torii`。
 
 特效的樣式寫成 `.swapbox.a .<scope>.swapfx …`、`.hswap .<scope>.swapfx …`。
 

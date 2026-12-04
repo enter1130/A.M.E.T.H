@@ -254,8 +254,8 @@ export type Appearance = 'system' | 'light' | 'dark';
 
 /** 懸浮球的角色（09 §22）：'ball'＝白球（公開版、預設），其他是造型包裡的造型 id（小寫英文、數字、-） */
 export type BallSkin = string;
-/** 換造型的動畫（動作在 ball.css，造型只提供特效）：swallow 吸進去吐出另一個、ring 降下來套上／飛走、flash 只閃一下 */
-export type BallSwapStyle = 'swallow' | 'ring' | 'flash';
+/** 換造型的動畫（動作在 ball.css，造型只提供特效）：swallow 吸進去吐出另一個、ring 降下來套上／飛走、flash 只閃一下、torii 鳥居從地面升起（光蓋住時換好、鳥居沉回去） */
+export type BallSwapStyle = 'swallow' | 'ring' | 'flash' | 'torii';
 
 /** 一個造型的 HTML 片段（都是造型包裡固定的內容，Main 檢查過才給畫面） */
 export interface BallSkinParts {

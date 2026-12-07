@@ -1,7 +1,7 @@
 // 事件翻譯的測試：輸入是技術驗證錄下來的真實 chunk 順序（spikes/10-mastra-chunks）
 import { describe, expect, it } from 'vitest';
 import { classifyError, maskSecrets } from './errors.js';
-import { Translator, TOOL_RESULT_MAX } from './translate.js';
+import { Translator, TOOL_RESULT_MAX, withoutImageData } from './translate.js';
 import fixtures from './__fixtures__/mastra-chunks.json' with { type: 'json' };
 
 type Chunk = { type: string; payload?: Record<string, unknown> };
@@ -183,4 +183,16 @@ describe('MCP 遠端工作（Tasks，09 §15）', () => {
       { type: 'toolProgress', toolCallId: 'c1', status: 'completed', since: '2026-11-30T05:00:00Z' },
     ]);
   });
+});
+
+it('畫面不放圖片本身：read_file 的圖片拿掉 data，讀文件的掃描頁換成張數；其他不動', () => {
+  expect(withoutImageData({ __workspaceMedia: true, text: 'a.png', mediaType: 'image/png', data: 'AAAA' })).toEqual({
+    __workspaceMedia: true,
+    text: 'a.png',
+    mediaType: 'image/png',
+  });
+  expect(withoutImageData({ content: '掃描檔', images: ['AAAA', 'BBBB'] })).toEqual({ content: '掃描檔', images: '2 張圖片' });
+  const plain = { content: 'x' };
+  expect(withoutImageData(plain)).toBe(plain);
+  expect(withoutImageData('text')).toBe('text');
 });

@@ -1035,21 +1035,30 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
     { six, big, exe, noText, otherAtt },
   );
 
-  // 掃描版 PDF（讀不到）：換成一行說明，回答照常進行；提問和附件小卡都存著（07 §4.6，2026-12-07）
+  // 掃描版 PDF（沒有文字）：Agent 程序裡每頁畫成圖片（@napi-rs/canvas 是原生模組，要在 Electron 裡也能用）放進 /附件、
+  // 交給 LLM；提問和附件小卡都存著（07 §4.6，技術驗證 39）。這時看圖片已經關掉：圖片不送，說明照樣有
   const s3 = await send('看一下', [scan]);
   const ev3 = await t.untilFinish(s3.runId);
   const sent3 = lastReq();
+  const page1 = path.join(attDir(s3.threadId), 'fulltext', `${s3.attachments?.[0]?.file}-第1頁.png`);
   const msgs3 = await t.call<{ role: string; text: string; attachments?: { name: string }[] }[]>(
     `threads.get(${JSON.stringify(s3.threadId)})`,
   );
   check(
-    '3a-5. 掃描版 PDF：換成一行說明交給 LLM，回答照常完成；開啟舊對話看得到提問和附件',
+    '3a-5. 掃描版 PDF：每頁畫成圖片放進 /附件，說明交給 LLM，回答照常完成；開啟舊對話看得到提問和附件',
     fin(ev3) === 'complete' &&
-      /說明=\\"無法讀取：這份 PDF 沒有文字/.test(sent3) &&
+      /說明=\\"掃描檔，沒有文字，每頁轉成圖片：\/附件\//.test(sent3) &&
+      fs.existsSync(page1) &&
+      fs.readFileSync(page1).subarray(1, 4).toString('latin1') === 'PNG' &&
       JSON.stringify(msgs3.map((m) => m.role)) === '["user","assistant"]' &&
       msgs3[0]?.text === '看一下' &&
       msgs3[0]?.attachments?.[0]?.name === '掃描.pdf',
-    { 結束: fin(ev3), 角色: msgs3.map((m) => m.role), 附件: msgs3[0]?.attachments?.map((a) => a.name) },
+    {
+      結束: fin(ev3),
+      角色: msgs3.map((m) => m.role),
+      附件: msgs3[0]?.attachments?.map((a) => a.name),
+      說明: /說明=\\"([^\\]*)/.exec(sent3)?.[1],
+    },
   );
 
   // 刪除對話：附件一起刪；日誌裡沒有附件檔名

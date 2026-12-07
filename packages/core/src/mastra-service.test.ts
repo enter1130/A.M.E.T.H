@@ -403,6 +403,24 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     });
   });
 
+  it('掃描版 PDF（沒有文字）：每頁畫成圖片放進 /附件，訊息附前 5 頁和說明；開啟對話照樣是 PDF 小卡（技術驗證 39）', async () => {
+    const threadId = tid();
+    const files = [attIn(threadId, '掃描.pdf', blankPdf(6), 'pdf')];
+    const r = await makeQueue().send('內容是什麼？', {
+      threadId,
+      attachments: files,
+      llm: cfg({ vision: true }),
+    } as Partial<AgentChatSendArgs>);
+    const sent = JSON.stringify(streams().at(-1)!.body.messages);
+    expect(sent).toContain(
+      '說明=\\"掃描檔，沒有文字，每頁轉成圖片：/附件/1-0-掃描.pdf-第1頁.png～第6頁.png（共 6 頁），這裡只附前 5 頁，其餘的用讀檔的工具看\\"/>',
+    );
+    expect(sent.split('data:image/png;base64,').length - 1).toBe(5);
+    for (let p = 1; p <= 6; p++) expect(fs.existsSync(readable(threadId, `1-0-掃描.pdf-第${p}頁.png`))).toBe(true);
+    const [u] = await svc.getThread(r.threadId, 'me');
+    expect(u).toMatchObject({ text: '內容是什麼？', attachments: [{ name: '掃描.pdf', kind: 'pdf' }] });
+  });
+
   it('圖片檔案不見了：標記寫原因；沒有附件就是原本的話', async () => {
     const input = await buildUserInput('問', [
       { path: path.join(dir, '沒有.png'), name: '沒有.png', kind: 'image', file: '沒有.png' },
@@ -616,6 +634,22 @@ describe('對話紀錄照最新的設定送出（2026-11-26）', () => {
     await send('再看一次', { threadId, llm: cfg({ vision: true }) });
     expect(images()).toBe(1);
     expect(lastMessages()).toContain('之前附的 1 張圖片已省略');
+  });
+
+  it('讀文件工具讀到掃描檔：頁面圖片跟 read_file 的圖片同一條路附上（Mastra 的 toModelOutput）；畫面不放圖片本身', async () => {
+    const threadId = `thread-${crypto.randomUUID()}`;
+    const full = path.join(dir, 'attachments', threadId, 'fulltext');
+    fs.mkdirSync(full, { recursive: true });
+    fs.writeFileSync(path.join(full, '掃描.pdf'), blankPdf(2));
+    const { send } = makeQueue();
+    const r = await send('TOOLCALLS [{"name":"readDocument","args":{"path":"/附件/掃描.pdf"}}]', {
+      threadId,
+      llm: cfg({ vision: true }),
+    });
+    expect(lastMessages().split('data:image/png').length - 1).toBe(2);
+    expect(lastMessages()).toContain('這個工具附了 2 張圖片，放在下一則訊息');
+    const shown = r.ev.find((e) => e.type === 'toolResult') as { result?: unknown } | undefined;
+    expect(shown?.result).toMatchObject({ images: '2 張圖片', content: '掃描檔，沒有文字，第 1～2 頁轉成圖片（共 2 頁）' });
   });
 });
 
@@ -978,3 +1012,21 @@ describe('Skill（第二版，09 §17）', () => {
     svc.bridge = oldBridge;
   });
 });
+
+/** 沒有文字的 PDF：n 頁空白頁 */
+const blankPdf = (n: number) => {
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${Array.from({ length: n }, (_, i) => `${3 + i} 0 R`).join(' ')}] /Count ${n} >>`,
+    ...Array.from({ length: n }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>'),
+  ];
+  let s = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(s.length);
+    s += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = s.length;
+  s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  return Buffer.from(`${s}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, 'latin1');
+};

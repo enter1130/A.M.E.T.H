@@ -165,11 +165,48 @@ describe('刪除（進資源回收筒）', () => {
   });
 });
 
+/** 只有空白頁、沒有文字的 PDF（像掃描檔） */
+function blankPdf(n: number): Buffer {
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>'];
+  objs.push(`<< /Type /Pages /Kids [${Array.from({ length: n }, (_, i) => `${3 + i} 0 R`).join(' ')}] /Count ${n} >>`);
+  for (let i = 0; i < n; i++) objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>');
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  out += offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
 describe('讀文件', () => {
   it('不用問；用樹裡的路徑讀', async () => {
     const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' });
     expect(r.content).toBe('報價單總金額 128400');
     expect(asked).toEqual([]);
+  });
+
+  it('掃描檔（沒有文字）：一次 5 頁畫成圖片，照 read_file 讀圖片的原生格式交給模型；page 讀後面的', async () => {
+    fs.writeFileSync(path.join(docs, '下載', '掃描.pdf'), blankPdf(7));
+    const tools = createFileTools(env());
+    const r = await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf' });
+    expect(r.content).toBe('掃描檔，沒有文字，第 1～5 頁轉成圖片（共 7 頁），後面的用 page: 6 再讀');
+    expect(r.images).toHaveLength(5);
+    const toModel = (tools.readDocument as unknown as { toModelOutput: (o: unknown) => unknown }).toModelOutput;
+    const m = toModel(r) as { type: string; value: { type: string; mediaType?: string }[] };
+    expect(m.type).toBe('content');
+    expect(m.value[0]).toMatchObject({ type: 'text' });
+    expect(m.value.slice(1).map((v) => `${v.type} ${v.mediaType}`)).toEqual(Array(5).fill('media image/png'));
+    // 一般的結果不動（Mastra 照原本的方式送）
+    expect(toModel({ path: 'x', content: 'y' })).toBeUndefined();
+    const r2 = await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 6 });
+    expect(r2.content).toBe('掃描檔，沒有文字，第 6～7 頁轉成圖片（共 7 頁）');
+    expect(r2.images).toHaveLength(2);
+    expect((await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 9 })).error).toBe('這份 PDF 只有 7 頁');
   });
 });
 

@@ -6,7 +6,7 @@ import { createTool } from '@mastra/core/tools';
 import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
 import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from './confirm.js';
-import { readText } from './read.js';
+import { readText, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
 
 /** Workspace 的 filesystem（mounts 組成的 CompositeFilesystem）：這裡用到的原生方法 */
 export type TreeFilesystem = WorkspaceFilesystem & {
@@ -127,10 +127,15 @@ export function createFileTools(env: FileToolEnv) {
     readDocument: createTool({
       id: 'readDocument',
       description: '讀 PDF 的文字（read_file 讀不了 PDF）。超過 30,000 字會截斷。文字檔請用 read_file。',
-      inputSchema: z.object({ path: PathIn }),
+      inputSchema: z.object({
+        path: PathIn,
+        page: z.number().int().min(1).optional().describe(`掃描檔（沒有文字）從第幾頁開始看，一次 ${SCANNED_PAGES_SHOWN} 頁`),
+      }),
       execute: (input, ctx) =>
         run('readDocument', ctx, input, '讀文件', async () => {
-          const r = await readText(real(input.path));
+          const file = real(input.path);
+          const r = await readText(file);
+          if (!r.ok && r.scanned) return scanned(input.path, file, input.page ?? 1);
           if (!r.ok) return fail(r.reason);
           return {
             path: input.path,
@@ -139,8 +144,37 @@ export function createFileTools(env: FileToolEnv) {
             ...(r.pages ? { pages: r.pages } : {}),
           };
         }),
+      // 掃描檔的頁面圖片：照 Workspace read_file 讀圖片的原生格式（AI SDK 的 content：文字＋media），
+      // 之後跟 read_file 的圖片同一條路送給模型（core 的 tool-output.ts）
+      toModelOutput: (out: unknown) => {
+        const { images, ...rest } = (out ?? {}) as { images?: unknown };
+        if (!Array.isArray(images)) return undefined;
+        return {
+          type: 'content',
+          value: [
+            { type: 'text', text: JSON.stringify(rest) },
+            ...(images as string[]).map((data) => ({ type: 'media', data, mediaType: 'image/png' })),
+          ],
+        };
+      },
     }),
   };
+
+  /** 掃描版 PDF（沒有文字）：從 from 頁起畫成圖片（07 §4.2，技術驗證 39） */
+  async function scanned(treePath: string, file: string, from: number) {
+    const r = await renderPdfPages(file, { from, count: SCANNED_PAGES_SHOWN }).catch(() => undefined);
+    if (!r) return fail('這份 PDF 沒有文字，轉成圖片也失敗');
+    if (!r.images.length) return fail(`這份 PDF 只有 ${r.pages} 頁`);
+    const to = from + r.images.length - 1;
+    return {
+      path: treePath,
+      pages: r.pages,
+      content:
+        `掃描檔，沒有文字，第 ${from === to ? from : `${from}～${to}`} 頁轉成圖片（共 ${r.pages} 頁）` +
+        (to < r.pages ? `，後面的用 page: ${to + 1} 再讀` : ''),
+      images: r.images.map((png) => Buffer.from(png).toString('base64')),
+    };
+  }
 
   /** 搬移 / 複製：一個一個來，每做完一個就檢查停止；用 Workspace 原生的 moveFile / copyFile（整個資料夾跨授權資料夾不支援，照 Mastra 回錯誤） */
   async function eachItem(items: { from: string; to: string }[], mode: 'move' | 'copy') {

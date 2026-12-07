@@ -8,6 +8,20 @@ import { classifyError } from './errors.js';
 export const TOOL_RESULT_MAX = 5_000;
 
 /**
+ * 畫面不用圖片本身（base64，一張就幾十萬字）：Workspace read_file 讀的圖片拿掉 data，讀文件工具的掃描頁換成張數。
+ * 只影響畫面；送給模型的是 Mastra 存的原始結果（tool-output.ts）
+ */
+export function withoutImageData(result: unknown): unknown {
+  if (!result || typeof result !== 'object') return result;
+  const r = result as Record<string, unknown>;
+  if (r.__workspaceMedia === true) {
+    const { data: _d, ...rest } = r;
+    return rest;
+  }
+  return Array.isArray(r.images) ? { ...r, images: `${r.images.length} 張圖片` } : result;
+}
+
+/**
  * 這一段串流怎麼結束：回答結束（完成、失敗、停止），或暫停等使用者確認（09 §21：Mastra 的 suspend，
  * 這次回答還沒結束，使用者回覆後用同一個回答 ID 接著跑）
  */
@@ -89,7 +103,7 @@ export class Translator {
         const isError = chunk.type === 'tool-error' || p.isError === true;
         let result: unknown = isError
           ? String((p.error as { message?: string })?.message ?? p.error ?? p.result)
-          : p.result;
+          : withoutImageData(p.result);
         const s = typeof result === 'string' ? result : JSON.stringify(result ?? null);
         const truncated = s.length > TOOL_RESULT_MAX ? { originalLength: s.length } : undefined;
         if (truncated) result = s.slice(0, TOOL_RESULT_MAX);

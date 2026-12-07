@@ -48,6 +48,9 @@ import {
   createSkillTools,
   createTaskTools,
   readFullText,
+  renderPdfPages,
+  SCANNED_PAGES_SHOWN,
+  type ReadResult,
   type Reply,
   type TreeFilesystem,
 } from '@projecta/tools';
@@ -56,9 +59,11 @@ import {
   buildWorkspace,
   documentNote,
   imageNote,
+  pageName,
   READ_MAX_TOKENS,
   READABLE_DIR,
   readableName,
+  scannedNote,
   type FilesWorkspace,
 } from './workspace.js';
 import { Confirmations, type ConfirmPayload } from './approval.js';
@@ -66,7 +71,7 @@ import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
-import { Translator, type RunOutcome } from './translate.js';
+import { Translator, withoutImageData, type RunOutcome } from './translate.js';
 import { RunTiming, type TimingState } from './run-timing.js';
 
 /** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
@@ -158,6 +163,7 @@ const ATTACHMENT_BLOCK =
  * 一個附件放進 /附件，回傳它在使用者訊息裡的樣子（07 §4.6、§4.9）：
  * - 圖片：標記＋圖片本身
  * - PDF、文字類：標記裡附讀檔工具一次讀得到的量（Mastra 的 truncateOutput，跟 read_file 同一個上限），全文在 /附件
+ * - 掃描版 PDF（沒有文字）：每頁畫成圖片放進 /附件，標記＋前幾頁的圖片（技術驗證 39）
  * - 讀不到的：不放，標記的說明寫原因，回答照常進行
  */
 async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[number]): Promise<UserPart[]> {
@@ -179,7 +185,19 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
     ];
   }
   // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
-  const r = await readFullText(a.path).catch(() => ({ ok: false as const, reason: '檔案損壞或格式不正確' }));
+  const r: ReadResult = await readFullText(a.path).catch(() => ({ ok: false, reason: '檔案損壞或格式不正確' }));
+  if (!r.ok && r.scanned) {
+    const pages = (await renderPdfPages(a.path).catch(() => undefined))?.images;
+    if (!pages?.length) return unreadable('這份 PDF 沒有文字，轉成圖片也失敗');
+    await fs.promises.mkdir(dir, { recursive: true });
+    for (const [i, png] of pages.entries()) await fs.promises.writeFile(path.join(dir, pageName(a.file, i + 1)), png);
+    return [
+      { type: 'text', text: `${head}${attr(scannedNote(a.file, pages.length))}"/>\n` },
+      ...pages
+        .slice(0, SCANNED_PAGES_SHOWN)
+        .map((png): UserPart => ({ type: 'image', image: png, mediaType: 'image/png' })),
+    ];
+  }
   if (!r.ok) return unreadable(r.reason);
   await fs.promises.mkdir(dir, { recursive: true });
   await fs.promises.writeFile(path.join(dir, name), r.text);
@@ -1036,7 +1054,7 @@ export class MastraService {
               });
             else if (p.type === 'tool-invocation' && p.toolInvocation) {
               const ti = p.toolInvocation;
-              const result = ti.result;
+              const result = withoutImageData(ti.result);
               const isError = !!result && typeof result === 'object' && 'error' in (result as object);
               ordered.push({
                 type: 'tool',

@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
-import { kindOf, PAUSED, type Confirm, type ToolLevel } from '@projecta/tools';
+import { kindOf, PAUSED, SCANNED_PAGES_SHOWN, type Confirm, type ToolLevel } from '@projecta/tools';
 
 /**
  * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：PDF、文字類是轉好的文字，圖片是原檔。
@@ -42,6 +42,13 @@ export const documentNote = (chars: number, pages: number | undefined, name: str
     ? '，這裡只附前面一段，後面的用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）'
     : '');
 export const imageNote = (name: string) => `原檔在 ${ATTACHMENTS_MOUNT}/${name}`;
+
+/** 掃描版 PDF 每頁的圖片在 /附件 裡的檔名 */
+export const pageName = (file: string, page: number) => `${file}-第${page}頁.png`;
+export const scannedNote = (file: string, pages: number) =>
+  `掃描檔，沒有文字，每頁轉成圖片：${ATTACHMENTS_MOUNT}/${pageName(file, 1)}` +
+  (pages > 1 ? `～第${pages}頁.png（共 ${pages} 頁）` : '') +
+  (pages > SCANNED_PAGES_SHOWN ? `，這裡只附前 ${SCANNED_PAGES_SHOWN} 頁，其餘的用讀檔的工具看` : '');
 
 /**
  * 授權資料夾掛上去的名稱（07 §3.3）：資料夾的名稱；同名時前面加上一層的名稱（/D槽-下載、/工作-下載）。

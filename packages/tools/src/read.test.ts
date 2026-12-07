@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MAX_CHARS, readFullText, readText } from './read.js';
+import { MAX_CHARS, PAGE_SCALE, readFullText, readText, renderPdfPages } from './read.js';
 
 /** 做一個最小的 PDF：每頁一行英文字（Helvetica，不用內嵌字型） */
 function makePdf(pages: string[]): Buffer {
@@ -55,9 +55,27 @@ describe('讀出全文（07 §4.9）', () => {
     const d = tmp();
     const empty = path.join(d, 'b.pdf');
     fs.writeFileSync(empty, makePdf(['']));
-    expect(await readFullText(empty)).toMatchObject({ ok: false, reason: expect.stringContaining('沒有文字') });
+    expect(await readFullText(empty)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('沒有文字'),
+      scanned: true,
+    });
     const docx = path.join(d, 'c.docx');
     fs.writeFileSync(docx, 'x');
     expect(await readFullText(docx)).toMatchObject({ ok: false });
+  });
+
+  it('掃描版 PDF 每頁畫成 PNG（pdf.js 畫在 @napi-rs/canvas，2 倍：612 寬的頁面畫成 1224 寬，技術驗證 39）', async () => {
+    const f = path.join(tmp(), 'scan.pdf');
+    fs.writeFileSync(f, makePdf(['', '']));
+    const { pages, images } = await renderPdfPages(f);
+    expect(pages).toBe(2);
+    expect(images).toHaveLength(2);
+    for (const p of images) {
+      expect(Buffer.from(p.subarray(1, 4)).toString('latin1')).toBe('PNG');
+      expect(Buffer.from(p).readUInt32BE(16)).toBe(612 * PAGE_SCALE);
+    }
+    // 只畫其中幾頁（讀文件工具）：超過的不畫
+    expect((await renderPdfPages(f, { from: 2, count: 5 })).images).toHaveLength(1);
   });
 });

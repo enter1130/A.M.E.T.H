@@ -12,6 +12,7 @@ import {
 } from '@projecta/shared';
 import { api, type AnswerNote, type AppState, type LiveRun } from '../state';
 import { Bot } from './Bot';
+import { helloLine } from './hello';
 import { IcAlert, IcChev, IcClip, IcFile, IcDown, IcPlus, IcSend, IcSidebar, IcStop, IcTasks } from './icons';
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
@@ -725,11 +726,25 @@ export function useChatBox(
 
   const empty = !s.messages.length && !s.runs.some((r) => r.threadId === s.current) && !s.tailNote;
   const nick = s.profile?.nickname?.trim();
+  // 打招呼第二行要知道這個個人檔案有幾個授權資料夾（10 §6.5）：出現空白畫面、換個人檔案、視窗回到前面時重讀
+  const [folderCount, setFolderCount] = useState(0);
+  useEffect(() => {
+    if (!empty) return;
+    const load = () =>
+      void api.folders.list().then(
+        (f) => setFolderCount(f.length),
+        () => {},
+      );
+    load();
+    window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
+  }, [empty, s.profile?.id]);
+  const mcpNames = s.mcp.filter((m) => m.enabled && m.status.state === 'connected').map((m) => m.name);
   /** 打招呼的文字（10 §6.5）：主視窗旁邊有角色，小面板不放（球就在旁邊，10 §7） */
   const helloText = (
     <>
       <b>{nick ? `${greet()}，${nick}` : '你好'}</b>
-      <small>我可以回答問題、幫你寫文章和整理重點。</small>
+      <small>{helloLine({ folders: folderCount, mcpNames })}</small>
     </>
   );
 

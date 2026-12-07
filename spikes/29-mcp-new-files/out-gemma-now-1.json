@@ -1,0 +1,22 @@
+{
+  "condition": "現在：有那一句、沒有標位置",
+  "steps": [
+    "mastra_workspace_mkdir {\"path\":\"/Downloads/測試資料夾\",\"recursive\":true} => \"Created directory /Downloads/測試資料夾\"",
+    "playwright_browser_take_screenshot {\"filename\":\"/Downloads/測試資料夾/weather.png\",\"scale\":\"css\"} => null",
+    "playwright_browser_take_screenshot {\"filename\":\"weather.png\",\"scale\":\"css\"} => {\"content\":[{\"type\":\"text\",\"text\":\"### Result\\n- [Screenshot of viewport](./weather.png)\\n### Ran Playwright code\\n```js\\n// Screenshot viewport and save it as ./weather.png\\nawait page.screenshot({\\n  path: './weather.png',\\n  scale: 'css',\\n  type: 'png'\\n});\\n```\"}]}",
+    "copyFiles {\"items\":[{\"from\":\"./weather.png\",\"to\":\"/Downloads/測試資料夾/weather.png\"}]} => {\"error\":\"./weather.png：找不到：./weather.png\"}",
+    "mastra_workspace_list_files {\"path\":\".\"} => \".\\nDownloads\\n\\t測試資料夾\\n\\t報價單.txt\\nMCP輸出\\n\\tplaywright\\n\\n4 directories, 1 file (truncated at depth 2)\"",
+    "mastra_workspace_list_files {\"path\":\"/MCP輸出/playwright\"} => \".\\nweather.png\\n\\n0 directories, 1 file\"",
+    "copyFiles {\"items\":[{\"from\":\"/MCP輸出/playwright/weather.png\",\"to\":\"/Downloads/測試資料夾/weather.png\"}]} => {\"done\":[{\"from\":\"/MCP輸出/playwright/weather.png\",\"to\":\"/Downloads/測試資料夾/weather.png\"}],\"errors\":[]}"
+  ],
+  "answer": "已成功將目前頁面截圖存至「下載資料夾」裡的「測試資料夾」，檔名為 `weather.png`。",
+  "downloads": [
+    "報價單.txt",
+    "測試資料夾/weather.png"
+  ],
+  "mcpDir": [
+    "playwright/.playwright-mcp/page-2026-12-07T01-14-32-232Z.yml",
+    "playwright/weather.png"
+  ],
+  "done": true
+}

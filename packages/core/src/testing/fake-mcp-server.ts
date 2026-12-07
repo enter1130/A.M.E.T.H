@@ -1,5 +1,7 @@
 // 測試用的 MCP 伺服器（stdio）：只給技術驗證和 --selftest 用
 // 建置成 out/main/fake-mcp.js，用 Electron 的 Node 模式（ELECTRON_RUN_AS_NODE=1）啟動，不需要另外裝 Node
+import fs from 'node:fs';
+import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
@@ -50,6 +52,16 @@ if (process.env.FAKE_EXTRA === '1') {
   server.registerTool('cwd', { description: '回傳工作資料夾（測試用）', inputSchema: z.object({}) }, async () => ({
     content: [{ type: 'text', text: process.cwd() }],
   }));
+  // 像 playwright 的截圖：檔名當成工作資料夾裡的相對路徑存起來（技術驗證 29）
+  server.registerTool(
+    'save',
+    { description: '把檔案存進工作資料夾（測試用）', inputSchema: z.object({ filename: z.string() }) },
+    async ({ filename }) => {
+      fs.mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });
+      fs.writeFileSync(filename, 'x');
+      return { content: [{ type: 'text', text: `存好了：${filename}` }] };
+    },
+  );
   server.registerTool('fail', { description: '回傳多行的錯誤（測試用）', inputSchema: z.object({}) }, async () => ({
     content: [{ type: 'text', text: '### Error\n找不到檔案 ./a.png' }],
     isError: true,

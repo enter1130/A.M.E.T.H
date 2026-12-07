@@ -52,7 +52,7 @@ import {
   type Reply,
   type TreeFilesystem,
 } from '@projecta/tools';
-import { buildWorkspace, FULLTEXT_DIR, fullTextName, largeNote, MCP_MOUNT, type FilesWorkspace } from './workspace.js';
+import { buildWorkspace, FULLTEXT_DIR, fullTextName, largeNote, type FilesWorkspace } from './workspace.js';
 import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
@@ -369,13 +369,7 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
  * 授權資料夾由 Workspace 原生的掛載清單提供（09 §24）；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
  * 每次都會變的（現在時間、這次的 Skill、任務卡）放在 runContext：指示在送給模型的最前面，一變伺服器的前綴快取就整段用不上（spikes/23）
  */
-function runInstructions(
-  nickname: string,
-  vision = true,
-  assistantName = '',
-  persona?: string,
-  mcpMounted = false,
-): string {
+function runInstructions(nickname: string, vision = true, assistantName = '', persona?: string): string {
   // 角色設定（個人檔案可以改，UI-10；沒改過是預設）放最前面，接著 App 加的。
   // 合成一段：Mastra 的 instructions 給好幾段會變成好幾則 system 訊息，gemma 的樣板只把第一則放進系統區（spikes/13）
   const lines: string[] = [persona?.trim() || DEFAULT_PERSONA];
@@ -385,8 +379,7 @@ function runInstructions(
   lines.push(
     vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。',
   );
-  // MCP 的工作資料夾掛進 Workspace 時（技術驗證 27：沒有這句 gemma 找不到 MCP 存的檔案，有這句 2/2 次直接找到）
-  if (mcpMounted) lines.push(`MCP 工具回傳的相對路徑（例如 ./a.png）在 ${MCP_MOUNT}/<伺服器名稱>/ 底下。`);
+  // MCP 存的檔案在哪：不寫在這裡，由工具結果標出實際位置（技術驗證 29，取代技術驗證 27 的那一句）
   return lines.join('\n');
 }
 
@@ -557,9 +550,6 @@ export class MastraService {
       signal,
       confirm,
     });
-    const mcpMounted = !!(workspace?.filesystem as { mountPaths?: string[] } | undefined)?.mountPaths?.includes(
-      MCP_MOUNT,
-    );
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = workspace
       ? createFileTools({
@@ -628,7 +618,7 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona, mcpMounted),
+      instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona),
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
       context: [{ role: 'user' as const, content: runContext(new Date(), args.skill, args.taskCard) }],
       maxSteps: args.maxSteps,

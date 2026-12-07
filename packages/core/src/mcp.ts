@@ -10,6 +10,7 @@ import { MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mc
 import { mcpPermissionOf, PRODUCT, type McpServerConfig, type McpStatus, type McpToolInfo } from '@projecta/shared';
 import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from '@projecta/tools';
 import { maskSecrets } from './errors.js';
+import { MCP_MOUNT } from './workspace.js';
 
 /** 這次回答給 MCP 工具用的環境（跟本機檔案工具同一套確認） */
 export interface McpToolEnv {
@@ -102,6 +103,8 @@ interface Conn {
   key: string;
   /** 工具名稱的前綴：模型看到的是「前綴_工具」，只能英數字和底線；同一個伺服器的每條連線一樣 */
   prefix: string;
+  /** 本機伺服器的工作資料夾（<workDir>/<前綴>，對話裡是 /MCP輸出/<前綴>） */
+  cwd?: string;
   client?: MCPClient;
   status: McpStatus;
   tools: Record<string, AnyTool>;
@@ -132,6 +135,33 @@ const CONNECT_TIMEOUT_MS = 60_000;
  */
 export const TASK_MAX_WAIT_MS = 30 * 60_000;
 const waitText = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} 分鐘` : `${Math.round(ms / 1000)} 秒`);
+
+/** 資料夾裡每個檔案（含點開頭的）的修改時間和大小，key 是相對路徑（斜線） */
+async function fileStamps(dir: string): Promise<Map<string, string>> {
+  const m = new Map<string, string>();
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(dir, { recursive: true, withFileTypes: true });
+  } catch {
+    return m;
+  }
+  await Promise.all(
+    entries
+      .filter((e) => e.isFile())
+      .map(async (e) => {
+        const full = path.join(e.parentPath, e.name);
+        try {
+          const s = await fs.promises.stat(full);
+          m.set(path.relative(dir, full).split(path.sep).join('/'), `${s.mtimeMs}:${s.size}`);
+        } catch {
+          /* 剛被刪掉 */
+        }
+      }),
+  );
+  return m;
+}
+/** 一次最多列幾個新檔案 */
+const NEW_FILES_SHOWN = 5;
 
 /** 登入的帳號：Token 是 JWT 時讀出來顯示（例如 Microsoft 的 upn）；看不出來就不顯示。只是顯示用，不驗證 */
 function accountOf(storage?: AuthStorage): string | undefined {
@@ -297,8 +327,13 @@ export class McpManager {
             if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
             if (!tool.execute) return { error: '這個工具沒辦法執行' };
             try {
+              const before = c.cwd ? await fileStamps(c.cwd) : undefined;
               // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）
-              return await env.track(toolCallId, tool.execute(input, { ...(ctx as object), abortSignal: env.signal }));
+              const result = await env.track(
+                toolCallId,
+                tool.execute(input, { ...(ctx as object), abortSignal: env.signal }),
+              );
+              return before ? await this.withNewFiles(c, before, result) : result;
             } catch (e) {
               return { error: `執行失敗：${this.clean(c, e, true)}` };
             }
@@ -382,7 +417,7 @@ export class McpManager {
             command: String(cfg.command),
             args: cfg.args ?? [],
             env: cfg.env ?? {},
-            ...this.cwdFor(c.prefix),
+            ...this.cwdFor(c),
             stderr: 'pipe' as const,
             logger: () => {},
             tasks: { maxWaitMs: this.taskMaxWaitMs },
@@ -438,15 +473,34 @@ export class McpManager {
   }
 
   /** 本機伺服器的 cwd：<workDir>/<前綴>，先建好資料夾（建不了就不給，沿用原本的） */
-  private cwdFor(prefix: string): { cwd?: string } {
+  private cwdFor(c: Conn): { cwd?: string } {
     if (!this.workDir) return {};
-    const cwd = path.join(this.workDir, prefix);
+    const cwd = path.join(this.workDir, c.prefix);
     try {
       fs.mkdirSync(cwd, { recursive: true });
+      c.cwd = cwd;
       return { cwd };
     } catch {
       return {};
     }
+  }
+
+  /**
+   * 工具執行後工作資料夾多了（或改了）檔案：用對話裡的路徑標在結果後面（技術驗證 29）。
+   * MCP 工具看不懂對話裡的路徑：模型給 Downloads/a.png，playwright 存進自己的工作資料夾、回「存好了」，
+   * 模型就以為存進了下載資料夾（2026-12-04 使用者實測）。照實標出位置，模型看得出要自己搬；點開頭的也標（沒給檔名的截圖在那裡）
+   */
+  private async withNewFiles(c: Conn, before: Map<string, string>, result: unknown): Promise<unknown> {
+    const content = (result as { content?: unknown })?.content;
+    if (!c.cwd || !Array.isArray(content)) return result;
+    const changed = [...(await fileStamps(c.cwd))]
+      .filter(([k, v]) => before.get(k) !== v)
+      .map(([k]) => `${MCP_MOUNT}/${c.prefix}/${k}`);
+    if (!changed.length) return result;
+    const shown =
+      changed.slice(0, NEW_FILES_SHOWN).join('、') +
+      (changed.length > NEW_FILES_SHOWN ? ` 等 ${changed.length} 個` : '');
+    return { ...(result as object), content: [...content, { type: 'text', text: `檔案實際位置：${shown}` }] };
   }
 
   /**

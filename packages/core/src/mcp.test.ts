@@ -131,6 +131,27 @@ describe('MCP 的工作資料夾和錯誤（技術驗證 27）', { timeout: 30_0
     expect(r.error).toContain('### Error');
     expect(r.error).toContain('找不到檔案 ./a.png');
   });
+
+  it('工具存了檔案：結果後面標出對話裡的實際位置（含點開頭的）；沒存檔案的不標（技術驗證 29）', async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcpwd-'));
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.workDir = workDir;
+    mgr.configure([server({ env: { FAKE_EXTRA: '1' }, permissions: { cwd: 'allow', save: 'allow' } })]);
+    await connected();
+    const tools = mgr.toolsFor(['mcp-1'], env().e) as Record<string, Exec>;
+    type R = { content: { type: string; text: string }[] };
+    const saved = (await tools.fake_save!.execute({ filename: 'Downloads/測試資料夾/weather.png' }, ctx)) as R;
+    expect(saved.content[0]!.text).toContain('存好了');
+    expect(saved.content.at(-1)).toEqual({
+      type: 'text',
+      text: '檔案實際位置：/MCP輸出/fake/Downloads/測試資料夾/weather.png',
+    });
+    const hidden = (await tools.fake_save!.execute({ filename: '.out/page.png' }, ctx)) as R;
+    expect(hidden.content.at(-1)!.text).toBe('檔案實際位置：/MCP輸出/fake/.out/page.png');
+    const none = (await tools.fake_cwd!.execute({}, ctx)) as R;
+    expect(none.content).toHaveLength(1);
+  });
 });
 
 describe('MCP 工具執行中按停止（05）', { timeout: 30_000 }, () => {

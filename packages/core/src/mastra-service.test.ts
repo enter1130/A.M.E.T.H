@@ -736,11 +736,11 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
     }
   });
 
-  it('MCP 的工作資料夾：有 MCP 工具時掛成 /MCP輸出，指示多一句；沒有 MCP 工具時都沒有（技術驗證 27）', async () => {
+  it('MCP 的工作資料夾：有 MCP 工具時掛成 /MCP輸出，指示不多加句子；沒有 MCP 工具時不掛（技術驗證 27、29）', async () => {
     const old = svc.mcp;
     const workDir = path.join(dir, 'tmp', 'mcp');
     fs.mkdirSync(path.join(workDir, 'fake'), { recursive: true });
-    const line = 'MCP 工具回傳的相對路徑（例如 ./a.png）在 /MCP輸出/<伺服器名稱>/ 底下。';
+    const line = 'MCP 工具回傳的相對路徑';
     const sys = () =>
       JSON.stringify(
         (llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as { role: string }[]).filter(
@@ -751,7 +751,7 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
       svc.mcp = Object.assign(fakeMcp(1), { workDir });
       await makeQueue().send('截圖', { mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
       expect(sys()).toContain('- /MCP輸出: local (read-write)');
-      expect(sys()).toContain(line);
+      expect(sys()).not.toContain(line);
       expect(toolsSent()).toContain('moveFiles');
       svc.mcp = Object.assign(fakeMcp(0), { workDir });
       await makeQueue().send('一般問題', { mcpServers: [] } as Partial<AgentChatSendArgs>);

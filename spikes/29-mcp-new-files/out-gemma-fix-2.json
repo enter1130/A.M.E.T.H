@@ -1,0 +1,18 @@
+{
+  "condition": "新做法：標實際位置、沒有那一句",
+  "steps": [
+    "mastra_workspace_mkdir {\"path\":\"/Downloads/測試資料夾\",\"recursive\":true} => \"Created directory /Downloads/測試資料夾\"",
+    "playwright_browser_take_screenshot {\"filename\":\"/Downloads/測試資料夾/weather.png\",\"scale\":\"css\"} => null",
+    "playwright_browser_take_screenshot {\"filename\":\"weather.png\",\"scale\":\"css\"} => {\"content\":[{\"type\":\"text\",\"text\":\"### Result\\n- [Screenshot of viewport](./weather.png)\\n### Ran Playwright code\\n```js\\n// Screenshot viewport and save it as ./weather.png\\nawait page.screenshot({\\n  path: './weather.png',\\n  scale: 'css',\\n  type: 'png'\\n});\\n```\"},{\"type\":\"text\",\"text\":\"檔案實際位置：/MCP輸出/playwright/weather.png\"}]}",
+    "moveFiles {\"items\":[{\"from\":\"/MCP輸出/playwright/weather.png\",\"to\":\"/Downloads/測試資料夾/weather.png\"}]} => {\"done\":[{\"from\":\"/MCP輸出/playwright/weather.png\",\"to\":\"/Downloads/測試資料夾/weather.png\"}],\"errors\":[]}"
+  ],
+  "answer": "已經幫您完成任務了！\n\n我執行了以下步驟：\n1. 在 `/Downloads` 下建立了「**測試資料夾**」。\n2. 擷取了目前頁面的截圖。\n3. 將截圖儲存並移動到 `/Downloads/測試資料夾/weather.png`。",
+  "downloads": [
+    "報價單.txt",
+    "測試資料夾/weather.png"
+  ],
+  "mcpDir": [
+    "playwright/.playwright-mcp/page-2026-12-07T01-15-01-307Z.yml"
+  ],
+  "done": true
+}

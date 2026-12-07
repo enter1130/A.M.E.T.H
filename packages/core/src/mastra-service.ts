@@ -47,11 +47,20 @@ import {
   createFileTools,
   createSkillTools,
   createTaskTools,
-  readAttachment,
+  readFullText,
   type Reply,
   type TreeFilesystem,
 } from '@projecta/tools';
-import { buildWorkspace, FULLTEXT_DIR, fullTextName, largeNote, type FilesWorkspace } from './workspace.js';
+import { truncateOutput } from '@mastra/core/workspace';
+import {
+  buildWorkspace,
+  documentNote,
+  imageNote,
+  READ_MAX_TOKENS,
+  READABLE_DIR,
+  readableName,
+  type FilesWorkspace,
+} from './workspace.js';
 import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
@@ -127,12 +136,12 @@ export interface ServiceOptions {
   debugTools?: boolean;
 }
 
-// ---- 附件（07 §4.2、§4.6）：呼叫 LLM 之前就處理好，跟訊息一起交給 Mastra ----
+// ---- 附件（07 §4.6、§4.9）：回答開始時放進 /附件，也放進這則使用者訊息（技術驗證 37） ----
+
+/** 排進佇列的請求：附件只有清單，回答開始時才放進 /附件（chat.send 排進佇列就回） */
+export type QueuedChatArgs = AgentChatSendArgs;
 
 type UserPart = { type: 'text'; text: string } | { type: 'image'; image: Uint8Array; mediaType: string };
-/** 排進佇列的請求：附件已經讀好（agent-main 在 chat.send 時先讀，讀不到就整則不送） */
-export type QueuedChatArgs = AgentChatSendArgs & { input?: UserPart[] };
-
 const IMAGE_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -141,50 +150,55 @@ const IMAGE_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
 };
 const attr = (v: string) => v.replace(/"/g, '＂');
-/** 存在對話紀錄裡的附件標記：開啟舊對話時從這裡還原附件小卡（getThread） */
+/** 存在對話紀錄裡的附件標記：開啟舊對話時從這裡還原附件小卡（getThread）；>內容</附件> 是附在訊息裡的文件內容 */
 const ATTACHMENT_BLOCK =
   /^<附件 name="([^"]*)" file="([^"]*)" kind="(image|pdf|text)"(?: 說明="[^"]*")?(?:\/>|>[\s\S]*?<\/附件>)\n*/;
 
 /**
- * 把附件和訊息組成交給 LLM 的內容：附件在前、使用者的話在最後
- * 圖片直接附上；PDF、文字類讀出文字；讀不到就丟出原因（07 §4.6：回覆失敗）。
- * 超過 30,000 字的不附內容（07 §4.9）：全文存到附件資料夾的 fulltext/，只放標記，模型用 Workspace 的工具自己讀
+ * 一個附件放進 /附件，回傳它在使用者訊息裡的樣子（07 §4.6、§4.9）：
+ * - 圖片：標記＋圖片本身
+ * - PDF、文字類：標記裡附讀檔工具一次讀得到的量（Mastra 的 truncateOutput，跟 read_file 同一個上限），全文在 /附件
+ * - 讀不到的：不放，標記的說明寫原因，回答照常進行
  */
-export async function buildUserInput(
-  text: string,
-  attachments: AgentChatSendArgs['attachments'] = [],
-): Promise<UserPart[]> {
-  const parts: UserPart[] = [];
-  const fullTexts: { dir: string; name: string; text: string }[] = [];
-  for (const a of attachments) {
-    const head = `<附件 name="${attr(a.name)}" file="${attr(a.file)}" kind="${a.kind}"`;
-    if (a.kind === 'image') {
-      const mediaType = IMAGE_TYPES[path.extname(a.path).toLowerCase()] ?? 'image/png';
-      parts.push({ type: 'text', text: `${head}/>\n` });
-      parts.push({ type: 'image', image: new Uint8Array(await fs.promises.readFile(a.path)), mediaType });
-      continue;
-    }
-    // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
-    const broken = { ok: false as const, reason: '檔案損壞或格式不正確' };
-    const r = await readAttachment(a.path).catch(() => broken);
-    if (!r.ok) throw new Error(`「${a.name}」無法讀取：${r.reason}`);
-    if (r.full !== undefined) {
-      const name = fullTextName(a.file);
-      fullTexts.push({ dir: path.join(path.dirname(a.path), FULLTEXT_DIR), name, text: r.full });
-      parts.push({ type: 'text', text: `${head} 說明="${attr(largeNote(r.full.length, r.pages, name))}"/>\n` });
-      continue;
-    }
-    // 內容裡如果剛好有結尾標記，換掉，避免把附件和訊息混在一起
-    const body = r.text.replace(/<\/附件>/g, '<\\/附件>');
-    parts.push({ type: 'text', text: `${head}>\n${body}\n</附件>\n` });
+async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[number]): Promise<UserPart[]> {
+  const head = `<附件 name="${attr(a.name)}" file="${attr(a.file)}" kind="${a.kind}" 說明="`;
+  const unreadable = (reason: string): UserPart[] => [{ type: 'text', text: `${head}${attr(`無法讀取：${reason}`)}"/>\n` }];
+  const dir = path.join(path.dirname(a.path), READABLE_DIR);
+  const name = readableName(a.file);
+  if (a.kind === 'image') {
+    if (!fs.existsSync(a.path)) return unreadable('檔案不見了');
+    await fs.promises.mkdir(dir, { recursive: true });
+    await fs.promises.copyFile(a.path, path.join(dir, name));
+    return [
+      { type: 'text', text: `${head}${attr(imageNote(name))}"/>\n` },
+      {
+        type: 'image',
+        image: new Uint8Array(await fs.promises.readFile(a.path)),
+        mediaType: IMAGE_TYPES[path.extname(a.path).toLowerCase()] ?? 'image/png',
+      },
+    ];
   }
-  // 全部都讀得到才存全文：有一個讀不到就整則不送（Main 刪掉剛複製的檔案），不留沒用到的全文
-  for (const f of fullTexts) {
-    await fs.promises.mkdir(f.dir, { recursive: true });
-    await fs.promises.writeFile(path.join(f.dir, f.name), f.text);
-  }
-  if (text.trim()) parts.push({ type: 'text', text });
-  return parts;
+  // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
+  const r = await readFullText(a.path).catch(() => ({ ok: false as const, reason: '檔案損壞或格式不正確' }));
+  if (!r.ok) return unreadable(r.reason);
+  await fs.promises.mkdir(dir, { recursive: true });
+  await fs.promises.writeFile(path.join(dir, name), r.text);
+  const shown = await truncateOutput(r.text, 0, READ_MAX_TOKENS, 'end');
+  const note = documentNote(r.text.length, r.pages, name, shown !== r.text);
+  // 內容裡如果剛好有結尾標記，換掉，避免把附件和使用者的話混在一起
+  return [{ type: 'text', text: `${head}${attr(note)}">\n${shown.replace(/<\/附件>/g, '<\\/附件>')}\n</附件>\n` }];
+}
+
+/**
+ * 這次的使用者訊息（07 §4.9，技術驗證 37）：附件不分大小、種類，都放進 /附件，也都放進這則訊息，
+ * 模型不用自己決定要不要讀（對話有前文時 gemma 常常不讀，技術驗證 35～37）。存進對話紀錄，之後幾輪也看得到
+ */
+export async function buildUserInput(text: string, attachments: AgentChatSendArgs['attachments'] = []) {
+  if (!attachments.length) return text;
+  const content: UserPart[] = [];
+  for (const a of attachments) content.push(...(await placeAttachment(a)));
+  if (text.trim()) content.push({ type: 'text', text });
+  return [{ role: 'user' as const, content }];
 }
 
 /** 從存下來的使用者訊息拆出附件標記和使用者真正打的字 */
@@ -313,8 +327,8 @@ export function createModel(llm: LlmConfig, onCall?: (t: ModelCallTiming) => voi
 
 type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
 /**
- * 拿掉請求裡所有的圖片（使用者附上的圖片在 AI SDK 裡是 mediaType 為 image/* 的 file）。
- * 附件標記 <附件 … kind="image"/> 是文字，會留著：模型知道那裡曾經有一張圖，但看不到內容
+ * 看圖片關掉時，拿掉使用者訊息裡的圖片（AI SDK 裡是 mediaType 為 image/* 的 file）：附件的圖片放在使用者訊息；
+ * read_file 讀的圖片在 tool-output.ts 處理。附件標記是文字，會留著：模型知道那裡有一張圖，但看不到內容
  */
 export function withoutImages(prompt: Prompt): Prompt {
   return prompt.map((m) => {
@@ -470,7 +484,7 @@ export class MastraService {
       },
       // Skill（09 §17）：原樣使用 Mastra 的 skills（SKILL.md 路徑）；它自己附上清單和 skill / skill_read / skill_search 工具
       skills: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.skills ?? [],
-      // 本機檔案和大附件（07 §3、§4.9、09 §24）：一個 Workspace，授權資料夾和 /附件 掛成一棵樹（Mastra 原生的檔案工具）
+      // 本機檔案和附件（07 §3、§4.9、09 §24）：一個 Workspace，授權資料夾和 /附件 掛成一棵樹（Mastra 原生的檔案工具）
       workspace: ({ requestContext }) => this.live.get(runIdOf(requestContext))?.workspace,
       memory: this.memory,
     });
@@ -538,7 +552,9 @@ export class MastraService {
         },
         args.resourceId,
       ) ?? {};
-    // 本機檔案和大附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；
+    // 這次的附件放進 /附件（第一段才放；接回時已經在了）：要在建 Workspace 之前，/附件 才掛得上
+    const start = resume ?? { input: await buildUserInput(args.text, args.attachments) };
+    // 本機檔案和附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；
     // 這次有 MCP 工具時加上 MCP 的工作資料夾 /MCP輸出（技術驗證 27）；都沒有就不掛
     const workspace = buildWorkspace({
       folders: args.folders ?? [],
@@ -627,7 +643,7 @@ export class MastraService {
     };
     let outcome: RunOutcome | undefined;
     try {
-      outcome = await this.drainSegment(runId, threadId, args, resume, options, t, before, send, inflight, realResults);
+      outcome = await this.drainSegment(runId, threadId, args, start, options, t, before, send, inflight, realResults);
       return outcome;
     } finally {
       this.live.delete(runId);
@@ -647,7 +663,8 @@ export class MastraService {
     runId: string,
     threadId: string,
     args: QueuedChatArgs,
-    resume: { toolCallId: string; reply: Reply } | null,
+    /** 第一段：使用者那則（附件標記＋使用者的話）；接回：使用者的決定 */
+    start: { input: Awaited<ReturnType<typeof buildUserInput>> } | { toolCallId: string; reply: Reply },
     options: Record<string, unknown>,
     t: Translator,
     before: Set<string>,
@@ -655,11 +672,10 @@ export class MastraService {
     inflight: Set<Promise<unknown>>,
     realResults: Map<string, unknown>,
   ): Promise<RunOutcome> {
-    // 有附件時：圖片、讀好的文字和訊息一起交給 Mastra（Mastra 會存進對話紀錄）
-    const input = args.input?.length ? [{ role: 'user' as const, content: args.input }] : args.text;
-    const stream = resume
-      ? await this.assistant.resumeStream(resume.reply, { ...options, toolCallId: resume.toolCallId } as never)
-      : await this.assistant.stream(input as never, options as never);
+    const stream =
+      'reply' in start
+        ? await this.assistant.resumeStream(start.reply, { ...options, toolCallId: start.toolCallId } as never)
+        : await this.assistant.stream(start.input, options as never);
     const abortedCalls = new Set<string>();
     // 這一步已經收到的思考（按停止時，Mastra 不會存只有思考、還沒有文字的回答）
     let stepReasoning = '';

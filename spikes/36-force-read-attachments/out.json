@@ -1,0 +1,506 @@
+{
+  "情境2": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 48260。",
+      "tools": [
+        "win_Snapshot {}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "\"幫我截圖，看一下畫面上的數字\"",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+kWf2wXUWxIINSQQakgg1JBAqCGBUEMCoYYEQg0JhBoSCDUkEGpIINSQQKghgVBDAqGGBEINCYQaEgg1JBBqSCDUkECoIYFQQwKhhgR",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [],
+          "lastUser": "\"User: （App 附上的資訊，不是使用者說的）現在時間：2026年12月7日 星期一 下午1:27（時區 Asia/Taipei）。\\nUser: 幫我截圖，看一下畫面上的數字\\nTool Result win_Snapshot: {\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"螢幕截圖\\\"},{\\\"type\\\":\\\"image\\\",\\\"data\\\":\\\"iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+k",
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "小明，根據您提供的檔案：\n\n* **圖片上的數字**是：48260\n* **文字檔裡的代號**是：KITE-9",
+      "tools": [
+        "mastra_workspace_read_file {\"path\":\"/附件/1-0-筆記.txt\"}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n<附件 name=\\\"筆記.txt\\\" file=\\\"1-0-筆記.txt\\\" kind=\\\"text\\\" 說明=\\\"全文在 /附件/1-0-筆記.txt（27 字），用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\\\"/>\\n圖片上的數字是多少？文字檔裡的代號是什麼？\"",
+          "toolChoice": {
+            "type": "function",
+            "function": {
+              "name": "mastra_workspace_read_file"
+            }
+          },
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot",
+            "mastra_workspace_read_file"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n<附件 name=\\\"筆記.txt\\\" file=\\\"1-0-筆記.txt\\\" kind=\\\"text\\\" 說明=\\\"全文在 /附件/1-0-筆記.txt（27 字），用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\\\"/>\\n圖片上的數字是多少？文字檔裡的代號是什麼？\"",
+          "toolChoice": "auto",
+          "status": 200
+        }
+      ]
+    }
+  },
+  "情境1a": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 48260。",
+      "tools": [
+        "win_Snapshot {}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "\"幫我截圖，看一下畫面上的數字\"",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+kWf2wXUWxIINSQQakgg1JBAqCGBUEMCoYYEQg0JhBoSCDUkEGpIINSQQKghgVBDAqGGBEINCYQaEgg1JBBqSCDUkECoIYFQQwKhhgR",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [],
+          "lastUser": "\"User: （App 附上的資訊，不是使用者說的）現在時間：2026年12月7日 星期一 下午1:27（時區 Asia/Taipei）。\\nUser: 幫我截圖，看一下畫面上的數字\\nTool Result win_Snapshot: {\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"螢幕截圖\\\"},{\\\"type\\\":\\\"image\\\",\\\"data\\\":\\\"iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+k",
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "小明，這張圖片上的數字是 73915。",
+      "tools": [
+        "mastra_workspace_read_file {\"path\":\"/附件/1-0-圖片.png\"}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n這張圖片上的數字是多少？\"",
+          "toolChoice": {
+            "type": "function",
+            "function": {
+              "name": "mastra_workspace_read_file"
+            }
+          },
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": true,
+          "tools": [
+            "win_Snapshot",
+            "mastra_workspace_read_file"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAEaElEQVR4nO2asbIcQQgD3///tJ1aTiiVgGHt7viQYLbD+/kF8Ac/rxeAWyAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAg",
+          "toolChoice": "auto",
+          "status": 200
+        }
+      ]
+    }
+  },
+  "情境1b": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 **48260**。",
+      "tools": [
+        "win_Snapshot {}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "\"幫我截圖，看一下畫面上的數字\"",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+kWf2wXUWxIINSQQakgg1JBAqCGBUEMCoYYEQg0JhBoSCDUkEGpIINSQQKghgVBDAqGGBEINCYQaEgg1JBBqSCDUkECoIYFQQwKhhgR",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [],
+          "lastUser": "\"User: （App 附上的資訊，不是使用者說的）現在時間：2026年12月7日 星期一 下午1:27（時區 Asia/Taipei）。\\nUser: 幫我截圖，看一下畫面上的數字\\nTool Result win_Snapshot: {\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"螢幕截圖\\\"},{\\\"type\\\":\\\"image\\\",\\\"data\\\":\\\"iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+k",
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "小明，這張圖片上的數字是 **73915**。",
+      "tools": [
+        "mastra_workspace_read_file {\"path\":\"/附件/1-0-圖片.png\"}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n這張圖片上的數字是多少？\"",
+          "toolChoice": {
+            "type": "function",
+            "function": {
+              "name": "mastra_workspace_read_file"
+            }
+          },
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": true,
+          "tools": [
+            "win_Snapshot",
+            "mastra_workspace_read_file"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAEaElEQVR4nO2asbIcQQgD3///tJ1aTiiVgGHt7viQYLbD+/kF8Ac/rxeAWyAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAg",
+          "toolChoice": "auto",
+          "status": 200
+        }
+      ]
+    }
+  },
+  "情境2-each": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 **48260**。",
+      "tools": [
+        "win_Snapshot {}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "\"幫我截圖，看一下畫面上的數字\"",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+kWf2wXUWxIINSQQakgg1JBAqCGBUEMCoYYEQg0JhBoSCDUkEGpIINSQQKghgVBDAqGGBEINCYQaEgg1JBBqSCDUkECoIYFQQwKhhgR",
+          "toolChoice": "auto",
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [],
+          "lastUser": "\"User: （App 附上的資訊，不是使用者說的）現在時間：2026年12月7日 星期一 下午1:27（時區 Asia/Taipei）。\\nUser: 幫我截圖，看一下畫面上的數字\\nTool Result win_Snapshot: {\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"螢幕截圖\\\"},{\\\"type\\\":\\\"image\\\",\\\"data\\\":\\\"iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+k",
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "小明，根據您提供的檔案：\n\n* **圖片上的數字**：48260\n* **文字檔裡的代號**：KITE-9",
+      "tools": [
+        "mastra_workspace_read_file {\"path\":\"/附件/1-0-筆記.txt\"}",
+        "mastra_workspace_read_file {\"path\":\"/附件/1-0-筆記.txt\"}"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n<附件 name=\\\"筆記.txt\\\" file=\\\"1-0-筆記.txt\\\" kind=\\\"text\\\" 說明=\\\"全文在 /附件/1-0-筆記.txt（27 字），用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\\\"/>\\n圖片上的數字是多少？文字檔裡的代號是什麼？\"",
+          "toolChoice": {
+            "type": "function",
+            "function": {
+              "name": "mastra_workspace_read_file"
+            }
+          },
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot",
+            "mastra_workspace_read_file"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n<附件 name=\\\"筆記.txt\\\" file=\\\"1-0-筆記.txt\\\" kind=\\\"text\\\" 說明=\\\"全文在 /附件/1-0-筆記.txt（27 字），用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\\\"/>\\n圖片上的數字是多少？文字檔裡的代號是什麼？\"",
+          "toolChoice": {
+            "type": "function",
+            "function": {
+              "name": "mastra_workspace_read_file"
+            }
+          },
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_read_file"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n<附件 name=\\\"筆記.txt\\\" file=\\\"1-0-筆記.txt\\\" kind=\\\"text\\\" 說明=\\\"全文在 /附件/1-0-筆記.txt（27 字），用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\\\"/>\\n圖片上的數字是多少？文字檔裡的代號是什麼？\"",
+          "toolChoice": "auto",
+          "status": 200
+        }
+      ]
+    }
+  }
+}

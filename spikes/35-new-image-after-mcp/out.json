@@ -1,0 +1,177 @@
+{
+  "段1": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 **48260**。",
+      "tools": [
+        "win_Snapshot"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "這張圖片上的數字是 **48260**。",
+      "tools": [],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "status": 200
+        }
+      ]
+    }
+  },
+  "段2": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 **48260**。",
+      "tools": [
+        "win_Snapshot"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "這張圖片上的數字是 **48260**。",
+      "tools": [],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "status": 200
+        }
+      ]
+    }
+  },
+  "段3": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 **48260**。",
+      "tools": [
+        "win_Snapshot"
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "\"幫我截圖，看一下畫面上的數字\"",
+          "status": 200
+        },
+        {
+          "hasOld": true,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot"
+          ],
+          "lastUser": "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+kWf2wXUWxIINSQQakgg1JBAqCGBUEMCoYYEQg0JhBoSCDUkEGpIINSQQKghgVBDAqGGBEINCYQaEgg1JBBqSCDUkECoIYFQQwKhhgR",
+          "status": 200
+        },
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [],
+          "offered": [],
+          "lastUser": "\"User: （App 附上的資訊，不是使用者說的）現在時間：2026年12月7日 星期一 下午1:14（時區 Asia/Taipei）。\\nUser: 幫我截圖，看一下畫面上的數字\\nTool Result win_Snapshot: {\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"螢幕截圖\\\"},{\\\"type\\\":\\\"image\\\",\\\"data\\\":\\\"iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAFMklEQVR4nO2SQRIUMQwD9/+fhismRaVEa5MUtK5jS4qnPz+U+k",
+          "status": 200
+        }
+      ]
+    },
+    "t2": {
+      "answer": "這張圖片上的數字是 **48260**。",
+      "tools": [],
+      "errors": [],
+      "requests": [
+        {
+          "hasOld": false,
+          "hasNew": false,
+          "tools": [
+            "win_Snapshot"
+          ],
+          "offered": [
+            "updateWorkingMemory",
+            "readDocument",
+            "createReminder",
+            "listReminders",
+            "createTask",
+            "cancelReminder",
+            "skill_create",
+            "win_Snapshot",
+            "mastra_workspace_read_file",
+            "mastra_workspace_list_files",
+            "mastra_workspace_file_stat",
+            "mastra_workspace_grep"
+          ],
+          "lastUser": "\"<附件 name=\\\"圖片.png\\\" file=\\\"1-0-圖片.png\\\" kind=\\\"image\\\" 說明=\\\"圖片在 /附件/1-0-圖片.png，用讀檔的工具看\\\"/>\\n這張圖片上的數字是多少？\"",
+          "status": 200
+        }
+      ]
+    }
+  }
+}

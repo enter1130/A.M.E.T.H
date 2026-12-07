@@ -12,7 +12,7 @@ type Message = Prompt[number];
 export const MCP_TEXT_MAX = 20_000;
 /** 其他工具結果（App 內建的）的上限：讀檔最多 30,000 字，加上欄位名稱，留一點空間 */
 export const OTHER_RESULT_MAX = 40_000;
-/** 一張截圖最大送多少（base64 字數，約 3 MB）；再大就不送，告訴模型原因 */
+/** 一張圖片最大送多少（base64 字數，約 3 MB）；再大就不送，告訴模型原因 */
 export const IMAGE_DATA_MAX = 4_000_000;
 
 interface McpItem {
@@ -67,7 +67,7 @@ interface ContentItem {
   data?: string;
   mediaType?: string;
 }
-/** AI SDK 的 content 輸出（Mastra 轉好的 MCP 結果）：text 和 media（圖片是 base64） */
+/** AI SDK 的 content 輸出（Mastra 轉好的 MCP 結果、Workspace read_file 讀的圖片）：text 和 media（圖片是 base64） */
 function fromContent(items: ContentItem[]): { text: string; images: Image[] } {
   const texts: string[] = [];
   const images: Image[] = [];
@@ -82,12 +82,15 @@ function fromContent(items: ContentItem[]): { text: string; images: Image[] } {
 
 /**
  * 整理請求裡的工具結果：
- * - MCP 結果：只送文字（最多 2 萬字）；截圖在「看圖片」打開時，用使用者訊息附上（工具訊息不能放圖片），
- *   而且只附最近一次的；關掉時告訴模型有截圖但看不到
+ * - MCP 結果、read_file 讀的圖片（附件、授權資料夾，技術驗證 34）：只送文字（最多 2 萬字）；圖片在「看圖片」打開時，
+ *   用使用者訊息附上（OpenAI 相容格式的工具訊息不能放圖片，AI SDK 會轉成文字），而且只附這一輪最近一次的（要再看就再讀一次）；
+ *   關掉時告訴模型有圖片但看不到
  * - 其他工具結果：超過 4 萬字就截斷
  */
 export function shapeToolResults(prompt: Prompt, opts: { vision: boolean }): Prompt {
-  const lastTool = prompt.map((m) => m.role).lastIndexOf('tool');
+  const roles = prompt.map((m) => m.role);
+  // 只附這一輪（使用者最後一則之後）最近一次工具的圖片：前幾輪的不附，不然舊截圖會被當成使用者剛附的圖（2026-12-07）
+  const lastTool = roles.lastIndexOf('tool') > roles.lastIndexOf('user') ? roles.lastIndexOf('tool') : -1;
   const out: Message[] = [];
   prompt.forEach((m, idx) => {
     if (m.role !== 'tool') return void out.push(m);
@@ -108,15 +111,15 @@ export function shapeToolResults(prompt: Prompt, opts: { vision: boolean }): Pro
         if (images.length) {
           const fit = images.filter((i) => i.data.length <= IMAGE_DATA_MAX);
           const tooBig = images.length - fit.length;
-          if (tooBig) notes.push(`（有 ${tooBig} 張截圖太大，沒有送出）`);
+          if (tooBig) notes.push(`（有 ${tooBig} 張圖片太大，沒有送出）`);
           if (!fit.length) {
             /* 都太大 */
           } else if (!opts.vision)
-            notes.push(`（這個工具附了 ${fit.length} 張截圖，目前的模型沒有開啟看圖片，所以看不到）`);
+            notes.push(`（這個工具附了 ${fit.length} 張圖片，目前的模型沒有開啟看圖片，所以看不到）`);
           else if (idx === lastTool) {
             attach.push(...fit);
-            notes.push(`（這個工具附了 ${fit.length} 張截圖，放在下一則訊息）`);
-          } else notes.push(`（之前附的 ${fit.length} 張截圖已省略）`);
+            notes.push(`（這個工具附了 ${fit.length} 張圖片，放在下一則訊息）`);
+          } else notes.push(`（之前附的 ${fit.length} 張圖片已省略）`);
         }
         const value = [text, ...notes].filter(Boolean).join('\n') || '（沒有內容）';
         const isError = o.type === 'error-json' || (isMcpResult(o.value) && o.value.isError === true);
@@ -132,7 +135,7 @@ export function shapeToolResults(prompt: Prompt, opts: { vision: boolean }): Pro
       out.push({
         role: 'user',
         content: [
-          { type: 'text', text: '（上一個工具回傳的截圖）' },
+          { type: 'text', text: '（上一個工具回傳的圖片）' },
           ...attach.map((i) => ({ type: 'file' as const, data: i.data, mediaType: i.mediaType })),
         ],
       } as Message);

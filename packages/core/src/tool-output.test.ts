@@ -25,7 +25,7 @@ describe('工具結果送給模型前整理（tool-output.ts）', () => {
     expect(out).toHaveLength(3);
     expect(output(out, 2)).toEqual({
       type: 'text',
-      value: '按鈕：確定\n（這個工具附了 1 張截圖，目前的模型沒有開啟看圖片，所以看不到）',
+      value: '按鈕：確定\n（這個工具附了 1 張圖片，目前的模型沒有開啟看圖片，所以看不到）',
     });
     expect(JSON.stringify(out)).not.toContain('QUJD');
   });
@@ -33,13 +33,21 @@ describe('工具結果送給模型前整理（tool-output.ts）', () => {
   it('看圖片打開：最近一次的截圖用下一則使用者訊息附上；更早的省略', () => {
     const p = [user('看'), call('a'), result('a', snap('舊', 'T0xE')), call('b'), result('b', snap('新', 'TkVX'))] as P;
     const out = shapeToolResults(p, { vision: true });
-    expect(output(out, 2).value).toContain('之前附的 1 張截圖已省略');
+    expect(output(out, 2).value).toContain('之前附的 1 張圖片已省略');
     expect(JSON.stringify(out.slice(0, 3))).not.toContain('T0xE');
     expect(output(out, 4).value).toContain('放在下一則訊息');
     expect(out[5]).toMatchObject({
       role: 'user',
       content: [{ type: 'text' }, { type: 'file', data: 'TkVX', mediaType: 'image/png' }],
     });
+  });
+
+  it('前幾輪的圖片不附：使用者又問了一句之後，上一輪的截圖省略（不會被當成使用者剛附的圖，2026-12-07）', () => {
+    const p = [user('截圖'), call('a'), result('a', snap('舊', 'T0xE')), user('圖片有什麼？')] as P;
+    const out = shapeToolResults(p, { vision: true });
+    expect(out).toHaveLength(4);
+    expect(output(out, 2).value).toContain('之前附的 1 張圖片已省略');
+    expect(JSON.stringify(out)).not.toContain('T0xE');
   });
 
   it('MCP 文字超過 2 萬字截斷，並說原本多長', () => {

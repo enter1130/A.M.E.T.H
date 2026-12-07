@@ -16,6 +16,7 @@ import {
   plainText,
   splitAttachments,
   TOOL_SEARCH_THRESHOLD,
+  withoutImages,
   withoutMath,
 } from './mastra-service.js';
 
@@ -278,6 +279,32 @@ describe('測試連線用哪個模型', () => {
   });
 });
 
+describe('舊對話的圖片（2026-12-07 以前直接放在使用者訊息）', () => {
+  it('看圖片關掉時拿掉，附件標記留著；只有圖片的那段換成「（圖片）」', () => {
+    const prompt = [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '<附件 name="圖.png" file="1-0-圖.png" kind="image"/>\n' },
+          { type: 'file', data: 'xx', mediaType: 'image/png' },
+          { type: 'text', text: '這是什麼？' },
+        ],
+      },
+      { role: 'user', content: [{ type: 'file', data: 'xx', mediaType: 'image/png' }] },
+    ] as unknown as Parameters<typeof withoutImages>[0];
+    expect(withoutImages(prompt)).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '<附件 name="圖.png" file="1-0-圖.png" kind="image"/>\n' },
+          { type: 'text', text: '這是什麼？' },
+        ],
+      },
+      { role: 'user', content: [{ type: 'text', text: '（圖片）' }] },
+    ]);
+  });
+});
+
 describe('側欄的回答開頭', () => {
   it('拿掉 Markdown 符號', () => {
     expect(
@@ -288,27 +315,46 @@ describe('側欄的回答開頭', () => {
   });
 });
 
-describe('附件（07 §4.6）', () => {
+describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9，技術驗證 33、34、37）', () => {
   const PNG_1PX = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     'base64',
   );
-  const att = (name: string, content: string | Buffer, kind: 'image' | 'pdf' | 'text') => {
+  const tid = () => `thread-${crypto.randomUUID()}`;
+  /** 放在 App 資料夾的 attachments/<對話ID>/，跟 Main 複製的位置一樣 */
+  const attIn = (threadId: string, name: string, content: string | Buffer, kind: 'image' | 'pdf' | 'text' = 'text') => {
+    const d = path.join(dir, 'attachments', threadId);
+    fs.mkdirSync(d, { recursive: true });
     const file = `1-0-${name}`;
-    const p = path.join(dir, file);
-    fs.writeFileSync(p, content);
-    return { path: p, name, kind, file };
+    fs.writeFileSync(path.join(d, file), content);
+    return { path: path.join(d, file), name, kind, file };
   };
+  const readable = (threadId: string, name: string) => path.join(dir, 'attachments', threadId, 'fulltext', name);
+  /** 4 萬多字：答案在最後面 */
+  const BIG =
+    Array.from({ length: 800 }, (_, i) => `第 ${i + 1} 條　一般規定的內容，照公司規章辦理。`.padEnd(50, '。')).join(
+      '\n',
+    ) + '\n加班餐費每人 185 元（NEEDLE-185）\n';
+  const streams = () => llm.requests.filter((x) => x.body.stream);
+  const toolsOf = (req: FakeLlm['requests'][number]) =>
+    ((req.body.tools as { function: { name: string } }[] | undefined) ?? []).map((t) => t.function.name);
+  /** Workspace 原生的檔案工具（09 §24） */
+  const isWs = (n: string) => n.startsWith('mastra_workspace_');
+  const systemOf = (req: FakeLlm['requests'][number]) =>
+    JSON.stringify((req.body.messages as { role: string }[]).filter((m) => m.role === 'system'));
+  const toolText = (req: FakeLlm['requests'][number]) =>
+    JSON.stringify((req.body.messages as { role: string }[]).filter((m) => m.role === 'tool'));
 
-  it('文字附件：內容在使用者的話前面交給 LLM；紀錄裡拆回附件和原本的話', async () => {
-    const files = [att('筆記.txt', '專案代號是 ORCA-77', 'text')];
-    const input = await buildUserInput('代號是什麼？', files);
-    const { send } = makeQueue();
-    const r = await send('代號是什麼？', { attachments: files, input } as Partial<AgentChatSendArgs>);
-    const req = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    const sent = JSON.stringify(req.body.messages);
-    expect(sent).toContain('ORCA-77');
-    expect(sent.indexOf('ORCA-77')).toBeLessThan(sent.indexOf('代號是什麼？'));
+  it('文字附件：內容放進這則訊息（沒超過讀檔一次的量就是全文），全文也在 /附件；紀錄裡拆回附件和原本的話', async () => {
+    const threadId = tid();
+    const files = [attIn(threadId, '筆記.txt', '專案代號是 ORCA-77')];
+    const r = await makeQueue().send('代號是什麼？', { threadId, attachments: files } as Partial<AgentChatSendArgs>);
+    const first = streams().at(-1)!;
+    expect(JSON.stringify(first.body.messages)).toContain(
+      '<附件 name=\\"筆記.txt\\" file=\\"1-0-筆記.txt\\" kind=\\"text\\" 說明=\\"全文在 /附件/1-0-筆記.txt（13 字）\\">\\n專案代號是 ORCA-77\\n</附件>',
+    );
+    expect(systemOf(first)).toContain('- /附件: local (read-only)');
+    expect(fs.readFileSync(readable(threadId, '1-0-筆記.txt'), 'utf8')).toBe('專案代號是 ORCA-77');
     const msgs = await svc.getThread(r.threadId, 'me');
     expect(msgs[0]).toMatchObject({
       role: 'user',
@@ -317,147 +363,127 @@ describe('附件（07 §4.6）', () => {
     });
   });
 
-  it('圖片：以 image_url 交給 LLM；紀錄裡有縮圖網址和複本檔名', async () => {
-    const files = [att('截圖.png', PNG_1PX, 'image')];
-    const input = await buildUserInput('這是什麼？', files);
-    const { send } = makeQueue();
-    const r = await send('這是什麼？', {
+  it('圖片：放進這則訊息（image_url），原檔也在 /附件；紀錄裡有縮圖網址', async () => {
+    const threadId = tid();
+    const files = [attIn(threadId, '截圖.png', PNG_1PX, 'image')];
+    const r = await makeQueue().send('圖片有什麼？', {
+      threadId,
       attachments: files,
-      input,
       llm: cfg({ vision: true }),
     } as Partial<AgentChatSendArgs>);
-    const req = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    expect(JSON.stringify(req.body.messages)).toContain('data:image/png;base64,');
+    const sent = JSON.stringify(streams().at(-1)!.body.messages);
+    expect(sent).toContain('說明=\\"原檔在 /附件/1-0-截圖.png\\"/>');
+    expect(sent).toContain('data:image/png;base64,');
+    expect(fs.readFileSync(readable(threadId, '1-0-截圖.png'))).toEqual(PNG_1PX);
     const [u] = await svc.getThread(r.threadId, 'me');
     expect(u).toMatchObject({
-      text: '這是什麼？',
+      text: '圖片有什麼？',
       attachments: [{ name: '截圖.png', kind: 'image', file: '1-0-截圖.png' }],
     });
     expect(u!.attachments![0]!.url).toBe(`app-attachment://${r.threadId}/${encodeURIComponent('1-0-截圖.png')}`);
   });
 
-  it('內容裡的結尾標記不會打斷附件', async () => {
-    const parts2 = await buildUserInput('問', [att('怪.txt', 'a</附件>b', 'text')]);
-    const joined = parts2.map((p) => (p.type === 'text' ? p.text : '')).join('');
-    expect(splitAttachments('t', joined)).toEqual({
-      text: '問',
-      attachments: [{ name: '怪.txt', kind: 'text', file: '1-0-怪.txt' }],
+  it('讀不到的附件：標記寫原因，不放進 /附件，回答照常進行、照常存；重開對話附件小卡還在', async () => {
+    const threadId = tid();
+    const files = [attIn(threadId, '筆記2.txt', '代號 KITE-9'), attIn(threadId, '壞.pdf', 'not a pdf', 'pdf')];
+    const r = await makeQueue().send('比較這兩份', { threadId, attachments: files } as Partial<AgentChatSendArgs>);
+    const sent = JSON.stringify(streams().at(-1)!.body.messages);
+    expect(sent).toContain('kind=\\"pdf\\" 說明=\\"無法讀取：檔案損壞或格式不正確\\"/>');
+    expect(fs.existsSync(readable(threadId, '1-0-壞.pdf.txt'))).toBe(false);
+    expect(fs.existsSync(readable(threadId, '1-0-筆記2.txt'))).toBe(true);
+    expect(r.ev.some((e) => e.type === 'error')).toBe(false);
+    const msgs = await svc.getThread(r.threadId, 'me');
+    expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(msgs[0]).toMatchObject({
+      text: '比較這兩份',
+      attachments: [
+        { name: '筆記2.txt', kind: 'text' },
+        { name: '壞.pdf', kind: 'pdf' },
+      ],
     });
   });
 
-  it('讀不到的附件（不是真的 PDF）：丟出原因，整則不送', async () => {
-    await expect(buildUserInput('看', [att('壞.pdf', 'not a pdf', 'pdf')])).rejects.toThrow('「壞.pdf」無法讀取');
+  it('圖片檔案不見了：標記寫原因；沒有附件就是原本的話', async () => {
+    const input = await buildUserInput('問', [
+      { path: path.join(dir, '沒有.png'), name: '沒有.png', kind: 'image', file: '沒有.png' },
+    ]);
+    expect(input).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '<附件 name="沒有.png" file="沒有.png" kind="image" 說明="無法讀取：檔案不見了"/>\n' },
+          { type: 'text', text: '問' },
+        ],
+      },
+    ]);
+    expect(await buildUserInput('問')).toBe('問');
   });
-});
 
-describe('大附件讓模型自己讀（07 §4.9）', () => {
-  const tid = () => `thread-${crypto.randomUUID()}`;
-  /** 放在 App 資料夾的 attachments/<對話ID>/，跟 Main 複製的位置一樣 */
-  const attIn = (threadId: string, name: string, content: string) => {
-    const d = path.join(dir, 'attachments', threadId);
-    fs.mkdirSync(d, { recursive: true });
-    const file = `1-0-${name}`;
-    fs.writeFileSync(path.join(d, file), content);
-    return { path: path.join(d, file), name, kind: 'text' as const, file };
-  };
-  /** 4 萬多字：答案在最後面 */
-  const BIG =
-    Array.from({ length: 800 }, (_, i) => `第 ${i + 1} 條　一般規定的內容，照公司規章辦理。`.padEnd(50, '。')).join(
-      '\n',
-    ) + '\n加班餐費每人 185 元（NEEDLE-185）\n';
-  const toolsOf = (req: FakeLlm['requests'][number]) =>
-    ((req.body.tools as { function: { name: string } }[] | undefined) ?? []).map((t) => t.function.name);
-  /** Workspace 原生的檔案工具（09 §24） */
-  const isWs = (n: string) => n.startsWith('mastra_workspace_');
-  const systemOf = (req: FakeLlm['requests'][number]) =>
-    JSON.stringify((req.body.messages as { role: string }[]).filter((m) => m.role === 'system'));
-
-  it('超過 30,000 字：只放標記（沒有內容），全文存到 fulltext/；開舊對話一樣還原附件小卡', async () => {
-    const threadId = tid();
-    const files = [attIn(threadId, '規章.txt', BIG)];
-    const parts = await buildUserInput('問', files);
-    const marker = parts[0]!.type === 'text' ? parts[0]!.text : '';
-    expect(marker).toMatch(
-      /^<附件 name="規章.txt" file="1-0-規章.txt" kind="text" 說明="內容太長（[\d,]+ 字），沒有附上全文；全文在 \/附件\/1-0-規章.txt，用讀檔、搜尋的工具讀需要的部分；.*行號不是文件裡的條號、頁碼）"\/>\n$/,
-    );
-    expect(marker).not.toContain('NEEDLE');
-    expect(fs.readFileSync(path.join(dir, 'attachments', threadId, 'fulltext', '1-0-規章.txt'), 'utf8')).toBe(BIG);
-    expect(splitAttachments(threadId, marker + '問')).toEqual({
+  it('附在訊息裡的內容：開啟對話照樣拆回附件小卡；內容裡的結尾標記不會打斷', () => {
+    const old =
+      '<附件 name="怪.txt" file="1-0-怪.txt" kind="text" 說明="全文在 /附件/1-0-怪.txt（9 字）">\na<\\/附件>b\n</附件>\n' +
+      '<附件 name="圖.png" file="1-1-圖.png" kind="image"/>\n問';
+    expect(splitAttachments('t', old)).toEqual({
       text: '問',
-      attachments: [{ name: '規章.txt', kind: 'text', file: '1-0-規章.txt' }],
+      attachments: [
+        { name: '怪.txt', kind: 'text', file: '1-0-怪.txt' },
+        { name: '圖.png', kind: 'image', file: '1-1-圖.png', url: 'app-attachment://t/1-1-%E5%9C%96.png' },
+      ],
     });
   });
 
-  it('同一則有讀不到的附件：整則不送，也不留下全文', async () => {
-    const threadId = tid();
-    const big = attIn(threadId, '規章.txt', BIG);
-    const d = path.join(dir, 'attachments', threadId);
-    fs.writeFileSync(path.join(d, '1-1-壞.pdf'), 'not a pdf');
-    const bad = { path: path.join(d, '1-1-壞.pdf'), name: '壞.pdf', kind: 'pdf' as const, file: '1-1-壞.pdf' };
-    await expect(buildUserInput('問', [big, bad])).rejects.toThrow('「壞.pdf」無法讀取');
-    expect(fs.existsSync(path.join(d, 'fulltext'))).toBe(false);
-  });
-
-  it('有大附件的對話：Workspace 掛上 /附件（唯讀），用原生的搜尋、讀檔讀得到後面的內容；掛載清單是 Workspace 原生加的；追問時還在', async () => {
+  it('沒有附件的對話不掛 /附件；大文件訊息裡只附前面一段，後面的用原生的搜尋、讀檔讀得到；追問時還掛著', async () => {
     const { send } = makeQueue();
     await send('先聊一句');
-    const plain = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    // 沒有授權資料夾也沒有大附件：不掛 Workspace，沒有檔案工具
+    const plain = streams().at(-1)!;
+    // 沒有授權資料夾也沒有附件：不掛 Workspace，沒有檔案工具
     expect(toolsOf(plain).filter(isWs)).toEqual([]);
     expect(toolsOf(plain)).not.toContain('moveFiles');
+    expect(systemOf(plain)).not.toContain('/附件');
 
     const threadId = tid();
     const files = [attIn(threadId, '規章.txt', BIG)];
     const q =
       'TOOLCALLS [{"name":"mastra_workspace_grep","args":{"pattern":"NEEDLE"}},' +
       '{"name":"mastra_workspace_read_file","args":{"path":"/附件/1-0-規章.txt","offset":801,"limit":1}}]';
-    const r = await send(q, {
-      threadId,
-      attachments: files,
-      input: await buildUserInput(q, files),
-    } as Partial<AgentChatSendArgs>);
-    const reqs = llm.requests.filter((x) => x.body.stream && JSON.stringify(x.body.messages).includes('NEEDLE'));
+    const r = await send(q, { threadId, attachments: files } as Partial<AgentChatSendArgs>);
+    const reqs = streams().filter((x) => JSON.stringify(x.body.messages).includes('NEEDLE'));
     const first = reqs[0]!;
     expect(toolsOf(first)).toEqual(
       expect.arrayContaining(['mastra_workspace_read_file', 'mastra_workspace_grep', 'readDocument']),
     );
     // 刪除用 App 的（進回收筒），Mastra 的 delete 關掉
     expect(toolsOf(first)).not.toContain('mastra_workspace_delete');
-    expect(JSON.stringify(first.body.messages)).not.toContain('照公司規章辦理');
+    // 訊息裡：前面一段（讀檔工具一次的量）＋說後面怎麼讀；最後那行不在
+    const user = JSON.stringify(
+      (first.body.messages as { role: string }[]).filter((m) => m.role === 'user').at(-1),
+    );
+    expect(user).toContain('第 1 條');
+    expect(user).toContain('這裡只附前面一段，後面的用讀檔、搜尋的工具讀');
+    expect(user).not.toContain('NEEDLE-185');
     expect(systemOf(first)).toContain('- /附件: local (read-only)');
-    expect(systemOf(plain)).not.toContain('/附件');
     // grep 找到、read_file 讀到最後那行（工具結果在下一次請求裡）
-    const toolText = reqs
-      .map((x) => JSON.stringify((x.body.messages as { role: string }[]).filter((m) => m.role === 'tool')))
-      .join('');
-    expect(toolText).toContain('NEEDLE-185');
+    expect(reqs.map(toolText).join('')).toContain('NEEDLE-185');
     expect(r.ev.some((e) => e.type === 'finish')).toBe(true);
 
     // 追問（沒有新附件）：同一段對話還是掛著 /附件
     await send('再問一次', { threadId });
-    const follow = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    expect(systemOf(follow)).toContain('- /附件: local (read-only)');
+    expect(systemOf(streams().at(-1)!)).toContain('- /附件: local (read-only)');
   });
 
   it('只能讀這段對話的附件：別段對話的讀不到；/附件 寫不進去', async () => {
     const other = tid();
-    attIn(other, '別人.txt', BIG);
-    await buildUserInput('問', [attIn(other, '別人.txt', BIG)]);
+    await buildUserInput('', [attIn(other, '別人.txt', BIG)]);
     const threadId = tid();
     const files = [attIn(threadId, '規章.txt', BIG)];
     const q = `TOOLCALLS ${JSON.stringify([
       { name: 'mastra_workspace_read_file', args: { path: `/附件/../../${other}/fulltext/1-0-別人.txt` } },
       { name: 'mastra_workspace_write_file', args: { path: '/附件/新.txt', content: 'x' } },
     ])}`;
-    await makeQueue().send(q, {
-      threadId,
-      attachments: files,
-      input: await buildUserInput(q, files),
-    } as Partial<AgentChatSendArgs>);
-    const last = llm.requests.filter((x) => x.body.stream).at(-1)!;
-    const tool = JSON.stringify((last.body.messages as { role: string }[]).filter((m) => m.role === 'tool'));
-    expect(tool).not.toContain('NEEDLE-185');
-    expect(tool).toContain('No mount for path');
+    await makeQueue().send(q, { threadId, attachments: files } as Partial<AgentChatSendArgs>);
+    const last = streams().at(-1)!;
+    expect(toolText(last)).not.toContain('NEEDLE-185');
+    expect(toolText(last)).toContain('No mount for path');
     // 只有唯讀的 /附件：沒有任何會改東西的工具（Mastra 看 filesystem.readOnly，App 的搬移、複製、刪除跟著）
     for (const n of [
       'mastra_workspace_write_file',
@@ -468,7 +494,7 @@ describe('大附件讓模型自己讀（07 §4.9）', () => {
       'deleteFiles',
     ])
       expect(toolsOf(last)).not.toContain(n);
-    expect(fs.existsSync(path.join(dir, 'attachments', threadId, 'fulltext', '新.txt'))).toBe(false);
+    expect(fs.existsSync(readable(threadId, '新.txt'))).toBe(false);
   });
 });
 
@@ -565,25 +591,31 @@ describe('對話紀錄照最新的設定送出（2026-11-26）', () => {
   );
   const lastMessages = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages);
 
-  it('看圖片開著時傳過圖片，關掉後再問：請求裡完全沒有圖片，只留附件標記；再打開又會送', async () => {
-    const p = path.join(dir, '1-0-舊圖.png');
-    fs.writeFileSync(p, PNG);
-    const files = [{ path: p, name: '舊圖.png', kind: 'image' as const, file: '1-0-舊圖.png' }];
+  it('附的圖片在對話紀錄裡，照現在的設定送：關掉看圖片就不送，打開又送；read_file 讀的圖片只附那一輪的', async () => {
+    const threadId = `thread-${crypto.randomUUID()}`;
+    const d = path.join(dir, 'attachments', threadId);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, '1-0-舊圖.png'), PNG);
+    const files = [
+      { path: path.join(d, '1-0-舊圖.png'), name: '舊圖.png', kind: 'image' as const, file: '1-0-舊圖.png' },
+    ];
+    const images = () => lastMessages().split('data:image/').length - 1;
     const { send } = makeQueue();
-    const r1 = await send('畫面有什麼？', {
-      attachments: files,
-      input: await buildUserInput('畫面有什麼？', files),
-      llm: cfg({ vision: true }),
-    } as Partial<AgentChatSendArgs>);
-    expect(lastMessages()).toContain('image_url');
+    await send('圖片有什麼？', { threadId, attachments: files, llm: cfg({ vision: true }) } as Partial<AgentChatSendArgs>);
+    expect(images()).toBe(1);
 
-    await send('現在你可以看圖片嗎？', { threadId: r1.threadId, llm: cfg({ vision: false }) });
-    expect(lastMessages()).not.toContain('image_url');
-    expect(lastMessages()).toContain('kind=\\"image\\"');
+    await send('現在你可以看圖片嗎？', { threadId, llm: cfg({ vision: false }) });
+    expect(images()).toBe(0);
     expect(lastMessages()).toContain('目前的設定不能看圖片');
 
-    await send('再看一次', { threadId: r1.threadId, llm: cfg({ vision: true }) });
-    expect(lastMessages()).toContain('image_url');
+    // 打開後：附的圖片又送；這一輪 read_file 讀的也附
+    const read = 'TOOLCALLS [{"name":"mastra_workspace_read_file","args":{"path":"/附件/1-0-舊圖.png"}}]';
+    await send(read, { threadId, llm: cfg({ vision: true }) });
+    expect(images()).toBe(2);
+    // 下一輪只是問：上一輪 read_file 讀的不再附（不會被當成新的圖），附的那張還在
+    await send('再看一次', { threadId, llm: cfg({ vision: true }) });
+    expect(images()).toBe(1);
+    expect(lastMessages()).toContain('之前附的 1 張圖片已省略');
   });
 });
 

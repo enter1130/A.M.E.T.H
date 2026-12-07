@@ -1,0 +1,114 @@
+{
+  "run1": {
+    "answer": "73915",
+    "ms": 1471,
+    "tools": [
+      "mastra_workspace_read_file {\"path\":\"/附件/1-0-數字.png\"}"
+    ],
+    "errors": [],
+    "requests": [
+      {
+        "contentTypes": [
+          "system:string(96)",
+          "user:string(78)"
+        ],
+        "status": 200
+      },
+      {
+        "contentTypes": [
+          "system:string(96)",
+          "user:string(78)",
+          "assistant:object(4)",
+          "tool:string(98)",
+          "user:text",
+          "user:image_url"
+        ],
+        "status": 200
+      }
+    ]
+  },
+  "seen": [
+    {
+      "stepNumber": 0,
+      "tool": []
+    },
+    {
+      "stepNumber": 1,
+      "tool": [
+        {
+          "role": "tool",
+          "content": [
+            {
+              "type": "tool-result",
+              "toolCallId": "call_49e26fbb93154b8c823f41eb",
+              "toolName": "mastra_workspace_read_file",
+              "output": {
+                "type": "content",
+                "value": [
+                  {
+                    "type": "text",
+                    "text": "1-0-數字.png (1185 bytes, image/png)"
+                  },
+                  {
+                    "type": "media",
+                    "data": "<1580 字>",
+                    "mediaType": "image/png"
+                  }
+                ]
+              },
+              "providerOptions": {
+                "mastra": {
+                  "modelOutput": {
+                    "type": "content",
+                    "value": [
+                      {
+                        "type": "text",
+                        "text": "1-0-數字.png (1185 bytes, image/png)"
+                      },
+                      {
+                        "type": "media",
+                        "data": "<1580 字>",
+                        "mediaType": "image/png"
+                      }
+                    ]
+                  }
+                }
+              },
+              "input": {
+                "path": "/附件/1-0-數字.png"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "run2": {
+    "answer": "73915",
+    "ms": 1025,
+    "tools": [
+      "mastra_workspace_read_file {\"path\":\"/附件/1-0-數字.png\"}"
+    ],
+    "errors": [],
+    "requests": [
+      {
+        "contentTypes": [
+          "system:string(96)",
+          "user:string(78)"
+        ],
+        "status": 200
+      },
+      {
+        "contentTypes": [
+          "system:string(96)",
+          "user:string(78)",
+          "assistant:object(4)",
+          "tool:string(98)",
+          "user:text",
+          "user:image_url"
+        ],
+        "status": 200
+      }
+    ]
+  }
+}

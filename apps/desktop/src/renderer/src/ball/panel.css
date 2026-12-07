@@ -119,7 +119,8 @@
   padding: 12px 14px 66px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  --msg-gap: 10px;
+  gap: var(--msg-gap);
   font-size: 13px;
 }
 .pmsgs > * {

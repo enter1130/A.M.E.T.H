@@ -1,9 +1,9 @@
-// 本機檔案和大附件的 Workspace（07 §3.3、09 §24）：掛載名稱、哪些會掛上去
+// 本機檔案和附件的 Workspace（07 §3.3、09 §24）：掛載名稱、哪些會掛上去
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildWorkspace, FULLTEXT_DIR, folderMounts, MCP_MOUNT } from './workspace.js';
+import { buildWorkspace, READABLE_DIR, folderMounts, MCP_MOUNT } from './workspace.js';
 
 const W = process.platform === 'win32';
 
@@ -28,7 +28,7 @@ describe('buildWorkspace', () => {
   const mk = (folders: string[], attachmentDir: string) =>
     buildWorkspace({ folders, attachmentDir, signal: new AbortController().signal, confirm: noConfirm });
 
-  it('沒有授權資料夾也沒有大附件：不掛（沒有檔案工具）', () => {
+  it('沒有授權資料夾也沒有附件：不掛（沒有檔案工具）', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     expect(mk([], path.join(root, 'att'))).toBeUndefined();
   });
@@ -39,8 +39,8 @@ describe('buildWorkspace', () => {
     const gone = path.join(root, '已刪除');
     fs.mkdirSync(docs);
     const att = path.join(root, 'att');
-    fs.mkdirSync(path.join(att, FULLTEXT_DIR), { recursive: true });
-    fs.writeFileSync(path.join(att, FULLTEXT_DIR, '1-0-規章.txt'), 'x');
+    fs.mkdirSync(path.join(att, READABLE_DIR), { recursive: true });
+    fs.writeFileSync(path.join(att, READABLE_DIR, '1-0-規章.txt'), 'x');
     const ws = mk([docs, gone], att)!;
     await ws.init();
     expect(fs.existsSync(gone)).toBe(false);

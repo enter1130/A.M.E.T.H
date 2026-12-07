@@ -1,0 +1,146 @@
+{
+  "A": {
+    "t1": {
+      "answer": "小明，畫面上的數字是 48260。",
+      "tools": [
+        "win_Snapshot {}"
+      ],
+      "requests": [
+        {
+          "s": 200,
+          "old": false,
+          "new": false
+        },
+        {
+          "s": 200,
+          "old": true,
+          "new": false
+        },
+        {
+          "s": 200,
+          "old": false,
+          "new": false
+        }
+      ]
+    },
+    "t2": {
+      "answer": "小明，圖片上的數字是 **73915**，文字檔裡的專案代號是 **KITE-9**。",
+      "tools": [],
+      "requests": [
+        {
+          "s": 200,
+          "old": false,
+          "new": true
+        }
+      ]
+    },
+    "t3": {
+      "answer": "小明，圖片上的數字倒過來念是 **51937**。",
+      "tools": [],
+      "requests": [
+        {
+          "s": 200,
+          "old": false,
+          "new": true
+        }
+      ]
+    },
+    "saved": [
+      "幫我截圖，看一下畫面上的數字",
+      "圖片上的數字是多少？文字檔裡的代號是什麼？",
+      "剛剛附的圖片，數字再說一次，倒過來念"
+    ]
+  },
+  "B1": {
+    "answer": "小明，根據規章內容，加班餐費每人是 185 元。",
+    "tools": [
+      "mastra_workspace_grep {\"path\":\"/附件/1-0-規章.txt\",\"pattern\":\"加班餐費\"}"
+    ],
+    "requests": [
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      }
+    ]
+  },
+  "B2": {
+    "answer": "小明，根據規章內容，加班餐費每人為 185 元。",
+    "tools": [
+      "mastra_workspace_grep {\"path\":\"/附件/1-0-規章.txt\",\"pattern\":\"加班餐費\"}"
+    ],
+    "requests": [
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      }
+    ]
+  },
+  "C1": {
+    "answer": "小明，根據會議紀錄顯示，海獺計畫延期的原因是**供應商的分子幫浦交期延到明年三月**，導致試產時間必須改到四月以後。",
+    "tools": [
+      "mastra_workspace_grep {\"path\":\"/附件/1-0-會議紀錄彙編.txt\",\"pattern\":\"海獺計畫\"}"
+    ],
+    "requests": [
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      }
+    ]
+  },
+  "C2": {
+    "answer": "小明，根據會議紀錄顯示，海獺計畫延期的原因是**供應商的分子幫浦交期延到明年三月**，導致試產時間改到四月以後。",
+    "tools": [
+      "mastra_workspace_grep {\"path\":\"/附件/1-0-會議紀錄彙編.txt\",\"pattern\":\"海獺計畫\"}"
+    ],
+    "requests": [
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      },
+      {
+        "s": 200,
+        "old": false,
+        "new": false
+      }
+    ]
+  }
+}

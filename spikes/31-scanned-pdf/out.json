@@ -1,0 +1,66 @@
+{
+  "appRead": {
+    "ok": false,
+    "reason": "這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取"
+  },
+  "A_pdfFilePart": {
+    "answer": "",
+    "types": [
+      "start",
+      "step-start",
+      "error",
+      "step-finish",
+      "finish"
+    ],
+    "errors": [
+      "Bad Request"
+    ],
+    "requests": [
+      {
+        "url": "data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvUmVzb3VyY2VzIDw8IC9YT2JqZWN0IDw8IC9JbTEgNCAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9YT2JqZWN0IC9TdWJ0eXBlIC9JbWFnZSAvV2lkdGggNTI4IC9IZWlnaHQgMTc2IC9Db2xvclNwYWNlIC9EZXZpY2VHcmF5IC9CaXRzUGVyQ29tcG9uZW50IDggL0ZpbHRlciAvRmxhdGVEZWNvZGUgL0xlbmd0aCAxMDU4ID4+CnN0cmVhbQp4nO2SQY4YQQwC8/9Pb66jvUQtMCCl6twG7ObnBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlvljxq1/vY/7ftd50/u487j13Pu473edN72PO49bz72P+37XedP7uPO49dz7uO93nTe9jzuPW8+9j/t+13nT+7jzuPXc+7jvd503vY87j1vPvY/7ftd50/u487j13Pu473edN72PO49bz72P+37XedP7uPO49dz7uO93nTe9jzuPW8+9j/t+13nT+7jzuPXc+7jvd503vY87j1vPvY/7ftd50/u487j13Pu473edN72PO49bz72P+37XedP7uPO49dz7uO93nfd6H5XrPP/Sd//<伺服器>/u0/zr0gT58oQ/04Qt9oA9f6AN9+EIf6MMX+kAfvtAH+vCFPtCHL/SBPnyhD/ThC32gD1/oA334Qh/owxf6QB++0If/uw/p/Gt9uJ5/5dXPDX24nacPmt/af6rz9EHzW/tPdZ4+aH5r/6nO0wfNb+0/1Xn6oPmt/ac6Tx80v7X/VOfpg+a39p/qPH3Q/Nb+U52nD5rf2n+q8/RB81v7T3WePmh+a/+pztMHzW/tP9V5+qD5rf2nOk8fNL+1/1Tn1/vg9r/eN31f933W/d1+6f9J+73Oq6T93X7p/0n7vc6rpP3dfun/Sfu9zquk/d1+6f9J+73Oq6T93X7p/0n7vc6rpP3dfun/Sfu9zquk/d1+6f9J+73Oq6T93X7p/0n7vc6rpP3dfun/Sfu9zquk/d1+6f9J+73Oq6T93X7p/0n7vc6rpP3dfun/Sfu9zquk/d1+6f9J+73Oq6T93X7p/0n7vc6rpP3dfun/Sfu9zqtc+7f3S+ehD139tTz0oau/loc+dPXX8tCHrv5aHvrQ1V/LQx+6+mt56ENXfy0Pfejqr+WhD139tTz0oau/loc+dPXX8tCHrv5aHvrQ1V/LQx+6+mt56ENXfy0Pfejqt/Os6bXn2/rtPGt67fm2fjvPml57vq3fzrOm155v67fzrOm159v67Txreu35tn47z5pee76t386zpteeb+u386zptefb+u08a3rt+bZ+O8+aXnu+rd/Os6bXnm/rt/Os6bXn2/rtPGt67fm2fjvPml57vq3fzrOm155P6//We8Xtl95nTV/N49Zr3zO9z5q+mset175nep81fTWPW699z/Q+a/pqHrde+57pfdb01TxuvfY90/us6at53Hrte6b3WdNX87j12vdM77Omr+Zx67Xvmd5nTV/N49Zr3zO9z5q+mset175nep81fTWPW699z/Q+a/pqHrde+57pfdb01TxuvfY90/us6at53Hrte6b3WdNX87j12vdM77OmDwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXf4CQJPqLAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL0xlbmd0aCAzMyA+PgpzdHJlYW0KcSA0ODAgMCAwIDE2MCA2NiA0ODIgY20gL0ltMSBEbyBRCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQ1IDAwMDAwIG4gCjAwMDAwMDE0NzQgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgoxNTU3CiUlRU9GCg==",
+        "contentTypes": [],
+        "status": 200
+      },
+      {
+        "url": "http://<伺服器>/v1/chat/completions",
+        "contentTypes": [
+          "string",
+          "file",
+          "text"
+        ],
+        "status": 400,
+        "body": "{\"object\":\"error\",\"message\":\"29 validation errors:\\n  {'type': 'value_error', 'loc': ('body', 'messages', 1, 'function-after[validate_thinking_parts_role(), ChatCompletionMessageGenericParam]', 'role'), 'msg': \\\"Value error, 'role' must be one of 'system', 'assistant', 'tool', 'function', 'developer', 'latest_reminder', 'root' (case-insensitive).\\\", 'input': 'user', 'ctx': {'error': ValueError(\\\"'role' must be one of 'system', 'assistant', 'tool', 'function', 'developer', 'latest_reminder', 'root' (case-insensitive).\\\")}}\\n  {'type': 'string_type', 'loc': ('body', 'messages', 1, 'function-after[validate_thinking_parts_role(), ChatCompletionMessageGenericParam]', 'content', 'str'), 'msg': 'Input should be a valid string', 'input': [{'type': 'file', 'file': {'filename': '掃描.pdf', 'file_data'"
+      }
+    ]
+  },
+  "B_image": {
+    "answer": "73915",
+    "types": [
+      "start",
+      "step-start",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "step-finish",
+      "finish"
+    ],
+    "errors": [],
+    "requests": [
+      {
+        "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhAAAACwCAAAAAB76AiSAAAEaElEQVR4nO2asbIcQQgD3///<伺服器>/kF8Ac/rxeAWyAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAgBAkKAgBAgIAQICAFCKcRPM9359sHD+VXf9L7pPQjRnF/1Te+b3oMQzflV3/S+6T0I0Zxf9U3vm96DEM35Vd/0vuk9CNGcX/VN75vegxDN+VXf9L7pPQjRnF/1Te+b3oMQzflV3/S+6T0I0Zxf9U3vm96DEM35Vd/0vuk9CNGcX/VN75vegxDN+VXf9L7pPQjRnF/1Te+b3oMQzflV3/S+6T0I0Zxf9U3vm94z/geZ7gd287s/iPv77f4UhAjzq98jxN8FCIEQUoAQCCEFCIEQUoAQCCEFCIEQUoAQCCEFCIEQUoAQCCEFCIEQUoAQCCEFCIEQUoAQCCEFCIEQUoAQ/7cQ6wccE2J63sXucwfcA7rz3b5rHzSdR4iw79oHTecRIuy79kHTeYQI+6590HQeIcK+ax80nUeIsO/aB03nESLsu/ZB03mECPuufdB0HiHCvmsfNJ1HiLDv2gdN5xEi7Lv2QdN5hAj7rn3QdB4hwr5rHzSdR4iw79oHTecRIuy79kHT+fNCdAswfvD2Aze/z3Q/Qiz3ufMpbj9CLPe58yluP0Is97nzKW4/Qiz3ufMpbj9CLPe58yluP0Is97nzKW4/Qiz3ufMpbj9CLPe58yluP0Is97nzKW4/Qiz3ufMpbj9CLPe58yluP0Is97nzKW4/Qiz3ufMpbj9CLPe58yluP0Is97nzKW7/5w7c3gchmgumQYje/s8duL0PQjQXTIMQvf2fO3B7H4RoLpgGIXr7P3fg9j4I0VwwDUL09n/uwO19EKK5YBqE6O3/3IHb+yBEc8E0CNHb/7kDt/dBiOaCaRCit/9zB27vgxDNBdMgRG//5w6c3uda3vY8QhzPQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zLQ4jH+1zL+++E+DvPpbtv+55z+elC7nyV9/pBt+85l58u5M5Xea8fdPuec/npQu58lff6QbfvOZefLuTOV3mvH3T7nnP56ULufJX3+kG37zmXny7kzld5rx90+55z+elC7nyV9/pBt+85l58u5M5Xea8fdPuec/npQu58lff6QbfvOZefLuTOV3mvH3T7nnP56ULufJX3+kG37zmXny7kzld5rx90+55z+elC7nyV9/pBt+85l58u5M5Xea8fdPuec/npQu58lff6QbfvOZfvDsC/DUKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAgBAkKAgBAgIAQICAECQoCAECAgBAgIAQJCgIAQICAECAgBAkKAgBAgIAQICAECQoCAECAgBAi/AQwM6ixJpvTQAAAAAElFTkSuQmCC",
+        "contentTypes": [],
+        "status": 200
+      },
+      {
+        "url": "http://<伺服器>/v1/chat/completions",
+        "contentTypes": [
+          "string",
+          "image_url",
+          "text"
+        ],
+        "status": 200
+      }
+    ]
+  },
+  "number": "73915"
+}

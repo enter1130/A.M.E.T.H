@@ -123,18 +123,14 @@ describe('AgentHost', () => {
     expect(done).toBe(true);
   });
 
-  it('chat.send 逾時是 120 秒（Agent 先讀完附件才回）', async () => {
+  it('chat.send 逾時也是 10 秒（排進佇列就回，附件在回答裡讀）', async () => {
     const h = make();
     h.start();
     await flush();
-    let done = false;
-    h.request('chat.send', { text: 'hi' }).catch(() => {
-      done = true;
-    });
+    const p = h.request('chat.send', { text: 'hi' });
+    const assertion = expect(p).rejects.toMatchObject({ code: 'timeout' });
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(done).toBe(false);
-    await vi.advanceTimersByTimeAsync(110_000);
-    expect(done).toBe(true);
+    await assertion;
   });
 
   it('當掉：等回覆的請求收到「已重新啟動」、進行中的回答由 Main 收尾、自動重啟', async () => {

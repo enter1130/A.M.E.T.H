@@ -6,7 +6,7 @@ import { HEARTBEAT_FN } from '@projecta/shared';
 import { createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import { createMainBridge } from './main-bridge.js';
-import { buildUserInput, MastraService, type QueuedChatArgs } from './mastra-service.js';
+import { MastraService, type QueuedChatArgs } from './mastra-service.js';
 import { McpManager } from './mcp.js';
 import { createRouter, NO_REPLY, type Handler } from './router.js';
 
@@ -89,14 +89,12 @@ const handlers: Record<string, Handler> = {
   [HEARTBEAT_FN]: () => 'pong',
   'chat.send': async (args) => {
     const a = args as AgentChatSendArgs;
-    const files = Array.isArray(a?.attachments) ? a.attachments : [];
     // 一定要有問題；只有附件不能送（10 §6.4，2026-11-26）
     if (typeof a?.text !== 'string' || !a.text.trim()) throw new Error('訊息不能是空的');
     need(a.resourceId, 'resourceId');
     if (!a.llm?.model) throw new Error('還沒設定 LLM');
-    // 附件先讀好（07 §4.6）：讀不到（例如掃描版 PDF）就整則不送，畫面顯示原因
-    if (!files.length) return chat.send(a);
-    return chat.send({ ...a, input: await buildUserInput(a.text, files) });
+    // 排進佇列就回；附件在回答開始時讀（07 §4.6、技術驗證 30）
+    return chat.send(a);
   },
   // 使用者回覆確認（04 §5、09 §21）：接回暫停中的回答。args：Main 依那個對話的個人檔案重新組的設定（App 重開後也接得回來）；
   // content：可以改內容的卡片改好的內容；seq：Main 手上這個回答最後的流水號

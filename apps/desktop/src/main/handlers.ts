@@ -259,7 +259,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       try {
         r = (await host.request('chat.send', req)) as ChatSendResult;
       } catch (e) {
-        // Agent 讀不到附件（例如掃描版 PDF）就整則不送：剛複製的檔案也刪掉
+        // 送不出去（例如 Agent 沒有回應）：剛複製的檔案也刪掉
         for (const x of attachments) fs.rmSync(x.path, { force: true });
         throw e;
       }

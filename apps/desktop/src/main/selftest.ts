@@ -933,9 +933,11 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
   const created = new Set<string>();
   const send = async (text: string, attachments: string[], threadId?: string) => {
-    const r = await t.call<{ runId: string; threadId: string; attachments?: { name: string; url?: string }[] }>(
-      `chat.send(${JSON.stringify({ text, attachments, ...(threadId ? { threadId } : {}) })})`,
-    );
+    const r = await t.call<{
+      runId: string;
+      threadId: string;
+      attachments?: { name: string; file: string; url?: string }[];
+    }>(`chat.send(${JSON.stringify({ text, attachments, ...(threadId ? { threadId } : {}) })})`);
     created.add(r.threadId);
     return r;
   };
@@ -944,19 +946,27 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
   const lastReq = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)?.body.messages ?? []);
   const attDir = (id: string) => path.join(ctx.userData, 'attachments', id);
 
-  // 文字和 PDF：讀好交給 LLM；複製到 App 資料夾；開啟舊對話看得到附件小卡
+  // 文字和 PDF：轉好的文字放進 /附件（attachments/<對話ID>/fulltext/），也放進這則訊息（技術驗證 37）；
+  // 複製到 App 資料夾；開啟舊對話看得到附件小卡、看不到內容
   const s1 = await send('總金額是多少？', [txt, pdf]);
   const ev1 = await t.untilFinish(s1.runId);
   const sent1 = lastReq();
+  const readable1 = path.join(attDir(s1.threadId), 'fulltext');
+  const texts1 = fs.existsSync(readable1)
+    ? fs.readdirSync(readable1).map((n) => fs.readFileSync(path.join(readable1, n), 'utf8'))
+    : [];
   const msgs1 = await t.call<{ role: string; text: string; attachments?: { name: string; path?: string }[] }[]>(
     `threads.get(${JSON.stringify(s1.threadId)})`,
   );
   check(
-    '3a-5. 附件：文字和 PDF 讀好交給 LLM；複製到 App 資料夾；開啟舊對話看得到附件',
+    '3a-5. 附件：文字和 PDF 轉好放進 /附件，也交給 LLM；複製到 App 資料夾；開啟舊對話看得到附件',
     fin(ev1) === 'complete' &&
+      sent1.includes('說明=\\"全文在 /附件/') &&
       sent1.includes('ATTACH-CODE-5521') &&
       sent1.includes('台灣夜市報價單') &&
-      fs.readdirSync(attDir(s1.threadId)).length === 2 &&
+      texts1.some((x) => x.includes('ATTACH-CODE-5521')) &&
+      texts1.some((x) => x.includes('台灣夜市報價單')) &&
+      fs.readdirSync(attDir(s1.threadId)).filter((n) => n !== 'fulltext').length === 2 &&
       msgs1[0]?.text === '總金額是多少？' &&
       JSON.stringify(msgs1[0]?.attachments?.map((a) => a.name)) === '["筆記.txt","報價單.pdf"]' &&
       !!msgs1[0]?.attachments?.every(
@@ -965,7 +975,8 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
     { 結束: fin(ev1), 附件: msgs1[0]?.attachments?.map((a) => a.name), 提問: msgs1[0]?.text },
   );
 
-  // 圖片：模型沒打開「看圖片」→ 擋下、不建立對話；打開後可以只送圖片（image_url），縮圖網址載得到
+  // 圖片：模型沒打開「看圖片」→ 擋下、不建立對話；打開後放進這則訊息（image_url），原檔也在 /附件，
+  // 追問時用 read_file 也讀得到；縮圖網址載得到
   const before = (await t.call<ThreadSummary[]>('threads.list()')).length;
   const noVision = await sendErr('這是什麼？', [png]);
   const after = (await t.call<ThreadSummary[]>('threads.list()')).length;
@@ -975,7 +986,11 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
     t.call(`providers.setModel(${JSON.stringify({ providerId: pid, model: 'fake-model', vision, reasoning: false })})`);
   await setVision(true);
   const s2 = await send('這張圖是什麼？', [png]);
-  const ev2 = await t.untilFinish(s2.runId);
+  await t.untilFinish(s2.runId);
+  const sent2 = lastReq();
+  const read = [{ name: 'mastra_workspace_read_file', args: { path: `/附件/${s2.attachments?.[0]?.file}` } }];
+  const s2b = await send(`TOOLCALLS ${JSON.stringify(read)}`, [], s2.threadId);
+  const ev2 = await t.untilFinish(s2b.runId);
   const url = s2.attachments?.[0]?.url ?? '';
   const loadImg = (u: string) =>
     t.js<number>(
@@ -986,46 +1001,55 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
   const list2 = await t.call<ThreadSummary[]>('threads.list()');
   await setVision(false);
   check(
-    '3a-5. 圖片：沒打開「看圖片」就擋下；打開後交給 LLM，縮圖載得到，網址出不了附件資料夾',
+    '3a-5. 圖片：沒打開「看圖片」就擋下；打開後交給 LLM，追問時 read_file 也讀得到，縮圖載得到，網址出不了附件資料夾',
     /不看圖片/.test(noVision) &&
       after === before &&
+      sent2.includes('data:image/png;base64,') &&
       fin(ev2) === 'complete' &&
-      lastReq().includes('data:image/png;base64,') &&
+      lastReq().split('data:image/png;base64,').length === 3 &&
       width === 1 &&
       escape === 0 &&
       list2.find((x) => x.id === s2.threadId)?.title !== '',
     { 擋下: noVision, 縮圖寬: width, 跳出去: escape },
   );
 
-  // 上限和讀不到：整則不送，說明原因；讀不到的那份不留在 App 資料夾
+  // 上限：整則不送，說明原因
   const six = await sendErr(
     'x',
     [1, 2, 3, 4, 5, 6].map((i) => f(`${i}.txt`, 'x')),
   );
   const big = await sendErr('x', [f('大.pdf', Buffer.alloc(20 * 1024 * 1024 + 1))]);
   const exe = await sendErr('x', [f('程式.exe', 'x')]);
-  const scanned = await sendErr('看一下', [scan]);
   // 一定要輸入問題（10 §6.4，2026-11-26）；別的對話的附件路徑打不開（03 §2.3）
   const noText = await sendErr('  ', [txt]);
   const otherAtt = await t.callErr(
     `app.openPath(${JSON.stringify(path.join(ctx.userData, 'attachments', 'thread-00000000-0000-0000-0000-000000000000', 'x.txt'))})`,
   );
-  const leftovers = fs.existsSync(path.join(ctx.userData, 'attachments'))
-    ? fs
-        .readdirSync(path.join(ctx.userData, 'attachments'))
-        .flatMap((d) => fs.readdirSync(attDir(d)))
-        .filter((n) => n.includes('掃描'))
-    : [];
   check(
-    '3a-5. 附件上限（5 個、20 MB、種類）、掃描版 PDF、沒輸入問題：整則不送，說明原因；別的對話的附件打不開',
+    '3a-5. 附件上限（5 個、20 MB、種類）、沒輸入問題：整則不送，說明原因；別的對話的附件打不開',
     /最多 5 個/.test(six) &&
       /太大/.test(big) &&
       /不支援/.test(exe) &&
-      /沒有文字/.test(scanned) &&
       /請輸入問題/.test(noText) &&
-      /找不到檔案/.test(otherAtt) &&
-      !leftovers.length,
-    { six, big, exe, scanned, noText, otherAtt, 留下的: leftovers },
+      /找不到檔案/.test(otherAtt),
+    { six, big, exe, noText, otherAtt },
+  );
+
+  // 掃描版 PDF（讀不到）：換成一行說明，回答照常進行；提問和附件小卡都存著（07 §4.6，2026-12-07）
+  const s3 = await send('看一下', [scan]);
+  const ev3 = await t.untilFinish(s3.runId);
+  const sent3 = lastReq();
+  const msgs3 = await t.call<{ role: string; text: string; attachments?: { name: string }[] }[]>(
+    `threads.get(${JSON.stringify(s3.threadId)})`,
+  );
+  check(
+    '3a-5. 掃描版 PDF：換成一行說明交給 LLM，回答照常完成；開啟舊對話看得到提問和附件',
+    fin(ev3) === 'complete' &&
+      /說明=\\"無法讀取：這份 PDF 沒有文字/.test(sent3) &&
+      JSON.stringify(msgs3.map((m) => m.role)) === '["user","assistant"]' &&
+      msgs3[0]?.text === '看一下' &&
+      msgs3[0]?.attachments?.[0]?.name === '掃描.pdf',
+    { 結束: fin(ev3), 角色: msgs3.map((m) => m.role), 附件: msgs3[0]?.attachments?.map((a) => a.name) },
   );
 
   // 刪除對話：附件一起刪；日誌裡沒有附件檔名

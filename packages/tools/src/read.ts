@@ -1,5 +1,5 @@
-// 讀檔案內容（docs/07 §3.1 第 3 項、§4.2）：文字類直接讀，PDF 先抽出文字；超過 30,000 字截斷
-// 附件（07 §4）也用同一套
+// 讀檔案內容（docs/07 §3.1 第 3 項、§4.2）：文字類直接讀，PDF 先抽出文字
+// readText：App 的讀文件工具（超過 30,000 字截斷）；readFullText：附件放進 /附件 的全文（07 §4.9）
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractText, getDocumentProxy } from 'unpdf';
@@ -7,7 +7,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 export const TEXT_EXTS = ['.txt', '.md', '.csv', '.json', '.log'];
 export const PDF_EXTS = ['.pdf'];
 export const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
-/** 交給 LLM 的文字每個檔案最多 30,000 字（07 §3.1、§4.3） */
+/** App 的讀文件工具每個檔案最多 30,000 字（07 §3.1） */
 export const MAX_CHARS = 30_000;
 /** 讀取前檢查大小：PDF、文字類 20 MB（07 §4.3） */
 export const MAX_READ_BYTES = 20 * 1024 * 1024;
@@ -83,42 +83,10 @@ export async function readText(file: string): Promise<ReadResult> {
   return { ok: true, pages: totalPages, ...cut(t) };
 }
 
-/** 跟 unpdf 的 mergePages 一樣合併各頁（readText 的結果不變） */
-const mergePages = (pages: string[]) =>
-  pages
-    .join('\n')
-    .replace(/[^\S\n]+/g, ' ')
-    .replace(/ ?\n ?/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
 const markPages = (pages: string[]) => pages.map((t, i) => `--- 第 ${i + 1} 頁 ---\n${t}`).join('\n\n');
 
 /**
- * 附件（07 §4.9）：只解析一次，同時給截斷的內容和（超過上限時）全文。
- * 原本先 readText、超過上限再 readFullText，大的 PDF 會從頭解析兩次（2026-12-07）
- */
-export async function readAttachment(file: string): Promise<ReadResult & { full?: string }> {
-  const bad = await precheck(file);
-  if (bad) return bad;
-  if (kindOf(file) === 'text') {
-    const plain = await readPlain(file);
-    const c = cut(plain);
-    return { ok: true, ...c, ...(c.truncated ? { full: plain } : {}) };
-  }
-  const { text, totalPages } = await extractText(await openPdf(file), { mergePages: false });
-  const merged = mergePages(text.map(String));
-  if (!merged) return { ok: false, reason: NO_PDF_TEXT };
-  const c = cut(merged);
-  return {
-    ok: true,
-    pages: totalPages,
-    ...c,
-    ...(c.truncated ? { full: markPages(text.map((t) => String(t).trim())) } : {}),
-  };
-}
-
-/**
- * 讀出全文、不截斷（大附件讓模型自己讀，07 §4.9）：PDF 每頁前面標「--- 第 N 頁 ---」，
+ * 讀出全文、不截斷（附件放進 /附件 讓模型自己讀，07 §4.9）：PDF 每頁前面標「--- 第 N 頁 ---」，
  * 模型問第幾頁時先用搜尋找到那一行
  */
 export async function readFullText(file: string): Promise<ReadResult> {

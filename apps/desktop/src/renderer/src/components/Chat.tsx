@@ -240,7 +240,6 @@ function Answer(props: {
     ...(props.priorTools ?? []),
     ...parts.flatMap((p) => (p.kind === 'tools' ? p.steps.map((x) => x.toolName) : [])),
   ];
-  const lastText = parts.map((p) => p.kind).lastIndexOf('text');
   const tail =
     n?.reason === 'stepLimit' || props.stopped || files.length || (!props.live && props.text) || showAt ? (
       <>
@@ -274,8 +273,10 @@ function Answer(props: {
         )}
       </>
     ) : null;
+  // 一則回答一個外框：底下那一列（步數上限、已停止、存好的檔案、複製和時間）放在整則回答最後面。
+  // 原本沒有外框，那一列塞在最後一段文字裡，回答以工具步驟結尾（停在工具、步數上限）時順序會錯（2026-12-07 使用者回報）
   return (
-    <>
+    <div className="ans">
       <TaskCardLine info={props.taskCard} />
       <SkillLine ids={skillIds} />
       {parts.map((p, i) =>
@@ -292,11 +293,10 @@ function Answer(props: {
         ) : (
           <div key={i} className="a">
             <Markdown text={props.live && i === parts.length - 1 ? holdPartialLine(p.text) : p.text} />
-            {i === lastText && tail}
           </div>
         ),
       )}
-      {lastText < 0 && tail && <div className="a">{tail}</div>}
+      {tail && <div className="a atail">{tail}</div>}
       {props.error && (
         <ErrorLine
           e={props.error}
@@ -304,7 +304,7 @@ function Answer(props: {
           onSettings={props.onSettings}
         />
       )}
-    </>
+    </div>
   );
 }
 

@@ -1,0 +1,235 @@
+{
+  "normal": {
+    "streamReturnedMs": 2157,
+    "firstChunkMs": 2157,
+    "readMs": 2063,
+    "types": [
+      "start",
+      "step-start",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "step-finish",
+      "finish"
+    ],
+    "llmCalls": 1,
+    "sentToModel": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "<附件 name=\"報價單.pdf\" file=\"報價單.pdf\" kind=\"pdf\">\nQUOTE-12345\n</附件>\n"
+          },
+          {
+            "type": "text",
+            "text": "幫我看這份"
+          }
+        ]
+      }
+    ],
+    "savedMessages": [
+      {
+        "role": "user",
+        "parts": [
+          "<附件 name=\"報價單.pdf\" file=\"報價單.pdf\" kind=\"pdf\">\nQUOTE-12345\n</附件>\n",
+          "幫我看這份"
+        ]
+      },
+      {
+        "role": "assistant",
+        "parts": [
+          "讀好了。"
+        ]
+      }
+    ]
+  },
+  "unreadable": {
+    "streamReturnedMs": 13,
+    "firstChunkMs": 13,
+    "readMs": 10,
+    "types": [
+      "tripwire"
+    ],
+    "tripwire": {
+      "reason": "「掃描.pdf」無法讀取：這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取",
+      "processorId": "read-attachments"
+    },
+    "llmCalls": 0,
+    "savedMessages": []
+  },
+  "unreadableThread": {
+    "id": "thread-2",
+    "resourceId": "p1",
+    "title": "",
+    "metadata": null,
+    "createdAt": "2026-12-07T03:40:36.262Z",
+    "updatedAt": "2026-12-07T03:40:36.262Z"
+  },
+  "unifiedUnreadable": {
+    "streamReturnedMs": 11,
+    "firstChunkMs": 11,
+    "readMs": 8,
+    "types": [
+      "start",
+      "step-start",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "step-finish",
+      "finish"
+    ],
+    "llmCalls": 1,
+    "sentToModel": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "<附件 name=\"報價單B.pdf\" file=\"報價單B.pdf\" kind=\"pdf\">\nQUOTE-67890\n</附件>\n"
+          },
+          {
+            "type": "text",
+            "text": "<附件 name=\"掃描2.pdf\" file=\"掃描2.pdf\" kind=\"pdf\" 說明=\"「掃描2.pdf」無法讀取：這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取\"/>\n"
+          },
+          {
+            "type": "text",
+            "text": "比較這兩份"
+          }
+        ]
+      }
+    ],
+    "savedMessages": [
+      {
+        "role": "user",
+        "parts": [
+          "<附件 name=\"報價單B.pdf\" file=\"報價單B.pdf\" kind=\"pdf\">\nQUOTE-67890\n</附件>\n",
+          "<附件 name=\"掃描2.pdf\" file=\"掃描2.pdf\" kind=\"pdf\" 說明=\"「掃描2.pdf」無法讀取：這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取\"/>\n",
+          "比較這兩份"
+        ]
+      },
+      {
+        "role": "assistant",
+        "parts": [
+          "讀好了。"
+        ]
+      }
+    ],
+    "threadExists": true,
+    "restored": {
+      "text": "比較這兩份",
+      "attachments": [
+        {
+          "name": "報價單B.pdf",
+          "kind": "pdf",
+          "file": "報價單B.pdf"
+        },
+        {
+          "name": "掃描2.pdf",
+          "kind": "pdf",
+          "file": "掃描2.pdf"
+        }
+      ]
+    }
+  },
+  "image": {
+    "streamReturnedMs": 4,
+    "firstChunkMs": 5,
+    "readMs": 1,
+    "types": [
+      "start",
+      "step-start",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "step-finish",
+      "finish"
+    ],
+    "llmCalls": 1,
+    "sentToModel": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "<附件 name=\"圖.png\" file=\"圖.png\" kind=\"image\"/>\n"
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            }
+          },
+          {
+            "type": "text",
+            "text": "這是什麼"
+          }
+        ]
+      }
+    ],
+    "savedMessages": [
+      {
+        "role": "user",
+        "parts": [
+          "<附件 name=\"圖.png\" file=\"圖.png\" kind=\"image\"/>\n",
+          "file",
+          "這是什麼"
+        ]
+      },
+      {
+        "role": "assistant",
+        "parts": [
+          "讀好了。"
+        ]
+      }
+    ]
+  },
+  "large": {
+    "streamReturnedMs": 110,
+    "firstChunkMs": 110,
+    "readMs": 106,
+    "types": [
+      "start",
+      "step-start",
+      "text-start",
+      "text-delta",
+      "text-end",
+      "step-finish",
+      "finish"
+    ],
+    "llmCalls": 1,
+    "sentToModel": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "<附件 name=\"規章.pdf\" file=\"規章.pdf\" kind=\"pdf\" 說明=\"內容太長（50,290 字、800 頁），沒有附上全文；全文在 /附件/規章.pdf.txt，用讀檔、搜尋的工具讀需要的部分；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\"/>\n"
+          },
+          {
+            "type": "text",
+            "text": "摘要第 3 頁"
+          }
+        ]
+      }
+    ],
+    "savedMessages": [
+      {
+        "role": "user",
+        "parts": [
+          "<附件 name=\"規章.pdf\" file=\"規章.pdf\" kind=\"pdf\" 說明=\"內容太長（50,290 字、800 頁），沒有附上全文；全文在 /附件/規章.pdf.txt，用讀檔、搜尋的工具讀需要的部分；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）\"/>\n",
+          "摘要第 3 頁"
+        ]
+      },
+      {
+        "role": "assistant",
+        "parts": [
+          "讀好了。"
+        ]
+      }
+    ],
+    "fulltextFiles": [
+      "規章.pdf.txt"
+    ]
+  }
+}

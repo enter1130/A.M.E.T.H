@@ -3,7 +3,7 @@
 
 export const TOOL_LABELS: Record<string, string> = {
   updateWorkingMemory: '更新記憶',
-  // 本機檔案和大附件（07 §3、09 §24）：Mastra Workspace 原生的工具，加上 App 的搬移、複製、刪除、讀文件
+  // 本機檔案和附件（07 §3、09 §24）：Mastra Workspace 原生的工具，加上 App 的搬移、複製、刪除、讀文件
   mastra_workspace_list_files: '列出資料夾',
   mastra_workspace_read_file: '讀取檔案',
   mastra_workspace_grep: '搜尋內容',
@@ -43,7 +43,7 @@ const base = (p: unknown) => {
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
 /**
- * Workspace 路徑顯示的名稱：最後一層。/附件 裡的是大附件的全文，換回使用者附的檔名
+ * Workspace 路徑顯示的名稱：最後一層。/附件 裡的是附件轉好的文字或圖片，換回使用者附的檔名
  * （拿掉複本的「時間-序號-」、PDF 讀出文字加的 .txt，07 §4.9）
  */
 const fileName = (p: unknown) =>

@@ -364,7 +364,21 @@
 }
 /* ---------- 訊息區 ---------- */
 .msgs {
-  gap: 14px;
+  --msg-gap: 14px;
+  gap: var(--msg-gap);
+}
+/* 一則回答一個外框（2026-12-07）：裡面的思考、步驟、文字照訊息區的間距排；最後一列緊接在上一項下面 */
+.ans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--msg-gap, 12px);
+  width: 100%;
+}
+.ans > * {
+  flex-shrink: 0;
+}
+.ans > .atail {
+  margin-top: calc(2px - var(--msg-gap, 12px));
 }
 .msgs > * {
   flex-shrink: 0;
@@ -467,7 +481,7 @@
   opacity: 0;
   transition: opacity 0.15s var(--ease);
 }
-.a:hover .mact,
+.ans:hover .mact,
 .mact:focus-within {
   opacity: 1;
 }

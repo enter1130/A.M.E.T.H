@@ -1,0 +1,200 @@
+{
+  "A": [
+    {
+      "answer": "這份報價單的總金額是 **NT$ 48,750**。",
+      "ms": 2067,
+      "tools": [
+        {
+          "name": "mastra_workspace_read_file",
+          "args": {
+            "path": "/附件/1-0-報價單.pdf.txt"
+          },
+          "result": "\"1-0-報價單.pdf.txt (54 bytes)\\n     1→QUOTE Q-2026-118 ITEM: VACUUM PUMP x3 TOTAL NT$ 48,750\""
+        }
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string"
+          ],
+          "status": 200
+        },
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string",
+            "assistant:object",
+            "tool:string"
+          ],
+          "status": 200
+        }
+      ]
+    },
+    {
+      "answer": "這份報價單的總金額是 **NT$ 48,750**。",
+      "ms": 1492,
+      "tools": [
+        {
+          "name": "mastra_workspace_read_file",
+          "args": {
+            "path": "/附件/1-0-報價單.pdf.txt"
+          },
+          "result": "\"1-0-報價單.pdf.txt (54 bytes)\\n     1→QUOTE Q-2026-118 ITEM: VACUUM PUMP x3 TOTAL NT$ 48,750\""
+        }
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string"
+          ],
+          "status": 200
+        },
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string",
+            "assistant:object",
+            "tool:string"
+          ],
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "B": [
+    {
+      "answer": "專案代號是 **ORCA-77**。",
+      "ms": 1514,
+      "tools": [
+        {
+          "name": "mastra_workspace_read_file",
+          "args": {
+            "path": "/附件/1-0-筆記.txt"
+          },
+          "result": "\"1-0-筆記.txt (61 bytes)\\n     1→會議筆記\\n     2→專案代號是 ORCA-77，下次開會 12/15。\\n     3→\""
+        }
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string"
+          ],
+          "status": 200
+        },
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string",
+            "assistant:object",
+            "tool:string"
+          ],
+          "status": 200
+        }
+      ]
+    },
+    {
+      "answer": "專案代號是 **ORCA-77**。",
+      "ms": 1218,
+      "tools": [
+        {
+          "name": "mastra_workspace_read_file",
+          "args": {
+            "path": "/附件/1-0-筆記.txt"
+          },
+          "result": "\"1-0-筆記.txt (61 bytes)\\n     1→會議筆記\\n     2→專案代號是 ORCA-77，下次開會 12/15。\\n     3→\""
+        }
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string"
+          ],
+          "status": 200
+        },
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string",
+            "assistant:object",
+            "tool:string"
+          ],
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "C": [
+    {
+      "answer": "8",
+      "ms": 1116,
+      "tools": [
+        {
+          "name": "mastra_workspace_read_file",
+          "args": {
+            "path": "/附件/1-0-數字.png"
+          },
+          "result": "{\"__workspaceMedia\":true,\"text\":\"1-0-數字.png (1185 bytes, image/png)\",\"mediaType\":\"image/png\",\"data\":\"<圖>\"}"
+        }
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string"
+          ],
+          "status": 200
+        },
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string",
+            "assistant:object",
+            "tool:string"
+          ],
+          "status": 200
+        }
+      ]
+    },
+    {
+      "answer": "8",
+      "ms": 879,
+      "tools": [
+        {
+          "name": "mastra_workspace_read_file",
+          "args": {
+            "path": "/附件/1-0-數字.png"
+          },
+          "result": "{\"__workspaceMedia\":true,\"text\":\"1-0-數字.png (1185 bytes, image/png)\",\"mediaType\":\"image/png\",\"data\":\"<圖>\"}"
+        }
+      ],
+      "errors": [],
+      "requests": [
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string"
+          ],
+          "status": 200
+        },
+        {
+          "contentTypes": [
+            "system:string",
+            "user:string",
+            "assistant:object",
+            "tool:string"
+          ],
+          "status": 200
+        }
+      ]
+    }
+  ]
+}

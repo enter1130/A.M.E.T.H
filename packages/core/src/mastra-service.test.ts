@@ -473,9 +473,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     // 刪除用 App 的（進回收筒），Mastra 的 delete 關掉
     expect(toolsOf(first)).not.toContain('mastra_workspace_delete');
     // 訊息裡：前面一段（讀檔工具一次的量）＋說後面怎麼讀；最後那行不在
-    const user = JSON.stringify(
-      (first.body.messages as { role: string }[]).filter((m) => m.role === 'user').at(-1),
-    );
+    const user = JSON.stringify((first.body.messages as { role: string }[]).filter((m) => m.role === 'user').at(-1));
     expect(user).toContain('第 1 條');
     expect(user).toContain('這裡只附前面一段，後面的用讀檔、搜尋的工具讀');
     expect(user).not.toContain('NEEDLE-185');
@@ -619,7 +617,11 @@ describe('對話紀錄照最新的設定送出（2026-11-26）', () => {
     ];
     const images = () => lastMessages().split('data:image/').length - 1;
     const { send } = makeQueue();
-    await send('圖片有什麼？', { threadId, attachments: files, llm: cfg({ vision: true }) } as Partial<AgentChatSendArgs>);
+    await send('圖片有什麼？', {
+      threadId,
+      attachments: files,
+      llm: cfg({ vision: true }),
+    } as Partial<AgentChatSendArgs>);
     expect(images()).toBe(1);
 
     await send('現在你可以看圖片嗎？', { threadId, llm: cfg({ vision: false }) });
@@ -649,7 +651,10 @@ describe('對話紀錄照最新的設定送出（2026-11-26）', () => {
     expect(lastMessages().split('data:image/png').length - 1).toBe(2);
     expect(lastMessages()).toContain('這個工具附了 2 張圖片，放在下一則訊息');
     const shown = r.ev.find((e) => e.type === 'toolResult') as { result?: unknown } | undefined;
-    expect(shown?.result).toMatchObject({ images: '2 張圖片', content: '掃描檔，沒有文字，第 1～2 頁轉成圖片（共 2 頁）' });
+    expect(shown?.result).toMatchObject({
+      images: '2 張圖片',
+      content: '掃描檔，沒有文字，第 1～2 頁轉成圖片（共 2 頁）',
+    });
   });
 });
 
@@ -1030,3 +1035,37 @@ const blankPdf = (n: number) => {
   s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
   return Buffer.from(`${s}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, 'latin1');
 };
+
+describe('回答收尾只讀這個回答的訊息（技術驗證 41）', () => {
+  it('同一個對話第二次回答：收尾讀的都有 dateRange（不讀整段）；預覽、紀錄照常', async () => {
+    const { send } = makeQueue();
+    const first = await send('第一題');
+    const calls: { perPage?: unknown; filter?: { dateRange?: { start?: Date } } }[] = [];
+    const recall = svc.memory.recall.bind(svc.memory);
+    svc.memory.recall = ((a: Parameters<typeof recall>[0]) => {
+      calls.push(a as never);
+      return recall(a);
+    }) as typeof recall;
+    try {
+      const second = await send('第二題', { threadId: first.threadId });
+      expect(second.ev.at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    } finally {
+      svc.memory.recall = recall;
+    }
+    const full = calls.filter((c) => c.perPage === false && !c.filter?.dateRange);
+    console.log(
+      'recall 呼叫',
+      JSON.stringify(calls.map((c) => ({ perPage: c.perPage, since: !!c.filter?.dateRange }))),
+    );
+    expect(full).toEqual([]);
+    expect(calls.some((c) => c.filter?.dateRange?.start)).toBe(true);
+    const msgs = await svc.getThread(first.threadId, 'me');
+    expect(msgs.map((m) => [m.role, m.text])).toEqual([
+      ['user', '第一題'],
+      ['assistant', FAKE_REPLY],
+      ['user', '第二題'],
+      ['assistant', FAKE_REPLY],
+    ]);
+    expect((await svc.listThreads('me')).find((x) => x.id === first.threadId)?.preview).toBe(FAKE_REPLY);
+  });
+});

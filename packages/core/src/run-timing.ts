@@ -4,6 +4,8 @@ import type { AnswerTiming, ChatEventBody } from '@projecta/shared';
 
 /** 記到一半的狀態（可以存進資料庫：只有數字和字串） */
 export interface TimingState {
+  /** 這個回答第一段開始的時間：收尾時只讀這之後的訊息（Mastra 的 dateRange，技術驗證 41）；接回、App 重開後接回都用同一個 */
+  startedAt?: number;
   thinkFrom?: number;
   thinkTo?: number;
   steps: Record<string, { from: number; to?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;

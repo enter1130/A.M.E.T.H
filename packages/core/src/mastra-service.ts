@@ -92,6 +92,12 @@ class AssistantMemory extends Memory {
   }
 }
 
+/** 收尾只讀這個回答的訊息（技術驗證 41）：run 是第一段開始的時間（沒記到就讀整段）、segment 是這一段開始的時間 */
+interface Since {
+  run?: number;
+  segment: number;
+}
+
 /** Mastra 存進資料庫前會拿掉的工具（工作記憶）：Agent 另外記在回答的 metadata，畫面才顯示得出來 */
 const HIDDEN_BY_MASTRA = new Set(['updateWorkingMemory']);
 /** 記在 metadata 的一步：放回時排在 after 那一步後面；沒有前一步時看前面有沒有文字 */
@@ -535,11 +541,13 @@ export class MastraService {
       const { title, ...task } = args.task;
       await this.memory.createThread({ threadId, resourceId: args.resourceId, title, metadata: { task } });
     }
-    const before = await this.messageIds(threadId, args.resourceId);
     // 回答的時間：照送給畫面的事件記（確認的決定也是）；App 重開後接回時，從對話 metadata 暫存的接著記
     const timing =
       this.timings.get(runId) ?? new RunTiming(resume ? await this.pendingTiming(threadId, runId) : undefined);
     this.timings.set(runId, timing);
+    if (!resume) timing.state.startedAt = startedAt;
+    // 收尾時只讀這個回答的訊息（技術驗證 41）：run 從第一段開始（含使用者那則）、segment 是這一段新增的
+    const since = { run: timing.state.startedAt, segment: startedAt };
     const send = (body: ChatEventBody) => {
       timing.see(body);
       out(body);
@@ -663,7 +671,7 @@ export class MastraService {
     };
     let outcome: RunOutcome | undefined;
     try {
-      outcome = await this.drainSegment(runId, threadId, args, start, options, t, before, send, inflight, realResults);
+      outcome = await this.drainSegment(runId, threadId, args, start, options, t, since, send, inflight, realResults);
       return outcome;
     } finally {
       this.live.delete(runId);
@@ -687,7 +695,7 @@ export class MastraService {
     start: { input: Awaited<ReturnType<typeof buildUserInput>> } | { toolCallId: string; reply: Reply },
     options: Record<string, unknown>,
     t: Translator,
-    before: Set<string>,
+    since: Since,
     out: (body: ChatEventBody) => void,
     inflight: Set<Promise<unknown>>,
     realResults: Map<string, unknown>,
@@ -741,7 +749,7 @@ export class MastraService {
       if (realResults.has(id)) out({ type: 'toolResult', toolCallId: id, result: realResults.get(id), isError: false });
     const outcome = t.outcome();
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
-    await this.afterRun(runId, threadId, args, outcome, before, realResults, abortedCalls, stepReasoning, hidden).catch(
+    await this.afterRun(runId, threadId, args, outcome, since, realResults, abortedCalls, stepReasoning, hidden).catch(
       (err: unknown) => this.onError?.(err),
     );
     return outcome;
@@ -779,10 +787,18 @@ export class MastraService {
   /** 每次呼叫模型的計時和大小（agent.log，只有數字） */
   onModelCall?: (t: ModelCallTiming) => void;
 
-  private async messageIds(threadId: string, resourceId: string): Promise<Set<string>> {
-    if (!(await this.memory.getThreadById({ threadId }))) return new Set();
-    const { messages } = await this.memory.recall({ threadId, resourceId, perPage: false });
-    return new Set(messages.map((m) => m.id));
+  /**
+   * 收尾要的訊息：只讀 from 之後的（Mastra 原生的 dateRange，在資料庫篩選，技術驗證 41）。
+   * 沒有 from（改版前就暫停的回答，暫存裡沒記開始時間）讀整段
+   */
+  private async messagesSince(threadId: string, resourceId: string, from?: number) {
+    const { messages } = await this.memory.recall({
+      threadId,
+      resourceId,
+      perPage: false,
+      ...(from !== undefined ? { filter: { dateRange: { start: new Date(from) } } } : {}),
+    });
+    return messages as unknown as DbMessage[];
   }
 
   /**
@@ -796,7 +812,7 @@ export class MastraService {
     threadId: string,
     args: AgentChatSendArgs,
     outcome: RunOutcome,
-    before: Set<string>,
+    since: Since,
     realResults: Map<string, unknown> = new Map(),
     abortedCalls: Set<string> = new Set(),
     stepReasoning = '',
@@ -808,8 +824,8 @@ export class MastraService {
     const suspended = outcome.state === 'suspended';
     // 思考中按停止、Mastra 什麼回答都沒存：把已經收到的思考存成一則回答，標「（已停止）」（05：已經顯示的都要保留）
     if (stopped && stepReasoning.trim()) {
-      const saved = await this.memory.recall({ threadId, resourceId: args.resourceId, perPage: false });
-      if (!saved.messages.some((m) => !before.has(m.id) && m.role === 'assistant'))
+      const saved = await this.messagesSince(threadId, args.resourceId, since.segment);
+      if (!saved.some((m) => m.role === 'assistant'))
         await this.memory.saveMessages({
           messages: [
             {
@@ -829,10 +845,10 @@ export class MastraService {
           ] as never,
         });
     }
-    const { messages } = await this.memory.recall({ threadId, resourceId: args.resourceId, perPage: false });
-    const all = messages as unknown as DbMessage[];
+    // 這個回答的訊息（從第一段開始，含使用者那則）；這一段新增的回答用時間分出來
+    const all = await this.messagesSince(threadId, args.resourceId, since.run);
     const secrets = [args.llm.apiKey, ...Object.values(args.llm.headers ?? {})];
-    const mine = all.filter((m) => !before.has(m.id) && m.role === 'assistant');
+    const mine = all.filter((m) => m.role === 'assistant' && new Date(m.createdAt).getTime() >= since.segment);
     const fixes = new Map<string, DbMessage['content']>();
     // 按停止時被 Mastra 記成「已中斷」的工具：換成工具真正的結果（例如「已搬 2 個，剩 2 個」）
     for (const m of mine) {
@@ -910,8 +926,11 @@ export class MastraService {
         messages: [...fixes].map(([id, content]) => ({ id, content: content as never })),
       });
     const lastAnswer = [...all].reverse().find((m) => m.role === 'assistant');
-    const preview = lastAnswer ? plainText(textOf(lastAnswer).replace(STOPPED_MARK, '')).slice(0, 80) : '';
     const meta = thread.metadata ?? {};
+    // 這個回答沒有回答（例如一開始就出錯）：留著上一次的
+    const preview = lastAnswer
+      ? plainText(textOf(lastAnswer).replace(STOPPED_MARK, '')).slice(0, 80)
+      : String(meta.preview ?? '');
     // 暫停中的回答記到一半的時間：存在對話 metadata（App 重開後接回用）；回答結束就拿掉
     const pending = { ...((meta.pendingTiming as Record<string, TimingState> | undefined) ?? {}) };
     if (suspended && timing) pending[runId] = timing.state;

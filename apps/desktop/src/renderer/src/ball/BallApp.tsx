@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { attachmentKind, getApi, type BallSkin, type BallView } from '@projecta/shared';
 import { skinClass, skinModule, useBallSkin } from '../ballSkin';
 import { useAccent } from '../components/Profiles';
-import { useAppState } from '../state';
+import { useProfileColor } from '../state';
 import { STATES, type BallState } from './fx';
 import { AgentMood, ONCE } from './mood';
 
@@ -53,8 +53,7 @@ function swapKind(from: BallSkin, to: BallSkin): Pick<Swap, 'kind' | 'via'> {
 }
 
 export function BallApp() {
-  const s = useAppState();
-  useAccent(s.profile?.color);
+  useAccent(useProfileColor());
 
   const [mood, setMood] = useState<'idle' | 'work' | 'confirm'>('idle');
   /** 播一輪的動畫（完成、失敗）、拖檔案的動畫：蓋過 mood */

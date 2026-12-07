@@ -121,6 +121,9 @@ const host = new AgentHost({
         // 本機 MCP 程式的工作資料夾（07 §7、技術驗證 27）
         AGENT_MCP_DIR: mcpWorkDir(userData),
         AGENT_PDF_CMAPS: pdfCmaps,
+        // 關掉 Mastra 內建的使用統計（posthog，預設開著）：App 不收集任何資料（08 §1）。
+        // 目前的 Mastra 只在我們沒用到的情況送，官方的開關先關著，升級後也不會開始送（2026-12-07）
+        MASTRA_TELEMETRY_DISABLED: '1',
         AGENT_DEBUG: DEV || SELFTEST ? '1' : '0',
         // 測試用工具：自動測試時有；開發時可以用環境變數 PROJECTA_TEST_TOOLS=1 打開（畫面測試步數上限用）
         AGENT_TEST_TOOLS: SELFTEST || (DEV && process.env.PROJECTA_TEST_TOOLS === '1') ? '1' : '0',

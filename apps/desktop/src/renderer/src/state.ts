@@ -93,6 +93,24 @@ export type View =
       edit?: string | 'new';
     };
 
+/**
+ * 目前個人檔案的顏色（懸浮球用）：懸浮球只要這個，不用整套 useAppState——
+ * 那會收每個字的事件、每次回答結束還向 Agent 重讀對話（2026-12-07）
+ */
+export function useProfileColor(): Profile['color'] | undefined {
+  const [color, setColor] = useState<Profile['color']>();
+  useEffect(() => {
+    const load = () =>
+      void api.profiles.getCurrent().then(
+        (p) => setColor(p?.color),
+        () => {},
+      );
+    load();
+    return api.profiles.onChanged(load);
+  }, []);
+  return color;
+}
+
 export function useAppState() {
   const [status, setStatus] = useState<AgentStatus>('restarting');
   const [settings, setSettings] = useState<AppSettings | null>(null);

@@ -1,7 +1,7 @@
 // 回答的 Markdown（10 §6.3）：段落、粗體、標題、清單、表格（數字靠右）、行內程式碼；程式碼區塊有語言名稱和「複製」
 // 用 react-markdown，不用 dangerouslySetInnerHTML；連結用預設瀏覽器開，不在 App 裡開（08 §1 不讓頁面跳走）
 // 中文粗體：remark-cjk-friendly（「…」**後面接中文時粗體才會生效）；數學：remark-math＋KaTeX（$…$、$…$），價格的 $ 先跳脫（2026-11-26）
-import { Children, isValidElement, useState, type ReactNode } from 'react';
+import { Children, isValidElement, memo, useState, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkCjkFriendly from 'remark-cjk-friendly';
@@ -97,7 +97,10 @@ const components: Components = {
   img: ({ alt }) => <span>{alt}</span>,
 };
 
-export function Markdown({ text }: { text: string }) {
+/**
+ * 文字沒變就不重算（memo）：回答時每來一個字整個對話區都會重繪，舊回答的 Markdown、KaTeX 不用每次重新解析
+ */
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm, remarkCjkFriendly, remarkMath]}
@@ -109,4 +112,4 @@ export function Markdown({ text }: { text: string }) {
       {protectCurrency(protectWindowsLinks(text))}
     </ReactMarkdown>
   );
-}
+});

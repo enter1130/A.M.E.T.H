@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MAX_CHARS, readFullText, readText } from './read.js';
+import { MAX_CHARS, readAttachment, readFullText, readText } from './read.js';
 
 /** 做一個最小的 PDF：每頁一行英文字（Helvetica，不用內嵌字型） */
 function makePdf(pages: string[]): Buffer {
@@ -59,5 +59,41 @@ describe('讀出全文（07 §4.9）', () => {
     const docx = path.join(d, 'c.docx');
     fs.writeFileSync(docx, 'x');
     expect(await readFullText(docx)).toMatchObject({ ok: false });
+  });
+});
+
+describe('附件只解析一次（readAttachment）', () => {
+  it('PDF 短的：跟 readText 一樣，沒有全文', async () => {
+    const f = path.join(tmp(), 'a.pdf');
+    fs.writeFileSync(f, makePdf(['PAGE-ONE', 'PAGE-TWO']));
+    const r = await readAttachment(f);
+    expect(r).toEqual(await readText(f));
+    expect(r.ok && r.full).toBeUndefined();
+  });
+
+  it('PDF 長的：截斷的內容跟 readText 一樣，全文跟 readFullText 一樣', async () => {
+    const f = path.join(tmp(), 'big.pdf');
+    const line = 'X'.repeat(60);
+    fs.writeFileSync(f, makePdf(Array.from({ length: Math.ceil(MAX_CHARS / 40) + 50 }, () => line)));
+    const r = await readAttachment(f);
+    const short = await readText(f);
+    const full = await readFullText(f);
+    expect(r.ok && short.ok && full.ok).toBe(true);
+    if (!r.ok || !short.ok || !full.ok) return;
+    expect(r.text).toBe(short.text);
+    expect(r.truncated).toEqual(short.truncated);
+    expect(r.full).toBe(full.text);
+  });
+
+  it('文字類長的：全文是整份；掃描的 PDF：讀不到的原因', async () => {
+    const d = tmp();
+    const f = path.join(d, 'a.txt');
+    const body = 'y'.repeat(MAX_CHARS + 10);
+    fs.writeFileSync(f, body);
+    const r = await readAttachment(f);
+    expect(r.ok && r.full).toBe(body);
+    const empty = path.join(d, 'b.pdf');
+    fs.writeFileSync(empty, makePdf(['']));
+    expect(await readAttachment(empty)).toMatchObject({ ok: false, reason: expect.stringContaining('沒有文字') });
   });
 });

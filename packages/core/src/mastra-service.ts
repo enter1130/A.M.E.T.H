@@ -47,8 +47,7 @@ import {
   createFileTools,
   createSkillTools,
   createTaskTools,
-  readFullText,
-  readText,
+  readAttachment,
   type Reply,
   type TreeFilesystem,
 } from '@projecta/tools';
@@ -167,14 +166,12 @@ export async function buildUserInput(
     }
     // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
     const broken = { ok: false as const, reason: '檔案損壞或格式不正確' };
-    const r = await readText(a.path).catch(() => broken);
+    const r = await readAttachment(a.path).catch(() => broken);
     if (!r.ok) throw new Error(`「${a.name}」無法讀取：${r.reason}`);
-    if (r.truncated) {
-      const full = await readFullText(a.path).catch(() => broken);
-      if (!full.ok) throw new Error(`「${a.name}」無法讀取：${full.reason}`);
+    if (r.full !== undefined) {
       const name = fullTextName(a.file);
-      fullTexts.push({ dir: path.join(path.dirname(a.path), FULLTEXT_DIR), name, text: full.text });
-      parts.push({ type: 'text', text: `${head} 說明="${attr(largeNote(full.text.length, full.pages, name))}"/>\n` });
+      fullTexts.push({ dir: path.join(path.dirname(a.path), FULLTEXT_DIR), name, text: r.full });
+      parts.push({ type: 'text', text: `${head} 說明="${attr(largeNote(r.full.length, r.pages, name))}"/>\n` });
       continue;
     }
     // 內容裡如果剛好有結尾標記，換掉，避免把附件和訊息混在一起

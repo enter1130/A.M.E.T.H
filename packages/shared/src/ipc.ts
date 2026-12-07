@@ -40,9 +40,16 @@ export type IpcErrorCode =
   | 'badRequest' // 參數不對
   | 'failed'; // 處理時出錯
 
-/** 逾時（03 §3.5）：一般 10 秒，providers.test 30 秒 */
+/**
+ * 逾時（03 §3.5）：一般 10 秒，providers.test 30 秒；chat.send 120 秒（Agent 先讀完附件才回，最多 5 個大 PDF。
+ * 原本 10 秒：讀太久時 Main 報錯、刪掉附件，Agent 卻照樣開始回答，冒出沒有提問的回答，2026-12-07）。
+ * Agent 真的卡住由心跳判斷，不靠這個逾時
+ */
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = { 'providers.test': 30_000 };
+export const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = {
+  'providers.test': 30_000,
+  'chat.send': 120_000,
+};
 export const timeoutFor = (fn: string): number => LONG_REQUEST_TIMEOUT_MS[fn] ?? REQUEST_TIMEOUT_MS;
 
 /** 心跳（03 §5.1）：每 10 秒一次，連續 3 次沒回應就判定卡住 */

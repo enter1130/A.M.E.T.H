@@ -103,7 +103,7 @@ describe('AgentHost', () => {
     const h = make();
     h.start();
     await flush();
-    const p = h.request('chat.send', { text: 'hi' });
+    const p = h.request('threads.list', { resourceId: 'p' });
     const assertion = expect(p).rejects.toMatchObject({ code: 'timeout', message: 'Agent 沒有回應' });
     await vi.advanceTimersByTimeAsync(10_000);
     await assertion;
@@ -120,6 +120,20 @@ describe('AgentHost', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(done).toBe(true);
+  });
+
+  it('chat.send 逾時是 120 秒（Agent 先讀完附件才回）', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    let done = false;
+    h.request('chat.send', { text: 'hi' }).catch(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(110_000);
     expect(done).toBe(true);
   });
 

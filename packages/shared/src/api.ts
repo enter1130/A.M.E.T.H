@@ -90,6 +90,11 @@ export interface AppApi {
     live(): Promise<LiveRunEvents[]>;
     /** 回覆「需要確認」（04 §5、09 §21：接回暫停中的回答）：允許 / 一律允許（只在這個對話）/ 拒絕；content：可以改內容的卡片（新增 Skill、建立任務）改好的內容 */
     respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown): Promise<void>;
+    /**
+     * 「需要驗證身分」的卡（UI-14、技術驗證 40）：在瀏覽器打開那個 MCP 伺服器的登入頁（用暫停的那個回答的個人檔案）；
+     * reopen：已經打開了、使用者按「重新打開」。驗證完 Main 自動接回那個回答；取消用 respondApproval 的 deny
+     */
+    verifyLogin(toolCallId: string, reopen?: boolean): Promise<void>;
   };
   /** 授權資料夾（07 §3.3、§7.5）：作用在目前的個人檔案 */
   folders: {
@@ -266,6 +271,7 @@ export const RENDERER_FUNCTIONS = [
   'chat.send',
   'chat.stop',
   'chat.respondApproval',
+  'chat.verifyLogin',
   'chat.live',
   'folders.list',
   'folders.add',

@@ -1,7 +1,8 @@
 // 工具步驟（10 §2、§6.3、UI-02）：一行灰色小字「執行了 N 個步驟 · X 秒 ›」，展開是時間軸
 // 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
 import { useEffect, useState } from 'react';
-import type { RemoteTaskStatus } from '@projecta/shared';
+import type { ApprovalLogin, RemoteTaskStatus } from '@projecta/shared';
+import { api } from '../state';
 import { IcChev } from './icons';
 import { SkillDraftCard } from './SkillDraftCard';
 import { TaskDraftCard } from './TaskDraftCard';
@@ -18,7 +19,7 @@ export interface StepView {
   sec?: number;
   result?: unknown;
   /** args：確認機制送來、要你確認的內容（工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣） */
-  approval?: { reason: string; args?: unknown; decided?: 'allow' | 'allowAlways' | 'deny' };
+  approval?: { reason: string; args?: unknown; decided?: 'allow' | 'allowAlways' | 'deny'; login?: ApprovalLogin };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間 */
   remote?: { status: RemoteTaskStatus; since: number };
 }
@@ -70,7 +71,9 @@ export function Steps(props: {
   const stopped = props.steps.some((s) => s.state === 'stop');
   const n = props.steps.length;
   const title = waiting
-    ? `等待你確認 · 第 ${props.steps.indexOf(waiting) + 1} 步`
+    ? waiting.approval?.login
+      ? '等待你驗證身分'
+      : `等待你確認 · 第 ${props.steps.indexOf(waiting) + 1} 步`
     : props.live && running
       ? `正在執行 · 第 ${n} 步`
       : stopped && !props.live
@@ -111,6 +114,7 @@ function Step({
   const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
   const items = s.approval ? approvalItems(s.args) : [];
   const decided = s.approval?.decided;
+  const login = s.approval?.login;
   return (
     <div className={'st' + (showRes ? ' show' : '')}>
       <span className="ic">{ICON[s.state]}</span>
@@ -131,16 +135,24 @@ function Step({
       {/* 回覆後：一行結果小字（10 §2） */}
       {decided === 'deny' && (
         <span className="result no">
-          {s.toolName === 'skill_create'
-            ? '已取消，沒有存'
-            : s.toolName === 'createTask'
-              ? '已取消，沒有建立'
-              : '你拒絕了這個操作'}
+          {login
+            ? '你沒有驗證身分，這一步沒有執行'
+            : s.toolName === 'skill_create'
+              ? '已取消，沒有存'
+              : s.toolName === 'createTask'
+                ? '已取消，沒有建立'
+                : '你拒絕了這個操作'}
         </span>
       )}
       {decided === 'allow' && (
         <span className="result">
-          {s.toolName === 'skill_create' ? '已儲存' : s.toolName === 'createTask' ? '已建立' : '已允許這一次'}
+          {login
+            ? '已重新驗證身分'
+            : s.toolName === 'skill_create'
+              ? '已儲存'
+              : s.toolName === 'createTask'
+                ? '已建立'
+                : '已允許這一次'}
         </span>
       )}
       {/* 存成 Skill（09 §17 步驟 6）：可以改的確認卡，按「儲存」先存好才回覆 */}
@@ -157,7 +169,16 @@ function Step({
       )}
       {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
       {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}
-      {s.state === 'wait' && s.approval && onRespond && !OWN_CARD.includes(s.toolName) && (
+      {/* MCP 伺服器的登入過期（UI-14）：在瀏覽器驗證，驗證完 Main 自動接回 */}
+      {s.state === 'wait' && login && onRespond && (
+        <LoginCard
+          toolCallId={s.toolCallId}
+          login={login}
+          reason={s.approval?.reason ?? ''}
+          onCancel={() => onRespond(s.toolCallId, 'deny')}
+        />
+      )}
+      {s.state === 'wait' && s.approval && !login && onRespond && !OWN_CARD.includes(s.toolName) && (
         <div className="card">
           <span className="k">需要確認</span>
           <b>{s.approval.reason}</b>
@@ -191,6 +212,65 @@ function Step({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * 「需要驗證身分」的卡（UI-14 ①②）：按「在瀏覽器驗證」打開那個伺服器的登入頁，按鈕變成「等待瀏覽器…」；
+ * 驗證完 Main 接回回答（卡片收成「已重新驗證身分」）。取消、逾時（5 分鐘）、登入失敗：那個伺服器回到「需要登入」→ 回到 ①
+ */
+function LoginCard(props: { toolCallId: string; login: ApprovalLogin; reason: string; onCancel: () => void }) {
+  const [waiting, setWaiting] = useState(false);
+  const [err, setErr] = useState('');
+  const { serverId, profileId } = props.login;
+  useEffect(() => {
+    if (!waiting) return;
+    return api.mcp.onStatusChanged((st) => {
+      if (st.serverId !== serverId || (profileId && st.profileId !== profileId)) return;
+      if (st.loggingIn || st.state === 'connecting' || st.state === 'connected') return;
+      setWaiting(false);
+      if (st.state === 'error' && st.error) setErr(st.error);
+    });
+  }, [waiting, serverId, profileId]);
+  const verify = (reopen = false) => {
+    setErr('');
+    setWaiting(true);
+    api.chat.verifyLogin(props.toolCallId, reopen).catch((e: unknown) => {
+      setWaiting(false);
+      setErr(String((e as Error)?.message ?? e));
+    });
+  };
+  return (
+    <div className="card">
+      <span className="k">需要驗證身分</span>
+      <b>{props.reason}</b>
+      <p>
+        {waiting
+          ? '請在瀏覽器完成驗證。'
+          : `登入已過期。會在瀏覽器打開 ${props.login.server} 的登入頁，驗證完回答會接著進行。`}
+      </p>
+      {err && <p className="warnt">{err}</p>}
+      <div className="acts">
+        <button className="btn txt" onClick={props.onCancel}>
+          取消
+        </button>
+        {waiting && (
+          <button className="btn txt again" onClick={() => verify(true)}>
+            重新打開
+          </button>
+        )}
+        <button className="btn pri" disabled={waiting} onClick={() => verify()}>
+          {waiting ? (
+            <span className="wait">
+              <span className="spin" />
+              等待瀏覽器…
+            </span>
+          ) : (
+            '在瀏覽器驗證'
+          )}
+        </button>
+      </div>
     </div>
   );
 }

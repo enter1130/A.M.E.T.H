@@ -6,6 +6,19 @@
 
 /** 三種等級：安全（不問）、需確認（可以「一律允許」，只在這個對話有效）、危險（每次都問，不接受「一律允許」） */
 export type ToolLevel = 'safe' | 'confirm' | 'danger';
+/**
+ * 問使用者的種類：等級（執行前確認），或 login：MCP 伺服器的登入過期，要重新驗證身分才能執行（技術驗證 40、UI-14）。
+ * login 每次都問、不接受「一律允許」，任務的預先允許也不算
+ */
+export type ConfirmLevel = ToolLevel | 'login';
+
+/** 要重新驗證身分的 MCP 伺服器（login 才有）：Main 用它在那個個人檔案登入，登入好了就接回 */
+export interface LoginTarget {
+  serverId: string;
+  profileId?: string;
+  /** 伺服器名稱（卡片、通知用） */
+  server: string;
+}
 /** 使用者的回覆；stopped：等的時候按了停止 */
 export type Decision = 'allow' | 'allowAlways' | 'deny' | 'stopped';
 
@@ -18,9 +31,10 @@ export interface Reply {
 export interface ConfirmRequest {
   toolName: string;
   args: unknown;
-  level: ToolLevel;
+  level: ConfirmLevel;
   /** 確認卡的標題，例如「搬移 4 個項目」 */
   reason: string;
+  login?: LoginTarget;
 }
 
 /** 問使用者。回 null：這次回答暫停了，工具直接 return PAUSED */

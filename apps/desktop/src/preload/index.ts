@@ -46,6 +46,7 @@ const api: AppApi = {
     live: () => invoke('chat.live'),
     respondApproval: (toolCallId, decision, content) =>
       invoke('chat.respondApproval', { toolCallId, decision, ...(content !== undefined ? { content } : {}) }),
+    verifyLogin: (toolCallId, reopen) => invoke('chat.verifyLogin', { toolCallId, reopen: !!reopen }),
   },
   mcp: {
     list: () => invoke('mcp.list'),

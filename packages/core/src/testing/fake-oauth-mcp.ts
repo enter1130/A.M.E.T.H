@@ -1,9 +1,11 @@
 // 測試用：本機的 OAuth 登入伺服器＋要登入的 MCP 伺服器（HTTP）（09 §13；照 spikes/14-mcp-oauth）
 // 支援 PKCE、401＋resource_metadata、refresh token；Token 做成 JWT 的樣子（payload 有 preferred_username），測「顯示登入的帳號」
+// noRefresh：不給 refresh token（過期就要重新登入，像要求 passkey／MFA 的機密伺服器，技術驗證 40）
+// scopeTool：多一個要 admin 權限的工具 admin（官方套件原生的 requireScopes，權限不夠回 403 insufficient_scope）
 // 只給單元測試和 --selftest 用；不連外
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { McpServer } from '@modelcontextprotocol/server';
+import { McpServer, requireScopes } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 
@@ -29,7 +31,13 @@ const readBody = (r: http.IncomingMessage) =>
 
 /** dynamicRegistration：支援動態註冊（RFC 7591，/register）；註冊到的 ID 也接受 */
 export async function startFakeOAuthMcp(
-  opts: { tokenLifeMs?: number; clientId?: string; dynamicRegistration?: boolean } = {},
+  opts: {
+    tokenLifeMs?: number;
+    clientId?: string;
+    dynamicRegistration?: boolean;
+    noRefresh?: boolean;
+    scopeTool?: boolean;
+  } = {},
 ): Promise<FakeOAuthMcp> {
   const life = opts.tokenLifeMs ?? 60_000;
   const clientId = opts.clientId ?? 'test-client';
@@ -122,12 +130,12 @@ export async function startFakeOAuthMcp(
       const access = jwt(user);
       const refresh = b64url(crypto.randomBytes(16));
       tokens.set(access, { user, exp: Date.now() + life });
-      refreshes.set(refresh, user);
+      if (!opts.noRefresh) refreshes.set(refresh, user);
       return json(200, {
         access_token: access,
         token_type: 'Bearer',
         expires_in: Math.ceil(life / 1000),
-        refresh_token: refresh,
+        ...(opts.noRefresh ? {} : { refresh_token: refresh }),
       });
     }
     if (u.pathname === '/mcp') {
@@ -144,13 +152,23 @@ export async function startFakeOAuthMcp(
       server.registerTool('whoami', { description: '回傳登入的使用者', inputSchema: z.object({}) }, async () => ({
         content: [{ type: 'text', text: hit.user }],
       }));
+      if (opts.scopeTool)
+        server.registerTool(
+          'admin',
+          { description: '要 admin 權限', inputSchema: z.object({}), scopeChallenge: requireScopes('admin') },
+          async () => ({ content: [{ type: 'text', text: 'admin ok' }] }),
+        );
       const tr = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       await server.connect(tr);
       res.on('close', () => {
         void tr.close();
         void server.close();
       });
-      return tr.handleRequest(r, res, body);
+      // 權限判斷（scopeTool）要的：這張 Token 的權限（只有一般的，沒有 admin）
+      const req = Object.assign(r, {
+        auth: { token: auth, clientId, scopes: ['read'], expiresAt: Math.floor(hit.exp / 1000) },
+      });
+      return tr.handleRequest(req, res, body);
     }
     res.writeHead(404);
     res.end();

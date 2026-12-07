@@ -74,7 +74,12 @@ export class Translator {
         break;
       // 要問使用者（approval.ts suspend）：這一段串流停在這裡，畫面跳確認卡（技術驗證 21）
       case 'tool-call-suspended': {
-        const sp = (p.suspendPayload ?? {}) as { toolName?: string; args?: unknown; reason?: string };
+        const sp = (p.suspendPayload ?? {}) as {
+          toolName?: string;
+          args?: unknown;
+          reason?: string;
+          login?: { serverId: string; profileId?: string; server: string };
+        };
         this.suspendedAt = String(p.toolCallId);
         setState('awaitingApproval');
         out.push({
@@ -83,6 +88,8 @@ export class Translator {
           toolName: String(sp.toolName ?? p.toolName ?? ''),
           args: sp.args ?? {},
           reason: String(sp.reason ?? ''),
+          // MCP 登入過期要重新驗證身分（技術驗證 40、UI-14）
+          ...(sp.login ? { login: sp.login } : {}),
         });
         break;
       }

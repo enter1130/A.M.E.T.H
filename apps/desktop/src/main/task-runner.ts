@@ -189,7 +189,9 @@ export class TaskRunner {
         if (c.waiting) break;
         c.waiting = true;
         this.setStatus(c, 'waiting');
-        this.d.notify(`任務等你確認：${name}`, '有一個操作沒有預先允許，打開對話確認（24 小時內）', open);
+        // MCP 伺服器的登入過期（UI-14 ⑥）：要使用者重新驗證身分，不是預先允許的問題
+        if (e.login) this.d.notify(`任務「${name}」暫停了`, `${e.login.server} 需要重新驗證身分，點這裡繼續。`, open);
+        else this.d.notify(`任務等你確認：${name}`, '有一個操作沒有預先允許，打開對話確認（24 小時內）', open);
         this.scheduleWait();
         break;
       case 'userResponded':

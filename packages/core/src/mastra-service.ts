@@ -168,7 +168,9 @@ const ATTACHMENT_BLOCK =
  */
 async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[number]): Promise<UserPart[]> {
   const head = `<附件 name="${attr(a.name)}" file="${attr(a.file)}" kind="${a.kind}" 說明="`;
-  const unreadable = (reason: string): UserPart[] => [{ type: 'text', text: `${head}${attr(`無法讀取：${reason}`)}"/>\n` }];
+  const unreadable = (reason: string): UserPart[] => [
+    { type: 'text', text: `${head}${attr(`無法讀取：${reason}`)}"/>\n` },
+  ];
   const dir = path.join(path.dirname(a.path), READABLE_DIR);
   const name = readableName(a.file);
   if (a.kind === 'image') {
@@ -761,6 +763,7 @@ export class MastraService {
           toolName: String(p.toolName ?? call.toolName ?? ''),
           args: p.args ?? call.args ?? {},
           reason: String(p.reason ?? ''),
+          ...(p.login ? { login: p.login } : {}),
           suspendedAt: new Date(r.suspendedAt).toISOString(),
         },
       ];

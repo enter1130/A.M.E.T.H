@@ -1406,6 +1406,25 @@ select optgroup {
 .tsteps .st .result {
   margin-left: 0;
 }
+/* 需要驗證身分的卡（UI-14）：等瀏覽器時按鈕裡的轉圈、「重新打開」、登入失敗的原因 */
+.tsteps .st .card .wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* 「重新打開」也是文字按鈕：不套 .acts .btn.txt 的「拒絕」樣式（推到最左邊、紅色），貼在主要按鈕旁、藍色 */
+.tsteps .st .card .acts .btn.txt.again {
+  margin-right: 0;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 0 6px;
+}
+.tsteps .st .card .acts .btn.txt.again:hover {
+  background: var(--accent-soft);
+}
+.tsteps .st .card p.warnt {
+  color: var(--warn-ink);
+}
 /* 助理存好的檔案（10 §6.3） */
 .fchips {
   display: flex;

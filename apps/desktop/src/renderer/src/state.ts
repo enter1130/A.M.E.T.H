@@ -7,6 +7,7 @@ import {
   isCustomKind,
   type AgentStatus,
   type AppSettings,
+  type ApprovalLogin,
   type AttachmentInfo,
   type CatalogProvider,
   type McpServerInfo,
@@ -37,7 +38,13 @@ export interface LiveStep {
   result?: unknown;
   truncated?: { originalLength: number };
   /** 需要確認：卡片標題；回覆後記下決定 */
-  approval?: { reason: string; args?: unknown; decided?: 'allow' | 'allowAlways' | 'deny' };
+  approval?: {
+    reason: string;
+    args?: unknown;
+    decided?: 'allow' | 'allowAlways' | 'deny';
+    /** MCP 伺服器的登入過期，要重新驗證身分（UI-14）；同一步先確認、再要求驗證時，後來的蓋掉前面的 */
+    login?: ApprovalLogin;
+  };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間（毫秒） */
   remote?: { status: RemoteTaskStatus; since: number };
 }
@@ -335,7 +342,7 @@ export function useAppState() {
           const st = step(e.toolCallId);
           if (st) {
             st.state = 'wait';
-            st.approval = { reason: e.reason, args: e.args };
+            st.approval = { reason: e.reason, args: e.args, ...(e.login ? { login: e.login } : {}) };
           }
           break;
         }

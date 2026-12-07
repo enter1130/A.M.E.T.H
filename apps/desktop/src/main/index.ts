@@ -192,9 +192,33 @@ const restoreSuspended = async () => {
     ev({ type: 'state', state: 'usingTool' });
     ev({ type: 'toolCall', toolCallId: s.toolCallId, toolName: s.toolName, args: s.args });
     ev({ type: 'state', state: 'awaitingApproval' });
-    ev({ type: 'approvalRequired', toolCallId: s.toolCallId, toolName: s.toolName, args: s.args, reason: s.reason });
+    ev({
+      type: 'approvalRequired',
+      toolCallId: s.toolCallId,
+      toolName: s.toolName,
+      args: s.args,
+      reason: s.reason,
+      ...(s.login ? { login: s.login } : {}),
+    });
   }
   if (list.length) log.info('暫停中、等確認的回答', { count: list.length });
+};
+/**
+ * 「需要驗證身分」的卡（UI-14、技術驗證 40）：那個 MCP 伺服器在那個個人檔案登入好了，就接回等它的回答（跟按「允許」同一條路）。
+ * 從卡片登入、從設定頁登入都算
+ */
+const resuming = new Set<string>();
+const resumeLogin = (serverId: string, profileId: string) => {
+  for (const [runId, r] of liveRuns) {
+    const last = r.events.at(-1);
+    if (last?.type !== 'approvalRequired' || last.login?.serverId !== serverId) continue;
+    if ((last.login.profileId ?? runProfiles.get(runId)) !== profileId || resuming.has(last.toolCallId)) continue;
+    const id = last.toolCallId;
+    resuming.add(id);
+    void Promise.resolve(handlers['chat.respondApproval']?.({ toolCallId: id, decision: 'allow' }))
+      .catch((e: unknown) => log.warn('驗證身分後接不回回答', { name: (e as Error)?.name }))
+      .finally(() => resuming.delete(id));
+  }
 };
 host.on('status', (s) => {
   if (s === 'running')
@@ -214,6 +238,8 @@ let configureMcp: () => Promise<void> = async () => {};
 host.on('mcpStatus', (s: McpStatus) => {
   mcpStatuses.set(statusKey(s), s);
   broadcast(CHANNELS.mcpStatus, s);
+  // 登入好了：接回等這個伺服器 × 個人檔案驗證身分的回答（UI-14、技術驗證 40）
+  if (s.state === 'connected' && !s.loggingIn && s.profileId) resumeLogin(s.serverId, s.profileId);
   if (s.state === 'error') log.warn('MCP 伺服器連線失敗'); // 不記名稱和原因（可能含路徑）
 });
 host.on('status', (s) => {
@@ -608,10 +634,13 @@ app.whenReady().then(async () => {
         const last = r.events.at(-1);
         if (last?.type !== 'approvalRequired' || last.toolCallId !== toolCallId) continue;
         const profileId = runProfiles.get(runId);
-        return profileId ? { runId, threadId: last.threadId, profileId, seq: last.seq } : null;
+        return profileId
+          ? { runId, threadId: last.threadId, profileId, seq: last.seq, ...(last.login ? { login: last.login } : {}) }
+          : null;
       }
       return null;
     },
+    resumeLogin: (serverId, profileId) => resumeLogin(serverId, profileId),
     liveRuns: () => [...liveRuns.values()],
     tasks,
     onTasksChanged,

@@ -568,6 +568,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
   await phaseMemory(ctx, t, check, llm);
   await phaseMcp(ctx, t, check, llm);
   await phaseMcpOAuth(ctx, t, check, llm);
+  await phaseMcpStepUp(t, check);
   await phaseProfiles(ctx, t, check);
   await phaseTasks(ctx, t, check);
   await phaseBall(ctx, t, check);
@@ -1426,6 +1427,80 @@ async function phaseMcpOAuth(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Retu
       { 工具結果: result.slice(0, 80), 登出後: out?.state },
     );
   } finally {
+    await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`).catch(() => {});
+    await fake.close();
+  }
+}
+
+/**
+ * MCP 伺服器的登入過期 → 需要驗證身分（UI-14、技術驗證 40）：伺服器不給 refresh token、Token 2 秒過期。
+ * 整條路（打包後的 Agent，SDK 的 UnauthorizedError 判斷在打包後也要對）：對話用工具 → 過期 → 「需要登入」、跳驗證身分的卡
+ * → 卡片的「在瀏覽器驗證」（chat.verifyLogin，自動測試用程式代替瀏覽器）→ 登入好 Main 自動接回 → 工具成功。
+ * 這時主視窗還停在設定精靈（前面都不靠畫面），卡片的樣子由使用者在 dev 模式測
+ */
+async function phaseMcpStepUp(t: Tools, check: Check) {
+  const { startFakeOAuthMcp } = await import('../../../../packages/core/src/testing/fake-oauth-mcp.js');
+  const fake = await startFakeOAuthMcp({ clientId: 'selftest-stepup', tokenLifeMs: 2_000, noRefresh: true });
+  const prevCurrent = await t.call<string | null>('threads.getCurrent()');
+  let id = '';
+  try {
+    const statusOf = (sid: string) =>
+      t.js<{ state: string; loggingIn?: boolean } | undefined>(
+        `window.__mcp.filter(s => s.serverId === ${JSON.stringify(sid)}).at(-1)`,
+      );
+    const untilState = async (sid: string, states: string[], ms = 30_000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        const s = await statusOf(sid);
+        if (s && !s.loggingIn && states.includes(s.state)) return s;
+        await wait(100);
+      }
+      return statusOf(sid);
+    };
+    id = await t.call<string>(
+      `mcp.save(${JSON.stringify({ name: 'StepUp', type: 'url', url: fake.url, auth: 'oauth', oauthClientId: fake.clientId })})`,
+    );
+    await untilState(id, ['needsLogin', 'error', 'connected']);
+    await t.call(`mcp.login(${JSON.stringify(id)})`);
+    await untilState(id, ['connected', 'error']);
+    await t.call(`mcp.setToolPermission(${JSON.stringify(id)}, '*', 'allow')`);
+    await wait(2_300);
+    await t.call('threads.setCurrent(null)');
+    const s = await t.send(`TOOLCALLS ${JSON.stringify([{ name: 'stepup_whoami', args: {} }])}`);
+    let ev: ChatEvent[] = [];
+    const ask = () => ev.find((e) => e.type === 'approvalRequired');
+    for (let i = 0; i < 300 && !ask(); i++) {
+      ev = await t.eventsOf(s.runId);
+      await wait(100);
+    }
+    const card = ask();
+    const expired = await statusOf(id);
+    await wait(300);
+    if (card?.type === 'approvalRequired') await t.call(`chat.verifyLogin(${JSON.stringify(card.toolCallId)})`);
+    for (let i = 0; i < 300 && !ev.some((e) => e.type === 'finish'); i++) {
+      ev = await t.eventsOf(s.runId);
+      await wait(100);
+    }
+    const result = JSON.stringify(
+      ev.filter((e) => e.type === 'toolResult').map((e) => (e.type === 'toolResult' ? e.result : null)),
+    );
+    await wait(300);
+    await t.call(`threads.delete(${JSON.stringify(s.threadId)})`).catch(() => {});
+    check(
+      '13. MCP 登入過期：工具過期 →「需要登入」、跳「需要驗證身分」的卡 → 在瀏覽器驗證 → 登入好自動接回、工具成功',
+      card?.type === 'approvalRequired' &&
+        card.login?.serverId === id &&
+        expired?.state === 'needsLogin' &&
+        /@example\.com/.test(result) &&
+        ev.at(-1)?.type === 'finish',
+      {
+        卡片: card?.type === 'approvalRequired' ? card.reason : null,
+        狀態: expired?.state,
+        工具結果: result.slice(0, 80),
+      },
+    );
+  } finally {
+    if (id) await t.call(`mcp.delete(${JSON.stringify(id)})`).catch(() => {});
     await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`).catch(() => {});
     await fake.close();
   }

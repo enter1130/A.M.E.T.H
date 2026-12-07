@@ -7,6 +7,7 @@ import path from 'node:path';
 import { noopLogger } from '@mastra/core/logger';
 import { createTool } from '@mastra/core/tools';
 import { MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mcp';
+import { UnauthorizedError } from '@modelcontextprotocol/client';
 import { mcpPermissionOf, PRODUCT, type McpServerConfig, type McpStatus, type McpToolInfo } from '@projecta/shared';
 import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from '@projecta/tools';
 import { maskSecrets } from './errors.js';
@@ -115,6 +116,13 @@ interface Conn {
   storage?: AuthStorage;
   /** OAuth：使用者按了「在瀏覽器登入…」（只有這時候才開瀏覽器；一般連線遇到 401，Mastra 也會要求開，spikes/14） */
   loggingIn?: boolean;
+  /** 連線、取得工具做完（expire 等這個） */
+  ready?: Promise<void>;
+  /**
+   * OAuth：登入過期才變成「需要登入」的（不是登出、不是剛開 App）：沿用過期前的工具，
+   * 模型呼叫時跳出「需要驗證身分」的卡；暫停的回答接回時（取消也是）工具也還在（技術驗證 40）
+   */
+  expired?: boolean;
 }
 
 const connKey = (c: McpServerConfig) =>
@@ -160,6 +168,8 @@ async function fileStamps(dir: string): Promise<Map<string, string>> {
   );
   return m;
 }
+/** MCP 工具執行時：這條連線要重新登入（toolsFor 裡用） */
+const NEEDS_LOGIN = Symbol('needsLogin');
 /** 一次最多列幾個新檔案 */
 const NEW_FILES_SHOWN = 5;
 
@@ -293,6 +303,21 @@ export class McpManager {
     await c.client?.cancelAuthentication(c.prefix).catch(() => false);
   }
 
+  /**
+   * 登入過期（技術驗證 40）：Mastra 的狀態還是「已登入」、authenticate() 也什麼都不做，要先斷線再連線（不清登入資料）才會是「需要登入」。
+   * 等重新連線做完，回傳新的狀態；同時好幾個工具過期，只重新連線一次
+   */
+  private async expire(c: Conn): Promise<McpStatus['state'] | undefined> {
+    const cid = connIdOf(c.cfg.id, c.profileId);
+    let now = this.conns.get(cid);
+    if (now === c) {
+      void c.client?.disconnect().catch(() => {});
+      now = this.connect(c.cfg, c.attempt, c.profileId, c.storage, c.tools);
+    }
+    await now?.ready;
+    return this.conns.get(cid)?.status.state;
+  }
+
   /** 登出：清掉這個個人檔案的登入資料（Main 那份由 Main 刪），重新連線 → 需要登入 */
   async logout(serverId: string, profileId: string): Promise<void> {
     const c = this.oauthConn(serverId, profileId);
@@ -302,13 +327,17 @@ export class McpManager {
     this.connect(c.cfg, c.attempt, profileId, c.storage);
   }
 
-  /** 這次回答的 MCP 工具：只有這個個人檔案啟用、已連線的伺服器；「拒絕」的不給，「詢問」的先跳確認卡 */
+  /**
+   * 這次回答的 MCP 工具：只有這個個人檔案啟用、已連線（或登入過期）的伺服器；「拒絕」的不給，「詢問」的先跳確認卡。
+   * 登入過期（技術驗證 40）：跳「需要驗證身分」的卡（Mastra 原生的 suspend），使用者在瀏覽器驗證完，Main 接回這次回答
+   */
   toolsFor(serverIds: readonly string[], env: McpToolEnv, profileId?: string): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const id of serverIds) {
       // OAuth 伺服器用這個個人檔案自己登入的那條連線
       const c = (profileId ? this.conns.get(connIdOf(id, profileId)) : undefined) ?? this.conns.get(id);
-      if (!c || c.status.state !== 'connected') continue;
+      if (!c || !(c.status.state === 'connected' || (c.expired && c.status.state === 'needsLogin'))) continue;
+      const cid = connIdOf(c.cfg.id, c.profileId);
       for (const [name, tool] of Object.entries(c.tools)) {
         const permission = mcpPermissionOf(c.cfg.permissions, name);
         if (permission === 'deny') continue;
@@ -325,18 +354,44 @@ export class McpManager {
             if (!r) return PAUSED;
             if (r.decision === 'stopped') return { error: '使用者已停止' };
             if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
-            if (!tool.execute) return { error: '這個工具沒辦法執行' };
-            try {
-              const before = c.cwd ? await fileStamps(c.cwd) : undefined;
-              // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）
-              const result = await env.track(
-                toolCallId,
-                tool.execute(input, { ...(ctx as object), abortSignal: env.signal }),
-              );
-              return before ? await this.withNewFiles(c, before, result) : result;
-            } catch (e) {
-              return { error: `執行失敗：${this.clean(c, e, true)}` };
-            }
+            // 用當下的連線和工具（登入過期重新連線後，連線換了一條）
+            const run = async (): Promise<unknown> => {
+              const now = this.conns.get(cid);
+              if (!now) return { error: '這個伺服器已經關閉' };
+              if (now.status.state !== 'connected') return NEEDS_LOGIN;
+              const t = now.tools[name];
+              if (!t?.execute) return { error: '這個工具沒辦法執行' };
+              try {
+                const before = now.cwd ? await fileStamps(now.cwd) : undefined;
+                // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）
+                const result = await env.track(
+                  toolCallId,
+                  t.execute(input, { ...(ctx as object), abortSignal: env.signal }),
+                );
+                return before ? await this.withNewFiles(now, before, result) : result;
+              } catch (e) {
+                // 登入過期（SDK 的錯誤類別，用它原生的判斷）：重新連線，變成「需要登入」才跳卡；
+                // 重新連線後還是已連線（例如權限不夠的 403，設計 1）就照一般錯誤回給模型，不跳卡
+                if (now.cfg.oauth && UnauthorizedError.isInstance(e) && (await this.expire(now)) === 'needsLogin')
+                  return NEEDS_LOGIN;
+                return { error: `執行失敗：${this.clean(now, e, true)}` };
+              }
+            };
+            const first = await run();
+            if (first !== NEEDS_LOGIN) return first;
+            const login = await env.confirm(ctx, {
+              toolName: full,
+              args: input,
+              level: 'login',
+              reason: `${c.cfg.name} 需要重新驗證身分`,
+              login: { serverId: c.cfg.id, ...(c.profileId ? { profileId: c.profileId } : {}), server: c.cfg.name },
+            });
+            if (!login) return PAUSED;
+            if (login.decision === 'stopped') return { error: '使用者已停止' };
+            if (login.decision === 'deny') return { error: '使用者沒有驗證身分，這一步沒有執行' };
+            // 驗證完接回：再執行一次；一次呼叫最多跳一張卡
+            const second = await run();
+            return second === NEEDS_LOGIN ? { error: '驗證身分後還是沒有權限，這一步沒有執行' } : second;
           },
         } as never);
       }
@@ -372,7 +427,14 @@ export class McpManager {
     this.onStatus(s);
   }
 
-  private connect(cfg: McpServerConfig, lastAttempt: number, profileId?: string, storage?: AuthStorage): void {
+  /** known：登入過期時沿用的工具（見 Conn.expired） */
+  private connect(
+    cfg: McpServerConfig,
+    lastAttempt: number,
+    profileId?: string,
+    storage?: AuthStorage,
+    known?: Record<string, AnyTool>,
+  ): Conn {
     const attempt = lastAttempt + 1;
     const cid = connIdOf(cfg.id, profileId);
     const base = { serverId: cfg.id, ...(profileId ? { profileId } : {}) };
@@ -381,8 +443,9 @@ export class McpManager {
       key: connKey(cfg),
       prefix: this.prefixFor(cfg),
       status: { ...base, state: 'connecting' },
-      tools: {},
+      tools: known ?? {},
       attempt,
+      ...(known ? { expired: true } : {}),
       ...(profileId ? { profileId } : {}),
       ...(storage ? { storage } : {}),
     };
@@ -437,7 +500,8 @@ export class McpManager {
     // Mastra 的 MCP 會把錯誤細節（完整路徑、可能有機密）印到主控台，關掉（跟 Agent 一樣，spikes/10）
     client.__setLogger(noopLogger);
     c.client = client;
-    void this.loadTools(c, client).catch(() => {});
+    c.ready = this.loadTools(c, client).catch(() => {});
+    return c;
   }
 
   /** 連線、取得工具；OAuth 伺服器回 401 時是「需要登入」 */
@@ -450,6 +514,7 @@ export class McpManager {
       if (this.conns.get(cid) !== c) return void client.disconnect().catch(() => {});
       if (errors[c.prefix]) throw new Error(errors[c.prefix]);
       c.tools = ((toolsets as Record<string, unknown>)[c.prefix] ?? {}) as Record<string, AnyTool>;
+      c.expired = false;
       const account = c.cfg.oauth ? accountOf(c.storage) : undefined;
       this.emit(c, {
         ...base,

@@ -1,4 +1,5 @@
 import type { ActivitySettings } from './activity.js';
+import type { ApprovalLogin } from './events.js';
 // 第 2 階段：對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
 
 // ---- 對話紀錄（threads） ----
@@ -372,6 +373,8 @@ export interface SuspendedRun {
   args: unknown;
   /** 確認卡的標題 */
   reason: string;
+  /** 要重新驗證身分的 MCP 伺服器（技術驗證 40） */
+  login?: ApprovalLogin;
   /** 什麼時候暫停的（ISO） */
   suspendedAt: string;
 }

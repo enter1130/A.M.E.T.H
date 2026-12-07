@@ -72,7 +72,15 @@ export type ChatEventBody =
       isError: boolean;
       truncated?: { originalLength: number };
     } // 6. 工具結果
-  | { type: 'approvalRequired'; toolCallId: string; toolName: string; args: unknown; reason: string } // 7. 需要確認
+  | {
+      type: 'approvalRequired';
+      toolCallId: string;
+      toolName: string;
+      args: unknown;
+      reason: string;
+      /** MCP 伺服器的登入過期，要重新驗證身分（技術驗證 40、UI-14）；沒有就是一般的確認 */
+      login?: ApprovalLogin;
+    } // 7. 需要確認
   | {
       type: 'userResponded';
       toolCallId: string;
@@ -83,6 +91,14 @@ export type ChatEventBody =
   | { type: 'error'; category: ErrorCategory; message: string; retryable: boolean; detail?: string } // 10. 錯誤
   | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
   | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string }; // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
+
+/** 要重新驗證身分的 MCP 伺服器：Main 在那個個人檔案登入，登入好了自動接回 */
+export interface ApprovalLogin {
+  serverId: string;
+  profileId?: string;
+  /** 伺服器名稱 */
+  server: string;
+}
 
 /** MCP 遠端工作（Tasks，SEP-2663）的狀態 */
 export type RemoteTaskStatus = 'working' | 'input_required' | 'completed' | 'failed' | 'cancelled';

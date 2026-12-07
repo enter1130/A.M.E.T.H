@@ -35,7 +35,10 @@ const readBody = (r: http.IncomingMessage) =>
     r.on('end', () => ok(s));
   });
 
-export async function startFakeStepUp(opts: { readLifeMs?: number; secretLifeMs?: number } = {}): Promise<FakeStepUp> {
+/** port：固定連接埠（給使用者手動測，App 裡的網址才不會變）；interactive：要 secret 時在瀏覽器顯示一頁「第二步驗證」，按了才登入 */
+export async function startFakeStepUp(
+  opts: { readLifeMs?: number; secretLifeMs?: number; port?: number; interactive?: boolean } = {},
+): Promise<FakeStepUp> {
   const readLife = opts.readLifeMs ?? 600_000;
   const secretLife = opts.secretLifeMs ?? 3_000;
   const clientId = 'test-client';
@@ -73,6 +76,14 @@ export async function startFakeStepUp(opts: { readLifeMs?: number; secretLifeMs?
       const scopes = (p.scope ?? 'read').split(' ').filter(Boolean);
       // 要機密權限：真的登入系統這裡會要求 passkey／MFA；模擬的使用者（browse）一定會完成
       const mfa = scopes.includes('secret');
+      if (mfa && opts.interactive && !u.searchParams.has('mfa_done')) {
+        const next = new URL(u.href);
+        next.searchParams.set('mfa_done', '1');
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        return res.end(
+          `<!doctype html><meta charset="utf-8"><title>第二步驗證（假的）</title><body style="font-family:sans-serif;max-width:420px;margin:80px auto;text-align:center"><h2>第二步驗證</h2><p>模擬 passkey／驗證器。這是本機的假登入系統（技術驗證 40）。</p><p><a href="${next.href.replace(/"/g, '&quot;')}" style="display:inline-block;padding:10px 20px;background:#0071E3;color:#fff;border-radius:8px;text-decoration:none">完成驗證</a></p></body>`,
+        );
+      }
       seen.authorize.push({ scope: scopes.join(' '), mfa });
       const code = b64url(crypto.randomBytes(16));
       codes.set(code, { challenge: p.code_challenge ?? '', redirect: p.redirect_uri ?? '', scopes });
@@ -173,7 +184,7 @@ export async function startFakeStepUp(opts: { readLifeMs?: number; secretLifeMs?
     res.writeHead(404);
     res.end();
   });
-  await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+  await new Promise<void>((ok) => srv.listen(opts.port ?? 0, '127.0.0.1', ok));
   base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
   return {
     url: `${base}/mcp`,

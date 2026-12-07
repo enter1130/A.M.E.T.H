@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：MCP 伺服器要求重新驗證身分</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+.case{margin:0 0 28px}
+.case h2{font-size:16px;margin:0 0 4px}
+.case p.d{color:var(--ink-3);font-size:13px;margin:0 0 12px;max-width:900px}
+.why{background:var(--surface);border-radius:12px;box-shadow:var(--card-shadow,0 0 0 .5px rgba(0,0,0,.08));padding:14px 18px;margin:0 0 22px;max-width:900px;font-size:13.5px}
+.why b{font-weight:600}
+.why ul{margin:6px 0 0;padding-left:20px}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.win.chatonly{height:auto}
+.win.chatonly .msgs{min-height:0;max-height:none;overflow:visible}
+.win.set{height:auto;min-height:260px}
+.win.set .settings{display:flex}
+/* 對話裡的工具步驟：照 App 的 main-window.css（.think .th0、.tsteps） */
+.think{align-self:stretch;font-size:12px;color:var(--ink-3)}
+.think .th0{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none}
+.think .th0 .chev{width:12px;height:12px;transform:rotate(90deg)}
+.tsteps .sl{padding:4px 0 0 2px}
+.tsteps .st .card{max-width:440px}
+.tsteps .st .result{margin-left:0}
+.card .btn[disabled]{opacity:.6;cursor:default}
+.card .wait{display:inline-flex;align-items:center;gap:6px}
+.card .again{font-size:12px;color:var(--accent);cursor:pointer;align-self:center;padding:0 6px}
+.gr .act.go{color:var(--accent)}
+/* 系統通知（模擬 Windows 的通知） */
+.toast-mock{width:360px;background:var(--surface);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.08);padding:12px 14px;font-size:13px}
+.toast-mock .app{font-size:11.5px;color:var(--ink-3);margin-bottom:4px}
+.toast-mock b{display:block;font-weight:600;margin-bottom:2px}
+.toast-mock p{margin:0;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>MCP 伺服器要求重新驗證身分</h1>
+  <p class="sub">畫面：主視窗的對話（工具步驟，同 UI-04）、設定 → MCP 伺服器（同 UI-07）。技術驗證 40：機密的工具放在另一個 MCP 伺服器，登入要 passkey 或 MFA，過期就要重新驗證。</p>
+  <div class="bar">
+    <span class="lab">模式</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+  </div>
+
+  <div class="why">
+    <b>什麼時候出現</b>：助理用到某個 MCP 伺服器的工具，但這個伺服器的登入已經過期（例如公司的「HR」伺服器規定 1 小時要重新驗證）。
+    <ul>
+      <li>回答暫停，在那一步底下出現卡片；跟現在的「需要確認」同一套（回答會停在這裡等你）。</li>
+      <li>驗證本身在<b>系統瀏覽器</b>做（passkey、手機確認、驗證碼都由登入系統決定），App 不經手。</li>
+      <li>驗證完回答自動接下去，那一步重新執行。</li>
+    </ul>
+  </div>
+
+  <section class="case">
+    <h2>① 需要驗證</h2>
+    <p class="d">標籤用「需要確認」的橘色。「取消」在左邊、紅色（同確認卡的「拒絕」）。不提供「一律允許」：驗證是登入系統的規定，App 不能跳過。</p>
+    <div class="desk"><div class="win chatonly"><div class="body"><section class="chat"><div class="msgs">
+      <div class="u">幫我查這個月的薪資明細</div>
+      <div class="think tsteps open"><div class="th0"><span>等待你驗證身分</span></div>
+        <div class="sl"><div class="st"><span class="ic" data-i="wait"></span>
+          <div class="row"><span class="nm">salary</span><span class="src">HR · MCP</span><span class="ds"></span></div>
+          <div class="card"><span class="k">需要驗證身分</span><b>HR 需要重新驗證身分</b><p>登入已過期。會在瀏覽器打開 HR 的登入頁，驗證完回答會接著進行。</p>
+            <div class="acts"><button class="btn txt">取消</button><button class="btn pri">在瀏覽器驗證</button></div></div>
+        </div></div>
+      </div>
+    </div></section></div></div></div>
+  </section>
+
+  <section class="case">
+    <h2>② 瀏覽器已打開，等你驗證</h2>
+    <p class="d">按鈕變成「等待瀏覽器…」不能按。關掉瀏覽器、沒看到視窗時，按「重新打開」再開一次。等太久（同設定頁的登入，5 分鐘）回到 ①。</p>
+    <div class="desk"><div class="win chatonly"><div class="body"><section class="chat"><div class="msgs">
+      <div class="think tsteps open"><div class="th0"><span>等待你驗證身分</span></div>
+        <div class="sl"><div class="st"><span class="ic" data-i="wait"></span>
+          <div class="row"><span class="nm">salary</span><span class="src">HR · MCP</span><span class="ds"></span></div>
+          <div class="card"><span class="k">需要驗證身分</span><b>HR 需要重新驗證身分</b><p>請在瀏覽器完成驗證。</p>
+            <div class="acts"><button class="btn txt">取消</button><span class="again">重新打開</span><button class="btn pri" disabled><span class="wait"><span class="spin"></span>等待瀏覽器…</span></button></div></div>
+        </div></div>
+      </div>
+    </div></section></div></div></div>
+  </section>
+
+  <section class="case">
+    <h2>③ 驗證完成</h2>
+    <p class="d">卡片收合成一行，那一步重新執行，回答接下去（同確認卡「已允許」）。</p>
+    <div class="desk"><div class="win chatonly"><div class="body"><section class="chat"><div class="msgs">
+      <div class="think tsteps open"><div class="th0"><span>執行了 1 個步驟 · 0.4 秒</span><svg class="chev i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+        <div class="sl"><div class="st"><span class="ic" data-i="ok"></span>
+          <div class="row"><span class="nm">salary</span><span class="src">HR · MCP</span><span class="ds"></span><span class="tm">0.4 秒</span></div>
+          <span class="result">已重新驗證身分</span>
+        </div></div>
+      </div>
+      <div class="a">這個月的薪資明細：本薪 52,000、加給 3,000，合計 55,000。</div>
+    </div></section></div></div></div>
+  </section>
+
+  <section class="case">
+    <h2>④ 按了取消</h2>
+    <p class="d">那一步不執行，助理會說明查不到的原因（同確認卡「已拒絕」）。</p>
+    <div class="desk"><div class="win chatonly"><div class="body"><section class="chat"><div class="msgs">
+      <div class="think tsteps open"><div class="th0"><span>執行了 1 個步驟</span><svg class="chev i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></div>
+        <div class="sl"><div class="st fail"><span class="ic" data-i="bad"></span>
+          <div class="row"><span class="nm">salary</span><span class="src">HR · MCP</span><span class="ds"></span></div>
+          <span class="result no">你沒有驗證身分，這一步沒有執行</span>
+        </div></div>
+      </div>
+      <div class="a">沒有驗證身分，所以查不到薪資明細。需要的時候再跟我說一次。</div>
+    </div></section></div></div></div>
+  </section>
+
+  <section class="case">
+    <h2>⑤ 設定 → MCP 伺服器</h2>
+    <p class="d">登入過期後，HR 那一列從「已連線」變成「需要登入」（現在會一直顯示已連線）。按下去就是現有的「在瀏覽器登入…」，不用先登出。</p>
+    <div class="desk"><div class="win set"><div class="settings">
+      <nav class="scat" data-nav></nav>
+      <div class="scon">
+        <h3>MCP 伺服器</h3>
+        <p class="hint">所有個人檔案共用。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">GitHub<small>已連線 · 12 個工具</small></span></div>
+          <div class="gr"><span class="lbl">HR<small style="color:var(--warn-ink)">需要登入</small></span><button class="act go">在瀏覽器登入…</button></div>
+        </div>
+      </div>
+    </div></div></div>
+  </section>
+
+  <section class="case">
+    <h2>⑥ 排程任務在背景遇到</h2>
+    <p class="d">沒人在電腦前：回答一樣暫停在 ① 的卡片，發系統通知。點通知打開那段對話，在卡片上驗證，任務接著做完。</p>
+    <div class="toast-mock"><div class="app">Ameth</div><b>任務「每月薪資報表」暫停了</b><p>HR 需要重新驗證身分，點這裡繼續。</p></div>
+  </section>
+</div>
+
+<script>
+const ln=(color,inner)=>'<svg viewBox="0 0 24 24" fill="none" stroke="'+color+'" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>'+inner+'</svg>';
+const ST={
+  ok:ln('var(--ok)','<path d="M8 12.5l2.7 2.7L16 9.8"/>'),
+  bad:ln('var(--danger)','<path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>'),
+  wait:ln('var(--warn-ink)','<path d="M12 7.5v5.5"/><path d="M12 16.3v.2"/>'),
+};
+document.querySelectorAll('[data-i]').forEach(e=>{e.innerHTML=ST[e.dataset.i]});
+const I={
+  folder:'<path d="M3 7h6l2 2h10v10H3z"/>',
+  model:'<path d="M4 6h16v10H8l-4 4z"/>',
+  mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',
+  reminders:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+};
+const svg=k=>'<svg viewBox="0 0 24 24" class="i">'+I[k]+'</svg>';
+const NAV=[['model','助理設定'],['folder','授權資料夾'],['mcp','MCP 伺服器',1],['memory','長期記憶'],['reminders','任務']];
+document.querySelectorAll('[data-nav]').forEach(n=>{n.innerHTML='<button class="item acct"><span class="av" style="background:#0071E3">工</span><span class="who"><b>工作</b><small>個人檔案</small></span></button>'+NAV.map(x=>'<button class="item'+(x[2]?' on':'')+'">'+svg(x[0])+x[1]+'</button>').join('')});
+document.querySelectorAll('#themeSeg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.v;document.querySelectorAll('#themeSeg button').forEach(x=>x.classList.toggle('on',x===b))});
+</script>
+</body>
+</html>

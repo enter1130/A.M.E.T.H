@@ -94,3 +94,71 @@ describe('預先允許（任務執行，09 §19 決定 ③）', () => {
     expect(await new Confirmations().for('t', ['deleteFiles'])(ctxOf().ctx, danger)).toBeNull();
   });
 });
+
+describe('需要驗證身分（MCP 登入過期，技術驗證 40、UI-14）', () => {
+  /** 接回時 Mastra 給的：回覆＋暫停時存的內容 */
+  const resumed = (decision: string, parkedLevel: string) => ({
+    agent: {
+      toolCallId: 'c1',
+      resumeData: { decision },
+      suspendPayload: { level: parkedLevel },
+      suspend: async () => {
+        throw new Error('不該再暫停');
+      },
+    },
+  });
+  const login = req({
+    toolName: 'hr_salary',
+    level: 'login',
+    reason: 'HR 需要重新驗證身分',
+    login: { serverId: 'hr', profileId: 'work', server: 'HR' },
+  });
+
+  it('要驗證身分：暫停，存下要登入的伺服器', async () => {
+    const { ctx, suspended } = ctxOf();
+    expect(await new Confirmations().for('t')(ctx, login)).toBeNull();
+    expect(suspended).toEqual([
+      {
+        toolName: 'hr_salary',
+        args: { n: 1 },
+        level: 'login',
+        reason: 'HR 需要重新驗證身分',
+        login: { serverId: 'hr', profileId: 'work', server: 'HR' },
+      },
+    ]);
+  });
+
+  it('「詢問」的工具接回「驗證身分」的卡：執行前的確認直接過（那時已經允許了），回覆給驗證身分那一張', async () => {
+    const c = new Confirmations().for('t');
+    const ask = req({ toolName: 'hr_salary', level: 'confirm' });
+    expect(await c(resumed('allow', 'login'), ask)).toEqual({ decision: 'allow' });
+    expect(await c(resumed('allow', 'login'), login)).toEqual({ decision: 'allow' });
+    // 取消：確認那一關還是過（工具接著跑到驗證身分那裡才回「沒有驗證身分」）
+    expect(await c(resumed('deny', 'login'), ask)).toEqual({ decision: 'allow' });
+    expect(await c(resumed('deny', 'login'), login)).toEqual({ decision: 'deny' });
+    // 停止照停止
+    expect(await c(resumed('stopped', 'login'), ask)).toEqual({ decision: 'stopped' });
+  });
+
+  it('接回的是確認卡：回覆不能當成驗證身分的（執行時才發現過期 → 照樣暫停跳卡）', async () => {
+    const suspended: unknown[] = [];
+    const ctx = {
+      agent: {
+        toolCallId: 'c1',
+        resumeData: { decision: 'allow' },
+        suspendPayload: { level: 'confirm' },
+        suspend: async (p: unknown) => void suspended.push(p),
+      },
+    };
+    const c = new Confirmations().for('t');
+    expect(await c(ctx, req({ toolName: 'hr_salary' }))).toEqual({ decision: 'allow' });
+    expect(await c(ctx, login)).toBeNull();
+    expect(suspended).toHaveLength(1);
+  });
+
+  it('驗證身分不接受「一律允許」', async () => {
+    const c = new Confirmations();
+    expect(await c.for('t')(resumed('allowAlways', 'login'), login)).toEqual({ decision: 'allow' });
+    expect(await c.for('t')(ctxOf().ctx, req({ toolName: 'hr_salary' }))).toBeNull();
+  });
+});

@@ -1,6 +1,7 @@
 // 畫面送來的請求怎麼處理（docs/03 §3.3）：Main 自己處理的留下，要交給 Agent 的附上設定（含 Key）再轉過去
 import type {
   AgentChatSendArgs,
+  ApprovalLogin,
   ChatSendArgs,
   ChatSendResult,
   ChatSent,
@@ -79,7 +80,9 @@ export interface HandlerDeps {
   /** 送出了：通知所有視窗；記著這個回答屬於哪個個人檔案（接回暫停的回答時用，09 §21） */
   onChatSent: (sent: ChatSent, profileId: string) => void;
   /** 暫停中、等這個確認的回答：哪個回答、對話、個人檔案、Main 手上最後的流水號（09 §21） */
-  parkedRun: (toolCallId: string) => { runId: string; threadId: string; profileId: string; seq: number } | null;
+  parkedRun: (
+    toolCallId: string,
+  ) => { runId: string; threadId: string; profileId: string; seq: number; login?: ApprovalLogin } | null;
   /** 進行中的回答（chat.live）：送出通知和到目前為止的事件 */
   liveRuns: () => LiveRunEvents[];
   /** 目前的對話改變時通知所有視窗（03 §7） */
@@ -116,6 +119,8 @@ export interface HandlerDeps {
   mcp: McpStore;
   /** Agent 最後回報的伺服器狀態 */
   mcpStatus: (serverId: string, profileId?: string) => McpStatus | undefined;
+  /** 這個伺服器 × 個人檔案登入好了：接回等它驗證身分的回答（UI-14） */
+  resumeLogin: (serverId: string, profileId: string) => void;
   /** 把所有個人檔案有啟用的伺服器送給 Agent（mcp.configure，03 §3.8） */
   configureMcp: () => Promise<void>;
   /** 任務（07 §5）：保存和計時都在 Main */
@@ -210,6 +215,11 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       appDataDir: d.userData,
     };
   };
+  /** 暫停中、要重新驗證身分的回答：登入哪個伺服器、哪個個人檔案（那個回答的） */
+  const loginTarget = (run: { profileId: string; login?: ApprovalLogin }) => ({
+    serverId: String(run.login?.serverId ?? ''),
+    profileId: run.login?.profileId ?? run.profileId,
+  });
   /** OAuth 的對象：目前個人檔案、有啟用的 OAuth 伺服器 */
   const oauthTarget = (serverId: unknown) => {
     const id = str(serverId, '伺服器');
@@ -313,6 +323,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (!['allow', 'allowAlways', 'deny'].includes(String(a?.decision))) throw new UserError('決定不正確');
       const run = d.parkedRun(String(a?.toolCallId ?? ''));
       if (!run) throw new UserError('這個確認已經結束了');
+      // 「需要驗證身分」按了取消：瀏覽器那邊的登入也停掉（不等 5 分鐘逾時）
+      if (run.login && a.decision === 'deny') void host.request('mcp.cancelLogin', loginTarget(run)).catch(() => {});
       const task = d.tasks
         .listAll()
         .find((t) => t.runs?.some((x) => x.threadId === run.threadId && x.status === 'waiting'));
@@ -327,6 +339,19 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         },
         seq: run.seq,
       });
+    },
+
+    // 「需要驗證身分」的卡（UI-14）：登入那個回答的個人檔案（不是目前選的）；登入完成由 index.ts 接回那個回答。
+    // 已經登入好了（例如在設定頁先登入了）就直接接回
+    'chat.verifyLogin': async (args) => {
+      const a = args as { toolCallId?: string; reopen?: boolean };
+      const run = d.parkedRun(String(a?.toolCallId ?? ''));
+      if (!run?.login) throw new UserError('這個確認已經結束了');
+      const t = loginTarget(run);
+      const s = d.mcpStatus(t.serverId, t.profileId);
+      if (s?.state === 'connected' && !s.loggingIn) return d.resumeLogin(t.serverId, t.profileId);
+      if (a.reopen) await host.request('mcp.cancelLogin', t).catch(() => {});
+      await host.request('mcp.login', t);
     },
 
     // ---- 授權資料夾（07 §7.5） ----

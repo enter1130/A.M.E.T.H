@@ -44,4 +44,16 @@ if (process.env.FAKE_SNAPSHOT === '1')
     ],
   }));
 
+// 工作資料夾、多行的錯誤（像 playwright：第一行「### Error」，原因在下一行，2026-12-04）
+// 只有 FAKE_EXTRA=1 時才有
+if (process.env.FAKE_EXTRA === '1') {
+  server.registerTool('cwd', { description: '回傳工作資料夾（測試用）', inputSchema: z.object({}) }, async () => ({
+    content: [{ type: 'text', text: process.cwd() }],
+  }));
+  server.registerTool('fail', { description: '回傳多行的錯誤（測試用）', inputSchema: z.object({}) }, async () => ({
+    content: [{ type: 'text', text: '### Error\n找不到檔案 ./a.png' }],
+    isError: true,
+  }));
+}
+
 await server.connect(new StdioServerTransport());

@@ -42,7 +42,7 @@ import {
   type TaskDraft,
   type ThreadMessage,
 } from '@projecta/shared';
-import { checkAccess, createLogger } from '@projecta/shared/node';
+import { checkAccess, createLogger, mcpWorkDir } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
 import { attachmentsDir, THREAD_ID_RE } from './attachments.js';
 import { createHandlers } from './handlers.js';
@@ -117,6 +117,8 @@ const host = new AgentHost({
         ...process.env,
         AGENT_LOG_DIR: logsDir,
         AGENT_DATA_DIR: path.join(userData, 'data'),
+        // 本機 MCP 程式的工作資料夾（07 §7、技術驗證 27）
+        AGENT_MCP_DIR: mcpWorkDir(userData),
         AGENT_PDF_CMAPS: pdfCmaps,
         AGENT_DEBUG: DEV || SELFTEST ? '1' : '0',
         // 測試用工具：自動測試時有；開發時可以用環境變數 PROJECTA_TEST_TOOLS=1 打開（畫面測試步數上限用）

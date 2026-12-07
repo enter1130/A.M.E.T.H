@@ -28,6 +28,8 @@ svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }), {
   save: (serverId, profileId, data) => bridge.request('mcp.saveAuth', { serverId, profileId, data }),
   open: (url) => bridge.request('mcp.openAuthUrl', { url }),
 });
+// 本機 MCP 程式的工作資料夾（Mastra 原生的 cwd；沒給時沿用 App 的資料夾，MCP 存的檔案會跑進 App 裡，技術驗證 27）
+if (process.env.AGENT_MCP_DIR) svc.mcp.workDir = process.env.AGENT_MCP_DIR;
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
 // 每次呼叫模型的計時和大小（只有數字，不含內容，08 §3；2026-11-30 查「送出到開始思考很慢」）
 svc.onModelCall = (t) => log.info('呼叫模型', { ...t });

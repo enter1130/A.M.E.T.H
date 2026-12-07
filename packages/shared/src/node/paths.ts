@@ -85,6 +85,12 @@ export function forbiddenReason(real: string, appDataDir: string, name = path.ba
   return null;
 }
 
+/**
+ * 本機 MCP 程式的工作資料夾（07 §7、技術驗證 27）：App 資料夾的 tmp/mcp/<前綴>，像 .claude 的暫存資料夾。
+ * MCP 自己存的檔案（例如截圖）放這裡，不放進 App 的程式資料夾；整個 tmp/mcp 掛進 Workspace 的 /MCP輸出
+ */
+export const mcpWorkDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'mcp');
+
 /** 檔案工具要用某個路徑前的檢查 */
 export function checkAccess(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
   const p = normalizeInput(input);

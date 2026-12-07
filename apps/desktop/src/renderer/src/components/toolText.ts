@@ -100,6 +100,8 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
   if (typeof r.error === 'string') return r.error;
   if (typeof r.note === 'string' && r.stopped) return r.note;
   const items = Array.isArray(a.items) ? (a.items as Obj[]) : [];
+  /** 多個項目的工具：部分失敗時加上失敗幾個（全部失敗時是 error） */
+  const failed = Array.isArray(r.errors) && r.errors.length ? ` · ${r.errors.length} 個失敗` : '';
   switch (name) {
     case 'mastra_workspace_list_files':
       return [a.path ? String(a.path) : '/', a.pattern ? `「${String(a.pattern)}」` : ''].filter(Boolean).join(' ');
@@ -118,9 +120,9 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
       return fileName(a.path);
     case 'moveFiles':
     case 'copyFiles':
-      return `${items.length} 個項目 → ${base(items[0]?.to)}`;
+      return `${items.length} 個項目 → ${base(items[0]?.to)}${failed}`;
     case 'deleteFiles':
-      return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目`;
+      return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目${failed}`;
     case 'createReminder':
     case 'cancelReminder':
       return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';

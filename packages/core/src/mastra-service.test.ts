@@ -736,6 +736,31 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
     }
   });
 
+  it('MCP 的工作資料夾：有 MCP 工具時掛成 /MCP輸出，指示多一句；沒有 MCP 工具時都沒有（技術驗證 27）', async () => {
+    const old = svc.mcp;
+    const workDir = path.join(dir, 'tmp', 'mcp');
+    fs.mkdirSync(path.join(workDir, 'fake'), { recursive: true });
+    const line = 'MCP 工具回傳的相對路徑（例如 ./a.png）在 /MCP輸出/<伺服器名稱>/ 底下。';
+    const sys = () =>
+      JSON.stringify(
+        (llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as { role: string }[]).filter(
+          (m) => m.role === 'system',
+        ),
+      );
+    try {
+      svc.mcp = Object.assign(fakeMcp(1), { workDir });
+      await makeQueue().send('截圖', { mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
+      expect(sys()).toContain('- /MCP輸出: local (read-write)');
+      expect(sys()).toContain(line);
+      expect(toolsSent()).toContain('moveFiles');
+      svc.mcp = Object.assign(fakeMcp(0), { workDir });
+      await makeQueue().send('一般問題', { mcpServers: [] } as Partial<AgentChatSendArgs>);
+      expect(sys()).not.toContain('/MCP輸出');
+    } finally {
+      svc.mcp = old;
+    }
+  });
+
   it('超過：MCP 工具不直接送、內建的照送；搜尋 → 載入 → 使用；同一個對話之後還是載入的（context）', async () => {
     const old = svc.mcp;
     svc.mcp = fakeMcp(TOOL_SEARCH_THRESHOLD + 5);

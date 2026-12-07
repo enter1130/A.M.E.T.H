@@ -2,6 +2,8 @@
 // 每次回答只把這個個人檔案啟用的伺服器的工具交給模型，每個工具外面包一層我們的確認（允許／詢問；拒絕的不給）
 // OAuth（09 §13）：原樣使用 Mastra 的 MCPOAuthClientProvider＋MCPClient.authenticate()；
 // 登入跟著個人檔案，所以 OAuth 伺服器是「伺服器 × 個人檔案」各一條連線、各一份登入資料（Mastra 規定一個伺服器一個 provider）
+import fs from 'node:fs';
+import path from 'node:path';
 import { noopLogger } from '@mastra/core/logger';
 import { createTool } from '@mastra/core/tools';
 import { MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mcp';
@@ -150,6 +152,11 @@ function accountOf(storage?: AuthStorage): string | undefined {
 
 export class McpManager {
   private conns = new Map<string, Conn>();
+  /**
+   * 本機伺服器的工作資料夾（07 §7、技術驗證 27）：每個伺服器用 <workDir>/<前綴>（Mastra 原生的 cwd）。
+   * 沒設定時沿用 App 的資料夾（MCP 存的檔案會跑進 App 裡，2026-12-04 使用者實測的截圖就是這樣）
+   */
+  workDir?: string;
 
   constructor(
     private readonly onStatus: (s: McpStatus) => void,
@@ -293,7 +300,7 @@ export class McpManager {
               // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）
               return await env.track(toolCallId, tool.execute(input, { ...(ctx as object), abortSignal: env.signal }));
             } catch (e) {
-              return { error: `執行失敗：${this.clean(c, e)}` };
+              return { error: `執行失敗：${this.clean(c, e, true)}` };
             }
           },
         } as never);
@@ -375,6 +382,7 @@ export class McpManager {
             command: String(cfg.command),
             args: cfg.args ?? [],
             env: cfg.env ?? {},
+            ...this.cwdFor(c.prefix),
             stderr: 'pipe' as const,
             logger: () => {},
             tasks: { maxWaitMs: this.taskMaxWaitMs },
@@ -429,12 +437,31 @@ export class McpManager {
     }
   }
 
-  /** 錯誤訊息：常見的換成看得懂的話；遮掉這個伺服器的機密（環境變數、HTTP 標頭的值） */
-  private clean(c: Conn, e: unknown): string {
-    const raw = String((e as Error)?.message ?? e).split('\n')[0] ?? '';
+  /** 本機伺服器的 cwd：<workDir>/<前綴>，先建好資料夾（建不了就不給，沿用原本的） */
+  private cwdFor(prefix: string): { cwd?: string } {
+    if (!this.workDir) return {};
+    const cwd = path.join(this.workDir, prefix);
+    try {
+      fs.mkdirSync(cwd, { recursive: true });
+      return { cwd };
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * 錯誤訊息：遮掉這個伺服器的機密（環境變數、HTTP 標頭的值）。
+   * 連線錯誤：常見的換成看得懂的話（只看第一行）。
+   * 工具執行錯誤：保留完整訊息給模型（例如 playwright 第一行是「### Error」，原因在下一行，2026-12-04 使用者實測）
+   */
+  private clean(c: Conn, e: unknown, tool = false): string {
+    const full = String((e as Error)?.message ?? e);
+    const raw = full.split('\n')[0] ?? '';
+    const secrets = [...Object.values(c.cfg.env ?? {}), ...Object.values(c.cfg.headers ?? {})];
     // 遠端工作等太久（Mastra：MCP_CLIENT_TOOL_TASK_TIMEOUT「Gave up on MCP task … after …ms」，spikes/17）
     if ((e as { id?: string })?.id === 'MCP_CLIENT_TOOL_TASK_TIMEOUT' || /Gave up on MCP task/i.test(raw))
       return `工作超過 ${waitText(this.taskMaxWaitMs)}沒完成，已取消`;
+    if (tool) return maskSecrets(full.trim(), secrets).slice(0, 2000);
     // 沒填用戶端 ID、伺服器又不支援動態註冊（SDK 的訊息：Incompatible auth server: does not support dynamic client registration）
     if (c.cfg.oauth && /dynamic client registration/i.test(raw))
       return '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID';
@@ -449,7 +476,7 @@ export class McpManager {
         : /timed? ?out/i.test(raw)
           ? '連線逾時'
           : raw.replace(/^.*Failed to connect to MCP server [^:]*:\s*/, '');
-    return maskSecrets(msg, [...Object.values(c.cfg.env ?? {}), ...Object.values(c.cfg.headers ?? {})]).slice(0, 300);
+    return maskSecrets(msg, secrets).slice(0, 300);
   }
 
   /** 工具名稱前綴：伺服器名稱裡的英數字（例如 GitHub → github）；中文名稱或重複時用 mcp1、mcp2…；同一個伺服器的每條連線用同一個 */

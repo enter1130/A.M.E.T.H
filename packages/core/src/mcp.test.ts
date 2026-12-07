@@ -1,4 +1,6 @@
 // MCP 連線和工具（07 §7）：本機的假 MCP 伺服器（testing/fake-mcp-server.ts，用 Node 直接跑）
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { McpServerConfig, McpStatus } from '@projecta/shared';
@@ -108,6 +110,26 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     expect(bad.error).not.toContain('tok-SECRET-9');
     mgr.configure([]);
     expect(statuses.at(-1)).toEqual({ serverId: 'mcp-bad', state: 'off' });
+  });
+});
+
+describe('MCP 的工作資料夾和錯誤（技術驗證 27）', { timeout: 30_000 }, () => {
+  it('本機伺服器的工作資料夾是 <workDir>/<前綴>；工具的錯誤保留完整訊息、遮掉機密', async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcpwd-'));
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.workDir = workDir;
+    mgr.configure([
+      server({ env: { FAKE_TOKEN: 'tok-SECRET-9', FAKE_EXTRA: '1' }, permissions: { cwd: 'allow', fail: 'allow' } }),
+    ]);
+    await connected();
+    const tools = mgr.toolsFor(['mcp-1'], env().e) as Record<string, Exec>;
+    const cwd = (await tools.fake_cwd!.execute({}, ctx)) as { content: { text: string }[] };
+    const real = (p: string) => fs.realpathSync.native(p);
+    expect(real(cwd.content[0]!.text)).toBe(real(path.join(workDir, 'fake')));
+    const r = (await tools.fake_fail!.execute({}, ctx)) as { error?: string; isError?: boolean; content?: unknown };
+    expect(r.error).toContain('### Error');
+    expect(r.error).toContain('找不到檔案 ./a.png');
   });
 });
 

@@ -41,6 +41,15 @@ const fail = (reason: string): never => {
 };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/**
+ * 多個項目的結果：一個都沒做成就是失敗（回 error：畫面那一步是紅色、模型不會當成做好了）；
+ * 部分成功回做好的和失敗的（2026-12-04 使用者實測：搬移全部失敗，畫面卻打勾）
+ */
+function outcome<T>(done: T[], errors: string[]) {
+  if (!done.length && errors.length) fail(errors.join('；'));
+  return { done, errors };
+}
+
 export function createFileTools(env: FileToolEnv) {
   const { fs } = env;
   /** 包一層：檢查停止、問使用者、記下執行中、錯誤變成給 LLM 的結果（工具失敗不中斷回答，05） */
@@ -108,7 +117,7 @@ export function createFileTools(env: FileToolEnv) {
               errors.push(message(e));
             }
           }
-          return { done, errors };
+          return outcome(done, errors);
         }),
     }),
   };
@@ -157,6 +166,6 @@ export function createFileTools(env: FileToolEnv) {
         errors.push(`${it.from}：${message(e)}`);
       }
     }
-    return { done, errors };
+    return outcome(done, errors);
   }
 }

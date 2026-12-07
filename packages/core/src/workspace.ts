@@ -2,6 +2,7 @@
 // 用原生的 mounts 把這個個人檔案的授權資料夾、這段對話的大附件全文掛成一棵樹，模型只看到一套工具：
 //   /附件         attachments/<對話ID>/fulltext/（唯讀）
 //   /下載、/文件… 授權資料夾（各掛一支 LocalFilesystem）
+//   /MCP輸出      本機 MCP 程式的工作資料夾 tmp/mcp/（MCP 存的檔案，例如截圖；可寫，搬得走）
 // Workspace 自己在系統指示加掛載清單（原生的），模型靠它知道有哪些資料夾
 // 確認：Workspace 原生的 beforeToolCall hook 呼叫同一個 confirm（09 §21 的暫停 / 接回）
 import fs from 'node:fs';
@@ -13,6 +14,10 @@ import { PAUSED, TEXT_EXTS, type Confirm, type ToolLevel } from '@projecta/tools
 export const FULLTEXT_DIR = 'fulltext';
 /** 大附件在樹裡的位置 */
 export const ATTACHMENTS_MOUNT = '/附件';
+/** 本機 MCP 程式的工作資料夾（App 資料夾的 tmp/mcp）在樹裡的位置（07 §7、技術驗證 27） */
+export const MCP_MOUNT = '/MCP輸出';
+/** 授權資料夾不能用的名稱 */
+const RESERVED = [ATTACHMENTS_MOUNT, MCP_MOUNT];
 
 /** 全文的檔名：文字類照原本的複本檔名；PDF 後面加 .txt（內容是讀出來的文字，read_file 才會當成文字讀） */
 export const fullTextName = (file: string) =>
@@ -28,7 +33,7 @@ export const largeNote = (chars: number, pages: number | undefined, name: string
 
 /**
  * 授權資料夾掛上去的名稱（07 §3.3）：資料夾的名稱；同名時前面加上一層的名稱（/D槽-下載、/工作-下載）。
- * 保留 /附件；路徑不能有斜線
+ * 保留 /附件、/MCP輸出；路徑不能有斜線
  */
 export function folderMounts(folders: readonly string[]): Record<string, string> {
   const clean = (s: string) => s.replace(/[\\/]+/g, '-');
@@ -37,10 +42,10 @@ export function folderMounts(folders: readonly string[]): Record<string, string>
     return path.basename(up) || `${path.parse(f).root.replace(/[:\\/]+/g, '')}槽`;
   };
   const base = folders.map((f) => clean(path.basename(f) || f));
-  const taken = new Set([ATTACHMENTS_MOUNT]);
+  const taken = new Set(RESERVED);
   const out: Record<string, string> = {};
   folders.forEach((f, i) => {
-    const dup = base.filter((b) => b === base[i]).length > 1 || `/${base[i]}` === ATTACHMENTS_MOUNT;
+    const dup = base.filter((b) => b === base[i]).length > 1 || RESERVED.includes(`/${base[i]}`);
     const name = dup ? `${clean(parentOf(f))}-${base[i]}` : base[i]!;
     let m = `/${name}`;
     for (let n = 2; taken.has(m); n++) m = `/${name}-${n}`;
@@ -60,8 +65,19 @@ export interface WorkspaceArgs {
   folders: readonly string[];
   /** 這段對話的附件資料夾（attachments/<對話ID>/） */
   attachmentDir: string;
+  /** 本機 MCP 程式的工作資料夾（這次有 MCP 工具時才給）：裡面有東西就掛成 /MCP輸出（可寫，搬得走，技術驗證 27） */
+  mcpDir?: string;
   signal: AbortSignal;
   confirm: Confirm;
+}
+
+/** 資料夾存在而且裡面有東西 */
+function hasEntries(dir: string): boolean {
+  try {
+    return fs.readdirSync(dir).length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** buildWorkspace 給的 Workspace（mounts 組成的） */
@@ -71,15 +87,11 @@ export type FilesWorkspace = NonNullable<ReturnType<typeof buildWorkspace>>;
 export function buildWorkspace(a: WorkspaceArgs) {
   const mounts: Record<string, LocalFilesystem> = {};
   const fulltext = path.join(a.attachmentDir, FULLTEXT_DIR);
-  let hasFulltext = false;
-  try {
-    hasFulltext = fs.readdirSync(fulltext).length > 0;
-  } catch {
-    /* 沒有大附件 */
-  }
   // 指示給空字串：每個資料夾不另外加字，只有 Workspace 原生的掛載清單
-  if (hasFulltext)
+  if (hasEntries(fulltext))
     mounts[ATTACHMENTS_MOUNT] = new LocalFilesystem({ basePath: fulltext, readOnly: true, instructions: '' });
+  if (a.mcpDir && hasEntries(a.mcpDir))
+    mounts[MCP_MOUNT] = new LocalFilesystem({ basePath: a.mcpDir, instructions: '' });
   // 只掛還在的資料夾：Mastra 用工具前會 init，LocalFilesystem 的 init 會把不存在的 basePath 建出來，
   // 使用者刪掉的授權資料夾會被建回來（技術驗證 26 第 5 部分）
   const present = a.folders.filter((f) => {

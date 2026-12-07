@@ -128,11 +128,27 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
     fs.writeFileSync(path.join(work, '發票1.pdf'), 'old');
     const t = createFileTools(env());
     const r = await call(t, 'moveFiles', { items: [{ from: '/Docs/下載/發票1.pdf', to: '/Work' }] });
-    expect(r.errors).toHaveLength(1);
+    expect(String(r.error)).toContain('已經存在');
     expect(fs.readFileSync(path.join(work, '發票1.pdf'), 'utf8')).toBe('old');
     const ro = await call(t, 'moveFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] });
-    expect(ro.errors).toHaveLength(1);
+    expect(ro.error).toBeDefined();
     expect(fs.existsSync(path.join(att, '規章.txt'))).toBe(true);
+  });
+
+  it('全部失敗是錯誤（畫面那一步是紅色）：例如 MCP 回的相對路徑（2026-12-04 使用者實測）', async () => {
+    const items = [{ from: 'temp_screenshot.png', to: '/Docs/下載' }];
+    const r = await call(createFileTools(env()), 'moveFiles', { items });
+    expect(r).toEqual({ error: 'temp_screenshot.png：找不到：temp_screenshot.png' });
+  });
+
+  it('部分成功：回做好的和失敗的', async () => {
+    const items = [
+      { from: '/Docs/下載/筆記.txt', to: '/Work' },
+      { from: '/Docs/沒有.txt', to: '/Work' },
+    ];
+    const r = await call(createFileTools(env()), 'copyFiles', { items });
+    expect(r.done).toHaveLength(1);
+    expect(r.errors).toHaveLength(1);
   });
 });
 

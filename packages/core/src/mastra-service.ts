@@ -52,7 +52,7 @@ import {
   type Reply,
   type TreeFilesystem,
 } from '@projecta/tools';
-import { buildWorkspace, FULLTEXT_DIR, fullTextName, largeNote, type FilesWorkspace } from './workspace.js';
+import { buildWorkspace, FULLTEXT_DIR, fullTextName, largeNote, MCP_MOUNT, type FilesWorkspace } from './workspace.js';
 import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
@@ -369,7 +369,13 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
  * 授權資料夾由 Workspace 原生的掛載清單提供（09 §24）；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
  * 每次都會變的（現在時間、這次的 Skill、任務卡）放在 runContext：指示在送給模型的最前面，一變伺服器的前綴快取就整段用不上（spikes/23）
  */
-function runInstructions(nickname: string, vision = true, assistantName = '', persona?: string): string {
+function runInstructions(
+  nickname: string,
+  vision = true,
+  assistantName = '',
+  persona?: string,
+  mcpMounted = false,
+): string {
   // 角色設定（個人檔案可以改，UI-10；沒改過是預設）放最前面，接著 App 加的。
   // 合成一段：Mastra 的 instructions 給好幾段會變成好幾則 system 訊息，gemma 的樣板只把第一則放進系統區（spikes/13）
   const lines: string[] = [persona?.trim() || DEFAULT_PERSONA];
@@ -379,6 +385,8 @@ function runInstructions(nickname: string, vision = true, assistantName = '', pe
   lines.push(
     vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。',
   );
+  // MCP 的工作資料夾掛進 Workspace 時（技術驗證 27：沒有這句 gemma 找不到 MCP 存的檔案，有這句 2/2 次直接找到）
+  if (mcpMounted) lines.push(`MCP 工具回傳的相對路徑（例如 ./a.png）在 ${MCP_MOUNT}/<伺服器名稱>/ 底下。`);
   return lines.join('\n');
 }
 
@@ -529,13 +537,29 @@ export class MastraService {
       );
       return tracked;
     };
-    // 本機檔案和大附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；都沒有就不掛
+    // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
+    const mcpTools =
+      this.mcp?.toolsFor(
+        args.mcpServers ?? [],
+        {
+          signal,
+          confirm,
+          track,
+        },
+        args.resourceId,
+      ) ?? {};
+    // 本機檔案和大附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；
+    // 這次有 MCP 工具時加上 MCP 的工作資料夾 /MCP輸出（技術驗證 27）；都沒有就不掛
     const workspace = buildWorkspace({
       folders: args.folders ?? [],
       attachmentDir: path.join(args.appDataDir, 'attachments', threadId),
+      ...(Object.keys(mcpTools).length && this.mcp?.workDir ? { mcpDir: this.mcp.workDir } : {}),
       signal,
       confirm,
     });
+    const mcpMounted = !!(workspace?.filesystem as { mountPaths?: string[] } | undefined)?.mountPaths?.includes(
+      MCP_MOUNT,
+    );
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = workspace
       ? createFileTools({
@@ -567,17 +591,6 @@ export class MastraService {
         return this.bridge.request(fn, { ...a, resourceId: args.resourceId });
       },
     });
-    // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
-    const mcpTools =
-      this.mcp?.toolsFor(
-        args.mcpServers ?? [],
-        {
-          signal,
-          confirm,
-          track,
-        },
-        args.resourceId,
-      ) ?? {};
     // MCP 工具很多時（09 §14、spikes/15）：用 Mastra 的工具搜尋，MCP 工具不直接送，模型需要時「搜尋 → 載入 → 使用」；
     // 內建工具一直看得到。工具少時照舊直接送（不用多兩次往返）
     const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;
@@ -615,7 +628,7 @@ export class MastraService {
           }
         : {}),
       memory: { thread: threadId, resource: args.resourceId },
-      instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona),
+      instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona, mcpMounted),
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
       context: [{ role: 'user' as const, content: runContext(new Date(), args.skill, args.taskCard) }],
       maxSteps: args.maxSteps,

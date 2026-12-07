@@ -1,0 +1,503 @@
+{
+  "A 沒登入": {
+    "error": "沒有工具 salary",
+    "listErrors": {
+      "hrsecret": "Failed to connect to MCP server hrsecret: UnauthorizedError: Unauthorized"
+    },
+    "authState": "needs-auth",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      }
+    ],
+    "authorize": [],
+    "token": [],
+    "mcp": [
+      {
+        "method": "secret:server/discover",
+        "status": 401
+      }
+    ]
+  },
+  "B 登入": {
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:server/discover",
+        "status": 401
+      },
+      {
+        "method": "secret:server/discover",
+        "status": 401
+      },
+      {
+        "method": "secret:server/discover",
+        "status": 400
+      },
+      {
+        "method": "secret:initialize",
+        "status": 200
+      },
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      }
+    ]
+  },
+  "C 查薪資": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "薪資：55,000"
+        }
+      ]
+    },
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:server/discover",
+        "status": 400
+      },
+      {
+        "method": "secret:initialize",
+        "status": 200
+      },
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/call",
+        "status": 200
+      }
+    ]
+  },
+  "D 過期後查薪資": {
+    "error": "沒有工具 salary",
+    "listErrors": {
+      "hrsecret": "Unauthorized"
+    },
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      },
+      {
+        "scope": "secret",
+        "when": "D"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:initialize",
+        "status": 200
+      },
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/call",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 401
+      }
+    ]
+  },
+  "E 再登入": {
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      },
+      {
+        "scope": "secret",
+        "when": "D"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:initialize",
+        "status": 200
+      },
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/call",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 401
+      }
+    ]
+  },
+  "E2 查薪資": {
+    "error": "沒有工具 salary",
+    "listErrors": {
+      "hrsecret": "Unauthorized"
+    },
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      },
+      {
+        "scope": "secret",
+        "when": "D"
+      },
+      {
+        "scope": "secret",
+        "when": "E"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/call",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 401
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 401
+      }
+    ]
+  },
+  "F 斷線後": {
+    "error": "沒有工具 salary",
+    "listErrors": {
+      "hrsecret": "Failed to connect to MCP server hrsecret: UnauthorizedError: Unauthorized"
+    },
+    "authState": "needs-auth",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      },
+      {
+        "scope": "secret",
+        "when": "D"
+      },
+      {
+        "scope": "secret",
+        "when": "E"
+      },
+      {
+        "scope": "secret",
+        "when": "F"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:tools/list",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/call",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 401
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 401
+      },
+      {
+        "method": "secret:server/discover",
+        "status": 401
+      }
+    ]
+  },
+  "F2 再登入": {
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      },
+      {
+        "scope": "secret",
+        "when": "D"
+      },
+      {
+        "scope": "secret",
+        "when": "E"
+      },
+      {
+        "scope": "secret",
+        "when": "F"
+      },
+      {
+        "scope": "secret",
+        "when": "F"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      },
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      },
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:server/discover",
+        "status": 401
+      },
+      {
+        "method": "secret:server/discover",
+        "status": 401
+      },
+      {
+        "method": "secret:server/discover",
+        "status": 400
+      },
+      {
+        "method": "secret:initialize",
+        "status": 200
+      },
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      }
+    ]
+  },
+  "F3 查薪資": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "薪資：55,000"
+        }
+      ]
+    },
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "secret",
+        "when": "A"
+      },
+      {
+        "scope": "secret",
+        "when": "B"
+      },
+      {
+        "scope": "secret",
+        "when": "D"
+      },
+      {
+        "scope": "secret",
+        "when": "E"
+      },
+      {
+        "scope": "secret",
+        "when": "F"
+      },
+      {
+        "scope": "secret",
+        "when": "F"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      },
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      },
+      {
+        "grant": "authorization_code",
+        "scope": "secret"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "secret:server/discover",
+        "status": 400
+      },
+      {
+        "method": "secret:initialize",
+        "status": 200
+      },
+      {
+        "method": "secret:notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "secret:tools/list",
+        "status": 200
+      },
+      {
+        "method": "secret:tools/call",
+        "status": 200
+      }
+    ]
+  }
+}

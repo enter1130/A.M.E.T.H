@@ -275,6 +275,7 @@
 | 2026-12-07 | **技術驗證 39：掃描版 PDF 每頁轉成圖片**（使用者：附影印機掃描的 PDF 讀不到）：App 讀 PDF 用的 unpdf 本身有 `renderPageAsImage`（用已經裝好的 `@napi-rs/canvas`），不用新套件，畫一頁不到 0.4 秒。自己做的兩頁中文掃描檔，每頁圖片放進訊息，gemma 讀出散在兩頁的金額、日期、原因（scale 1.5、2 各 2/2）。App 沒改：解析度、頁數多時怎麼辦待使用者決定 | [spikes/39](../spikes/39-scanned-pdf-images/結果.md) |
 | 2026-12-07 | **掃描版 PDF 每頁畫成圖片交給模型**（使用者決定：2 倍、訊息附前 5 頁，其餘在 `/附件`）：沒有文字的 PDF 每頁畫成 `檔名-第N頁.png` 放進 `/附件`，訊息附說明＋前 5 頁圖片，超過 5 頁說其餘的用讀檔工具看。Agent 程序裡 unpdf 的 `renderPageAsImage` 不能用（跟 CMap 同樣的原因），改用 pdf.js 的 `page.render` 給 Node 的 `CanvasFactory`（`@napi-rs/canvas`，新增為桌面版的相依套件）。單元、整合測試、`--selftest` 85 項通過；使用者的真實掃描出差報告 gemma 讀對主旨、人員、地點、期間 | [07](07-工具.md) §4.2、§4.6、[spikes/39](../spikes/39-scanned-pdf-images/結果.md) |
 | 2026-12-07 | **讀文件工具讀到掃描版 PDF 也畫成圖片**（使用者：那條也改）：授權資料夾裡的掃描檔，讀文件工具一次畫 5 頁，`page` 參數讀後面的；圖片用 Mastra 原生的 `toModelOutput` 照 Workspace `read_file` 讀圖片的格式回傳，之後跟它同一條路送給模型（看圖片關掉時告訴模型看不到）。畫面上的工具結果拿掉圖片本身，`read_file` 讀的圖片原本也會顯示一長串 base64，一起修好。測試 435 個、`--selftest` 85 項通過 | [07](07-工具.md) §3.1 第 10 項 |
+| 2026-12-07 | **技術驗證 40：MCP 敏感工具要求重新驗證身分**（使用者：要比較嚴格權限的內容，想綁 passkey 或驗證器；選由伺服器、登入系統要求驗證；不綁 M365、不補丁）：同一個伺服器、每個工具各自要求權限（403 `insufficient_scope`）MCP 官方套件會處理，但 Mastra 的 `MCPClient`（2.11、最新 2.12）接不起來；**機密的工具放在另一個 MCP 伺服器**只用 Mastra 原生的方法就做得到（過期後 `disconnect()` 再 `authenticate()`，第二步驗證有做）。App 現在要使用者到設定頁登出、登入才能恢復；要順的話要改兩項，待使用者決定。M365 的「這個動作要 MFA」用的是另一種機制（401 `insufficient_claims`），MCP 套件不處理，所以也是分開伺服器較好；真的 Entra ID、passkey 還沒測 | [spikes/40](../spikes/40-mcp-step-up/結果.md) |
 
 ## 目前進度
 

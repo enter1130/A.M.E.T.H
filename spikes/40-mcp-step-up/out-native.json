@@ -1,0 +1,545 @@
+{
+  "A 登入": {
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "server/discover",
+        "status": 401
+      },
+      {
+        "method": "server/discover",
+        "status": 400
+      },
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      }
+    ]
+  },
+  "B 查公告": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "公告：週五大掃除"
+        }
+      ]
+    },
+    "ms": 27,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "server/discover",
+        "status": 401
+      },
+      {
+        "method": "server/discover",
+        "status": 400
+      },
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 200
+      }
+    ]
+  },
+  "C 查薪資": {
+    "thrown": "Unauthorized",
+    "name": "UnauthorizedError",
+    "ms": 10,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      },
+      {
+        "scope": "read secret",
+        "when": "C"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 200
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      }
+    ]
+  },
+  "D authenticate": {
+    "ms": 1,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      },
+      {
+        "scope": "read secret",
+        "when": "C"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 200
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      }
+    ]
+  },
+  "E 查薪資": {
+    "thrown": "fetch failed",
+    "name": "TypeError",
+    "ms": 25,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      },
+      {
+        "scope": "read secret",
+        "when": "C"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      }
+    ]
+  },
+  "F 查薪資": {
+    "thrown": "fetch failed",
+    "name": "TypeError",
+    "ms": 20,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      },
+      {
+        "scope": "read secret",
+        "when": "C"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "F"
+      },
+      {
+        "scope": "read secret",
+        "when": "F"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      }
+    ]
+  },
+  "G 過期後查薪資": {
+    "thrown": "Unauthorized",
+    "name": "UnauthorizedError",
+    "ms": 8,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      },
+      {
+        "scope": "read secret",
+        "when": "C"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "F"
+      },
+      {
+        "scope": "read secret",
+        "when": "F"
+      },
+      {
+        "scope": "read secret",
+        "when": "G"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "initialize",
+        "status": 200
+      },
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      }
+    ]
+  },
+  "G2 過期後查公告": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "公告：週五大掃除"
+        }
+      ]
+    },
+    "ms": 9,
+    "authState": "authorized",
+    "redirects": [
+      {
+        "scope": "read",
+        "when": "A"
+      },
+      {
+        "scope": "read secret",
+        "when": "C"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "E"
+      },
+      {
+        "scope": "read secret",
+        "when": "F"
+      },
+      {
+        "scope": "read secret",
+        "when": "F"
+      },
+      {
+        "scope": "read secret",
+        "when": "G"
+      }
+    ],
+    "authorize": [
+      {
+        "scope": "read",
+        "mfa": false
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      },
+      {
+        "scope": "read secret",
+        "mfa": true
+      }
+    ],
+    "token": [
+      {
+        "grant": "authorization_code",
+        "scope": "read"
+      }
+    ],
+    "mcp": [
+      {
+        "method": "notifications/initialized",
+        "status": 202
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 403
+      },
+      {
+        "method": "tools/list",
+        "status": 200
+      },
+      {
+        "method": "tools/call",
+        "status": 200
+      }
+    ]
+  }
+}

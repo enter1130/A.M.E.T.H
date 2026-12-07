@@ -1,0 +1,149 @@
+{
+  "A 設定後": {
+    "state": "needsLogin",
+    "opened": [],
+    "authorize": []
+  },
+  "A2 登入後": {
+    "state": "connected",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "A3 查薪資": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "薪資：55,000"
+        }
+      ]
+    },
+    "state": "connected",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "B 過期後查薪資": {
+    "result": {
+      "error": "執行失敗：Unauthorized"
+    },
+    "state": "connected",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "B2 一秒後的狀態": {
+    "state": "connected",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "C 再登入": {
+    "有沒有再登入": false,
+    "state": "error",
+    "error": "登入失敗：請重新登入，或確認用戶端 ID",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "C2 查薪資": {
+    "沒有工具": [],
+    "state": "error",
+    "error": "登入失敗：請重新登入，或確認用戶端 ID",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "D 登出後": {
+    "state": "needsLogin",
+    "opened": [
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "D2 再登入": {
+    "有沒有再登入": true,
+    "state": "connected",
+    "opened": [
+      "secret",
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      },
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  },
+  "D3 查薪資": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "薪資：55,000"
+        }
+      ]
+    },
+    "state": "connected",
+    "opened": [
+      "secret",
+      "secret"
+    ],
+    "authorize": [
+      {
+        "scope": "secret",
+        "mfa": true
+      },
+      {
+        "scope": "secret",
+        "mfa": true
+      }
+    ]
+  }
+}

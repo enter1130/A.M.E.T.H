@@ -4,21 +4,21 @@ import { helloLine } from './hello';
 
 describe('打招呼的第二行', () => {
   it('沒授權資料夾：不提找檔案、整理資料夾', () => {
-    const t = helloLine({ folders: 0, mcpNames: [] });
+    const t = helloLine({ folders: 0, mcp: 0 });
     expect(t).toBe('我可以回答問題、讀你拖進來的 PDF 和文件、幫你整理重點，也可以在指定的時間提醒你。');
     expect(t).not.toContain('找檔案');
   });
 
   it('有授權資料夾：提找檔案、整理資料夾', () => {
-    expect(helloLine({ folders: 2, mcpNames: [] })).toBe(
+    expect(helloLine({ folders: 2, mcp: 0 })).toBe(
       '我可以幫你找檔案、讀報價單和 PDF、整理資料夾，也可以在指定的時間提醒你。',
     );
   });
 
-  it('有 MCP：列名稱，最多 2 個', () => {
-    expect(helloLine({ folders: 1, mcpNames: ['GitHub'] })).toContain('，還能用 GitHub，');
-    expect(helloLine({ folders: 0, mcpNames: ['GitHub', 'Notion', 'playwright'] })).toContain(
-      '，還能用 GitHub、Notion 等 3 個工具，',
+  it('有 MCP：只寫數量，不列名稱', () => {
+    expect(helloLine({ folders: 1, mcp: 1 })).toBe(
+      '我可以幫你找檔案、讀報價單和 PDF、整理資料夾，還能用 1 個外部工具，也可以在指定的時間提醒你。',
     );
+    expect(helloLine({ folders: 0, mcp: 3 })).toContain('，還能用 3 個外部工具，');
   });
 });

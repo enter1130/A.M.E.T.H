@@ -739,12 +739,12 @@ export function useChatBox(
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, [empty, s.profile?.id]);
-  const mcpNames = s.mcp.filter((m) => m.enabled && m.status.state === 'connected').map((m) => m.name);
+  const mcpCount = s.mcp.filter((m) => m.enabled && m.status.state === 'connected').length;
   /** 打招呼的文字（10 §6.5）：主視窗旁邊有角色，小面板不放（球就在旁邊，10 §7） */
   const helloText = (
     <>
       <b>{nick ? `${greet()}，${nick}` : '你好'}</b>
-      <small>{helloLine({ folders: folderCount, mcpNames })}</small>
+      <small>{helloLine({ folders: folderCount, mcp: mcpCount })}</small>
     </>
   );
 

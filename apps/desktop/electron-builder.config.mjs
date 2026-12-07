@@ -1,5 +1,6 @@
 // 打包設定：名稱和 App ID 從產品設定讀，不寫死
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 const product = JSON.parse(readFileSync(new URL('../../packages/shared/src/product.json', import.meta.url), 'utf8'));
 
@@ -25,12 +26,23 @@ writeFileSync(
     ].join('\r\n'),
 );
 
+// Visual C++ 執行階段（09 §11，2026-12-07 Sandbox 實測）：libsql 的原生檔要 vcruntime140.dll，
+// Electron 沒附、全新的 Windows 也沒有，少了 Agent 一啟動就結束。照微軟的 app-local 部署放在 Ameth.exe 旁邊。
+// 打包時從這台電腦的系統資料夾複製（微軟簽章的檔案），不放進版本控制
+const vcruntimeDir = new URL('./out/vcruntime/', import.meta.url);
+if (process.platform === 'win32') {
+  const src = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'vcruntime140.dll');
+  if (!existsSync(src)) throw new Error(`找不到 ${src}：請先安裝 Visual C++ 可轉散發套件（x64）再打包`);
+  mkdirSync(vcruntimeDir, { recursive: true });
+  copyFileSync(src, new URL('vcruntime140.dll', vcruntimeDir));
+}
+
 /** @type {import('electron-builder').Configuration} */
 export default {
   appId: product.appId,
   productName: product.name,
   directories: { output: 'release' },
-  files: ['out/**', 'package.json', '!out/uninstall.nsh'],
+  files: ['out/**', 'package.json', '!out/uninstall.nsh', '!out/vcruntime/**'],
   asar: true,
   // 原生檔要放在 asar 外面才載得進來：
   // libsql 照技術驗證 #8；koffi（全螢幕偵測）的原生檔不在 koffi 套件裡，在選用套件 @koromix/koffi-<平台> 裡（2026-11-27 查到）
@@ -44,7 +56,11 @@ export default {
     // 內建的造型包（09 §22）：Main 用 process.resourcesPath/skins 讀（icon.png 是參考用的大圖，不用帶）
     { from: 'skins', to: 'skins', filter: ['**/*', '!**/icon.png', '!**/icon*.svg', '!README.md'] },
   ],
-  win: { target: ['nsis'], icon: 'resources/icon.ico' },
+  win: {
+    target: ['nsis'],
+    icon: 'resources/icon.ico',
+    extraFiles: [{ from: 'out/vcruntime', to: '.', filter: ['vcruntime140.dll'] }],
+  },
   nsis: {
     oneClick: false,
     perMachine: false,

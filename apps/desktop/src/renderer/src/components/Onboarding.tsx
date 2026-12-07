@@ -4,7 +4,7 @@ import { isCustomKind, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from 
 import { api, type AppState } from '../state';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
-import { IcCheck, IcFolder, IcKey, IcSpark } from './icons';
+import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 
 /** 精靈裡列出的提供者（06 §4 常用的 6 個） */
 const WIZARD_KINDS = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
@@ -258,6 +258,20 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
             可以先略過，之後在設定頁加入。
           </p>
           <FolderList />
+        </div>
+      )}
+      {/* 助理起不來（例如少了系統元件，2026-12-07 Sandbox 實測）：跟聊天畫面同一句（10 §6.5），多一個日誌資料夾 */}
+      {s.status === 'failed' && (
+        <div className="agst on">
+          <IcAlert />
+          助理無法啟動。<span className="dot">·</span>
+          <button className="lnk2" onClick={() => void api.app.restartAgent()}>
+            重新啟動
+          </button>
+          <span className="dot">·</span>
+          <button className="lnk2" onClick={() => void api.app.openLogsFolder()}>
+            打開日誌資料夾
+          </button>
         </div>
       )}
       <div className="obf">

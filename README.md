@@ -22,7 +22,7 @@
 
 ## 下載安裝
 
-1. 到 [Releases](https://github.com/enter1130/A.M.E.T.H/releases) 下載 `Ameth Setup 0.1.0.exe`。
+1. 到 [Releases](https://github.com/enter1130/A.M.E.T.H/releases) 下載 `Ameth-Setup-0.1.0.exe`。
 2. 執行安裝檔。第一版沒有程式碼簽章，Windows 會跳出「**Windows 已保護您的電腦**」：按「**其他資訊**」→「**仍要執行**」。
 3. 第一次打開會有設定精靈：設定稱呼 → 連接 LLM → 選模型 → 授權資料夾（可以跳過）。
 

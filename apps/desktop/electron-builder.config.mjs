@@ -62,6 +62,8 @@ export default {
     extraFiles: [{ from: 'out/vcruntime', to: '.', filter: ['vcruntime140.dll'] }],
   },
   nsis: {
+    // 檔名不放空格：GitHub Release 上傳時會把空格換成點（Ameth.Setup.0.1.0.exe）
+    artifactName: '${productName}-Setup-${version}.${ext}',
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,

@@ -12,6 +12,7 @@ import type {
   ProviderInput,
   ProviderTestResult,
   ThreadMessage,
+  AttachmentInfo,
   TaskInfo,
   Appearance,
   BallSkin,
@@ -31,7 +32,7 @@ import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
 import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
-import { checkAccess, checkFolderToAdd, isInside } from '@projecta/shared/node';
+import { checkAccess, checkFolderToAdd, isInside, pasteDir } from '@projecta/shared/node';
 import {
   attachmentUrl,
   type McpPermission,
@@ -108,6 +109,8 @@ export interface HandlerDeps {
   /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
+  /** 剪貼簿裡的圖片（Electron clipboard.readImage）轉成 PNG；沒有圖片回傳 null */
+  readClipboardImage: () => Promise<Buffer | null>;
   openExternal: (url: string) => Promise<void>;
   /** 電腦使用習慣（09 §16） */
   activity: ActivityControl;
@@ -372,6 +375,21 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (err) throw new UserError('沒有程式可以開啟這個檔案');
     },
     'app.showInFolder': async (p) => d.showInFolder(await allowedFile(p)),
+    // 貼上圖片（Ctrl+V，2026-12-08）：截圖這類沒有檔案的，讀剪貼簿存成 PNG，當一般附件用（送出時照常檢查、複製）
+    'app.pasteImage': async () => {
+      const png = await d.readClipboardImage();
+      if (!png?.length) throw new UserError('剪貼簿裡沒有圖片');
+      const dir = pasteDir(d.userData);
+      fs.mkdirSync(dir, { recursive: true });
+      const n = new Date();
+      const two = (x: number) => String(x).padStart(2, '0');
+      const base = `貼上的圖片 ${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())} ${two(n.getHours())}-${two(n.getMinutes())}-${two(n.getSeconds())}`;
+      let name = `${base}.png`;
+      for (let i = 2; fs.existsSync(path.join(dir, name)); i++) name = `${base} (${i}).png`;
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, png);
+      return { path: file, name, size: png.length };
+    },
     // 回答裡的本機檔案連結（08 §1，2026-11-30）：授權資料夾或附件裡、不是執行檔 → 用預設程式開；其他的 → 在資料夾中顯示（不執行）；不記路徑
     'app.openLocalLink': async (href) => {
       const p = localPath(href);
@@ -403,16 +421,16 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       // 附件補上複本的完整路徑（點檔案標籤開啟用）
       if (!THREAD_ID_RE.test(id)) return msgs;
       const dir = attachmentsDir(d.userData, id);
-      return msgs.map((m) =>
-        m.attachments?.length
-          ? {
-              ...m,
-              attachments: m.attachments.map((x) =>
-                x.file && x.file === path.basename(x.file) ? { ...x, path: path.join(dir, x.file) } : x,
-              ),
-            }
-          : m,
-      );
+      const withPath = (list: AttachmentInfo[]) =>
+        list.map((x) => (x.file && x.file === path.basename(x.file) ? { ...x, path: path.join(dir, x.file) } : x));
+      return msgs.map((m) => ({
+        ...m,
+        ...(m.attachments?.length ? { attachments: withPath(m.attachments) } : {}),
+        // 被打斷的回答（技術驗證 49）：重試時再送一次這些附件
+        ...(m.interrupted?.attachments?.length
+          ? { interrupted: { ...m.interrupted, attachments: withPath(m.interrupted.attachments) } }
+          : {}),
+      }));
     },
     'threads.delete': async (threadId) => {
       const id = str(threadId, '對話');

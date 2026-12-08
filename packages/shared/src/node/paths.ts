@@ -92,6 +92,9 @@ export function forbiddenReason(real: string, appDataDir: string, name = path.ba
  */
 export const mcpWorkDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'mcp');
 
+/** 貼上的圖片（Ctrl+V 的截圖，2026-12-08）：先存成 PNG 放這裡，送出時照一般附件複製進那個對話的附件資料夾；7 天後清掉 */
+export const pasteDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'paste');
+
 /** Main 要動某個路徑前的檢查（移到資源回收筒、用其他程式打開）；訊息會回給助理的刪除工具，所以寫成給它看的 */
 export function checkAccess(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
   const p = normalizeInput(input);

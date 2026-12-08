@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   net,
   protocol,
@@ -41,7 +42,7 @@ import {
   type TaskDraft,
   type ThreadMessage,
 } from '@projecta/shared';
-import { checkAccess, createLogger, mcpWorkDir } from '@projecta/shared/node';
+import { checkAccess, createLogger, mcpWorkDir, pasteDir } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
 import { attachmentsDir, THREAD_ID_RE } from './attachments.js';
 import { createHandlers } from './handlers.js';
@@ -639,6 +640,15 @@ app.whenReady().then(async () => {
     allowFolderArg: DEV || SELFTEST,
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
+    // Electron 45 的剪貼簿是非同步、照 W3C 的 read()：找 PNG 那一項
+    readClipboardImage: async () => {
+      for (const item of await clipboard.read()) {
+        if (!item.types.includes('image/png')) continue;
+        const blob = (await item.getType('image/png')) as Blob;
+        return Buffer.from(await blob.arrayBuffer());
+      }
+      return null;
+    },
     openExternal: (url) => shell.openExternal(url),
     activity,
     skills,
@@ -783,6 +793,10 @@ app.whenReady().then(async () => {
   // tmp/mcp：刪掉超過 7 天的暫存（Agent 和 MCP 程式啟動前；不等它，不擋開 App）
   void cleanOldFiles(mcpWorkDir(userData), MCP_TMP_KEEP_DAYS * DAY_MS)
     .then((count) => count && log.info('清掉 tmp/mcp 的舊檔案', { count }))
+    .catch(() => {});
+  // tmp/paste（貼上的圖片，送出時已經複製進對話的附件資料夾）：一樣保留 7 天
+  void cleanOldFiles(pasteDir(userData), MCP_TMP_KEEP_DAYS * DAY_MS)
+    .then((count) => count && log.info('清掉 tmp/paste 的舊檔案', { count }))
     .catch(() => {});
   host.start();
   const win = createWindow(!SELFTEST && !START_HIDDEN);

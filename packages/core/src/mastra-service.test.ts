@@ -196,6 +196,25 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect((await svc.listThreads('me')).some((t) => t.id === r.threadId)).toBe(false);
   });
 
+  it('App 被關掉時還沒回答完（技術驗證 49）：重開後對話最後多一則「被打斷」，帶提問；開始新的回答後就沒有', async () => {
+    const { send } = makeQueue();
+    const r = await send('先問一題');
+    // 模擬：另一個回答開始後 App 被關掉，留下「正在回答」的紀錄
+    // 同一個資料夾開第二個（像 App 重開），讀到這個紀錄
+    const d2 = dir;
+    const at = new Date().toISOString();
+    fs.writeFileSync(
+      path.join(d2, 'running-answers.json'),
+      JSON.stringify([{ runId: 'run-cut', threadId: r.threadId, resourceId: 'me', text: '被打斷的提問', at }]),
+    );
+    const svc2 = new MastraService({ dataDir: d2 });
+    const last = (await svc2.getThread(r.threadId, 'me')).at(-1);
+    expect(last).toMatchObject({ role: 'assistant', interrupted: { text: '被打斷的提問' } });
+    // 刪除對話時一起拿掉
+    await svc2.deleteThread(r.threadId, 'me');
+    expect(JSON.parse(fs.readFileSync(path.join(d2, 'running-answers.json'), 'utf8'))).toEqual([]);
+  });
+
   it('測試連線：成功時回傳伺服器上的模型清單和回報的上下文長度', async () => {
     const r = await svc.testProvider(cfg({ model: '' }));
     expect(r).toMatchObject({ ok: true, models: ['fake-model', 'other-model'] });

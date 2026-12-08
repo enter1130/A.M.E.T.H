@@ -600,6 +600,21 @@ export function useChatBox(
     }
     addPicked(add, bad);
   };
+  /**
+   * 貼上（Ctrl+V，2026-12-08）：有文字就照常貼文字（從 Word、網頁複製的會同時帶圖片，不攔）；
+   * 檔案總管複製的檔案有路徑，照拖進來一樣加入；截圖這類沒有檔案的圖片，請 Main 讀剪貼簿存成 PNG 再加入
+   */
+  const onPaste = (e: React.ClipboardEvent) => {
+    const list = Array.from(e.clipboardData.files);
+    if (!list.length || e.clipboardData.getData('text/plain')) return;
+    e.preventDefault();
+    if (list.some((f) => api.app.pathForFile(f))) return addFiles(list);
+    if (!list.some((f) => f.type.startsWith('image/'))) return;
+    void api.app.pasteImage().then(
+      (p) => addPicked([p]),
+      (err: Error) => setErr(err.message),
+    );
+  };
   // 系統的選檔視窗開著（視窗會失去焦點）：懸浮球小面板不要因此收起；回到視窗時清掉
   const picking = useRef(false);
   useEffect(() => {
@@ -641,6 +656,41 @@ export function useChatBox(
     [...s.messages.slice(0, before)].reverse().find((m) => m.role === 'user')?.text ?? '';
 
   const renderStored = (m: ThreadMessage, i: number) => {
+    // App 被關掉時還沒回答完（技術驗證 49）：一行灰字「App 關掉時還沒回答完 · 重試」；
+    // 紀錄裡沒有這則提問（第一步還沒做完就被關掉）時先補上提問氣泡。Agent 單獨重新啟動時畫面已經有錯誤那一行，不重複
+    if (m.interrupted) {
+      if (s.tailNote?.error) return null;
+      const q = m.interrupted;
+      const asked = lastUserText(i) === q.text;
+      const canRetry = i === s.messages.length - 1 && !busy && !!q.text.trim();
+      return (
+        <div key={m.id} style={{ display: 'contents' }}>
+          {!asked && q.text && <div className="u">{q.text}</div>}
+          {!asked && <AttachLine items={q.attachments} />}
+          <div className="a atail">
+            <div className="endnote">
+              App 關掉時還沒回答完
+              {canRetry && (
+                <>
+                  <span className="dot">·</span>
+                  <button
+                    className="lnk2"
+                    onClick={() =>
+                      void doSend(
+                        q.text,
+                        (q.attachments ?? []).flatMap((x) => (x.path ? [{ path: x.path, name: x.name, size: 0 }] : [])),
+                      )
+                    }
+                  >
+                    重試
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
     if (m.role === 'user')
       return (
         <div key={m.id} style={{ display: 'contents' }}>
@@ -910,6 +960,7 @@ export function useChatBox(
           setText(e.target.value);
           sp.onText(e.target.value);
         }}
+        onPaste={onPaste}
         onKeyDown={(e) => {
           if (sp.onKey(e, () => setText(''))) return;
           // Enter 送出、Shift+Enter 換行；輸入法選字時按 Enter 不送出

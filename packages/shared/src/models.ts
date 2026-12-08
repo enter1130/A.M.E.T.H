@@ -88,6 +88,11 @@ export interface ThreadMessage {
   taskCard?: TaskCardInfo;
   /** 回答的時間和結果：思考秒數、每一步的秒數和確認的決定、步數上限（Agent 記在回答的 metadata，重開 App 後還在；2026-12-02） */
   timing?: AnswerTiming;
+  /**
+   * App 被關掉時還沒回答完的回答（技術驗證 49，2026-12-08）：接在對話最後的一則，只有這個欄位；
+   * 畫面顯示「App 關掉時還沒回答完 · 重試」，重試時再送一次這則提問（紀錄裡沒有這則提問時，畫面也用它補上提問氣泡）
+   */
+  interrupted?: { text: string; attachments?: AttachmentInfo[] };
 }
 
 /** 回答的時間和結果（Agent 照送出的事件記；等確認時暫存在對話的 metadata，App 重開接回後接著記） */

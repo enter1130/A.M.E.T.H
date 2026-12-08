@@ -70,6 +70,7 @@ import {
 import { Confirmations, type ConfirmPayload } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
+import { RunningAnswers } from './running-answers.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
 import { Translator, withoutImageData, type RunOutcome } from './translate.js';
@@ -497,6 +498,8 @@ export class MastraService {
   private readonly live = new Map<string, { model: unknown; skills: string[]; workspace?: FilesWorkspace }>();
   /** 回答的時間和結果（回答 ID → 記到一半的；暫停中也留著，回答結束時寫進回答的 metadata） */
   private readonly timings = new Map<string, RunTiming>();
+  /** 正在回答的（App 被關掉時用來找出被打斷的回答，技術驗證 49） */
+  private readonly running: RunningAnswers;
   /** 確認（09 §21）：要不要問、「一律允許」記在這裡 */
   readonly confirmations = new Confirmations();
 
@@ -516,6 +519,7 @@ export class MastraService {
       },
     });
     this.debugTools = !!o.debugTools;
+    this.running = new RunningAnswers(path.join(o.dataDir, 'running-answers.json'));
     const agent = new Agent({
       id: 'assistant',
       name: 'assistant',
@@ -684,17 +688,31 @@ export class MastraService {
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
       context: [{ role: 'user' as const, content: runContext(new Date(), args.skill, args.taskCard) }],
       maxSteps: args.maxSteps,
+      // 每一步做完就存（Mastra 原生，技術驗證 49）：App 被關掉時，提問和做完的步驟不會不見
+      savePerStep: true,
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12；暫停時下一個也不會先跑，技術驗證 21 P5）
       toolCallConcurrency: 1,
       modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS, frequencyPenalty: FREQUENCY_PENALTY },
       ...(providerOptions ? { providerOptions } : {}),
     };
+    // 記「正在回答」：這一段結束就拿掉；App 被關掉時留著，重開後標「App 關掉時還沒回答完」（技術驗證 49）
+    this.running.start({
+      runId,
+      threadId,
+      resourceId: args.resourceId,
+      text: args.text,
+      ...(args.attachments?.length
+        ? { attachments: args.attachments.map((a) => ({ name: a.name, kind: a.kind, file: a.file })) }
+        : {}),
+      at: new Date(startedAt).toISOString(),
+    });
     let outcome: RunOutcome | undefined;
     try {
       outcome = await this.drainSegment(runId, threadId, args, start, options, t, since, send, inflight, realResults);
       return outcome;
     } finally {
+      this.running.end(runId);
       this.live.delete(runId);
       // 暫停中的回答留著，接回時接著記
       if (outcome?.state !== 'suspended') this.timings.delete(runId);
@@ -1064,7 +1082,7 @@ export class MastraService {
     const shown = (messages as unknown as DbMessage[]).filter((m) => m.role === 'user' || m.role === 'assistant');
     // 同一個回答（暫停前、接回後 Mastra 各存一則）：用回答 ID 對起來，合成一則顯示（09 §21 決定 ⑤）
     const runIds = shown.map((m) => (m.role === 'assistant' ? String(m.content.metadata?.runId ?? '') : ''));
-    return mergeSameRun(
+    const list = mergeSameRun(
       shown.map((m) => {
         const parts = m.content.parts ?? [];
         const stopped = m.content.metadata?.stopped === true;
@@ -1143,10 +1161,20 @@ export class MastraService {
       }),
       runIds,
     );
+    // 被打斷的回答（App 被關掉時還沒回答完，技術驗證 49）：接在最後，畫面顯示「App 關掉時還沒回答完 · 重試」
+    const cut: ThreadMessage[] = this.running.interruptedIn(threadId).map((r) => ({
+      id: `interrupted-${r.runId}`,
+      role: 'assistant',
+      text: '',
+      createdAt: r.at,
+      interrupted: { text: r.text, ...(r.attachments?.length ? { attachments: r.attachments } : {}) },
+    }));
+    return [...list, ...cut];
   }
 
   async deleteThread(threadId: string, resourceId: string): Promise<void> {
     this.confirmations.forgetThread(threadId);
+    this.running.forgetThread(threadId);
     await this.owned(threadId, resourceId);
     await this.memory.deleteThread(threadId);
   }

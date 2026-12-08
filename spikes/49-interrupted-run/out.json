@@ -1,0 +1,118 @@
+{
+  "child": {
+    "text": "exit 1：KILL in text ",
+    "tool": "exit 1：KILL in tool ",
+    "done": "exit 0：END done ",
+    "suspend": "exit 0：END suspend ",
+    "step": "exit 1：KILL in tool ",
+    "text-per": "exit 1：KILL in text ",
+    "step-per": "exit 1：KILL in tool "
+  },
+  "listActiveRuns": "錯誤：Agent.listActiveRuns() requires durable execution. Set durable.executionEngine to 'default' or 'evented', or use createDurableAgent({ agent }).",
+  "listSuspendedRuns": [
+    {
+      "runId": "run-suspend",
+      "threadId": "t-suspend"
+    }
+  ],
+  "workflowRuns": [
+    {
+      "workflow": "executionWorkflow",
+      "runId": "run-step-per",
+      "status": "pending"
+    },
+    {
+      "workflow": "agentic-loop",
+      "runId": "run-step-per",
+      "status": "pending"
+    },
+    {
+      "workflow": "executionWorkflow",
+      "runId": "run-text-per",
+      "status": "pending"
+    },
+    {
+      "workflow": "agentic-loop",
+      "runId": "run-text-per",
+      "status": "pending"
+    },
+    {
+      "workflow": "executionWorkflow",
+      "runId": "run-step",
+      "status": "pending"
+    },
+    {
+      "workflow": "agentic-loop",
+      "runId": "run-step",
+      "status": "pending"
+    },
+    {
+      "workflow": "executionWorkflow",
+      "runId": "run-suspend",
+      "status": "suspended"
+    },
+    {
+      "workflow": "agentic-loop",
+      "runId": "run-suspend",
+      "status": "suspended"
+    },
+    {
+      "workflow": "executionWorkflow",
+      "runId": "run-tool",
+      "status": "pending"
+    },
+    {
+      "workflow": "agentic-loop",
+      "runId": "run-tool",
+      "status": "pending"
+    },
+    {
+      "workflow": "executionWorkflow",
+      "runId": "run-text",
+      "status": "pending"
+    },
+    {
+      "workflow": "agentic-loop",
+      "runId": "run-text",
+      "status": "pending"
+    }
+  ],
+  "execRow": {
+    "hasThreadId": false,
+    "hasQuestion": false,
+    "bytes": 3416
+  },
+  "interruptedRow": {
+    "keys": [
+      "workflowName",
+      "runId",
+      "snapshot",
+      "resourceId",
+      "createdAt",
+      "updatedAt"
+    ],
+    "resourceId": "r",
+    "hasThreadId": false,
+    "hasQuestion": false,
+    "hasPartialAnswer": false,
+    "bytes": 10872
+  },
+  "threads": {
+    "text": [],
+    "tool": [],
+    "done": [
+      "user：第一題",
+      "assistant：你好，這是假模型的回答。"
+    ],
+    "suspend": [
+      "user：TOOLCALLS [{\"na",
+      "assistant：[tool-invocation]"
+    ],
+    "step": [],
+    "text-per": [],
+    "step-per": [
+      "user：TOOLCALLS [{\"na",
+      "assistant：[tool-invocation]"
+    ]
+  }
+}

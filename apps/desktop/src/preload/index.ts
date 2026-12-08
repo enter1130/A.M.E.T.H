@@ -151,6 +151,7 @@ const api: AppApi = {
     openLogsFolder: () => invoke('app.openLogsFolder'),
     // 附件的路徑：沙盒裡讀不到檔案，只拿路徑交給 Main 檢查和複製（07 §4.5）
     pathForFile: (file) => webUtils.getPathForFile(file),
+    pasteImage: () => invoke('app.pasteImage'),
     getSettings: () => invoke('app.getSettings'),
     openPath: (p) => invoke('app.openPath', p),
     showInFolder: (p) => invoke('app.showInFolder', p),

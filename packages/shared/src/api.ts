@@ -234,6 +234,8 @@ export interface AppApi {
     openLogsFolder(): Promise<void>;
     /** 拖進來或選好的檔案的路徑（Electron webUtils；不經過 Main） */
     pathForFile(file: File): string;
+    /** 貼上的圖片（截圖這類沒有檔案的）：Main 讀剪貼簿（Electron clipboard）存成 PNG，回傳當附件用的路徑（2026-12-08） */
+    pasteImage(): Promise<{ path: string; name: string; size: number }>;
     getSettings(): Promise<AppSettings>;
     /** 檔案標籤：用系統預設程式開啟、在資料夾中顯示（只接受白名單內的路徑，03 §2.3） */
     openPath(path: string): Promise<void>;
@@ -329,6 +331,7 @@ export const RENDERER_FUNCTIONS = [
   'app.getSettings',
   'app.openPath',
   'app.showInFolder',
+  'app.pasteImage',
   'app.openExternal',
   'app.openLocalLink',
   'app.finishOnboarding',

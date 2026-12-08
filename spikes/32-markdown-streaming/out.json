@@ -1,0 +1,424 @@
+{
+  "功能檢查": {
+    "now": {
+      "數字靠右": [
+        "2",
+        "52,000",
+        "3",
+        "15,600"
+      ],
+      "程式碼區塊": [
+        "python複製"
+      ],
+      "有複製按鈕": 1,
+      "KaTeX": 2,
+      "價格沒變成數學": true,
+      "中文粗體": [
+        "「重點」"
+      ],
+      "Streamdown多的按鈕": [],
+      "Streamdown自己的元件": [],
+      "網頁連結": [
+        "https://example.com/docs"
+      ],
+      "本機連結": [
+        "C:\\Users\\me\\Documents\\報告.pdf"
+      ],
+      "連結總數": 2,
+      "img": 0,
+      "HTML變成元素": 0,
+      "HTML文字": true,
+      "外層多了什麼": [
+        "math",
+        "semantics",
+        "mrow",
+        "mi",
+        "mo",
+        "msup",
+        "mn",
+        "annotation",
+        "msubsup",
+        "mtext",
+        "mfrac"
+      ]
+    },
+    "split": {
+      "數字靠右": [
+        "2",
+        "52,000",
+        "3",
+        "15,600"
+      ],
+      "程式碼區塊": [
+        "python複製"
+      ],
+      "有複製按鈕": 1,
+      "KaTeX": 2,
+      "價格沒變成數學": true,
+      "中文粗體": [
+        "「重點」"
+      ],
+      "Streamdown多的按鈕": [],
+      "Streamdown自己的元件": [],
+      "網頁連結": [
+        "https://example.com/docs"
+      ],
+      "本機連結": [
+        "C:\\Users\\me\\Documents\\報告.pdf"
+      ],
+      "連結總數": 2,
+      "img": 0,
+      "HTML變成元素": 0,
+      "HTML文字": true,
+      "外層多了什麼": [
+        "math",
+        "semantics",
+        "mrow",
+        "mi",
+        "mo",
+        "msup",
+        "mn",
+        "annotation",
+        "msubsup",
+        "mtext",
+        "mfrac"
+      ]
+    },
+    "streamdown": {
+      "數字靠右": [
+        "2",
+        "52,000",
+        "3",
+        "15,600"
+      ],
+      "程式碼區塊": [
+        "python複製"
+      ],
+      "有複製按鈕": 1,
+      "KaTeX": 2,
+      "價格沒變成數學": true,
+      "中文粗體": [
+        "「重點」"
+      ],
+      "Streamdown多的按鈕": [
+        "Copy table",
+        "Download table",
+        "View fullscreen"
+      ],
+      "Streamdown自己的元件": [
+        "heading-2",
+        "strong",
+        "inline-code",
+        "table-wrapper",
+        "table",
+        "table-header",
+        "table-row",
+        "table-header-cell",
+        "table-body",
+        "unordered-list",
+        "list-item"
+      ],
+      "網頁連結": [
+        "https://example.com/docs"
+      ],
+      "本機連結": [
+        "C:\\Users\\me\\Documents\\報告.pdf"
+      ],
+      "連結總數": 2,
+      "img": 0,
+      "HTML變成元素": 0,
+      "HTML文字": true,
+      "外層多了什麼": [
+        "math",
+        "semantics",
+        "mrow",
+        "mi",
+        "mo",
+        "msup",
+        "mn",
+        "annotation",
+        "svg",
+        "path",
+        "msubsup",
+        "mtext",
+        "mfrac"
+      ]
+    },
+    "streamdownHtml": "<div class=\"space-y-4 whitespace-normal [&amp;>*:first-child]:mt-0 [&amp;>*:last-child]:mb-0\"><h2 class=\"mt-6 mb-2 font-semibold text-2xl\" data-streamdown=\"heading-2\">第 1 部分</h2>\n<p>這一段說明<span class=\"font-semibold\" data-streamdown=\"strong\">「重點」</span>跟價格 $100 和 $200 的差別，還有行內程式碼 <code class=\"rounded bg-muted px-1.5 py-0.5 font-mono text-sm\" data-streamdown=\"inline-code\">npm run dev</code>，以及公式 <span class=\"katex\"><span class=\"katex-mathml\"><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">E = mc^2</annotation></semantics></math></span><span class=\"katex-html\" aria-hidden=\"true\"><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height: 0.6833em;\"></span><span class=\"mord mathnormal\" style=\"margin-right: 0.0576em;\">E</span><span class=\"mspace\" style=\"margin-right: 0.2778em;\"></span><span class=\"mrel\">=</span><span class=\"mspace\" style=\"margin-right: 0.2778em;\"></span></span><span class=\"katex-base\"><span class=\"katex-strut\" style=\"height: 0.8141em;\"></span><span class=\"mord mathnormal\">m</span><span class=\"mord\"><span class=\"mord mathnormal\">c</span><span class=\"msupsub\"><span class=\"vlist-t\"><span class=\"vlist-r\"><span class=\"vlist\" style=\"height: 0.8141em;\"><span style=\"top: -3.063em; margin-right: 0.05em;\"><span class=\"pstrut\" style=\"height: 2.7em;\"></span><span class=\"katex-sizing reset-size6 size3 mtight\"><span class=\"mord mtight\">2</span></span></span></span></span></span></span></span></span></span></span>。</p>\n<div class=\"my-4 flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-2\" data-streamdown=\"table-wrapper\"><div class=\"flex items-center justify-end gap-1\"><div class=\"relative\"><button class=\"cursor-pointer p-1 text-muted-foreground transition-all hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50\" title=\"Copy table\" type=\"button\"><svg aria-hidden=\"true\" color=\"currentColor\" height=\"14\" stroke-linejoin=\"round\" viewBox=\"0 0 16 16\" width=\"14\"><path clip-rule=\"evenodd\" d=\"M2.75 0.5C1.7835 0.5 1 1.2835 1 2.25V9.75C1 10.7165 1.7835 11.5 2.75 11.5H3.75H4.5V10H3.75H2.75C2.61193 10 2.5 9.88807 2.5 9.75V2.25C2.5 2.11193 2.61193 2 2.75 2H8.25C8.38807 2 8.5 2.11193 8.5 2.25V3H10V2.25C10 1.2835 9.2165 0.5 8.25 0.5H2.75ZM7.75 4.5C6.7835 4.5 6 5.2835 6 6.25V13.75C6 14.7165 6.7835 15.5 7.75 15.5H13.25C14.2165 15.5 15 14.7165 15 13.75V6.25C15 5.2835 14.2165 4.5 13.25 4.5H7.75ZM7.5 6.25C7.5 6.11193 7.61193 6 7.75 6H13.25C13.3881 6 13.5 6.11193 13.5 6.25V13.75C13.5 13.8881 13.3881 14 13.25 14H7.75C7.61193 14 7.5 13.8881 7.5 13.75V6.25Z\" fill=\"currentColor\" fill-rule=\"evenodd\"></path></svg></button></div><div class=\"relative\"><button class=\"cursor-pointer p-1 text-muted-foreground transition-all hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50\" title=\"Download table\" type=\"button\"><svg aria-hidden=\"true\" color=\"currentColor\" height=\"16\" stroke-linejoin=\"round\" viewBox=\"0 ",
+    "plain": {
+      "數字靠右": [
+        "2",
+        "52,000",
+        "3",
+        "15,600"
+      ],
+      "程式碼區塊": [
+        "python複製"
+      ],
+      "有複製按鈕": 1,
+      "KaTeX": 2,
+      "價格沒變成數學": true,
+      "中文粗體": [
+        "「重點」"
+      ],
+      "Streamdown多的按鈕": [],
+      "Streamdown自己的元件": [],
+      "網頁連結": [
+        "https://example.com/docs"
+      ],
+      "本機連結": [
+        "C:\\Users\\me\\Documents\\報告.pdf"
+      ],
+      "連結總數": 2,
+      "img": 0,
+      "HTML變成元素": 0,
+      "HTML文字": true,
+      "外層多了什麼": [
+        "math",
+        "semantics",
+        "mrow",
+        "mi",
+        "mo",
+        "msup",
+        "mn",
+        "annotation",
+        "msubsup",
+        "mtext",
+        "mfrac"
+      ]
+    }
+  },
+  "B' 跟現在一樣": true,
+  "A 跟現在一樣": true,
+  "A 跟現在第一個不同的地方": null,
+  "打到一半": {
+    "now": {
+      "粗體沒收尾": {
+        "文字": "這是**重要的",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "程式碼沒結束": {
+        "文字": "看這段：\npython複製def a():\n    return 1",
+        "粗體": 0,
+        "程式碼區塊": 2,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "表格打到一半": {
+        "文字": "項目數量筆電2",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 1,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "清單剛開始": {
+        "文字": "推薦：\n",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      },
+      "清單剛開始2": {
+        "文字": "推薦：\n\n**雞\n",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 1
+      },
+      "只有星號": {
+        "文字": "推薦：\n",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      }
+    },
+    "split": {
+      "粗體沒收尾": {
+        "文字": "這是**重要的",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "程式碼沒結束": {
+        "文字": "看這段：python複製def a():\n    return 1",
+        "粗體": 0,
+        "程式碼區塊": 2,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "表格打到一半": {
+        "文字": "項目數量筆電2",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 1,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "清單剛開始": {
+        "文字": "推薦：",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      },
+      "清單剛開始2": {
+        "文字": "推薦：\n**雞\n",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 1
+      },
+      "只有星號": {
+        "文字": "推薦：",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      }
+    },
+    "streamdown": {
+      "粗體沒收尾": {
+        "文字": "這是重要的",
+        "粗體": 1,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "程式碼沒結束": {
+        "文字": "看這段：python複製def a():\n    return 1",
+        "粗體": 0,
+        "程式碼區塊": 2,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "表格打到一半": {
+        "文字": "項目數量筆電2",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 1,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "清單剛開始": {
+        "文字": "推薦：",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      },
+      "清單剛開始2": {
+        "文字": "推薦：\n雞\n",
+        "粗體": 1,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 1
+      },
+      "只有星號": {
+        "文字": "推薦：",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      }
+    },
+    "plain": {
+      "粗體沒收尾": {
+        "文字": "這是重要的",
+        "粗體": 1,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "程式碼沒結束": {
+        "文字": "看這段：python複製def a():\n    return 1",
+        "粗體": 0,
+        "程式碼區塊": 2,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "表格打到一半": {
+        "文字": "項目數量筆電2",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 1,
+        "分隔線": 0,
+        "清單": 0
+      },
+      "清單剛開始": {
+        "文字": "推薦：",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      },
+      "清單剛開始2": {
+        "文字": "推薦：\n雞\n",
+        "粗體": 1,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 0,
+        "清單": 1
+      },
+      "只有星號": {
+        "文字": "推薦：",
+        "粗體": 0,
+        "程式碼區塊": 0,
+        "表格": 0,
+        "分隔線": 1,
+        "清單": 0
+      }
+    }
+  },
+  "串流": {
+    "回答字數": 5223,
+    "一次幾個字": 20,
+    "now": {
+      "更新次數": 262,
+      "總共 ms": 3894,
+      "開頭 10% 每次中位數 ms": 4.2,
+      "最後 10% 每次中位數 ms": 26.1
+    },
+    "split": {
+      "更新次數": 262,
+      "總共 ms": 348,
+      "開頭 10% 每次中位數 ms": 0.8,
+      "最後 10% 每次中位數 ms": 1.4
+    },
+    "streamdown": {
+      "更新次數": 262,
+      "總共 ms": 363,
+      "開頭 10% 每次中位數 ms": 1.1,
+      "最後 10% 每次中位數 ms": 1.5
+    },
+    "plain": {
+      "更新次數": 262,
+      "總共 ms": 293,
+      "開頭 10% 每次中位數 ms": 0.7,
+      "最後 10% 每次中位數 ms": 1.4
+    }
+  }
+}

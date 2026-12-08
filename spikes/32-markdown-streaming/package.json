@@ -1,0 +1,13 @@
+{
+  "name": "spike-32-markdown-streaming",
+  "private": true,
+  "version": "0.0.1",
+  "description": "技術驗證 32：回答的 Markdown 串流時只重算新的（分段記憶 vs Streamdown）；React、react-markdown 和外掛用專案根目錄的",
+  "type": "module",
+  "dependencies": {
+    "@happy-dom/global-registrator": "21.0.4",
+    "marked": "18.4.0",
+    "react-markdown": "10.1.0",
+    "streamdown": "2.8.1"
+  }
+}

@@ -292,7 +292,10 @@ function Answer(props: {
           />
         ) : (
           <div key={i} className="a">
-            <Markdown text={props.live && i === parts.length - 1 ? holdPartialLine(p.text) : p.text} />
+            <Markdown
+              text={props.live && i === parts.length - 1 ? holdPartialLine(p.text) : p.text}
+              streaming={props.live && i === parts.length - 1}
+            />
           </div>
         ),
       )}

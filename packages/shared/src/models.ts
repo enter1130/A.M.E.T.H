@@ -1,5 +1,5 @@
 import type { ActivitySettings } from './activity.js';
-import type { ApprovalInput, ApprovalLevel, ApprovalLogin } from './events.js';
+import type { ApprovalInput, ApprovalLevel, ApprovalLogin, CutReason } from './events.js';
 // 第 2 階段：對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
 
 // ---- 對話紀錄（threads） ----
@@ -101,9 +101,10 @@ export interface AnswerTiming {
   thinkSec?: number;
   /**
    * 回答沒有正常結束：停在步數上限「已達步數上限 · 繼續」；被模型的輸出長度上限切掉「回答太長被截斷 · 繼續」；
-   * 被模型的內容過濾擋下「被模型的內容過濾擋下」（2026-12-08）
+   * 被模型的內容過濾擋下「被模型的內容過濾擋下」（2026-12-08）；伺服器中途結束「回答沒有完成 · 繼續」、
+   * 一個字都沒寫「模型沒有寫出回答 · 繼續」（2026-12-08，技術驗證 51）
    */
-  reason?: 'stepLimit' | 'length' | 'contentFilter';
+  reason?: CutReason;
   /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止 */
   steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }

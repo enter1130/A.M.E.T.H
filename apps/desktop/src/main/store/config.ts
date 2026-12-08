@@ -334,7 +334,7 @@ export class ConfigStore {
     this.saveProviders();
   }
 
-  saveProvider(input: ProviderInput): string {
+  async saveProvider(input: ProviderInput): Promise<string> {
     const name = String(input?.name ?? '').trim();
     const kind = String(input?.kind ?? '').trim();
     if (!kind) throw new UserError('請選擇提供者');
@@ -362,7 +362,7 @@ export class ConfigStore {
     // 額外 HTTP 標頭：只有自訂網址；只能寫入（給了就整組取代）
     if (input.headers !== undefined) {
       const h = custom ? sanitizeHeaders(input.headers) : {};
-      if (Object.keys(h).length) this.secrets.set(headersName(p.id), JSON.stringify(h));
+      if (Object.keys(h).length) await this.secrets.set(headersName(p.id), JSON.stringify(h));
       else this.secrets.delete(headersName(p.id));
     } else if (!custom) this.secrets.delete(headersName(p.id));
     this.saveProviders();
@@ -377,11 +377,11 @@ export class ConfigStore {
     this.saveProviders();
   }
 
-  setApiKey(id: string, key: string): void {
+  async setApiKey(id: string, key: string): Promise<void> {
     const p = this.providers.find((x) => x.id === id);
     if (!p) throw new UserError('找不到這個提供者');
     const k = String(key ?? '').trim();
-    if (k) this.secrets.set(keyName(id), k);
+    if (k) await this.secrets.set(keyName(id), k);
     else this.secrets.delete(keyName(id));
     if (p.keyNeedsReentry) {
       delete p.keyNeedsReentry;

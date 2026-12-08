@@ -46,6 +46,8 @@ describe('Translator（真實 chunk 順序）', () => {
   it.each([
     ['length', 'length'],
     ['content-filter', 'contentFilter'],
+    // 伺服器用不認得的原因結束（SGLang 的 abort，AI SDK 歸成 other；技術驗證 51）
+    ['other', 'incomplete'],
   ])('模型切掉回答（finishReason %s）：狀態完成，結束原因 %s，不是「完成」', (raw, reason) => {
     // 照真實的 finish chunk（normal）只換 stepResult.reason：Mastra 整理過的 AI SDK finishReason
     const t = new Translator();
@@ -56,6 +58,17 @@ describe('Translator（真實 chunk 順序）', () => {
           : c,
       );
     expect(t.outcome()).toMatchObject({ state: 'done', reason });
+  });
+
+  it('還沒寫出文字就到輸出上限（Mastra 轉成錯誤，details.finishReason length；技術驗證 51）：不報錯，結束原因 length', () => {
+    const t = new Translator();
+    const ev = [
+      { type: 'reasoning-delta', payload: { text: '想到一半' } },
+      { type: 'error', payload: { error: { message: 'maximum output length', details: { finishReason: 'length' } } } },
+      { type: 'finish', payload: { stepResult: { reason: 'error', rawReason: 'length' } } },
+    ].flatMap((c) => t.push(c));
+    expect(ev.some((e) => e.type === 'error')).toBe(false);
+    expect(t.outcome()).toMatchObject({ state: 'done', reason: 'length' });
   });
 
   it.each([

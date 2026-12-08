@@ -1,0 +1,440 @@
+[
+  {
+    "情境": "正常完成",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-601485af-0660-429f-998b-cd57ad200ea2",
+      "threadId": "thread-3fac6a99-1195-492f-92ed-2a88647db418",
+      "seq": 7,
+      "type": "finish",
+      "reason": "complete"
+    },
+    "App的錯誤事件": null,
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "後續行程如下。",
+      "有思考": true,
+      "timing": {
+        "thinkSec": 1
+      }
+    }
+  },
+  {
+    "情境": "只有思考就stop",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-15cc4fc8-9195-4b77-8ff6-c4f611412cc3",
+      "threadId": "thread-94370fb3-98a7-4a0e-ae66-6f504bd04f7a",
+      "seq": 6,
+      "type": "finish",
+      "reason": "complete"
+    },
+    "App的錯誤事件": null,
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "timing": {
+        "thinkSec": 1
+      }
+    }
+  },
+  {
+    "情境": "SGLang的abort",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "other",
+          "rawReason": "abort",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "other",
+          "rawReason": "abort",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-f88ad747-85c1-4788-a4c0-ff09edc9c3e6",
+      "threadId": "thread-c5c05497-41d3-4c61-82b7-aefe8bf9bd47",
+      "seq": 6,
+      "type": "finish",
+      "reason": "complete"
+    },
+    "App的錯誤事件": null,
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "timing": {
+        "thinkSec": 1
+      }
+    }
+  },
+  {
+    "情境": "沒有finish就DONE",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "error",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "error",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-ac899f3a-d2f8-4e81-9cd7-79371acb6115",
+      "threadId": "thread-1bee61e9-faa3-4f0d-a310-bcde65bdf9f8",
+      "seq": 7,
+      "type": "finish",
+      "reason": "error"
+    },
+    "App的錯誤事件": {
+      "runId": "run-ac899f3a-d2f8-4e81-9cd7-79371acb6115",
+      "threadId": "thread-1bee61e9-faa3-4f0d-a310-bcde65bdf9f8",
+      "seq": 5,
+      "type": "error",
+      "category": "unknown",
+      "message": "發生未知錯誤",
+      "retryable": true,
+      "detail": "AI_InvalidResponseDataError · Response stream ended without a finish reason."
+    },
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "timing": {
+        "thinkSec": 1
+      },
+      "error": {
+        "category": "unknown",
+        "message": "發生未知錯誤"
+      }
+    }
+  },
+  {
+    "情境": "連線直接關掉",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-949afe5b-8dad-4e52-abc4-af9a192b5125",
+      "threadId": "thread-54762275-c6e2-475f-8caf-5e68092a27ad",
+      "seq": 5,
+      "type": "finish",
+      "reason": "error"
+    },
+    "App的錯誤事件": {
+      "runId": "run-949afe5b-8dad-4e52-abc4-af9a192b5125",
+      "threadId": "thread-54762275-c6e2-475f-8caf-5e68092a27ad",
+      "seq": 3,
+      "type": "error",
+      "category": "network",
+      "message": "網路連線失敗",
+      "retryable": true,
+      "detail": "AI_APICallError · Cannot connect to API: other side closed"
+    },
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": false,
+      "timing": {},
+      "error": {
+        "category": "network",
+        "message": "網路連線失敗"
+      }
+    }
+  },
+  {
+    "情境": "輸出上限length",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "error",
+          "rawReason": "length",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "error",
+          "rawReason": "length",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-f3018ee1-7e3e-4ee0-9d7c-c6ca83ff22eb",
+      "threadId": "thread-9d13f02a-d634-4238-8a9a-aec38deb4028",
+      "seq": 7,
+      "type": "finish",
+      "reason": "error"
+    },
+    "App的錯誤事件": {
+      "runId": "run-f3018ee1-7e3e-4ee0-9d7c-c6ca83ff22eb",
+      "threadId": "thread-9d13f02a-d634-4238-8a9a-aec38deb4028",
+      "seq": 5,
+      "type": "error",
+      "category": "unknown",
+      "message": "發生未知錯誤",
+      "retryable": true,
+      "detail": "Error · The model stopped because it reached its maximum output length before finishing. The step produced no text or tool calls; increase maxOutputTokens to leave room for the answer."
+    },
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "timing": {
+        "thinkSec": 1
+      },
+      "error": {
+        "category": "unknown",
+        "message": "發生未知錯誤"
+      }
+    }
+  },
+  {
+    "情境": "工具後abort",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "tool-calls",
+          "rawReason": "tool_calls",
+          "isContinued": true
+        }
+      },
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "other",
+          "rawReason": "abort",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "other",
+          "rawReason": "abort",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-8ce6ee79-265c-4b69-b129-886f706e10da",
+      "threadId": "thread-1301f6a3-5038-4ab4-ae94-8838e01ce2cc",
+      "seq": 10,
+      "type": "finish",
+      "reason": "complete"
+    },
+    "App的錯誤事件": null,
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "工具": [
+        "hr_list_events"
+      ],
+      "timing": {
+        "thinkSec": 1,
+        "steps": {
+          "call_1": {
+            "sec": 0.004
+          }
+        }
+      }
+    }
+  },
+  {
+    "情境": "工具後只有思考就stop",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "tool-calls",
+          "rawReason": "tool_calls",
+          "isContinued": true
+        }
+      },
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "stop",
+          "rawReason": "stop",
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-8d5f601e-2aab-4b78-a801-6d017d04fe21",
+      "threadId": "thread-a31cd7ae-974b-4e9d-b4c2-f18e4c5556a4",
+      "seq": 10,
+      "type": "finish",
+      "reason": "complete"
+    },
+    "App的錯誤事件": null,
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "工具": [
+        "hr_list_events"
+      ],
+      "timing": {
+        "thinkSec": 1,
+        "steps": {
+          "call_1": {
+            "sec": 0.001
+          }
+        }
+      }
+    }
+  },
+  {
+    "情境": "工具後連線直接關掉",
+    "Mastra給的": [
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "tool-calls",
+          "rawReason": "tool_calls",
+          "isContinued": true
+        }
+      },
+      {
+        "type": "step-finish",
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        }
+      },
+      {
+        "type": "finish",
+        "stepResult": {
+          "reason": "error",
+          "warnings": [],
+          "isContinued": false
+        },
+        "stopCause": "model_finished"
+      }
+    ],
+    "App的finish事件": {
+      "runId": "run-3b71b8c3-f447-45bf-a799-2b8672daa982",
+      "threadId": "thread-b9226df6-f87b-4fb2-bdba-2a82647a855a",
+      "seq": 9,
+      "type": "finish",
+      "reason": "error"
+    },
+    "App的錯誤事件": {
+      "runId": "run-3b71b8c3-f447-45bf-a799-2b8672daa982",
+      "threadId": "thread-b9226df6-f87b-4fb2-bdba-2a82647a855a",
+      "seq": 7,
+      "type": "error",
+      "category": "network",
+      "message": "網路連線失敗",
+      "retryable": true,
+      "detail": "AI_APICallError · Cannot connect to API: other side closed"
+    },
+    "存下來的最後一則": {
+      "role": "assistant",
+      "text": "",
+      "有思考": true,
+      "工具": [
+        "hr_list_events"
+      ],
+      "timing": {
+        "thinkSec": 6,
+        "steps": {
+          "call_1": {
+            "sec": 0.001
+          }
+        }
+      },
+      "error": {
+        "category": "network",
+        "message": "網路連線失敗"
+      }
+    }
+  }
+]

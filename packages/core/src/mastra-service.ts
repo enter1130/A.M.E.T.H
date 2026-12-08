@@ -40,6 +40,7 @@ import {
   type TaskCardInfo,
   DEFAULT_PERSONA,
   HABITS_HEADING,
+  isCutReason,
   RECENT_HEADING,
   writeSection,
 } from '@projecta/shared';
@@ -281,6 +282,34 @@ export interface ModelCallTiming {
   promptChars: number;
   tools: number;
   toolChars: number;
+}
+
+/** 每一步怎麼結束（只有原因和數字，不含內容；技術驗證 51：原本只記「呼叫模型」，伺服器中途結束時查不到原因） */
+export interface StepFinishInfo {
+  /** AI SDK 的結束原因（stop、tool-calls、length、content-filter、other、error） */
+  reason: string;
+  /** 伺服器原本回的（例如 SGLang 的 abort；AI SDK 不認得的都歸成 other） */
+  rawReason?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  reasoningTokens?: number;
+}
+
+/** 從 Mastra 的 step-finish chunk 取出結束原因和 token 數 */
+export function stepFinishInfo(chunk: unknown): StepFinishInfo {
+  const p = ((chunk as { payload?: Record<string, unknown> }).payload ?? {}) as {
+    stepResult?: { reason?: unknown; rawReason?: unknown };
+    output?: { usage?: Record<string, unknown> };
+  };
+  const u = p.output?.usage ?? {};
+  const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+  const info: StepFinishInfo = { reason: String(p.stepResult?.reason ?? '') };
+  if (typeof p.stepResult?.rawReason === 'string') info.rawReason = p.stepResult.rawReason;
+  for (const k of ['inputTokens', 'outputTokens', 'reasoningTokens'] as const) {
+    const v = num(u[k]);
+    if (v !== undefined) info[k] = v;
+  }
+  return info;
 }
 
 /**
@@ -780,6 +809,7 @@ export class MastraService {
         c.payload.result.startsWith(ABORTED_PREFIX)
       )
         abortedCalls.add(String(c.payload.toolCallId));
+      if (c.type === 'step-finish') this.onStepFinish?.(stepFinishInfo(chunk));
       for (const body of t.push(chunk as never)) out(body);
     }
     // 按停止時：Mastra 不等工具結束就結束串流；等工具真的做完，再把真正做到哪裡送給畫面
@@ -788,10 +818,12 @@ export class MastraService {
       if (realResults.has(id)) out({ type: 'toolResult', toolCallId: id, result: realResults.get(id), isError: false });
     const outcome = t.outcome();
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
-    await this.afterRun(runId, threadId, args, outcome, since, realResults, abortedCalls, stepReasoning, hidden).catch(
-      (err: unknown) => this.onError?.(err),
+    return this.afterRun(runId, threadId, args, outcome, since, realResults, abortedCalls, stepReasoning, hidden).catch(
+      (err: unknown) => {
+        this.onError?.(err);
+        return outcome;
+      },
     );
-    return outcome;
   }
 
   /** 暫停中、等使用者確認的回答（資料庫裡的；App 重開、Agent 重新啟動後用這個找回來，09 §21 決定 ④） */
@@ -827,6 +859,8 @@ export class MastraService {
   onError?: (err: unknown) => void;
   /** 每次呼叫模型的計時和大小（agent.log，只有數字） */
   onModelCall?: (t: ModelCallTiming) => void;
+  /** 每一步結束：結束原因、伺服器原始的原因、token 數（agent.log，不含內容；技術驗證 51） */
+  onStepFinish?: (info: StepFinishInfo) => void;
 
   /**
    * 收尾要的訊息：只讀 from 之後的（Mastra 原生的 dateRange，在資料庫篩選，技術驗證 41）。
@@ -858,9 +892,9 @@ export class MastraService {
     abortedCalls: Set<string>,
     stepReasoning: string,
     hidden: HiddenTool[],
-  ): Promise<void> {
+  ): Promise<RunOutcome> {
     const thread = await this.memory.getThreadById({ threadId });
-    if (!thread) return;
+    if (!thread) return outcome;
     const stopped = outcome.state === 'stopped';
     const suspended = outcome.state === 'suspended';
     // 思考中按停止、Mastra 什麼回答都沒存：把已經收到的思考存成一則回答，標「（已停止）」（05：已經顯示的都要保留）
@@ -921,6 +955,15 @@ export class MastraService {
     // 回答 ID：暫停前、接回後 Mastra 各存一則，開啟對話時靠它合成一則（09 §21 決定 ⑤）。
     // 標在「最後一則提問之後、還沒標的回答」：暫停那一段的回答 Mastra 稍晚才存，要到接回那一段收尾時才標得到（同一個對話一次只跑一個回答）
     const lastUser = all.map((m) => m.role).lastIndexOf('user');
+    // 做完了，但整個回答（含暫停前那一段）一個字都沒寫：只有思考或工具，畫面要說「模型沒有寫出回答 · 繼續」（技術驗證 51）
+    if (
+      outcome.state === 'done' &&
+      outcome.reason === 'complete' &&
+      !all
+        .slice(lastUser + 1)
+        .some((m) => m.role === 'assistant' && (m.content.parts ?? []).some((p) => p.type === 'text' && p.text?.trim()))
+    )
+      outcome = { ...outcome, reason: 'noAnswer' };
     for (const m of all.slice(lastUser + 1)) {
       if (m.role !== 'assistant' || m.content.metadata?.runId) continue;
       const base = fixes.get(m.id) ?? m.content;
@@ -947,9 +990,7 @@ export class MastraService {
     if (!suspended && timing && runLast) {
       const base = fixes.get(runLast.id) ?? runLast.content;
       const r = outcome.state === 'done' ? outcome.reason : undefined;
-      const tm: AnswerTiming = timing.result(
-        r === 'stepLimit' || r === 'length' || r === 'contentFilter' ? r : undefined,
-      );
+      const tm: AnswerTiming = timing.result(isCutReason(r) ? r : undefined);
       fixes.set(runLast.id, { ...base, metadata: { ...base.metadata, timing: tm } });
     }
     if (stopped && last) {
@@ -993,6 +1034,7 @@ export class MastraService {
         model: meta.model ?? args.llm.model,
       },
     });
+    return outcome;
   }
 
   // ---- 長期記憶（07 §6.2）：設定頁查看、修改、清除；作用在送出請求那個個人檔案 ----
@@ -1153,7 +1195,7 @@ export class MastraService {
           }
           msg.parts = ordered.filter((x) => x.type !== 'text' || x.text.trim());
         }
-        if (err) {
+        if (err && tm?.reason !== 'length') {
           const c = classifyError(err);
           msg.error = { category: c.category, message: c.message };
         }

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：選單改成不透明、下拉選單的樣式</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.top h1{font-size:20px;margin:0;flex:1}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--ink);font:13px var(--sans);height:28px;padding:0 12px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600}
+.opt{margin:0 0 34px;max-width:860px}
+.opt h2{font-size:15px;margin:0 0 4px}
+.opt p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 12px}
+.hintline{color:var(--ink-3);font-size:12.5px;margin:0 0 14px}
+.rec{display:inline-block;font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* 選單不透明的底色：淺色白底，深色比畫面高一層的灰（macOS 深色選單） */
+:root{--menu-bg:#FFFFFF}
+:root[data-theme="dark"]{--menu-bg:#2C2C2E}
+
+/* ---------- 第 1 部分：選單 ---------- */
+.pair{display:flex;gap:28px;flex-wrap:wrap}
+.cell{flex:1;min-width:340px}
+.cell h3{font-size:13px;margin:0 0 8px;color:var(--ink-2)}
+.stage{position:relative;height:230px;border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);overflow:hidden;padding:14px 16px}
+.stage .txt{font-size:13px;line-height:1.7;color:var(--ink)}
+.stage .txt b{color:var(--accent)}
+.stage .blk{display:inline-block;width:90px;height:18px;border-radius:5px;background:#FF9500;vertical-align:-3px;margin:0 4px}
+.pop{position:absolute;left:40px;top:58px;min-width:220px;padding:5px;border-radius:10px;box-shadow:var(--pop-shadow)}
+.pop.frost{background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(180%) blur(20px)}
+:root[data-theme="dark"] .pop.frost{background:color-mix(in srgb,var(--group) 94%,transparent)}
+.pop.solid{background:var(--menu-bg)}
+.pop .it{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px 0 8px;border-radius:6px;font-size:13px}
+.pop .it svg{width:15px;height:15px;color:var(--ink-2)}
+.pop .it.hv{background:var(--accent);color:#fff}
+.pop .it.hv svg{color:#fff}
+.pop .sep{height:.5px;background:var(--line);margin:4px 6px}
+
+/* ---------- 第 2 部分：下拉選單 ---------- */
+.form{border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);padding:4px 0;max-width:420px}
+.form .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 14px;font-size:13px}
+.form .row+.row{border-top:.5px solid var(--line-soft)}
+/* 現在：系統原生 */
+select.native{height:28px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 6px;width:196px;outline:0}
+select.native option{background:var(--surface);color:var(--ink)}
+
+/* 新的：appearance: base-select */
+select.bs,select.bs::picker(select){appearance:base-select}
+select.bs{height:28px;width:196px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 8px 0 10px;display:flex;align-items:center;gap:6px;outline:0;cursor:default}
+select.bs:hover{background:var(--fill-2)}
+select.bs:focus-visible{box-shadow:0 0 0 3px var(--focus)}
+select.bs::picker-icon{content:'';width:10px;height:10px;margin-left:auto;background:var(--ink-3);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  transition:rotate .2s var(--ease)}
+select.bs:open::picker-icon{rotate:180deg}
+select.bs::picker(select){border:0;border-radius:10px;padding:5px;margin-top:4px;background:var(--menu-bg);color:var(--ink);box-shadow:var(--pop-shadow);min-width:anchor-size(width);
+  opacity:0;translate:0 -4px;transition:opacity .15s var(--ease),translate .2s var(--ease),overlay .2s allow-discrete,display .2s allow-discrete}
+select.bs::picker(select):popover-open{opacity:1;translate:0 0}
+@starting-style{select.bs::picker(select):popover-open{opacity:0;translate:0 -4px}}
+select.bs option{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 12px 0 6px;border-radius:6px;font-size:13px;outline:0;cursor:default}
+select.bs optgroup{font-size:11px;font-weight:600;color:var(--ink-3);padding:4px 0 0}
+select.bs optgroup legend{padding:4px 8px 2px}
+select.bs optgroup option{font-weight:400;color:var(--ink)}
+/* A：左邊打勾、滑過藍底白字 */
+select.a option::checkmark{content:'';width:14px;height:14px;flex:none;order:-1;background:currentColor;visibility:hidden;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.3 5.8 10 11 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.3 5.8 10 11 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+select.a option:checked::checkmark{visibility:visible}
+select.a option:hover,select.a option:focus-visible{background:var(--accent);color:#fff}
+/* B：不打勾，選中的淡藍底藍字，滑過灰底 */
+select.b option::checkmark{display:none}
+select.b option{padding-left:10px}
+select.b option:checked{background:var(--accent-soft);color:var(--accent);font-weight:600}
+select.b option:hover,select.b option:focus-visible{background:var(--fill)}
+select.b option:checked:hover{background:var(--accent-soft)}
+
+/* 畫好的「打開時」，方便並排比較 */
+.drawn{display:flex;gap:28px;flex-wrap:wrap;margin-top:14px}
+.drawn .col{min-width:230px}
+.drawn .col h3{font-size:12px;color:var(--ink-3);margin:0 0 6px;font-weight:500}
+.fsel{height:28px;width:196px;border-radius:6px;background:var(--fill);font-size:13px;display:flex;align-items:center;padding:0 8px 0 10px}
+.fsel svg{width:10px;height:10px;margin-left:auto;color:var(--ink-3)}
+.fpk{width:206px;margin-top:4px;padding:5px;border-radius:10px;background:var(--menu-bg);box-shadow:var(--pop-shadow)}
+.fpk .o{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 6px;border-radius:6px;font-size:13px}
+.fpk .o .ck{width:14px;height:14px;flex:none}
+.fpk .o.hv{background:var(--accent);color:#fff}
+.fpk .g{font-size:11px;font-weight:600;color:var(--ink-3);padding:6px 8px 2px}
+.fpk.b .o{padding-left:10px}
+.fpk.b .o.sel{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.fpk.b .o.hv{background:var(--fill);color:var(--ink)}
+.fpk.n{border-radius:0;padding:0;box-shadow:0 0 0 1px #999,0 2px 6px rgba(0,0,0,.2);background:#fff;color:#000}
+:root[data-theme="dark"] .fpk.n{background:#1C1C1E;color:#fff}
+.fpk.n .o{border-radius:0;height:22px;padding:0 6px;font-size:13px}
+.fpk.n .o.hv{background:#0078D7;color:#fff}
+.fpk.n .g{color:inherit;font-weight:700;padding:2px 4px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>選單改成不透明、下拉選單的樣式</h1>
+  <div class="seg"><button data-t="light" class="on">淺色</button><button data-t="dark">深色</button></div>
+</div>
+
+<section class="opt">
+  <h2>1. 選單：磨砂半透明 → 不透明</h2>
+  <p class="d">側欄的個人檔案選單、右鍵選單、附件選單、打 / 的清單。下面的選單開在對話文字上面，左邊看得到後面的字透出來。</p>
+  <div class="pair">
+    <div class="cell">
+      <h3>現在：磨砂半透明</h3>
+      <div class="stage">
+        <div class="txt">整理好了，這週的會議有 <b>3 場</b>：週二 10:00 專案進度<span class="blk"></span>、週三 14:00 預算審查、週五 09:30 客戶簡報。需要我把會議記錄存成檔案放到 <b>/下載</b> 嗎？另外 HR 的系統顯示你有兩天特休還沒排，月底前要用掉。</div>
+        <div class="pop frost">
+          <div class="it"><span data-i="open"></span>開啟</div>
+          <div class="it hv"><span data-i="folder"></span>在資料夾中顯示</div>
+          <div class="sep"></div>
+          <div class="it"><span data-i="copy"></span>複製路徑</div>
+        </div>
+      </div>
+    </div>
+    <div class="cell">
+      <h3>改成：不透明</h3>
+      <div class="stage">
+        <div class="txt">整理好了，這週的會議有 <b>3 場</b>：週二 10:00 專案進度<span class="blk"></span>、週三 14:00 預算審查、週五 09:30 客戶簡報。需要我把會議記錄存成檔案放到 <b>/下載</b> 嗎？另外 HR 的系統顯示你有兩天特休還沒排，月底前要用掉。</div>
+        <div class="pop solid">
+          <div class="it"><span data-i="open"></span>開啟</div>
+          <div class="it hv"><span data-i="folder"></span>在資料夾中顯示</div>
+          <div class="sep"></div>
+          <div class="it"><span data-i="copy"></span>複製路徑</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="hintline" style="margin-top:10px">淺色是白底；深色是比畫面高一層的灰（#2C2C2E）。陰影、圓角、滑過的藍底不變。</p>
+</section>
+
+<section class="opt">
+  <h2>2. 下拉選單：可以點開試</h2>
+  <p class="d">設定頁、任務表單、「需要你回答」的卡、設定精靈等，全部一起換。收起來時維持填色框，箭頭換成 App 自己畫的；打開的清單跟上面改好的選單同一種底色和陰影。用 Chrome 或 Edge 打開才看得到新樣式（App 的 Electron 支援）。</p>
+  <div class="form">
+    <div class="row">現在（系統原生）
+      <select class="native"><option>gemma4-26b</option><option>gpt-5.2</option><option>claude-sonnet-5-5</option></select>
+    </div>
+    <div class="row">A：左邊打勾、滑過藍底白字<span class="rec">建議</span>
+      <select class="bs a" aria-label="A">
+        <optgroup label="公司伺服器"><option selected>gemma4-26b</option><option>qwen3-32b</option></optgroup>
+        <optgroup label="OpenAI"><option>gpt-5.2</option><option>gpt-5.2-mini</option></optgroup>
+      </select>
+    </div>
+    <div class="row">B：選中的淡藍底、不打勾
+      <select class="bs b" aria-label="B">
+        <optgroup label="公司伺服器"><option selected>gemma4-26b</option><option>qwen3-32b</option></optgroup>
+        <optgroup label="OpenAI"><option>gpt-5.2</option><option>gpt-5.2-mini</option></optgroup>
+      </select>
+    </div>
+  </div>
+
+  <p class="hintline" style="margin-top:18px">打開時的樣子（畫的，方便並排比；滑鼠停在「gpt-5.2」）：</p>
+  <div class="drawn">
+    <div class="col"><h3>現在（Windows 原生）</h3>
+      <div class="fsel">gemma4-26b<span data-i="chev"></span></div>
+      <div class="fpk n"><div class="g">公司伺服器</div><div class="o">&nbsp;&nbsp;gemma4-26b</div><div class="o">&nbsp;&nbsp;qwen3-32b</div><div class="g">OpenAI</div><div class="o hv">&nbsp;&nbsp;gpt-5.2</div><div class="o">&nbsp;&nbsp;gpt-5.2-mini</div></div>
+    </div>
+    <div class="col"><h3>A：左邊打勾、滑過藍底白字</h3>
+      <div class="fsel">gemma4-26b<span data-i="chev"></span></div>
+      <div class="fpk"><div class="g">公司伺服器</div><div class="o"><span class="ck" data-i="check"></span>gemma4-26b</div><div class="o"><span class="ck"></span>qwen3-32b</div><div class="g">OpenAI</div><div class="o hv"><span class="ck"></span>gpt-5.2</div><div class="o"><span class="ck"></span>gpt-5.2-mini</div></div>
+    </div>
+    <div class="col"><h3>B：選中的淡藍底、不打勾</h3>
+      <div class="fsel">gemma4-26b<span data-i="chev"></span></div>
+      <div class="fpk b"><div class="g">公司伺服器</div><div class="o sel">gemma4-26b</div><div class="o">qwen3-32b</div><div class="g">OpenAI</div><div class="o hv">gpt-5.2</div><div class="o">gpt-5.2-mini</div></div>
+    </div>
+  </div>
+  <p class="hintline" style="margin-top:12px">A 跟 App 現在的選單（右鍵、個人檔案）同一種寫法，像 macOS 的彈出選單。B 比較像網頁的下拉。</p>
+</section>
+
+<script>
+const I={
+  open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  chev:'<path d="M5 9l7 7 7-7"/>',
+  check:'<path d="M5 12.5 10 17.5 19 7"/>',
+};
+document.querySelectorAll('[data-i]').forEach(e=>{e.outerHTML='<svg viewBox="0 0 24 24" class="'+(e.className||'')+'">'+I[e.dataset.i]+'</svg>';});
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));});
+</script>
+</body>
+</html>

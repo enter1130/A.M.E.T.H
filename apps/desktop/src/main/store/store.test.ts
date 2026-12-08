@@ -12,24 +12,24 @@ class FakeCrypto implements Crypto {
   available = true;
   key = 7;
   encrypts = 0;
-  isEncryptionAvailable() {
+  async isAsyncEncryptionAvailable() {
     return this.available;
   }
-  encryptString(s: string) {
+  async encryptStringAsync(s: string) {
     this.encrypts++;
     return Buffer.concat([Buffer.from([this.key]), Buffer.from(s).map((b) => b ^ this.key)]);
   }
-  decryptString(b: Buffer) {
+  async decryptStringAsync(b: Buffer) {
     if (b[0] !== this.key) throw new Error('bad key');
-    return Buffer.from(b.subarray(1).map((x) => x ^ this.key)).toString();
+    return { result: Buffer.from(b.subarray(1).map((x) => x ^ this.key)).toString(), shouldReEncrypt: false };
   }
 }
 
 let dir: string;
 let crypto: FakeCrypto;
-const open = () => {
+const open = async () => {
   const secrets = new SecretStore(path.join(dir, 'secrets.bin'), crypto);
-  const loaded = secrets.load();
+  const loaded = await secrets.load();
   return { secrets, loaded, cfg: new ConfigStore(dir, secrets) };
 };
 
@@ -39,71 +39,73 @@ beforeEach(() => {
 });
 
 describe('機密（secrets.bin）', () => {
-  it('啟動時先暖機加密一次', () => {
-    open();
+  it('啟動時先暖機加密一次', async () => {
+    await open();
     expect(crypto.encrypts).toBe(1);
   });
 
-  it('Key 加密存檔，檔案裡沒有明文；重開後解得開', () => {
-    const a = open();
-    const id = a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    a.cfg.setApiKey(id, 'sk-ant-SECRET-1234');
+  it('Key 加密存檔，檔案裡沒有明文；重開後解得開', async () => {
+    const a = await open();
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    await a.cfg.setApiKey(id, 'sk-ant-SECRET-1234');
     expect(fs.readFileSync(path.join(dir, 'secrets.bin'), 'utf8')).not.toContain('SECRET');
     for (const f of ['providers.json', 'profiles.json', 'settings.json'])
       if (fs.existsSync(path.join(dir, f))) expect(fs.readFileSync(path.join(dir, f), 'utf8')).not.toContain('SECRET');
-    const b = open();
+    const b = await open();
     expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: true, keyNeedsReentry: false });
   });
 
-  it('永久解不開：刪掉那一筆，提供者留著，標「需要重新輸入」；重新輸入後恢復', () => {
-    const a = open();
-    const id = a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    a.cfg.setApiKey(id, 'k1');
+  it('永久解不開：刪掉那一筆，提供者留著，標「需要重新輸入」；重新輸入後恢復', async () => {
+    const a = await open();
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    await a.cfg.setApiKey(id, 'k1');
     crypto.key = 9; // 金鑰換了（例如 App 資料夾被重設）
-    const b = open();
+    const b = await open();
     expect(b.loaded.cleared).toEqual([`provider:${id}:key`]);
     expect(b.cfg.markClearedSecrets(b.loaded.cleared)).toEqual(['Anthropic']);
     expect(b.cfg.listProviders()[0]).toMatchObject({ id, hasKey: false, keyNeedsReentry: true });
-    b.cfg.setApiKey(id, 'k2');
+    await b.cfg.setApiKey(id, 'k2');
     expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: true, keyNeedsReentry: false });
   });
 
-  it('暫時讀不到（加密功能不能用）：不刪', () => {
-    const a = open();
-    const id = a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    a.cfg.setApiKey(id, 'k1');
+  it('暫時讀不到（加密功能不能用）：不刪', async () => {
+    const a = await open();
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    await a.cfg.setApiKey(id, 'k1');
     crypto.available = false;
-    const b = open();
+    const b = await open();
     expect(b.loaded).toEqual({ cleared: [], unavailable: true });
     expect(b.cfg.listProviders()[0]?.hasKey).toBe(true);
     crypto.available = true;
-    const c = open();
+    const c = await open();
     expect(c.secrets.get(`provider:${id}:key`)).toBe('k1');
   });
 });
 
 describe('設定（profiles、providers、settings）', () => {
-  it('第一次啟動自動建立「我的」，重開還是同一個', () => {
-    const a = open().cfg.currentProfile();
+  it('第一次啟動自動建立「我的」，重開還是同一個', async () => {
+    const a = (await open()).cfg.currentProfile();
     expect(a).toMatchObject({ name: '我的', nickname: '', model: null });
-    expect(open().cfg.currentProfile().id).toBe(a.id);
+    expect((await open()).cfg.currentProfile().id).toBe(a.id);
   });
 
-  it('還沒設定 LLM：chat 用的設定會被拒絕', () => {
-    const { cfg } = open();
+  it('還沒設定 LLM：chat 用的設定會被拒絕', async () => {
+    const { cfg } = await open();
     expect(() => cfg.llmForChat()).toThrow('還沒設定 LLM');
-    const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
+    const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A' });
     cfg.setModel({ providerId: id, model: 'claude-x', vision: true, reasoning: false });
     expect(() => cfg.llmForChat()).toThrow('還沒設定 LLM'); // 已知的提供者沒有 Key
-    cfg.setApiKey(id, 'k');
+    await cfg.setApiKey(id, 'k');
     expect(cfg.llmForChat()).toMatchObject({ kind: 'anthropic', model: 'claude-x', apiKey: 'k', vision: true });
   });
 
-  it('自訂網址：要填網址；Key 可以不填；標頭加密、只能寫入', () => {
-    const { cfg } = open();
-    expect(() => cfg.saveProvider({ kind: 'openai-compatible', name: 'X' })).toThrow('請填網址');
-    expect(() => cfg.saveProvider({ kind: 'openai-compatible', name: 'X', url: 'ftp://x' })).toThrow('網址格式');
-    const id = cfg.saveProvider({
+  it('自訂網址：要填網址；Key 可以不填；標頭加密、只能寫入', async () => {
+    const { cfg } = await open();
+    await expect(cfg.saveProvider({ kind: 'openai-compatible', name: 'X' })).rejects.toThrow('請填網址');
+    await expect(cfg.saveProvider({ kind: 'openai-compatible', name: 'X', url: 'ftp://x' })).rejects.toThrow(
+      '網址格式',
+    );
+    const id = await cfg.saveProvider({
       kind: 'openai-compatible',
       name: '公司',
       url: 'http://h:8001/v1',
@@ -117,9 +119,9 @@ describe('設定（profiles、providers、settings）', () => {
     expect(fs.readFileSync(path.join(dir, 'providers.json'), 'utf8')).not.toContain('tok-1');
   });
 
-  it('上下文長度（2026-12-08）：存在模型選擇裡、交給 Agent；超出範圍或不是整數擋下；沒填就不帶', () => {
-    const { cfg } = open();
-    const id = cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
+  it('上下文長度（2026-12-08）：存在模型選擇裡、交給 Agent；超出範圍或不是整數擋下；沒填就不帶', async () => {
+    const { cfg } = await open();
+    const id = await cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
     cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false, contextTokens: 131_072 });
     expect(cfg.llmForChat().contextTokens).toBe(131_072);
     expect(() =>
@@ -132,9 +134,9 @@ describe('設定（profiles、providers、settings）', () => {
     expect(cfg.llmForChat().contextTokens).toBeUndefined();
   });
 
-  it('伺服器回報的上下文長度：沒填時用它、自己填的優先；換網址就清掉', () => {
-    const { cfg } = open();
-    const id = cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
+  it('伺服器回報的上下文長度：沒填時用它、自己填的優先；換網址就清掉', async () => {
+    const { cfg } = await open();
+    const id = await cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
     // 不在模型清單裡的長度不收
     cfg.setServerModels(id, ['g', 'h'], { g: 131_072, x: 65_536 });
     expect(cfg.listProviders()[0]?.modelContext).toEqual({ g: 131_072 });
@@ -148,53 +150,53 @@ describe('設定（profiles、providers、settings）', () => {
     cfg.setServerModels(id, ['g', 'h']);
     expect(cfg.listProviders()[0]?.modelContext).toBeUndefined();
     cfg.setServerModels(id, ['g'], { g: 131_072 });
-    cfg.saveProvider({ id, kind: 'openai-compatible', name: '公司', url: 'http://h:9000/v1' });
+    await cfg.saveProvider({ id, kind: 'openai-compatible', name: '公司', url: 'http://h:9000/v1' });
     expect(cfg.listProviders()[0]?.modelContext).toBeUndefined();
   });
 
-  it('有個人檔案正在使用的提供者不能刪除', () => {
-    const { cfg } = open();
-    const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
+  it('有個人檔案正在使用的提供者不能刪除', async () => {
+    const { cfg } = await open();
+    const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A' });
     cfg.setModel({ providerId: id, model: 'm', vision: false, reasoning: false });
     expect(() => cfg.deleteProvider(id)).toThrow('正在使用');
   });
 
-  it('換提供者種類時 Key 清空', () => {
-    const { cfg } = open();
-    const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
-    cfg.setApiKey(id, 'k');
-    cfg.saveProvider({ id, kind: 'openai', name: 'A' });
+  it('換提供者種類時 Key 清空', async () => {
+    const { cfg } = await open();
+    const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A' });
+    await cfg.setApiKey(id, 'k');
+    await cfg.saveProvider({ id, kind: 'openai', name: 'A' });
     expect(cfg.listProviders()[0]?.hasKey).toBe(false);
   });
 
-  it('角色設定（UI-10）：每個個人檔案一份；空白或跟預設一樣＝還原預設（不留欄位）；最多 2,000 字；重開還在', () => {
-    const a = open().cfg;
+  it('角色設定（UI-10）：每個個人檔案一份；空白或跟預設一樣＝還原預設（不留欄位）；最多 2,000 字；重開還在', async () => {
+    const a = (await open()).cfg;
     const id = a.currentProfile().id;
     expect(a.currentProfile().persona).toBeUndefined();
     a.updateProfile({ id, persona: '  你是我的寫作教練。 ' });
-    expect(open().cfg.currentProfile().persona).toBe('你是我的寫作教練。');
+    expect((await open()).cfg.currentProfile().persona).toBe('你是我的寫作教練。');
     expect(a.persona(id)).toBe('你是我的寫作教練。');
     expect(() => a.updateProfile({ id, persona: 'x'.repeat(2001) })).toThrow('2,000');
     a.updateProfile({ id, persona: DEFAULT_PERSONA });
-    expect(open().cfg.currentProfile().persona).toBeUndefined();
+    expect((await open()).cfg.currentProfile().persona).toBeUndefined();
     a.updateProfile({ id, persona: '別的' });
     a.updateProfile({ id, persona: '   ' });
-    expect(open().cfg.persona(id)).toBeUndefined();
+    expect((await open()).cfg.persona(id)).toBeUndefined();
     // 別的個人檔案不受影響
     const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
     a.updateProfile({ id: other, persona: '私人的角色' });
-    expect(open().cfg.persona(id)).toBeUndefined();
-    expect(open().cfg.persona(other)).toBe('私人的角色');
+    expect((await open()).cfg.persona(id)).toBeUndefined();
+    expect((await open()).cfg.persona(other)).toBe('私人的角色');
   });
 
-  it('稱呼、目前的對話、設定精靈完成、步數上限都會存檔', () => {
-    const a = open().cfg;
+  it('稱呼、目前的對話、設定精靈完成、步數上限都會存檔', async () => {
+    const a = (await open()).cfg;
     a.updateProfile({ id: a.currentProfile().id, nickname: '  小明 ' });
     a.setCurrentThread('thread-1');
     a.finishOnboarding();
     expect(() => a.setMaxSteps(51)).toThrow('超出範圍');
     a.setMaxSteps(30);
-    const b = open().cfg;
+    const b = (await open()).cfg;
     expect(b.currentProfile().nickname).toBe('小明');
     expect(b.currentThread).toBe('thread-1');
     expect(b.getSettings()).toEqual({
@@ -205,60 +207,60 @@ describe('設定（profiles、providers、settings）', () => {
     });
   });
 
-  it('助理的名字（UI-10）：每個個人檔案一個；前後空白拿掉、最多 20 字、空白＝沒取（不留欄位）；重開還在', () => {
-    const a = open().cfg;
+  it('助理的名字（UI-10）：每個個人檔案一個；前後空白拿掉、最多 20 字、空白＝沒取（不留欄位）；重開還在', async () => {
+    const a = (await open()).cfg;
     const id = a.currentProfile().id;
     expect(a.assistantName(id)).toBe('');
     a.updateProfile({ id, assistantName: '  小球 ' });
-    expect(open().cfg.currentProfile().assistantName).toBe('小球');
+    expect((await open()).cfg.currentProfile().assistantName).toBe('小球');
     a.updateProfile({ id, assistantName: '一二三四五六七八九十一二三四五六七八九十多' });
-    expect(open().cfg.assistantName(id)).toHaveLength(20);
+    expect((await open()).cfg.assistantName(id)).toHaveLength(20);
     const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
     a.updateProfile({ id: other, assistantName: '小筆' });
     a.updateProfile({ id, assistantName: '  ' });
-    const b = open().cfg;
+    const b = (await open()).cfg;
     expect(b.assistantName(id)).toBe('');
     expect(b.currentProfile().assistantName).toBeUndefined();
     expect(b.assistantName(other)).toBe('小筆');
   });
 
-  it('懸浮球的造型（09 §22）：預設白球；換過去後重開還在；再換回白球不留欄位', () => {
-    const a = open().cfg;
+  it('懸浮球的造型（09 §22）：預設白球；換過去後重開還在；再換回白球不留欄位', async () => {
+    const a = (await open()).cfg;
     expect(a.ballSkin()).toBe('ball');
     expect(a.toggleBallSkin('xiaoai')).toBe('xiaoai');
-    const b = open().cfg;
+    const b = (await open()).cfg;
     expect(b.ballSkin()).toBe('xiaoai');
     expect(b.toggleBallSkin('xiaoai')).toBe('ball');
-    expect(open().cfg.currentProfile()).not.toHaveProperty('ballSkin');
+    expect((await open()).cfg.currentProfile()).not.toHaveProperty('ballSkin');
   });
 
-  it('其他造型：打別的角色的那句話直接換過去，同一句再打一次回白球；重開還在', () => {
-    const a = open().cfg;
+  it('其他造型：打別的角色的那句話直接換過去，同一句再打一次回白球；重開還在', async () => {
+    const a = (await open()).cfg;
     expect(a.toggleBallSkin('halo')).toBe('halo');
-    const b = open().cfg;
+    const b = (await open()).cfg;
     expect(b.ballSkin()).toBe('halo');
     expect(b.toggleBallSkin('halo-alt')).toBe('halo-alt');
     expect(b.toggleBallSkin('xiaoai')).toBe('xiaoai');
     expect(b.toggleBallSkin('halo')).toBe('halo');
     expect(b.toggleBallSkin('halo')).toBe('ball');
-    expect(open().cfg.ballSkin()).toBe('ball');
+    expect((await open()).cfg.ballSkin()).toBe('ball');
     expect(() => b.toggleBallSkin('ball')).toThrow();
     // 名字的格式不對（有沒有這個造型由 handler 看造型包）
     expect(() => b.toggleBallSkin('Nope!')).toThrow();
     expect(() => b.toggleBallSkin('../x')).toThrow();
   });
 
-  it('解開的造型（09 §22）：切換過的都記著（換回白球也留著）', () => {
-    const a = open().cfg;
+  it('解開的造型（09 §22）：切換過的都記著（換回白球也留著）', async () => {
+    const a = (await open()).cfg;
     expect(a.getSettings().unlockedSkins).toBeUndefined();
     a.toggleBallSkin('halo');
     a.toggleBallSkin('xiaoai');
     a.toggleBallSkin('xiaoai');
-    expect(open().cfg.getSettings().unlockedSkins).toEqual(['halo', 'xiaoai']);
+    expect((await open()).cfg.getSettings().unlockedSkins).toEqual(['halo', 'xiaoai']);
   });
 
-  it('每個個人檔案一個造型（2026-12-03）：切換個人檔案就換；新的個人檔案是白球；解開的所有個人檔案共用', () => {
-    const a = open().cfg;
+  it('每個個人檔案一個造型（2026-12-03）：切換個人檔案就換；新的個人檔案是白球；解開的所有個人檔案共用', async () => {
+    const a = (await open()).cfg;
     const id = a.currentProfile().id;
     a.toggleBallSkin('halo');
     const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
@@ -266,7 +268,7 @@ describe('設定（profiles、providers、settings）', () => {
     expect(a.ballSkin()).toBe('ball');
     // 另一個個人檔案解開的，回到原本的也算解開
     a.toggleBallSkin('xiaoai');
-    const b = open().cfg;
+    const b = (await open()).cfg;
     expect(b.ballSkin()).toBe('xiaoai');
     expect(b.getSettings().unlockedSkins).toEqual(['halo', 'xiaoai']);
     b.setCurrentProfile(id);
@@ -277,8 +279,8 @@ describe('設定（profiles、providers、settings）', () => {
     expect(b.ballSkin()).toBe('halo');
   });
 
-  it('設定頁的造型區（09 §22）：直接選（白球不留欄位）', () => {
-    const a = open().cfg;
+  it('設定頁的造型區（09 §22）：直接選（白球不留欄位）', async () => {
+    const a = (await open()).cfg;
     expect(a.setBallSkin('halo')).toBe('halo');
     expect(a.setBallSkin('ball')).toBe('ball');
     expect(a.currentProfile()).not.toHaveProperty('ballSkin');
@@ -287,24 +289,24 @@ describe('設定（profiles、providers、settings）', () => {
 });
 
 describe('電腦使用習慣的設定（09 §16）', () => {
-  it('預設沒有；打開後記住；關鍵字去重、去空白；重開還在', () => {
-    const { cfg } = open();
+  it('預設沒有；打開後記住；關鍵字去重、去空白；重開還在', async () => {
+    const { cfg } = await open();
     expect(cfg.getSettings().activity).toBeUndefined();
     const pid = cfg.currentProfileId;
     const a = cfg.setActivity({ enabled: true, profileId: pid, keywords: [' LINE ', 'LINE', '', '薪資'] });
     expect(a).toEqual({ enabled: true, profileId: pid, time: '18:00', keywords: ['LINE', '薪資'] });
-    expect(open().cfg.getSettings().activity).toEqual(a);
+    expect((await open()).cfg.getSettings().activity).toEqual(a);
   });
-  it('不存在的個人檔案、不在選項裡的時間：拒絕', () => {
-    const { cfg } = open();
+  it('不存在的個人檔案、不在選項裡的時間：拒絕', async () => {
+    const { cfg } = await open();
     expect(() => cfg.setActivity({ profileId: 'nope' })).toThrow('找不到這個個人檔案');
     expect(() => cfg.setActivity({ time: '03:00' })).toThrow('時間不正確');
   });
 });
 
 describe('Skill 的啟用（07 §5.9：共用、每個個人檔案自己啟用）', () => {
-  it('啟用、停用只影響那個個人檔案；刪除 Skill 時所有個人檔案一起移除；重開還在', () => {
-    const { cfg } = open();
+  it('啟用、停用只影響那個個人檔案；刪除 Skill 時所有個人檔案一起移除；重開還在', async () => {
+    const { cfg } = await open();
     const a = cfg.currentProfileId;
     const b = cfg.createProfile({ name: '私人', type: 'personal', color: 'green' } as never);
     cfg.setSkillEnabled('skill-aaaa', true);
@@ -314,7 +316,7 @@ describe('Skill 的啟用（07 §5.9：共用、每個個人檔案自己啟用�
     expect(cfg.skillsEnabled(b)).toEqual(['skill-aaaa']);
     cfg.setSkillEnabled('skill-bbbb', false);
     cfg.removeSkillEverywhere('skill-aaaa');
-    expect(open().cfg.skillsEnabled(a)).toEqual([]);
-    expect(open().cfg.skillsEnabled(b)).toEqual([]);
+    expect((await open()).cfg.skillsEnabled(a)).toEqual([]);
+    expect((await open()).cfg.skillsEnabled(b)).toEqual([]);
   });
 });

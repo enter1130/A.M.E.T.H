@@ -160,6 +160,13 @@ export async function startFakeLlm(
       res.end('data: [DONE]\n\n');
       return;
     }
+    // NOANSWER：只送思考就用 stop 結束；ABORTEND：思考到一半用 abort 結束（SGLang 中止請求時用的，技術驗證 51）
+    if (lastText.includes('NOANSWER') || lastText.includes('ABORTEND')) {
+      send({ role: 'assistant', reasoning_content: '先看一下問題，想到一半' });
+      send({}, lastText.includes('ABORTEND') ? 'abort' : 'stop', usage);
+      res.end('data: [DONE]\n\n');
+      return;
+    }
     const slow = lastText.includes('慢');
     const text = slow
       ? '這是一段很長的回答。'.repeat(60)

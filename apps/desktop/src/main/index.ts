@@ -474,7 +474,7 @@ app.whenReady().then(async () => {
   });
   // 機密：先暖機再逐筆解密；解不開的刪掉並記下是哪個提供者（08 §5，不記內容）
   const secrets = new SecretStore(path.join(userData, 'secrets.bin'), safeStorage);
-  const loaded = secrets.load();
+  const loaded = await secrets.load();
   const cfg = new ConfigStore(userData, secrets);
   reloadSkins();
   const clearedNames = cfg.markClearedSecrets(loaded.cleared);
@@ -760,7 +760,7 @@ app.whenReady().then(async () => {
       const data = Object.fromEntries(
         Object.entries((a.data ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
       );
-      mcp.saveAuth(sid, pid, data);
+      await mcp.saveAuth(sid, pid, data);
       return null;
     }
     // 用系統瀏覽器打開登入網址：只接受 https（本機 127.0.0.1、localhost 可以 http）；自動測試不開真的瀏覽器，用程式代替

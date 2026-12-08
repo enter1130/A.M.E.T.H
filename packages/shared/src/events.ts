@@ -15,11 +15,25 @@ export type AgentState =
  * 結束原因（04 §5）。length、contentFilter：模型那邊切掉了回答（AI SDK 的 finishReason
  * 'length'、'content-filter'），狀態還是完成，但回答不完整，畫面要說（2026-12-08）
  */
-export type FinishReason = 'complete' | 'stepLimit' | 'length' | 'contentFilter' | 'stopped' | 'error';
+export type FinishReason =
+  | 'complete'
+  | 'stepLimit'
+  | 'length'
+  | 'contentFilter'
+  /** 伺服器用不認得的原因結束（AI SDK 的 other，例如 SGLang 中止請求），2026-12-08 技術驗證 51 */
+  | 'incomplete'
+  /** 做完了，但整個回答一個字都沒寫（只有思考或工具），2026-12-08 技術驗證 51 */
+  | 'noAnswer'
+  | 'stopped'
+  | 'error';
+
+/** 回答有結束、但沒說完，畫面給「繼續」的結束原因 */
+export const CUT_REASONS = ['stepLimit', 'length', 'contentFilter', 'incomplete', 'noAnswer'] as const;
+export type CutReason = (typeof CUT_REASONS)[number];
+export const isCutReason = (r: unknown): r is CutReason => (CUT_REASONS as readonly unknown[]).includes(r);
 
 /** 狀態是「完成」的結束原因（回答有結束，只是可能不完整） */
-export const isDoneReason = (r: FinishReason): boolean =>
-  r === 'complete' || r === 'stepLimit' || r === 'length' || r === 'contentFilter';
+export const isDoneReason = (r: FinishReason): boolean => r === 'complete' || isCutReason(r);
 
 /** 錯誤分類（04 §6，共 9 種） */
 export type ErrorCategory =

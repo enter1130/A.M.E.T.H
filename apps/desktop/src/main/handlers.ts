@@ -474,7 +474,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'mcp.save': async (input) => {
       const a = input as McpServerInput;
       const isNew = !a?.id;
-      const id = d.mcp.save(a);
+      const id = await d.mcp.save(a);
       // 新增後自動在目前的個人檔案啟用（07 §7.2）
       if (isNew) cfg.setMcpEnabled(id, true);
       log.info(isNew ? '新增 MCP 伺服器' : '修改 MCP 伺服器', { type: a.type }); // 不記名稱、指令和機密（08 §3）
@@ -626,8 +626,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
 
     // ---- LLM 提供者（06）：Main 保管；測試連線和清單交給 Agent ----
     'providers.list': () => cfg.listProviders(),
-    'providers.save': (input) => {
-      const id = cfg.saveProvider(input as ProviderInput);
+    'providers.save': async (input) => {
+      const id = await cfg.saveProvider(input as ProviderInput);
       log.info('儲存 LLM 提供者', { kind: (input as ProviderInput).kind });
       return id;
     },
@@ -635,9 +635,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       cfg.deleteProvider(str(id, '提供者'));
       log.info('刪除 LLM 提供者');
     },
-    'providers.setApiKey': (args) => {
+    'providers.setApiKey': async (args) => {
       const a = args as { providerId?: string; key?: string };
-      cfg.setApiKey(str(a?.providerId, '提供者'), String(a?.key ?? ''));
+      await cfg.setApiKey(str(a?.providerId, '提供者'), String(a?.key ?? ''));
       log.info('更新 API Key'); // 不記 Key
     },
     'providers.setModel': (choice) => cfg.setModel(choice as ModelChoice),

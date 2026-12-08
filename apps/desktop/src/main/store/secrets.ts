@@ -1,18 +1,19 @@
 // 機密（API Key、HTTP 標頭）：safeStorage 加密後存在 secrets.bin（docs/08 §2、§5）
 // 只有 Main 能用；畫面讀不回來，只知道「已設定 / 未設定」
+// 用 Electron 的非同步版（2026-12-08，同步版已過時）；舊的同步版加密的資料一樣解得開（技術驗證 50）
 import { readJson, writeJson } from './json-file.js';
 
 /** Electron safeStorage 的介面（測試時換成假的） */
 export interface Crypto {
-  isEncryptionAvailable(): boolean;
-  encryptString(plain: string): Buffer;
-  decryptString(encrypted: Buffer): string;
+  isAsyncEncryptionAvailable(): Promise<boolean>;
+  encryptStringAsync(plain: string): Promise<Buffer>;
+  decryptStringAsync(encrypted: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>;
 }
 
 export interface LoadResult {
   /** 永久解不開、已經刪掉的機密名稱（08 §5） */
   cleared: string[];
-  /** 暫時讀不到（isEncryptionAvailable 是 false）：不刪，提示重新啟動 */
+  /** 暫時讀不到（加密功能不能用）：不刪，提示重新啟動 */
   unavailable: boolean;
 }
 
@@ -28,27 +29,34 @@ export class SecretStore {
 
   /**
    * 啟動時呼叫：先暖機（加密一次假資料，讓金鑰在使用者輸入 Key 之前就產生並存好，08 §5），
-   * 再逐筆解密。永久解不開的刪掉；暫時讀不到的不刪。
+   * 再逐筆解密。永久解不開的刪掉；暫時讀不到的不刪；Electron 說金鑰換了的重新加密存回去。
    */
-  load(): LoadResult {
+  async load(): Promise<LoadResult> {
     this.encrypted = readJson<Record<string, string>>(this.file, {});
     this.plain.clear();
-    if (!this.crypto.isEncryptionAvailable()) {
+    if (!(await this.crypto.isAsyncEncryptionAvailable())) {
       this._unavailable = true;
       return { cleared: [], unavailable: true };
     }
     this._unavailable = false;
-    this.crypto.encryptString('warm-up');
+    await this.crypto.encryptStringAsync('warm-up');
     const cleared: string[] = [];
+    let changed = false;
     for (const [name, b64] of Object.entries(this.encrypted)) {
       try {
-        this.plain.set(name, this.crypto.decryptString(Buffer.from(b64, 'base64')));
+        const r = await this.crypto.decryptStringAsync(Buffer.from(b64, 'base64'));
+        this.plain.set(name, r.result);
+        if (r.shouldReEncrypt) {
+          this.encrypted[name] = (await this.crypto.encryptStringAsync(r.result)).toString('base64');
+          changed = true;
+        }
       } catch {
         cleared.push(name);
         delete this.encrypted[name];
+        changed = true;
       }
     }
-    if (cleared.length) writeJson(this.file, this.encrypted);
+    if (changed) writeJson(this.file, this.encrypted);
     return { cleared, unavailable: false };
   }
 
@@ -64,9 +72,11 @@ export class SecretStore {
     return this.plain.get(name);
   }
 
-  set(name: string, value: string): void {
-    if (!this.crypto.isEncryptionAvailable()) throw new Error('目前無法使用系統的加密功能，請重新啟動 App 再試');
-    this.encrypted[name] = this.crypto.encryptString(value).toString('base64');
+  async set(name: string, value: string): Promise<void> {
+    if (!(await this.crypto.isAsyncEncryptionAvailable()))
+      throw new Error('目前無法使用系統的加密功能，請重新啟動 App 再試');
+    const b64 = (await this.crypto.encryptStringAsync(value)).toString('base64');
+    this.encrypted[name] = b64;
     this.plain.set(name, value);
     writeJson(this.file, this.encrypted);
   }

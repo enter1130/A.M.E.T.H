@@ -752,8 +752,7 @@
   min-width: 260px;
   padding: 5px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
+  background: var(--menu-bg);
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.12),
     0 8px 24px rgba(0, 0, 0, 0.14);
@@ -766,7 +765,6 @@
   z-index: 5;
 }
 [data-theme='dark'] .attpop {
-  background: color-mix(in srgb, var(--group) 94%, transparent);
   box-shadow:
     var(--card-shadow),
     0 8px 24px rgba(0, 0, 0, 0.4);
@@ -1347,15 +1345,6 @@ body {
 :root[data-theme='dark'] {
   color-scheme: dark;
 }
-/* 展開的清單項目會沿用下拉框的半透明填色，Windows 疊在白底上變成淺灰底配淺色字：改用不透明的底色 */
-select option,
-select optgroup {
-  background: var(--surface);
-  color: var(--ink);
-}
-select optgroup {
-  color: var(--ink-3);
-}
 /* 工具步驟（10 §2、§6.3）：標題是一行小字（.think），展開的時間軸直接在下面、不包卡片 */
 .tsteps .sl {
   padding: 4px 0 0 2px;
@@ -1563,15 +1552,11 @@ img.thumb {
   overflow: auto;
   padding: 5px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
+  background: var(--menu-bg);
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.12),
     0 8px 24px rgba(0, 0, 0, 0.14);
   z-index: 6;
-}
-[data-theme='dark'] .slashpop {
-  background: color-mix(in srgb, var(--group) 96%, transparent);
 }
 .slashpop .sgrp {
   font-size: 11px;

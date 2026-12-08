@@ -1,0 +1,28 @@
+[
+  {
+    "mode": "sync-enc",
+    "available": true
+  },
+  {
+    "mode": "async-dec",
+    "available": true,
+    "ok": true,
+    "shouldReEncrypt": false
+  },
+  {
+    "mode": "async-enc",
+    "available": true,
+    "sameAsSyncPrefix": true,
+    "prefix": "v10"
+  },
+  {
+    "mode": "sync-dec",
+    "available": true,
+    "ok": true
+  },
+  {
+    "mode": "async-bad",
+    "threw": true,
+    "error": "Error while decrypting the ciphertext provided to safeStorage.decryptStringAsync."
+  }
+]

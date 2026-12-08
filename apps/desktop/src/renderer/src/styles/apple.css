@@ -23,6 +23,8 @@
   --card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.05);
   --win-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 40px rgba(0, 0, 0, 0.12);
   --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 10px 30px rgba(0, 0, 0, 0.16);
+  /* 選單、下拉清單的底色：不透明（2026-12-08，UI-15；原本是磨砂半透明） */
+  --menu-bg: #ffffff;
   --warn-bg: #fff4e5;
   --warn-ink: #b25000;
   --info-bg: #e8f2ff;
@@ -60,6 +62,7 @@
   --card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --win-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 40px rgba(0, 0, 0, 0.5);
   --pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --menu-bg: #2c2c2e;
   --warn-bg: rgba(255, 159, 10, 0.16);
   --warn-ink: #ffb340;
   --info-bg: rgba(10, 132, 255, 0.18);
@@ -568,8 +571,7 @@ button:focus-visible {
   min-width: 220px;
   padding: 5px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
+  background: var(--menu-bg);
   box-shadow: var(--pop-shadow);
   opacity: 0;
   transform: translateY(-4px);
@@ -1547,4 +1549,106 @@ button:focus-visible {
 }
 .gnote.err {
   color: var(--danger);
+}
+
+/* ---------- 下拉選單（2026-12-08，UI-15 A）：Chromium 的 base-select，打開的清單跟選單同一種樣子 ----------
+   收起來的外觀（高度、底色、圓角）各處自己設；這裡只管排版、箭頭和打開的清單 */
+select,
+select::picker(select) {
+  appearance: base-select;
+}
+select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+select::picker-icon {
+  content: '';
+  width: 10px;
+  height: 10px;
+  margin-left: auto;
+  background: var(--ink-3);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: rotate 0.2s var(--ease);
+}
+select:open::picker-icon {
+  rotate: 180deg;
+}
+select::picker(select) {
+  border: 0;
+  border-radius: 10px;
+  padding: 5px;
+  margin-top: 4px;
+  min-width: anchor-size(width);
+  background: var(--menu-bg);
+  color: var(--ink);
+  box-shadow: var(--pop-shadow);
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    opacity 0.15s var(--ease),
+    translate 0.2s var(--ease),
+    overlay 0.2s allow-discrete,
+    display 0.2s allow-discrete;
+}
+select::picker(select):popover-open {
+  opacity: 1;
+  translate: 0 0;
+}
+@starting-style {
+  select::picker(select):popover-open {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+select option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px 0 6px;
+  border-radius: 6px;
+  font: 13px var(--sans);
+  color: var(--ink);
+  background: transparent;
+  outline: 0;
+}
+/* 選中的左邊打勾、滑過藍底白字（跟右鍵選單一樣） */
+select option::checkmark {
+  content: '';
+  order: -1;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  visibility: hidden;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.3 5.8 10 11 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+select option:checked::checkmark {
+  visibility: visible;
+}
+select option:hover,
+select option:focus-visible {
+  background: var(--accent);
+  color: #fff;
+}
+select option:disabled {
+  color: var(--ink-3);
+  background: transparent;
+}
+select optgroup {
+  font: 600 11px var(--sans);
+  color: var(--ink-3);
+}
+select optgroup legend {
+  padding: 6px 8px 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  select::picker(select),
+  select::picker-icon {
+    transition: none;
+  }
 }

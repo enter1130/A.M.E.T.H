@@ -33,6 +33,8 @@ if (process.env.AGENT_MCP_DIR) svc.mcp.workDir = process.env.AGENT_MCP_DIR;
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
 // 每次呼叫模型的計時和大小（只有數字，不含內容，08 §3；2026-11-30 查「送出到開始思考很慢」）
 svc.onModelCall = (t) => log.info('呼叫模型', { ...t });
+// 每一步怎麼結束（結束原因、伺服器原本回的、token 數；技術驗證 51）
+svc.onStepFinish = (s) => log.info('這一步結束', { ...s });
 const chat = new ChatQueue<QueuedChatArgs>(
   (event) => {
     // 回答失敗寫進日誌（2026-11-27：之前沒記，事後查不到原因）。只記分類和詳細資訊（狀態碼、伺服器的原因，已遮掉 Key、限制長度），不記對話內容

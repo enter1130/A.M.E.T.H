@@ -60,7 +60,7 @@ export class Translator {
   private errored = false;
   private aborted = false;
   private stepLimit = false;
-  private cut: 'length' | 'contentFilter' | null = null;
+  private cut: 'length' | 'contentFilter' | 'incomplete' | null = null;
   private usage: TokenUsage | undefined;
   /** 暫停在哪一個工具（等使用者確認） */
   private suspendedAt: string | null = null;
@@ -145,6 +145,12 @@ export class Translator {
         break;
       }
       case 'error': {
+        // 還沒寫出文字就到了輸出上限：Mastra 自己轉成錯誤（details.finishReason 'length'，技術驗證 51）。
+        // 跟有寫一部分的一樣算「被輸出上限截斷」，給「繼續」，不當成未知錯誤
+        if ((p.error as { details?: { finishReason?: unknown } } | undefined)?.details?.finishReason === 'length') {
+          this.cut = 'length';
+          break;
+        }
         if (this.errored) break; // 一次回答只報一個錯誤
         this.errored = true;
         const c = classifyError(p.error ?? p, this.ctx);
@@ -167,7 +173,9 @@ export class Translator {
         // 模型那邊切掉了回答（AI SDK 的 finishReason）：狀態還是完成，畫面要說回答不完整
         if (stepResult?.reason === 'length') this.cut = 'length';
         if (stepResult?.reason === 'content-filter') this.cut = 'contentFilter';
-        if (stepResult?.reason === 'error' && !this.errored) {
+        // 伺服器用不認得的原因結束（例如 SGLang 中止請求的 abort，AI SDK 歸成 other）：回答沒有完成（技術驗證 51）
+        if (stepResult?.reason === 'other') this.cut = 'incomplete';
+        if (stepResult?.reason === 'error' && !this.errored && this.cut !== 'length') {
           this.errored = true;
           const c = classifyError({ message: '回答中斷' }, this.ctx);
           out.push({ type: 'error', category: c.category, message: c.message, retryable: c.retryable });

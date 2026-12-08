@@ -6,6 +6,7 @@ import {
   attachmentKind,
   ERROR_INFO,
   fmtTaskTime,
+  isCutReason,
   MAX_STEPS_DEFAULT,
   unsupportedAttachment,
   type AnswerTiming,
@@ -247,9 +248,15 @@ function Answer(props: {
           </div>
         )}
         {/* 模型那邊切掉了回答（AI SDK 的 finishReason，2026-12-08）：原本顯示成正常完成 */}
-        {n?.reason === 'length' && (
+        {(n?.reason === 'length' || n?.reason === 'incomplete' || n?.reason === 'noAnswer') && (
           <div className="endnote">
-            回答太長，被模型的輸出上限截斷
+            {n.reason === 'noAnswer'
+              ? '模型沒有寫出回答'
+              : n.reason === 'incomplete'
+                ? '模型伺服器中途結束，回答沒有完成'
+                : props.text
+                  ? '回答太長，被模型的輸出上限截斷'
+                  : '還沒寫出回答就到了模型的輸出上限'}
             <span className="dot">·</span>
             <button className="lnk2" onClick={props.onContinue}>
               繼續
@@ -761,9 +768,7 @@ export function useChatBox(
           onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
-          {...(r.finished === 'stepLimit' || r.finished === 'length' || r.finished === 'contentFilter'
-            ? { timing: { reason: r.finished } }
-            : {})}
+          {...(isCutReason(r.finished) ? { timing: { reason: r.finished } } : {})}
           maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
           onContinue={() => void doSend('繼續')}
           onSettings={goProviders}

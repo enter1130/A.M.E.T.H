@@ -65,7 +65,7 @@ export class McpStore {
   }
 
   /** 新增或修改；回傳伺服器 ID */
-  save(input: McpServerInput): string {
+  async save(input: McpServerInput): Promise<string> {
     const name = String(input?.name ?? '').trim();
     if (!name) throw new UserError('請輸入名稱');
     if (input.type !== 'local' && input.type !== 'url') throw new UserError('類型不正確');
@@ -96,7 +96,7 @@ export class McpStore {
     // 用戶端密鑰：離開 oauth 時刪掉；給了值就換、空字串刪掉、沒給照舊
     const clientSecret = input.oauthClientSecret === undefined ? undefined : String(input.oauthClientSecret);
     if (auth !== 'oauth' || clientSecret === '') this.secrets.delete(clientSecretKey(id));
-    else if (clientSecret) this.secrets.set(clientSecretKey(id), clientSecret);
+    else if (clientSecret) await this.secrets.set(clientSecretKey(id), clientSecret);
     const hasClientSecret =
       auth === 'oauth' && (clientSecret ? true : clientSecret === '' ? false : !!old?.oauthClientSecret);
     const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (old?.oauthClientId ?? '') : '')).trim();
@@ -123,7 +123,7 @@ export class McpStore {
         : {}),
     };
     if (secrets) {
-      if (Object.keys(secrets).length) this.secrets.set(secretKey(id), JSON.stringify(secrets));
+      if (Object.keys(secrets).length) await this.secrets.set(secretKey(id), JSON.stringify(secrets));
       else this.secrets.delete(secretKey(id));
     }
     this.servers = old ? this.servers.map((s) => (s.id === id ? next : s)) : [...this.servers, next];
@@ -157,9 +157,9 @@ export class McpStore {
     return this.servers.some((s) => s.id === id && s.auth === 'oauth');
   }
 
-  saveAuth(id: string, profileId: string, data: Record<string, string>): void {
+  async saveAuth(id: string, profileId: string, data: Record<string, string>): Promise<void> {
     if (!this.isOAuth(id)) throw new Error('這個伺服器不是用瀏覽器登入');
-    this.secrets.set(authKey(id, profileId), JSON.stringify(data));
+    await this.secrets.set(authKey(id, profileId), JSON.stringify(data));
   }
 
   deleteAuth(id: string, profileId: string): void {

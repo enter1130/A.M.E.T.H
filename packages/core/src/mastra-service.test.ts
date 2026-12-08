@@ -165,6 +165,19 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(r.ev.filter((e) => e.type === 'toolCall')).toHaveLength(3);
   });
 
+  it.each([
+    ['NOANSWER', 'noAnswer'],
+    ['ABORTEND', 'incomplete'],
+  ])('只有思考就結束（%s，技術驗證 51）：狀態完成、結束原因 %s，不報錯；重開對話還在', async (q, reason) => {
+    const { send } = makeQueue();
+    const r = await send(q, { llm: cfg({ reasoning: true }) });
+    expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason });
+    expect(r.ev.some((e) => e.type === 'error')).toBe(false);
+    const last = (await svc.getThread(r.threadId, 'me')).at(-1);
+    expect(last).toMatchObject({ role: 'assistant', text: '', timing: { reason } });
+    expect(last?.error).toBeUndefined();
+  });
+
   it('Key 錯誤：分類 apiKey，事件裡沒有 Key', async () => {
     const { send } = makeQueue();
     const wrong = 'wrong-key-QQ7';

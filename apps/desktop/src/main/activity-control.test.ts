@@ -12,9 +12,9 @@ afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 const crypto = {
-  isEncryptionAvailable: () => true,
-  encryptString: (s: string) => Buffer.from(s),
-  decryptString: (b: Buffer) => b.toString(),
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (s: string) => Buffer.from(s),
+  decryptStringAsync: async (b: Buffer) => ({ result: b.toString(), shouldReEncrypt: false }),
 };
 const log = { info: () => {}, warn: () => {}, error: () => {} } as never;
 
@@ -22,7 +22,7 @@ function setup(read = true) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'act-ctl-'));
   dirs.push(dir);
   const secrets = new SecretStore(path.join(dir, 'secrets.bin'), crypto as never);
-  secrets.load();
+  void secrets.load(); // 沒有機密，不用等
   const cfg = new ConfigStore(dir, secrets);
   let changes = 0;
   const ctl = new ActivityControl({

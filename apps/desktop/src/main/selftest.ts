@@ -1223,7 +1223,6 @@ async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTyp
       name: '用 Fake 查',
       description: '要用 Fake 查東西時使用',
       instructions: '用 Fake 的 echo 工具查。',
-      fields: [],
       references: [],
       mcp: [{ id, name: 'Fake' }],
     })})`,

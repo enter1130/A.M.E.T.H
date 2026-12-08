@@ -1340,7 +1340,7 @@ body {
 .gr .tunit {
   font-size: 12px;
   color: var(--ink-3);
-}/* 原生下拉選單、捲軸跟著淺色 / 深色（不然深色模式的下拉清單是淺底白字） */
+} /* 原生下拉選單、捲軸跟著淺色 / 深色（不然深色模式的下拉清單是淺底白字） */
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -1385,11 +1385,44 @@ select optgroup {
 .tsteps .st .card p.warnt {
   color: var(--warn-ink);
 }
-/* MCP 伺服器要你填資料的卡（技術驗證 45）：伺服器的說明照原文，下面照表單列欄位（跟 Skill 卡的欄位同一種填色） */
-.card.incard p.msg {
+/* MCP 伺服器要你填資料的卡（技術驗證 45；2026-12-08 照 mockup A）：伺服器的說明放淡底預覽框，欄位跟「新增 Skill」確認卡一樣 */
+.card.incard .msg {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 0.5px var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
   color: var(--ink-2);
-  white-space: pre-wrap;
+  font-size: 12.5px;
+  line-height: 1.6;
   overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+}
+.card.incard .msg.open {
+  max-height: none;
+}
+.card.incard .msg p,
+.card.incard .msg ul,
+.card.incard .msg ol {
+  margin: 0 0 6px;
+}
+.card.incard .msg ul,
+.card.incard .msg ol {
+  padding-left: 20px;
+}
+.card.incard .msg > :last-child > :last-child {
+  margin-bottom: 0;
+}
+.card.incard .more {
+  display: block;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 12px var(--sans);
+  padding: 0;
+  margin: -4px 0 10px;
+  cursor: pointer;
 }
 .card.incard .infld {
   display: flex;
@@ -1399,16 +1432,9 @@ select optgroup {
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.card.incard .infld .lb {
-  font-weight: 500;
-}
-.card.incard .infld .req {
-  margin-left: 6px;
-  font-size: 11px;
-  color: var(--ink-3);
-}
 .card.incard .infld .ds {
-  font-size: 12px;
+  display: block;
+  font-size: 11.5px;
   color: var(--ink-3);
 }
 .card.incard .infld input:not([type='checkbox']):not([type='radio']),
@@ -1422,26 +1448,81 @@ select optgroup {
   padding: 0 10px;
   outline: 0;
 }
+.card.incard .infld input.num {
+  width: 140px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .card.incard .infld input:focus-visible,
 .card.incard .infld select:focus-visible {
   box-shadow: 0 0 0 3px var(--focus);
 }
-.card.incard .infld .opt,
 .card.incard .infld.chk {
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   color: var(--ink);
   font-size: 13px;
   cursor: pointer;
 }
-.card.incard .infld .opt {
-  display: flex;
-}
-.card.incard .infld input[type='checkbox'],
-.card.incard .infld input[type='radio'] {
+.card.incard .infld.chk input {
   accent-color: var(--accent);
-  margin: 0;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  flex: none;
+}
+/* 單選清單（ChoiceList.tsx，選項 4 個以內）：「需要你回答」的卡用；選中的藍字、右邊打勾 */
+.choice {
+  background: var(--fill);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.choice label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  position: relative;
+}
+.choice label + label::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 0;
+  height: 0.5px;
+  background: var(--line);
+}
+.choice label:hover {
+  background: var(--fill);
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.choice svg {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--accent);
+  visibility: hidden;
+}
+.choice label.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.choice label.on svg {
+  visibility: visible;
+}
+.choice label:has(input:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 /* 助理存好的檔案（10 §6.3） */
 .fchips {
@@ -1566,13 +1647,6 @@ img.thumb {
   font-size: 12px;
   padding: 0 4px;
 }
-.alert-bg .alert.skform {
-  width: 360px;
-  text-align: left;
-}
-.skform p {
-  color: var(--ink-3);
-}
 .skfld {
   display: flex;
   flex-direction: column;
@@ -1581,9 +1655,9 @@ img.thumb {
   font-size: 12.5px;
   color: var(--ink-2);
 }
-.skfld input,
-.skfld select,
-.skfld textarea {
+.skfld > input,
+.skfld > select,
+.skfld > textarea {
   height: 32px;
   border: 0;
   border-radius: 8px;
@@ -1593,20 +1667,15 @@ img.thumb {
   padding: 0 10px;
   outline: 0;
 }
-.skfld textarea {
+.skfld > textarea {
   height: 72px;
   padding: 8px 10px;
   resize: vertical;
 }
-.skfld input:focus,
-.skfld select:focus,
-.skfld textarea:focus {
+.skfld > input:focus,
+.skfld > select:focus,
+.skfld > textarea:focus {
   box-shadow: 0 0 0 3px var(--focus);
-}
-.skerr {
-  display: block;
-  color: var(--danger);
-  margin-bottom: 8px;
 }
 
 /* 「使用了 Skill：名稱 ›」點開的做法（10 §8） */

@@ -498,7 +498,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         id: s.id,
         name: s.name,
         description: s.description,
-        fields: s.fields,
         imported: !!s.importedFrom,
         enabled: on.has(s.id),
         missingMcp: missingMcp(s.mcp, resourceId()),

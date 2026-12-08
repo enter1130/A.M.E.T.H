@@ -1,0 +1,850 @@
+{
+  "A1": {
+    "processors": [
+      "batch-parts",
+      "classifier-decision",
+      "classifier",
+      "file-upload-errors",
+      "file-upload-writer",
+      "file-upload",
+      "index",
+      "language-detector",
+      "llm-stream-buffer",
+      "message-selection",
+      "model-error-strategy",
+      "model-selection",
+      "moderation",
+      "pii-detector",
+      "prepare-step",
+      "prompt-injection-detector",
+      "regex-filter",
+      "response-cache",
+      "skill-search",
+      "skills",
+      "structured-output",
+      "system-prompt-scrubber",
+      "token-cost-control",
+      "token-limiter",
+      "tool-call-filter",
+      "tool-search-stores",
+      "tool-search",
+      "unicode-normalizer",
+      "workspace-instructions"
+    ],
+    "mentionsTruncate": [
+      "classifier.d.ts",
+      "token-limiter.d.ts"
+    ]
+  },
+  "A2": {
+    "processorSawToolResultChars": [
+      [],
+      [
+        60115
+      ],
+      [
+        60115
+      ]
+    ],
+    "requestsToolContentLength": [
+      [],
+      [
+        5
+      ],
+      [
+        5
+      ]
+    ],
+    "storedStillFull": true
+  },
+  "B1": {
+    "eventTypes": [
+      "span_started",
+      "span_ended",
+      "span_updated"
+    ],
+    "spans": [
+      {
+        "type": "generic",
+        "name": "agent:prepare-tools",
+        "trace": "79c0e8",
+        "ms": 2,
+        "attrs": []
+      },
+      {
+        "type": "generic",
+        "name": "agent:load-thread",
+        "trace": "79c0e8",
+        "ms": 1,
+        "attrs": []
+      },
+      {
+        "type": "processor_run",
+        "name": "input processor: memory-input-filter",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "memory_operation",
+        "name": "memory: recall",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "operationType",
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex",
+          "lastMessages",
+          "messageCount",
+          "messageListMutations"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: provider-history-compat",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: unsupported-file-handler",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'tool-call'",
+        "trace": "79c0e8",
+        "ms": 1,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "tool_call",
+        "name": "tool: 'ping'",
+        "trace": "79c0e8",
+        "ms": 2,
+        "attrs": [
+          "toolDescription",
+          "toolType",
+          "toolCallId",
+          "success"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'tool-result'",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "model_inference",
+        "name": "inference: 0",
+        "trace": "79c0e8",
+        "ms": 4,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "availableTools",
+          "tools",
+          "toolChoice",
+          "usage",
+          "finishReason",
+          "warnings",
+          "responseId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "responseModel"
+        ]
+      },
+      {
+        "type": "model_step",
+        "name": "step: 0",
+        "trace": "79c0e8",
+        "ms": 11,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "messageId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "usage",
+          "isContinued",
+          "finishReason",
+          "warnings"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: provider-history-compat",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: unsupported-file-handler",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'text'",
+        "trace": "79c0e8",
+        "ms": 0,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "model_inference",
+        "name": "inference: 1",
+        "trace": "79c0e8",
+        "ms": 3,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "availableTools",
+          "tools",
+          "toolChoice",
+          "usage",
+          "finishReason",
+          "warnings",
+          "responseId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "responseModel"
+        ]
+      },
+      {
+        "type": "model_step",
+        "name": "step: 1",
+        "trace": "79c0e8",
+        "ms": 6,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "messageId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "usage",
+          "isContinued",
+          "finishReason",
+          "warnings"
+        ]
+      },
+      {
+        "type": "memory_operation",
+        "name": "memory: save",
+        "trace": "79c0e8",
+        "ms": 1,
+        "attrs": [
+          "operationType",
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex",
+          "messageCount"
+        ]
+      },
+      {
+        "type": "model_generation",
+        "name": "llm: 'fake-model'",
+        "trace": "79c0e8",
+        "ms": 24,
+        "attrs": [
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "tools",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "finishReason",
+          "responseId",
+          "responseModel",
+          "usage",
+          "costContext"
+        ]
+      },
+      {
+        "type": "agent_run",
+        "name": "agent run: 'a'",
+        "trace": "79c0e8",
+        "ms": 94,
+        "attrs": [
+          "conversationId",
+          "instructions",
+          "model",
+          "provider",
+          "availableTools",
+          "completionStartTime",
+          "timeToFirstTokenMs"
+        ]
+      }
+    ]
+  },
+  "B2": {
+    "firstChunks": [
+      "tool-call-delta",
+      "tool-call-input-streaming-end",
+      "tool-call",
+      "tool-call-suspended"
+    ],
+    "resumeChunks": [
+      "text-delta",
+      "text-end",
+      "step-finish",
+      "finish"
+    ],
+    "spans": [
+      {
+        "type": "generic",
+        "name": "agent:prepare-tools",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": []
+      },
+      {
+        "type": "generic",
+        "name": "agent:load-thread",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": []
+      },
+      {
+        "type": "processor_run",
+        "name": "input processor: memory-input-filter",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "memory_operation",
+        "name": "memory: recall",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": [
+          "operationType",
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex",
+          "lastMessages",
+          "messageCount",
+          "messageListMutations"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: provider-history-compat",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: unsupported-file-handler",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'tool-call'",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "tool_call",
+        "name": "tool: 'hold'",
+        "trace": "396c81",
+        "ms": 2,
+        "attrs": [
+          "toolDescription",
+          "toolType",
+          "toolCallId"
+        ]
+      },
+      {
+        "type": "model_inference",
+        "name": "inference: 0",
+        "trace": "396c81",
+        "ms": 3,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "availableTools",
+          "tools",
+          "toolChoice",
+          "usage",
+          "finishReason",
+          "warnings",
+          "responseId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "responseModel"
+        ]
+      },
+      {
+        "type": "model_step",
+        "name": "step: 0",
+        "trace": "396c81",
+        "ms": 8,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "messageId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "usage",
+          "isContinued",
+          "finishReason",
+          "warnings"
+        ]
+      },
+      {
+        "type": "model_generation",
+        "name": "llm: 'fake-model'",
+        "trace": "396c81",
+        "ms": 12,
+        "attrs": [
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "tools",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "finishReason",
+          "responseId",
+          "responseModel",
+          "usage",
+          "costContext"
+        ]
+      },
+      {
+        "type": "agent_run",
+        "name": "agent run: 'a'",
+        "trace": "396c81",
+        "ms": 37,
+        "attrs": [
+          "conversationId",
+          "instructions",
+          "model",
+          "provider",
+          "availableTools",
+          "completionStartTime",
+          "timeToFirstTokenMs"
+        ]
+      },
+      {
+        "type": "generic",
+        "name": "agent:load-thread",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": []
+      },
+      {
+        "type": "generic",
+        "name": "agent:prepare-tools",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": []
+      },
+      {
+        "type": "tool_call",
+        "name": "tool: 'hold'",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "toolDescription",
+          "toolType",
+          "toolCallId",
+          "success"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'tool-result'",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "model_step",
+        "name": "step: 0",
+        "trace": "396c81",
+        "ms": 2,
+        "attrs": [
+          "stepIndex",
+          "usage",
+          "isContinued",
+          "finishReason",
+          "warnings"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: provider-history-compat",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "processor_run",
+        "name": "llm request processor: unsupported-file-handler",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'text'",
+        "trace": "396c81",
+        "ms": 0,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "model_inference",
+        "name": "inference: 1",
+        "trace": "396c81",
+        "ms": 3,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "availableTools",
+          "tools",
+          "toolChoice",
+          "usage",
+          "finishReason",
+          "warnings",
+          "responseId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "responseModel"
+        ]
+      },
+      {
+        "type": "model_step",
+        "name": "step: 1",
+        "trace": "396c81",
+        "ms": 7,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "messageId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "usage",
+          "isContinued",
+          "finishReason",
+          "warnings"
+        ]
+      },
+      {
+        "type": "memory_operation",
+        "name": "memory: save",
+        "trace": "396c81",
+        "ms": 1,
+        "attrs": [
+          "operationType",
+          "processorPhase",
+          "processorExecutor",
+          "processorIndex",
+          "messageCount"
+        ]
+      },
+      {
+        "type": "model_generation",
+        "name": "llm: 'fake-model'",
+        "trace": "396c81",
+        "ms": 20,
+        "attrs": [
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "tools",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "finishReason",
+          "responseId",
+          "responseModel",
+          "usage",
+          "costContext"
+        ]
+      },
+      {
+        "type": "agent_run",
+        "name": "agent run: 'a' (resumed)",
+        "trace": "396c81",
+        "ms": 24,
+        "attrs": [
+          "conversationId",
+          "instructions",
+          "model",
+          "provider",
+          "availableTools",
+          "completionStartTime",
+          "timeToFirstTokenMs"
+        ]
+      }
+    ]
+  },
+  "B3": {
+    "spans": [
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'reasoning'",
+        "trace": "0fd194",
+        "ms": 815,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "model_chunk",
+        "name": "chunk: 'text'",
+        "trace": "0fd194",
+        "ms": 1,
+        "attrs": [
+          "chunkType",
+          "sequenceNumber"
+        ]
+      },
+      {
+        "type": "model_inference",
+        "name": "inference: 0",
+        "trace": "0fd194",
+        "ms": 819,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "availableTools",
+          "tools",
+          "toolChoice",
+          "usage",
+          "finishReason",
+          "warnings",
+          "responseId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "responseModel"
+        ]
+      },
+      {
+        "type": "model_step",
+        "name": "step: 0",
+        "trace": "0fd194",
+        "ms": 823,
+        "attrs": [
+          "stepIndex",
+          "model",
+          "provider",
+          "messageId",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "usage",
+          "isContinued",
+          "finishReason",
+          "warnings"
+        ]
+      },
+      {
+        "type": "model_generation",
+        "name": "llm: 'fake-model'",
+        "trace": "0fd194",
+        "ms": 829,
+        "attrs": [
+          "model",
+          "provider",
+          "streaming",
+          "parameters",
+          "tools",
+          "completionStartTime",
+          "timeToFirstTokenMs",
+          "finishReason",
+          "responseId",
+          "responseModel",
+          "usage",
+          "costContext"
+        ]
+      },
+      {
+        "type": "agent_run",
+        "name": "agent run: 'a'",
+        "trace": "0fd194",
+        "ms": 856,
+        "attrs": [
+          "conversationId",
+          "instructions",
+          "model",
+          "provider",
+          "availableTools",
+          "completionStartTime",
+          "timeToFirstTokenMs"
+        ]
+      }
+    ]
+  },
+  "C1": {
+    "log": [
+      "2 accepted deliver runId=mine-2 @8ms",
+      "1 accepted wake runId=mine-1 @35ms",
+      "1 串流結束 @8599ms，最後：step-finish,finish"
+    ],
+    "sent": [
+      [
+        "第一則 慢"
+      ],
+      [
+        "第一則 慢",
+        "第二則"
+      ]
+    ],
+    "stored": [
+      "signal：第一則 慢",
+      "assistant：這是一段很長的回答。這是一段很長的回答。",
+      "signal：第二則",
+      "assistant：你好，這是假模型的回答。"
+    ]
+  },
+  "C2": {
+    "log": [
+      "queue accepted deliver @33ms",
+      "stream 結束 @9160ms"
+    ],
+    "sent": [
+      [
+        "第一則 慢"
+      ],
+      [
+        "第一則 慢",
+        "第二則"
+      ]
+    ],
+    "stored": [
+      "user：第一則 慢",
+      "assistant：這是一段很長的回答。這是一段很長的回答。",
+      "signal：第二則",
+      "assistant：你好，這是假模型的回答。"
+    ]
+  },
+  "C3": {
+    "cancelled": {
+      "cancelledSignalIds": [
+        "e242e34f-a56a-42a4-9dc8-510f0b59c9f8"
+      ]
+    },
+    "second": "deliver",
+    "sent": [
+      [
+        "第一則 慢"
+      ]
+    ],
+    "stored": [
+      "signal：第一則 慢",
+      "assistant：這是一段很長的回答。這是一段很長的回答。"
+    ]
+  },
+  "C4": {
+    "first": [
+      "tool-call",
+      "tool-call-suspended"
+    ],
+    "second": {
+      "action": "deliver",
+      "runId": "8345cd30-8073-4f03-85ef-19317ed9c7b9",
+      "stream": false
+    },
+    "sent": [
+      [
+        "TOOLCALLS [{\"name\":\"hold\",\"arg"
+      ]
+    ],
+    "stored": [
+      "user：TOOLCALLS [{\"name\":\"",
+      "assistant：[tool-invocation]"
+    ]
+  }
+}

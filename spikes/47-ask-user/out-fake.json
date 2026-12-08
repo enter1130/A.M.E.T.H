@@ -1,0 +1,157 @@
+{
+  "F1_事件": [
+    {
+      "type": "start",
+      "provider": "fake",
+      "model": "fake-model"
+    },
+    {
+      "type": "state",
+      "state": "thinking"
+    },
+    {
+      "type": "state",
+      "state": "usingTool"
+    },
+    {
+      "type": "toolCall",
+      "toolCallId": "call_1_0",
+      "toolName": "ask_user",
+      "args": {
+        "question": "要查哪一天？",
+        "options": [
+          {
+            "label": "今天"
+          },
+          {
+            "label": "明天",
+            "recommended": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "state",
+      "state": "awaitingApproval"
+    },
+    {
+      "type": "approvalRequired",
+      "toolCallId": "call_1_0",
+      "toolName": "ask_user",
+      "args": {},
+      "reason": "",
+      "level": "danger"
+    }
+  ],
+  "F1_suspendedRuns": [
+    {
+      "runId": "run-ac42c737-cd95-49f4-94b0-282eed21eaad",
+      "threadId": "thread-fede15e4-f5f9-4f1b-b0f6-0a7637f25da2",
+      "resourceId": "work",
+      "toolCallId": "call_1_0",
+      "toolName": "ask_user",
+      "args": {},
+      "reason": "",
+      "level": "danger",
+      "suspendedAt": "2026-12-08T06:35:15.411Z"
+    }
+  ],
+  "F2_接回後事件_物件": [
+    {
+      "type": "toolCall",
+      "toolCallId": "call_1_0",
+      "toolName": "ask_user",
+      "args": {
+        "question": "要查哪一天？",
+        "options": [
+          {
+            "label": "今天"
+          },
+          {
+            "label": "明天",
+            "recommended": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "state",
+      "state": "awaitingApproval"
+    },
+    {
+      "type": "approvalRequired",
+      "toolCallId": "call_1_0",
+      "toolName": "ask_user",
+      "args": {},
+      "reason": "",
+      "level": "danger"
+    },
+    {
+      "type": "error",
+      "category": "internal",
+      "message": "發生內部錯誤",
+      "retryable": true
+    },
+    {
+      "type": "state",
+      "state": "failed"
+    },
+    {
+      "type": "finish",
+      "reason": "error"
+    }
+  ],
+  "F3_接回後事件_文字": [
+    {
+      "type": "state",
+      "state": "awaitingApproval"
+    },
+    {
+      "type": "approvalRequired",
+      "toolCallId": "call_2_0",
+      "toolName": "ask_user",
+      "args": {},
+      "reason": "",
+      "level": "danger"
+    },
+    {
+      "type": "toolResult",
+      "toolCallId": "call_2_0",
+      "result": {
+        "content": "User answered: 明天",
+        "isError": false
+      },
+      "isError": false
+    },
+    {
+      "type": "text",
+      "text": "工具都做完了。最後的結果：{\"content\":\"User answered: 明天\",\"isError\":false}"
+    },
+    {
+      "type": "state",
+      "state": "done"
+    },
+    {
+      "type": "finish",
+      "reason": "complete",
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 20,
+        "totalTokens": 40
+      }
+    }
+  ],
+  "F4_重開後suspendedRuns": [
+    {
+      "runId": "run-b230ec62-e570-4fb1-8c6b-c91538d59b32",
+      "threadId": "thread-8fabae45-7632-4d83-883a-b581f93d33cf",
+      "resourceId": "work",
+      "toolCallId": "call_5_0",
+      "toolName": "ask_user",
+      "args": {},
+      "reason": "",
+      "level": "danger",
+      "suspendedAt": "2026-12-08T06:35:15.649Z"
+    }
+  ]
+}

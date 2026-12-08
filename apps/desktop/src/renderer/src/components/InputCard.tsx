@@ -1,8 +1,12 @@
-// MCP 伺服器執行工具時要你填資料（技術驗證 45；例如 Google Gmail 寄信前要你確認）：
-// 橘色「需要你回答」、標題、伺服器的說明（原文），照伺服器的表單列欄位（文字、數字、是否、單選）；
+// MCP 伺服器執行工具時要你填資料（技術驗證 45；例如 Google Gmail 寄信前要你確認）。所有 MCP 伺服器共用這張卡，不針對單一伺服器。
+// 排法（2026-12-08 使用者選 mockup A）：橘色「需要你回答」、標題；伺服器的說明（原文，照 Markdown 顯示，跟回答同一個元件）放在
+// 淡底的預覽框，太長時有高度上限、按「顯示全部」展開；下面照伺服器的表單列欄位（文字、數字、是否、單選），欄位樣子跟「新增 Skill」確認卡一樣，
+// 選填的標「（選填）」（App 的寫法）；單選選項 4 個以內排成清單（選中的藍字、打勾），多的用下拉。
 // 「拒絕」在左邊、紅色；「送出」必填的都填了才能按。沒有「一律允許」（每次都問）
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ApprovalInput, InputField } from '@projecta/shared';
+import { Markdown } from './Markdown';
+import { CHOICE_LIST_MAX, ChoiceList } from './ChoiceList';
 
 type Value = string | boolean;
 
@@ -38,7 +42,7 @@ export function InputCard(props: {
     <div className="card incard">
       <span className="k">需要你回答</span>
       <b>{props.reason}</b>
-      {props.input.message && <p className="msg">{props.input.message}</p>}
+      {props.input.message && <Message text={props.input.message} />}
       {fields.map((f) => (
         <Field key={f.key} f={f} v={vals[f.key] ?? ''} onChange={(v) => set(f.key, v)} />
       ))}
@@ -54,11 +58,34 @@ export function InputCard(props: {
   );
 }
 
+/** 伺服器的說明：預覽框有高度上限，超過才出現「顯示全部」 */
+function Message({ text }: { text: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1);
+  }, [text, open]);
+  return (
+    <>
+      <div ref={box} className={'msg' + (open ? ' open' : '')}>
+        <Markdown text={text} />
+      </div>
+      {(over || open) && (
+        <button className="more" onClick={() => setOpen(!open)}>
+          {open ? '收起' : '顯示全部'}
+        </button>
+      )}
+    </>
+  );
+}
+
 function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Value) => void }) {
   const label = (
     <span className="lb">
       {f.title}
-      {f.required && f.type !== 'boolean' && <span className="req">必填</span>}
+      {!f.required && '（選填）'}
     </span>
   );
   const desc = f.description && <span className="ds">{f.description}</span>;
@@ -66,22 +93,19 @@ function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Valu
     return (
       <label className="infld chk">
         <input type="checkbox" checked={v === true} onChange={(e) => onChange(e.target.checked)} />
-        {label}
-        {desc}
+        <span>
+          {f.title}
+          {desc}
+        </span>
       </label>
     );
-  // 單選：選項少的直接列出來，多的用下拉選單
-  if (f.options && f.options.length <= 4)
+  // 單選：選項少的排成清單（選中的藍字、打勾），多的用下拉選單
+  if (f.options && f.options.length <= CHOICE_LIST_MAX)
     return (
-      <div className="infld" role="radiogroup" aria-label={f.title}>
+      <div className="infld">
         {label}
         {desc}
-        {f.options.map((o) => (
-          <label key={o.value} className="opt">
-            <input type="radio" name={f.key} checked={v === o.value} onChange={() => onChange(o.value)} />
-            {o.label}
-          </label>
-        ))}
+        <ChoiceList label={f.title} options={f.options} value={String(v)} onChange={onChange} />
       </div>
     );
   return (
@@ -100,6 +124,7 @@ function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Valu
       ) : (
         <input
           type={f.type === 'string' ? (INPUT_TYPE[f.format ?? ''] ?? 'text') : 'number'}
+          className={f.type === 'string' ? undefined : 'num'}
           value={String(v)}
           {...(f.type === 'integer' ? { step: 1 } : {})}
           {...(f.minimum !== undefined ? { min: f.minimum } : {})}

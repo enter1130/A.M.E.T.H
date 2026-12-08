@@ -1,6 +1,6 @@
 // 任務的表單（09 §19、10 §8、UI-06 任務編輯）：設定頁的新增 / 編輯、對話中的「建立任務」確認卡共用；版面是 Apple 設定頁的分組列
 // 什麼時候：單次 / 重複 / 手動（重複再分每天 / 工作日 / 每週 / 每月）；做什麼：只提醒 / 讓助理做事（手動只能讓助理做事）；
-// 讓助理做事：指令、使用 Skill（有欄位就先填好，執行時不問）、不用問就可以做的操作、做完通知
+// 讓助理做事：指令、使用 Skill（Skill 要的資料寫在補充說明裡；欄位 2026-12-08 拿掉，技術驗證 47）、不用問就可以做的操作、做完通知
 import { useEffect, useState, type ReactNode } from 'react';
 import { TASK_PREALLOW, type SkillSummary, type TaskAction, type TaskDraft, type TaskTrigger } from '@projecta/shared';
 import { api } from '../state';
@@ -58,7 +58,6 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
   const [what, setWhat] = useState<TaskAction['kind']>(a0.kind);
   const [text, setText] = useState(a0.kind === 'remind' ? a0.text : a0.prompt);
   const [skill, setSkill] = useState(a0.kind === 'run' ? (a0.skill?.id ?? '') : '');
-  const [values, setValues] = useState<Record<string, string>>(a0.kind === 'run' ? (a0.skill?.values ?? {}) : {});
   const [notify, setNotify] = useState(init.notify !== false);
   const [allow, setAllow] = useState<string[]>(init.allow ?? []);
   const [skills, setSkills] = useState<SkillSummary[]>([]);
@@ -86,7 +85,7 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
     const action: TaskAction =
       kind === 'remind'
         ? { kind: 'remind', text }
-        : { kind: 'run', prompt: text, ...(skill ? { skill: { id: skill, values } } : {}) };
+        : { kind: 'run', prompt: text, ...(skill ? { skill: { id: skill } } : {}) };
     return { name, trigger, action, ...(kind === 'run' ? { notify, allow } : {}) };
   };
 
@@ -248,7 +247,7 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
               <textarea
                 className="sm"
                 value={text}
-                placeholder={skill ? '這次要特別注意的事' : '例如：把今天的對話重點整理成三點'}
+                placeholder={skill ? '這個 Skill 要用的資料、要特別注意的事' : '例如：把今天的對話重點整理成三點'}
                 onChange={(e) => setText(e.target.value)}
                 aria-label={skill ? '補充說明' : '指令'}
               />
@@ -256,42 +255,6 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
           </>
         )}
       </div>
-      {/* Skill 有欄位：建立任務時先填好，每次執行都用這些值，執行時不會停下來問（07 §5.9 ③） */}
-      {kind === 'run' && !!sk?.fields.length && (
-        <div className="group">
-          <div className="gr col">
-            <span>「{sk.name}」要填的欄位</span>
-            <small>每次執行都用這些值，執行時不會停下來問你。</small>
-          </div>
-          {sk.fields.map((f) => (
-            <div key={f.label} className="gr">
-              <span className="lbl">
-                {f.label}
-                {!f.required && <small>選填</small>}
-              </span>
-              {f.type === 'select' ? (
-                <select
-                  className="sm"
-                  value={values[f.label] ?? ''}
-                  onChange={(e) => setValues({ ...values, [f.label]: e.target.value })}
-                >
-                  <option value="">請選擇</option>
-                  {(f.options ?? []).map((o) => (
-                    <option key={o}>{o}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="wide"
-                  type={f.type === 'date' ? 'date' : 'text'}
-                  value={values[f.label] ?? ''}
-                  onChange={(e) => setValues({ ...values, [f.label]: e.target.value })}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-      )}
       {kind === 'run' && (
         <>
           <div className="group">

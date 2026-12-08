@@ -19,7 +19,7 @@ afterEach(() => vi.useRealTimers());
 const draft = (over: Partial<TaskDraft> = {}): TaskDraft => ({
   name: '週報',
   trigger: { kind: 'weekly', time: '16:00', days: [5] },
-  action: { kind: 'run', prompt: '整理這週的週報', skill: { id: 'skill-7f3a', values: { 週報的週: '12/1' } } },
+  action: { kind: 'run', prompt: '整理這週的週報', skill: { id: 'skill-7f3a' } },
   allow: ['mastra_workspace_write_file'],
   ...over,
 });
@@ -78,7 +78,7 @@ describe('任務執行', () => {
     await flush();
     expect(started[0]).toMatchObject({
       profileId: 'p2',
-      text: '週報的週：12/1\n整理這週的週報',
+      text: '整理這週的週報',
       skillId: 'skill-7f3a',
       allow: ['mastra_workspace_write_file'],
       task: { id: t.id, name: '週報', title: '週報（12/4）' },

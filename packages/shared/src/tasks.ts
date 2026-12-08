@@ -15,10 +15,8 @@ export type TaskTrigger =
   | { kind: 'monthly'; time: string; day: number }
   | { kind: 'manual' };
 
-/** 做什麼：只提醒；讓助理做事（一段指令，可以指定 Skill；Skill 有欄位時建立任務就先填好） */
-export type TaskAction =
-  | { kind: 'remind'; text: string }
-  | { kind: 'run'; prompt: string; skill?: { id: string; values?: Record<string, string> } };
+/** 做什麼：只提醒；讓助理做事（一段指令，可以指定 Skill；要給 Skill 的資料直接寫在指令裡） */
+export type TaskAction = { kind: 'remind'; text: string } | { kind: 'run'; prompt: string; skill?: { id: string } };
 
 /** 一次執行的紀錄（設定頁「最近執行」，點了打開那次的對話） */
 export interface TaskRun {

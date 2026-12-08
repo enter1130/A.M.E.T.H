@@ -1,18 +1,6 @@
 // Skill（第二版，07 §5.9 ②、09 §17）：畫面、Main、Agent 都用得到的型別和上限
-// Skill 存在 userData/skills/<內部名稱>/SKILL.md（標準格式，Mastra 原生讀取）；中文名稱、欄位放 metadata
-
-/** 使用時要填的欄位的類型：一行文字、多行文字、日期、選項、資料夾 */
-export type SkillFieldType = 'text' | 'multiline' | 'date' | 'select' | 'folder';
-export const SKILL_FIELD_TYPES: readonly SkillFieldType[] = ['text', 'multiline', 'date', 'select', 'folder'];
-
-export interface SkillField {
-  /** 欄位名稱（顯示，也是填好後交給助理的標題） */
-  label: string;
-  type: SkillFieldType;
-  required: boolean;
-  /** 選項（select 才有） */
-  options?: string[];
-}
+// Skill 存在 userData/skills/<內部名稱>/SKILL.md（標準格式，Mastra 原生讀取）；中文名稱放 metadata。
+// 「使用時要填的欄位」2026-12-08 拿掉（原生的 SKILL.md 沒有輸入欄位，技術驗證 47）：要先問什麼寫在做法裡，助理在對話裡問
 
 export interface SkillReference {
   /** 檔名（只收 .md、.txt） */
@@ -37,7 +25,6 @@ export interface SkillDraft {
   description: string;
   /** 做法（Markdown） */
   instructions: string;
-  fields: SkillField[];
   references: SkillReference[];
   /** 需要的 MCP 伺服器（沒有＝不需要外部工具） */
   mcp?: SkillMcpNeed[];
@@ -55,7 +42,6 @@ export interface SkillSummary {
   id: string;
   name: string;
   description: string;
-  fields: SkillField[];
   imported: boolean;
   /** 目前的個人檔案有沒有啟用 */
   enabled: boolean;
@@ -74,9 +60,6 @@ export const SKILL_LIMITS = {
   instructions: 30_000,
   references: 30,
   referenceText: 30_000,
-  fields: 10,
-  fieldLabel: 30,
-  options: 20,
   mcp: 20,
 } as const;
 

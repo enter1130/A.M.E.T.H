@@ -1,5 +1,5 @@
 // 對話裡用 Skill 和任務卡（第二版，10 §8、UI-06）：輸入欄打 / 出現清單（Skill 一組、任務一組）→ 選了之後輸入欄前面一個標籤；
-// 有欄位的 Skill 跳出表單；需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
+// 需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -9,17 +9,13 @@ import { IcSkill, IcTasks } from './icons';
 import { McpMissingTag } from './McpNeeds';
 import { setSkillNames } from './toolText';
 
-/** 填好的欄位 → 提問的內容（提問氣泡只放你填的和寫的，10 §8） */
-function compose(skill: SkillSummary, values: Record<string, string>, extra: string): string {
-  const lines = skill.fields
-    .filter((f) => values[f.label]?.trim())
-    .map((f) => `${f.label}：${values[f.label]!.trim()}`);
-  const body = [...lines, extra.trim()].filter(Boolean).join('\n');
-  return body || `使用「${skill.name}」`;
+/** 提問的內容：你寫的；沒寫就是「使用「名稱」」（Skill 要的資料由助理在對話裡問，2026-12-08 拿掉欄位表單，技術驗證 47） */
+function compose(skill: SkillSummary, extra: string): string {
+  return extra.trim() || `使用「${skill.name}」`;
 }
 
 /** onGoMcp：缺伺服器的提示按「前往設定」（主視窗到 MCP 頁，小面板打開主視窗的設定頁） */
-export function useSkillPicker(sendNow: (text: string, skillId: string) => void, onGoMcp: () => void) {
+export function useSkillPicker(onGoMcp: () => void) {
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
   const [chosen, setChosen] = useState<SkillSummary | null>(null);
@@ -27,8 +23,6 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void,
   const [card, setCard] = useState<TaskInfo | null>(null);
   /** 可以在對話裡跑的任務：讓助理做事的（手動的、定時的都可以） */
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
-  const [form, setForm] = useState<{ skill: SkillSummary; values: Record<string, string>; err: string } | null>(null);
-  const [folders, setFolders] = useState<string[]>([]);
   /** 選到缺 MCP 伺服器的 Skill：跳出的提示 */
   const [need, setNeed] = useState<SkillSummary | null>(null);
 
@@ -68,10 +62,7 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void,
   const pick = (sk: SkillSummary) => {
     setMenu(null);
     if (sk.missingMcp.length) return setNeed(sk);
-    if (sk.fields.length) {
-      if (sk.fields.some((f) => f.type === 'folder')) void api.folders.list().then(setFolders, () => {});
-      setForm({ skill: sk, values: {}, err: '' });
-    } else setChosen(sk);
+    setChosen(sk);
   };
 
   /** 輸入欄改變：開頭是 / 就打開清單（還沒選 Skill 時） */
@@ -125,7 +116,7 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void,
       return { text, taskId: card.id };
     }
     if (!chosen) return { text };
-    const r = { text: compose(chosen, {}, text), skillId: chosen.id };
+    const r = { text: compose(chosen, text), skillId: chosen.id };
     setChosen(null);
     return r;
   };
@@ -207,69 +198,6 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void,
     )
   );
 
-  const start = () => {
-    if (!form) return;
-    const miss = form.skill.fields.find((f) => f.required && !form.values[f.label]?.trim());
-    if (miss) return setForm({ ...form, err: `請填「${miss.label}」` });
-    sendNow(compose(form.skill, form.values, ''), form.skill.id);
-    setForm(null);
-  };
-  const formEl =
-    form &&
-    createPortal(
-      <div className="alert-bg on" onKeyDown={(e) => e.key === 'Escape' && setForm(null)}>
-        <div className="alert skform" role="dialog" aria-label={`使用 Skill：${form.skill.name}`}>
-          <b>使用 Skill：{form.skill.name}</b>
-          <p>{form.skill.description}</p>
-          {form.skill.fields.map((f, i) => {
-            const v = form.values[f.label] ?? '';
-            const set = (x: string) => setForm({ ...form, values: { ...form.values, [f.label]: x }, err: '' });
-            return (
-              <label key={f.label} className="skfld">
-                <span>
-                  {f.label}
-                  {f.required ? '' : '（選填）'}
-                </span>
-                {f.type === 'multiline' ? (
-                  <textarea autoFocus={i === 0} value={v} onChange={(e) => set(e.target.value)} />
-                ) : f.type === 'select' ? (
-                  <select value={v} onChange={(e) => set(e.target.value)}>
-                    <option value="">請選擇</option>
-                    {(f.options ?? []).map((o) => (
-                      <option key={o}>{o}</option>
-                    ))}
-                  </select>
-                ) : f.type === 'folder' ? (
-                  <select value={v} onChange={(e) => set(e.target.value)}>
-                    <option value="">{folders.length ? '選一個授權資料夾' : '還沒有授權資料夾'}</option>
-                    {folders.map((o) => (
-                      <option key={o}>{o}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    autoFocus={i === 0}
-                    type={f.type === 'date' ? 'date' : 'text'}
-                    value={v}
-                    onChange={(e) => set(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && start()}
-                  />
-                )}
-              </label>
-            );
-          })}
-          {form.err && <small className="skerr">{form.err}</small>}
-          <div className="row">
-            <button onClick={() => setForm(null)}>取消</button>
-            <button className="ok" onClick={start}>
-              開始
-            </button>
-          </div>
-        </div>
-      </div>,
-      document.body,
-    );
-
   const needEl =
     need &&
     createPortal(
@@ -301,5 +229,5 @@ export function useSkillPicker(sendNow: (text: string, skillId: string) => void,
       document.body,
     );
 
-  return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, formEl, needEl };
+  return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, needEl };
 }

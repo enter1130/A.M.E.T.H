@@ -33,7 +33,7 @@ export function SkillDraftCard(props: {
 
   const save = () => {
     setBusy(true);
-    props.onDone('allow', { name, description, instructions, fields: [], references: [], mcp });
+    props.onDone('allow', { name, description, instructions, references: [], mcp });
   };
 
   return (
@@ -68,8 +68,7 @@ export function SkillDraftCard(props: {
         <p className="warnt">已經有同名的 Skill「{name.trim()}」，儲存會另外新增一個。</p>
       )}
       <p>
-        這段對話用過的 MCP 伺服器已經選好。所有個人檔案共用，會在目前的個人檔案啟用。使用時要填的欄位和參考檔，存好後到
-        設定 → Skill 加。
+        這段對話用過的 MCP 伺服器已經選好。所有個人檔案共用，會在目前的個人檔案啟用。參考檔存好後到 設定 → Skill 加。
       </p>
       <div className="acts">
         <button className="btn" disabled={busy} onClick={() => props.onDone('deny')}>

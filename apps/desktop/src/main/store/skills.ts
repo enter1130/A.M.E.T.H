@@ -1,6 +1,6 @@
 // Skill 的存放（第二版，07 §5.9 ②、09 §17 步驟 2）：userData/skills/<內部名稱>/SKILL.md＋參考檔
 // SKILL.md 用標準格式（Mastra 原生讀取）；讀取和檢查用 Mastra 的 validateSkillContent，跟載入時同一套規則
-// 中文名稱、欄位定義、匯入來源放在 frontmatter 的 metadata；寫入時用 JSON 寫進 YAML（YAML 本來就接受）
+// 中文名稱、匯入來源放在 frontmatter 的 metadata（2026-12-08 以前還有「使用時要填的欄位」，拿掉了：讀到舊的 fields 不理會，存檔時不再寫）；寫入時用 JSON 寫進 YAML（YAML 本來就接受）
 // 需要的 MCP 伺服器放在標準的 compatibility（{ mcp: [{ id, name }] }，07 §5.9 ⑤；Mastra 照原樣讀得到，技術驗證 24）
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -8,11 +8,9 @@ import path from 'node:path';
 import { validateSkillContent } from '@mastra/core/skills';
 import {
   isSkillReferenceFile,
-  SKILL_FIELD_TYPES,
   SKILL_LIMITS,
   type SkillDetail,
   type SkillDraft,
-  type SkillField,
   type SkillMcpNeed,
   type SkillReference,
 } from '@projecta/shared';
@@ -25,7 +23,6 @@ const ID_RE = /^skill-[0-9a-f]{4,8}$/;
 export function buildSkillMd(id: string, d: SkillDraft): string {
   const metadata = {
     displayName: d.name,
-    ...(d.fields.length ? { fields: d.fields } : {}),
     ...(d.importedFrom ? { importedFrom: d.importedFrom } : {}),
   };
   const compatibility = d.mcp?.length ? `compatibility: ${JSON.stringify({ mcp: d.mcp })}\n` : '';
@@ -58,20 +55,6 @@ function clean(d: SkillDraft): SkillDraft {
   if (!instructions) throw new UserError('請填做法');
   if (instructions.length > SKILL_LIMITS.instructions)
     throw new UserError(`做法最多 ${SKILL_LIMITS.instructions.toLocaleString()} 個字`);
-  const fields = (Array.isArray(d.fields) ? d.fields : []).slice(0, SKILL_LIMITS.fields).map((f): SkillField => {
-    const label = String(f?.label ?? '')
-      .trim()
-      .slice(0, SKILL_LIMITS.fieldLabel);
-    if (!label) throw new UserError('欄位要有名稱');
-    const type = SKILL_FIELD_TYPES.includes(f?.type) ? f.type : 'text';
-    const options =
-      type === 'select'
-        ? [...new Set((f.options ?? []).map((o) => String(o).trim()).filter(Boolean))].slice(0, SKILL_LIMITS.options)
-        : undefined;
-    if (type === 'select' && !options?.length) throw new UserError(`欄位「${label}」是選項，至少要有一個選項`);
-    return { label, type, required: f?.required === true, ...(options ? { options } : {}) };
-  });
-  if (new Set(fields.map((f) => f.label)).size !== fields.length) throw new UserError('欄位名稱不能重複');
   const refs = Array.isArray(d.references) ? d.references : [];
   if (refs.length > SKILL_LIMITS.references) throw new UserError(`參考檔最多 ${SKILL_LIMITS.references} 個`);
   const references = refs.map((r): SkillReference => {
@@ -88,7 +71,6 @@ function clean(d: SkillDraft): SkillDraft {
     name,
     description,
     instructions,
-    fields,
     references,
     mcp: mcpNeedsOf({ mcp: d.mcp }),
     ...(d.importedFrom ? { importedFrom: d.importedFrom } : {}),
@@ -99,14 +81,13 @@ function clean(d: SkillDraft): SkillDraft {
 function parse(content: string, dirName?: string): Omit<SkillDraft, 'references'> & { rawName: string } {
   const r = validateSkillContent({ content, ...(dirName ? { directoryName: dirName } : {}) });
   if (!r.metadata || r.instructions === undefined) throw new UserError('這不是有效的 SKILL.md：讀不到開頭的設定');
-  const m = (r.metadata.metadata ?? {}) as { displayName?: unknown; fields?: unknown; importedFrom?: unknown };
+  const m = (r.metadata.metadata ?? {}) as { displayName?: unknown; importedFrom?: unknown };
   const rawName = String(r.metadata.name ?? '');
   return {
     rawName,
     name: typeof m.displayName === 'string' && m.displayName.trim() ? m.displayName.trim() : rawName,
     description: String(r.metadata.description ?? ''),
     instructions: r.instructions,
-    fields: Array.isArray(m.fields) ? (m.fields as SkillField[]) : [],
     mcp: mcpNeedsOf(r.metadata.compatibility),
     ...(typeof m.importedFrom === 'string' ? { importedFrom: m.importedFrom } : {}),
   };

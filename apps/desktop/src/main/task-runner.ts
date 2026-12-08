@@ -43,14 +43,11 @@ interface Current {
   timedOut: boolean;
 }
 
-/** 讓助理做事的指令：Skill 的欄位先填好的放前面（跟打 / 選 Skill 的提問一樣，10 §8） */
+/** 讓助理做事的指令（要給 Skill 的資料寫在指令裡；Skill 欄位 2026-12-08 拿掉） */
 export function taskPrompt(t: Task): string {
   if (t.action.kind !== 'run') return '';
-  const values = t.action.skill?.values ?? {};
-  const lines = Object.entries(values).map(([k, v]) => `${k}：${v}`);
   // 指定了 Skill、沒寫補充：照 Skill 的做法做（跟打 / 選 Skill 沒寫字一樣，10 §8）
-  const prompt = t.action.prompt || (t.action.skill ? '請照指定的 Skill 做' : '');
-  return [...lines, prompt].filter(Boolean).join('\n');
+  return t.action.prompt || (t.action.skill ? '請照指定的 Skill 做' : '');
 }
 
 /** 通知寫回答的第一行：拿掉 Markdown 符號、跳過空行 */

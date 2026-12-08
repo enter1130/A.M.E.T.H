@@ -494,15 +494,9 @@ export function useChatBox(
   const busyRun = s.currentRuns.find((r) => r.started);
   const busy = s.currentRuns.length > 0;
   // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
-  // Skill（打 / 選）：有欄位的表單按「開始」直接送出
   // 缺 MCP 伺服器的 Skill 提示按「前往設定」：主視窗到 MCP 頁，小面板打開主視窗的設定頁（07 §5.9 ⑤）
-  const sp = useSkillPicker(
-    (v, skillId) => {
-      setText('');
-      opts.onSent?.();
-      void doSend(v, [], skillId);
-    },
-    () => (opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'mcp' })),
+  const sp = useSkillPicker(() =>
+    opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'mcp' }),
   );
   const has = !!text.trim() || !!sp.chosen;
   const blocked = s.status !== 'running' || !s.llmReady;
@@ -837,7 +831,6 @@ export function useChatBox(
   const attpop = (
     <>
       {sp.menuEl}
-      {sp.formEl}
       {sp.needEl}
       <div
         className={'attpop' + (popOpen ? ' on' : '')}

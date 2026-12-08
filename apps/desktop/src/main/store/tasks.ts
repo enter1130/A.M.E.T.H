@@ -281,12 +281,7 @@ function cleanAction(a: TaskAction | undefined): TaskAction {
     if (!prompt && !id) throw new UserError('請填要助理做的事，或選一個 Skill');
     if (prompt.length > TASK_PROMPT_MAX)
       throw new UserError(`要助理做的事最多 ${TASK_PROMPT_MAX.toLocaleString()} 個字`);
-    const values = Object.fromEntries(
-      Object.entries(a.skill?.values ?? {}).filter(
-        ([k, v]) => typeof k === 'string' && typeof v === 'string' && v.trim(),
-      ),
-    ) as Record<string, string>;
-    return { kind: 'run', prompt, ...(id ? { skill: { id, ...(Object.keys(values).length ? { values } : {}) } } : {}) };
+    return { kind: 'run', prompt, ...(id ? { skill: { id } } : {}) };
   }
   throw new UserError('請選做什麼：只提醒，或讓助理做事');
 }

@@ -1545,14 +1545,6 @@ button:focus-visible {
 .gr .lbl small.over {
   color: var(--danger);
 }
-.gr.skf {
-  gap: 8px;
-}
-.gr.skf input[type='text'] {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-}
 .gnote.err {
   color: var(--danger);
 }

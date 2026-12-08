@@ -3,26 +3,12 @@
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  SKILL_FIELD_TYPES,
-  SKILL_LIMITS,
-  type SkillDraft,
-  type SkillField,
-  type SkillFieldType,
-  type SkillSummary,
-} from '@projecta/shared';
+import { SKILL_LIMITS, type SkillDraft, type SkillSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { IcBack, IcChev, IcDoc, IcSkill, IcWarn } from './icons';
 import { McpMissingTag, McpNeedRows } from './McpNeeds';
 
-const TYPE_TEXT: Record<SkillFieldType, string> = {
-  text: '一行文字',
-  multiline: '多行文字',
-  date: '日期',
-  select: '選項',
-  folder: '資料夾',
-};
-const EMPTY: SkillDraft = { name: '', description: '', instructions: '', fields: [], references: [] };
+const EMPTY: SkillDraft = { name: '', description: '', instructions: '', references: [] };
 
 type Mode = { kind: 'list' } | { kind: 'edit'; id?: string; draft: SkillDraft; skipped?: number; dropped?: string[] };
 
@@ -132,7 +118,6 @@ function SkillEditor({
 }) {
   const [d, setD] = useState<SkillDraft>(() => ({
     ...initial,
-    fields: initial.fields.map((f) => ({ ...f })),
     references: [...initial.references],
   }));
   const [err, setErr] = useState('');
@@ -141,8 +126,6 @@ function SkillEditor({
   const isNew = !id;
   const imported = isNew && !!initial.importedFrom;
   const set = (u: Partial<SkillDraft>) => setD((x) => ({ ...x, ...u }));
-  const setField = (i: number, u: Partial<SkillField>) =>
-    set({ fields: d.fields.map((f, j) => (j === i ? { ...f, ...u } : f)) });
 
   const save = () => void api.skills.save(d, id).then(onDone, (e: Error) => setErr(e.message));
   // 參考檔：畫面讀文字（沙盒裡讀得到使用者選的檔案），存的時候 Main 再檢查一次
@@ -229,60 +212,6 @@ function SkillEditor({
           <small>選填。個人檔案沒開啟選取的伺服器時，助理不會用這個 Skill。</small>
         </div>
         <McpNeedRows value={d.mcp ?? []} onChange={(mcp) => set({ mcp })} onGoMcp={onGoMcp} />
-      </div>
-
-      <div className="group">
-        <div className="gr col">
-          <span>使用時要填的欄位</span>
-          <small>
-            選填。只有從 / 選這個 Skill 時會先跳出表單請你填；助理自己挑的時候看不到欄位，要它先問什麼請寫在做法裡。
-          </small>
-        </div>
-        {d.fields.map((f, i) => (
-          <div key={i} className="gr skf">
-            <input
-              type="text"
-              placeholder="欄位名稱，例如：哪一週"
-              maxLength={SKILL_LIMITS.fieldLabel}
-              value={f.label}
-              onChange={(e) => setField(i, { label: e.target.value })}
-            />
-            <select value={f.type} onChange={(e) => setField(i, { type: e.target.value as SkillFieldType })}>
-              {SKILL_FIELD_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {TYPE_TEXT[t]}
-                </option>
-              ))}
-            </select>
-            {f.type === 'select' && (
-              <input
-                type="text"
-                placeholder="選項，用逗號分開"
-                value={(f.options ?? []).join('，')}
-                onChange={(e) => setField(i, { options: e.target.value.split(/[,，、]/).map((x) => x.trim()) })}
-              />
-            )}
-            <label className="chk">
-              <input
-                type="checkbox"
-                checked={f.required}
-                onChange={(e) => setField(i, { required: e.target.checked })}
-              />
-              必填
-            </label>
-            <button className="act" onClick={() => set({ fields: d.fields.filter((_, j) => j !== i) })}>
-              移除
-            </button>
-          </div>
-        ))}
-        {d.fields.length < SKILL_LIMITS.fields && (
-          <div
-            className="gr link"
-            onClick={() => set({ fields: [...d.fields, { label: '', type: 'text', required: false }] })}
-          >
-            加入欄位…
-          </div>
-        )}
       </div>
 
       <div className="group">

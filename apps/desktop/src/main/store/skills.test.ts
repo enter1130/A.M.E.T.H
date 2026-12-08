@@ -21,10 +21,6 @@ const weekly: SkillDraft = {
   name: '整理週報',
   description: '使用者要寫週報、整理這週做了什麼時使用：照三段整理',
   instructions: '# 整理週報\n1. 依「本週完成」「進行中」「下週計畫」三段整理。',
-  fields: [
-    { label: '哪一週', type: 'text', required: true },
-    { label: '格式', type: 'select', required: false, options: ['條列', '段落'] },
-  ],
   references: [{ file: '範本.md', text: '## 本週完成\n- …' }],
 };
 
@@ -34,7 +30,7 @@ describe('Skill 的存放', () => {
     const id = s.save(weekly);
     expect(id).toMatch(/^skill-[0-9a-f]{4}$/);
     const d = s.get(id);
-    expect(d).toMatchObject({ id, name: '整理週報', description: weekly.description, fields: weekly.fields });
+    expect(d).toMatchObject({ id, name: '整理週報', description: weekly.description });
     expect(d.instructions).toBe(weekly.instructions);
     expect(d.references).toEqual(weekly.references);
     expect(s.list().map((x) => x.id)).toEqual([id]);
@@ -90,15 +86,12 @@ describe('Skill 的存放', () => {
     expect(d.references).toEqual([{ file: '注意.txt', text: '不要寫太長' }]);
   });
 
-  it('檢查：名稱、什麼時候用、做法不能空白；參考檔只收 .md、.txt；選項至少一個', () => {
+  it('檢查：名稱、什麼時候用、做法不能空白；參考檔只收 .md、.txt', () => {
     const s = new SkillStore(tmp());
     expect(() => s.save({ ...weekly, name: ' ' })).toThrow('請填 Skill 的名稱');
     expect(() => s.save({ ...weekly, description: '' })).toThrow('什麼時候用');
     expect(() => s.save({ ...weekly, instructions: '' })).toThrow('請填做法');
     expect(() => s.save({ ...weekly, references: [{ file: 'run.ps1', text: 'x' }] })).toThrow('只收 .md、.txt');
-    expect(() =>
-      s.save({ ...weekly, fields: [{ label: '格式', type: 'select', required: false, options: [] }] }),
-    ).toThrow('至少要有一個選項');
     expect(() => s.save({ ...weekly, instructions: 'x'.repeat(30_001) })).toThrow('做法最多 30,000 個字');
     // 2026-12-04 加大：2 萬多字的做法存得進去
     expect(() => s.save({ ...weekly, instructions: 'x'.repeat(21_588) })).not.toThrow();

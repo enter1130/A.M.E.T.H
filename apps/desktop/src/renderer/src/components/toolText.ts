@@ -31,8 +31,6 @@ export const TOOL_LABELS: Record<string, string> = {
   // 對話中建立任務（09 §19 步驟 4）
   createTask: '建立任務',
 };
-/** 危險等級：每次都問，確認卡沒有「一律允許」（07 §3.2） */
-export const DANGER_TOOLS = ['deleteFiles'];
 /** 結果超過 5,000 字只顯示前面（04 §7 規則 6） */
 const RESULT_MAX = 5_000;
 
@@ -148,16 +146,27 @@ export function stepDesc(name: string, args: unknown, result: unknown): string {
   }
 }
 
-/** 點開那一步看到的結果（純文字）；超過 5,000 字截斷 */
-export function stepResult(name: string, result: unknown): { text: string; cut?: string } | null {
+/**
+ * 點開那一步看到的結果（純文字）；超過 5,000 字截斷。
+ * 回答中的結果 Agent 已經把太長的文字欄位截好了（04 §7 規則 6），原本的長度在 truncated；重開對話時拿到的是完整的，在這裡截
+ */
+export function stepResult(
+  name: string,
+  result: unknown,
+  truncated?: { originalLength: number },
+): { text: string; cut?: string } | null {
   if (result === undefined || result === null) return null;
   const r = obj(result);
   let text: string;
   if (name === 'readDocument' && typeof r.content === 'string') text = r.content;
   else if (typeof r.error === 'string') text = r.error;
   else text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
-  if (text.length > RESULT_MAX)
-    return { text: text.slice(0, RESULT_MAX), cut: `已截斷：只顯示前 5,000 字（共 ${text.length} 字）` };
+  const total = Math.max(text.length, truncated?.originalLength ?? 0);
+  if (total > RESULT_MAX)
+    return {
+      text: text.slice(0, RESULT_MAX),
+      cut: `已截斷：只顯示前 ${RESULT_MAX.toLocaleString()} 字（共 ${total.toLocaleString()} 字）`,
+    };
   return { text };
 }
 

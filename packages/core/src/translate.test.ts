@@ -44,6 +44,21 @@ describe('Translator（真實 chunk 順序）', () => {
   });
 
   it.each([
+    ['length', 'length'],
+    ['content-filter', 'contentFilter'],
+  ])('模型切掉回答（finishReason %s）：狀態完成，結束原因 %s，不是「完成」', (raw, reason) => {
+    // 照真實的 finish chunk（normal）只換 stepResult.reason：Mastra 整理過的 AI SDK finishReason
+    const t = new Translator();
+    for (const c of F.normal!)
+      t.push(
+        c.type === 'finish'
+          ? { ...c, payload: { ...c.payload, stepResult: { ...(c.payload?.stepResult as object), reason: raw } } }
+          : c,
+      );
+    expect(t.outcome()).toMatchObject({ state: 'done', reason });
+  });
+
+  it.each([
     ['http401', 'apiKey', false],
     ['http404', 'modelConfig', false],
     ['http429', 'rateLimit', true],
@@ -71,6 +86,21 @@ describe('Translator（真實 chunk 順序）', () => {
     const [ev] = t.push({ type: 'tool-result', payload: { toolCallId: 'c', result: 'x'.repeat(6000) } });
     expect(ev).toMatchObject({ type: 'toolResult', truncated: { originalLength: 6000 } });
     expect(ev?.type === 'toolResult' && String(ev.result).length).toBe(TOOL_RESULT_MAX);
+  });
+
+  it('物件結果只截太長的文字欄位，結構不動：畫面還認得 stopped、error（2026-12-08）', () => {
+    const t = new Translator();
+    const [ev] = t.push({
+      type: 'tool-result',
+      payload: { toolCallId: 'c', result: { content: 'y'.repeat(9000), stopped: true, next: '後面的用 page: 2 再讀' } },
+    });
+    expect(ev).toMatchObject({
+      type: 'toolResult',
+      result: { content: 'y'.repeat(TOOL_RESULT_MAX), stopped: true, next: '後面的用 page: 2 再讀' },
+      truncated: { originalLength: 9000 },
+    });
+    const [small] = t.push({ type: 'tool-result', payload: { toolCallId: 'd', result: { ok: true } } });
+    expect(small).not.toHaveProperty('truncated');
   });
 
   it('工具之後又出現文字：狀態回到思考中', () => {
@@ -136,6 +166,18 @@ describe('錯誤分類和遮掉 Key', () => {
     ).toBe('modelConfig');
   });
 
+  it.each([
+    [400, 'registry.ollama.ai/library/gemma:2b does not support tools'],
+    [400, '"auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set'],
+    [404, 'No endpoints found that support tool use'],
+  ])('模型不支援工具（%s %s）：模型設定錯誤、前往設定，不給重試', (statusCode, body) => {
+    expect(classifyError({ statusCode, message: 'Bad Request', responseBody: `{"error":"${body}"}` })).toMatchObject({
+      category: 'modelConfig',
+      retryable: false,
+      message: '目前的模型不支援工具，請在設定換一個模型',
+    });
+  });
+
   it('伺服器回應裡的 Key 會被遮掉', () => {
     const c = classifyError(
       { statusCode: 400, message: 'Bad Request', responseBody: 'bad header secretABC123' },
@@ -191,7 +233,10 @@ it('畫面不放圖片本身：read_file 的圖片拿掉 data，讀文件的掃�
     text: 'a.png',
     mediaType: 'image/png',
   });
-  expect(withoutImageData({ content: '掃描檔', images: ['AAAA', 'BBBB'] })).toEqual({ content: '掃描檔', images: '2 張圖片' });
+  expect(withoutImageData({ content: '掃描檔', images: ['AAAA', 'BBBB'] })).toEqual({
+    content: '掃描檔',
+    images: '2 張圖片',
+  });
   const plain = { content: 'x' };
   expect(withoutImageData(plain)).toBe(plain);
   expect(withoutImageData('text')).toBe('text');

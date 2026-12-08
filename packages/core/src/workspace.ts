@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
-import { kindOf, PAUSED, SCANNED_PAGES_SHOWN, type Confirm, type ToolLevel } from '@projecta/tools';
+import { kindOf, notAllowed, SCANNED_PAGES_SHOWN, STOPPED, type Confirm, type ToolLevel } from '@projecta/tools';
 
 /**
  * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：PDF、文字類是轉好的文字，圖片是原檔。
@@ -136,7 +136,7 @@ export function buildWorkspace(a: WorkspaceArgs) {
       [F.READ_FILE]: { mediaTypes: ['image/*'], maxOutputTokens: READ_MAX_TOKENS } as never,
       hooks: {
         beforeToolCall: async ({ toolName, workspaceToolName, input, context }) => {
-          if (a.signal.aborted) return { proceed: false, output: { error: '使用者已停止' } };
+          if (a.signal.aborted) return { proceed: false, output: STOPPED };
           const level = LEVELS[workspaceToolName];
           if (!level) return undefined;
           const p = String((input as { path?: unknown })?.path ?? '');
@@ -146,10 +146,8 @@ export function buildWorkspace(a: WorkspaceArgs) {
             level,
             reason: `${REASONS[workspaceToolName]}「${path.posix.basename(p) || p}」`,
           });
-          if (!r) return { proceed: false, output: PAUSED };
-          if (r.decision === 'stopped') return { proceed: false, output: { error: '使用者已停止' } };
-          if (r.decision === 'deny') return { proceed: false, output: { error: '使用者拒絕了這個操作，沒有執行' } };
-          return undefined;
+          const no = notAllowed(r);
+          return no ? { proceed: false, output: no } : undefined;
         },
       },
     },

@@ -205,10 +205,9 @@ export const TASK_TEXT_MAX = 200;
 /** 已提醒、已取消的保留幾天 */
 export const TASK_KEEP_DAYS = 30;
 
-const WEEK = '日一二三四五六';
-/** 介面上的時間：11/28（五）17:00 */
-export function fmtTaskTime(iso: string | Date): string {
+/** 介面上的時間：11/28（五）17:00（任務、對話清單、回答的時間都用這個） */
+export function fmtTaskTime(iso: string | number | Date): string {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getMonth() + 1}/${d.getDate()}（${WEEK_NAMES[d.getDay()]}）${p(d.getHours())}:${p(d.getMinutes())}`;
 }

@@ -255,26 +255,7 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     { 多的: iso.keys.filter((k) => !expectKeys.includes(k)), 少的: expectKeys.filter((k) => !iso.keys.includes(k)) },
   );
 
-  // ── 3a 技術驗證：PDF 讀文字、MCP（建置、打包、安裝後都要能用） ──
-  const pdfPath = path.join(ctx.userData, 'spike.pdf');
-  fs.writeFileSync(pdfPath, makePdf('Hello PDF 12345'));
-  const sp = (await debug3(ctx, {
-    pdfPath,
-    mcp: {
-      command: process.execPath,
-      args: [path.join(import.meta.dirname, 'fake-mcp.js')],
-      env: { ELECTRON_RUN_AS_NODE: '1' },
-    },
-  })) as {
-    pdf?: { ok: boolean; text?: string };
-    mcp?: { ok: boolean; tools?: string[]; chunks?: { type: string }[]; error?: string };
-  };
-  check('3a. PDF 讀得到文字（unpdf）', !!sp.pdf?.ok && sp.pdf.text === 'Hello PDF 12345', sp.pdf);
-  check(
-    '3a. MCP 連得上、工具能用（@mastra/mcp＋本機假伺服器）',
-    !!sp.mcp?.ok && (sp.mcp.tools?.length ?? 0) === 3 && !!sp.mcp.chunks?.some((c) => c.type === 'tool-result'),
-    sp.mcp,
-  );
+  // （第 3a 階段的技術驗證 debug.spike3 已拿掉，2026-12-08：PDF 由 3a-1 走正式的讀文件工具測，MCP 由 3b 測）
 
   // ── 2b：第一次開 App 是設定精靈（10 §6.5） ──
   const wizard = await t.js<boolean>(
@@ -691,12 +672,7 @@ async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: string) {
   });
 }
 
-/** 呼叫 Agent 的技術驗證（逾時放寬到 30 秒：要啟動 MCP 伺服器） */
-function debug3(ctx: Ctx, args: unknown): Promise<unknown> {
-  return ctx.host.request('debug.spike3', args, 30_000).catch((e: Error) => ({ error: e.message }));
-}
-
-/** 做一個最小的 PDF（一頁、一行英文字），測試讀 PDF 文字用 */
+/** 做一個最小的 PDF（一頁、一行英文字；空字串就是沒有文字的「掃描檔」） */
 function makePdf(text: string): Buffer {
   const stream = `BT /F1 18 Tf 20 60 Td (${text}) Tj ET`;
   const objs = [
@@ -812,7 +788,8 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
   );
   check(
     '3a-1. 讀中文 PDF（字型沒內嵌）',
-    String(results(r2.ev)[0]?.content ?? '') === '台灣夜市報價單',
+    // 2026-12-08 起分段讀、每頁前面標頁碼（07 §3.1 第 10 項）
+    String(results(r2.ev)[0]?.content ?? '') === '--- 第 1 頁 ---\n台灣夜市報價單',
     results(r2.ev)[0],
   );
 
@@ -912,7 +889,7 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
 
 /**
  * 3a：附件（07 §4）。檔案放在系統暫存資料夾裡自己的一個資料夾；LLM 是本機的假伺服器
- * 檢查：文字和 PDF 讀好交給 LLM、圖片要打開「看圖片」、上限、讀不到就整則不送、縮圖網址只開放附件資料夾、刪對話一起刪
+ * 檢查：文字和 PDF 讀好交給 LLM、圖片要打開「看圖片」、上限、掃描檔畫成圖片照常送出、縮圖網址只開放附件資料夾、刪對話一起刪
  */
 async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-attach-')));
@@ -1174,10 +1151,6 @@ async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTyp
     }
   };
 
-  // 貼上 JSON：畫面只拿到機密的名稱
-  const parsed = await t.call<{ ok: boolean; servers?: { name: string; secretNames: string[] }[] }>(
-    `mcp.parseJson(${JSON.stringify(JSON.stringify({ mcpServers: { fake: { command: 'node', args: ['x.js'], env: { TOKEN: SECRET } } } }))})`,
-  );
   // 新增：自動在目前的個人檔案啟用並連線
   const id = await t.call<string>(
     `mcp.save(${JSON.stringify({
@@ -1193,11 +1166,8 @@ async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTyp
     await t.call<{ id: string; enabled: boolean; secretNames: string[]; status: { state: string } }[]>('mcp.list()');
   const tools = await t.call<{ name: string; permission: string }[]>(`mcp.listTools(${JSON.stringify(id)})`);
   check(
-    '3b-2. MCP：貼上 JSON 只回機密名稱；新增後自動啟用、連線、3 個工具（預設詢問）；清單和 mcp.json 沒有機密',
-    parsed.ok &&
-      JSON.stringify(parsed.servers?.[0]?.secretNames) === '["TOKEN"]' &&
-      !JSON.stringify(parsed).includes(SECRET) &&
-      st?.state === 'connected' &&
+    '3b-2. MCP：新增後自動啟用、連線、3 個工具（預設詢問）；清單和 mcp.json 沒有機密（貼上 JSON 的解析由 shared 的單元測試涵蓋）',
+    st?.state === 'connected' &&
       st.toolCount === 3 &&
       list[0]?.enabled === true &&
       !JSON.stringify(list).includes(SECRET) &&
@@ -2063,11 +2033,11 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
 
   // 前一段最後的回答播的「完成」等它播完
   for (let i = 0; i < 40 && (await stateOf()) !== 'idle'; i++) await wait(100);
-  // 6a-1. 球的視窗：透明、置頂、不在工作列；主視窗不能呼叫 ball.*
+  // 6a-1. 球的視窗：置頂；主視窗不能呼叫 ball.*（「不在工作列」Electron 沒有讀取的方法，只在建立時設定，這裡不檢查）
   const fromMain = await t.callErr('ball.getView()');
   const fromBall = await bjs<string>(`${API}.ball.getView().then(() => '', (e) => e.message)`);
   check(
-    '6a-1. 懸浮球視窗：置頂、不在工作列；主視窗不能呼叫 ball.*，球的視窗可以；出現的動畫播完就拿掉',
+    '6a-1. 懸浮球視窗：置頂；主視窗不能呼叫 ball.*，球的視窗可以；出現的動畫播完就拿掉',
     bw.isAlwaysOnTop() &&
       /不允許/.test(fromMain) &&
       fromBall === '' &&
@@ -2440,6 +2410,8 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
         造型系統匣圖: ctx.traySkinsOk,
         換回: toB,
         白球的class: bClass,
+        換回後存的: bSaved ?? '（沒有）',
+        畫面目前: seen.current,
       },
     );
 
@@ -2466,7 +2438,16 @@ async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
         hOut &&
         !/halo|tablet/.test(b2Class) &&
         (await skinNow()) === undefined,
-      { 換過去: toH, 播動畫: hIn, class: hClass, 存檔: hSaved, 換回: toB2, 換回的動畫: hOut, 白球的class: b2Class },
+      {
+        換過去: toH,
+        播動畫: hIn,
+        class: hClass,
+        存檔: hSaved,
+        換回: toB2,
+        換回的動畫: hOut,
+        白球的class: b2Class,
+        最後存的: (await skinNow()) ?? '（沒有）',
+      },
     );
 
     // 6a-11. 設定頁「助理設定」的懸浮球造型：縮圖是白球＋解開的（名字是造型包裡的 name，不是說的那句）；

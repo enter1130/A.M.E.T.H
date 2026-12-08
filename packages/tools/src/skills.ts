@@ -4,7 +4,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { SkillDraft } from '@projecta/shared';
-import { PAUSED, type Confirm } from './confirm.js';
+import { notAllowed, STOPPED, type Confirm } from './confirm.js';
 
 export interface SkillToolEnv {
   signal: AbortSignal;
@@ -26,17 +26,16 @@ export function createSkillTools(env: SkillToolEnv) {
         instructions: z.string().describe('做法（Markdown，一步一步）'),
       }),
       execute: async (input, ctx) => {
-        if (env.signal.aborted) return { error: '使用者已停止' };
+        if (env.signal.aborted) return STOPPED;
         const r = await env.confirm(ctx, {
           toolName: 'skill_create',
           args: input,
           level: 'danger',
           reason: `新增 Skill「${input.name}」`,
         });
-        if (!r) return PAUSED;
-        if (r.decision === 'stopped') return { error: '使用者已停止' };
-        if (r.decision === 'deny') return { error: '使用者取消了，沒有存成 Skill' };
-        const saved = (r.content as SkillDraft | undefined) ?? input;
+        const no = notAllowed(r, '使用者取消了，沒有存成 Skill');
+        if (no) return no;
+        const saved = (r?.content as SkillDraft | undefined) ?? input;
         try {
           await env.request('skills.save', { draft: saved });
         } catch (e) {

@@ -1,0 +1,114 @@
+{
+  "A": {
+    "執行工具": "{\"error\":\"執行失敗：Cannot request input 'approval_choice' (elicitation/create): the request's client capabilities do not declare the required capability\"}",
+    "寄出": [],
+    "伺服器要確認的次數": 1,
+    "用戶端宣告": [
+      {
+        "extensions": {
+          "io.modelcontextprotocol/ui": {},
+          "io.modelcontextprotocol/tasks": {}
+        }
+      }
+    ]
+  },
+  "B": {
+    "執行工具": [
+      "{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"fake-gmail\",\"version\":\"1.0.0\"}},\"content\":[{\"type\":\"text\",\"text\":\"sent to boss@example.com\"}]}"
+    ],
+    "寄出": [
+      "boss@example.com"
+    ],
+    "伺服器要確認的次數": 1,
+    "用戶端宣告": {
+      "elicitation": {
+        "form": {}
+      },
+      "extensions": {
+        "io.modelcontextprotocol/ui": {}
+      }
+    },
+    "handler拿到的": [
+      {
+        "key": "approval_choice",
+        "params": {
+          "mode": "form",
+          "message": "Allow the agent to send an email to boss@example.com?",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {
+              "choice": {
+                "type": "string",
+                "title": "Choice",
+                "oneOf": [
+                  {
+                    "const": "ALLOW_ONCE",
+                    "title": "Allow once"
+                  },
+                  {
+                    "const": "DENY_ONCE",
+                    "title": "Don't allow"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "choice"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "C": {
+    "執行工具": [
+      "丟錯：NEEDS_USER_ANSWER",
+      "{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"fake-gmail\",\"version\":\"1.0.0\"}},\"content\":[{\"type\":\"text\",\"text\":\"sent to boss@example.com\"}]}"
+    ],
+    "寄出": [
+      "boss@example.com"
+    ],
+    "伺服器要確認的次數": 2,
+    "用戶端宣告": {
+      "elicitation": {
+        "form": {}
+      },
+      "extensions": {
+        "io.modelcontextprotocol/ui": {}
+      }
+    },
+    "handler被呼叫": 2
+  },
+  "D": {
+    "選不允許": {
+      "執行工具": [
+        "丟錯：Action canceled. The user declined the confirmation request."
+      ],
+      "寄出": [],
+      "伺服器要確認的次數": 1,
+      "用戶端宣告": {
+        "elicitation": {
+          "form": {}
+        },
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        }
+      }
+    },
+    "拒絕": {
+      "執行工具": [
+        "丟錯：Action canceled. The user declined the confirmation request."
+      ],
+      "寄出": [],
+      "伺服器要確認的次數": 1,
+      "用戶端宣告": {
+        "elicitation": {
+          "form": {}
+        },
+        "extensions": {
+          "io.modelcontextprotocol/ui": {}
+        }
+      }
+    }
+  }
+}

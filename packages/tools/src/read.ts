@@ -1,19 +1,19 @@
 // 讀檔案內容（docs/07 §3.1 第 3 項、§4.2）：文字類直接讀，PDF 先抽出文字
-// readText：App 的讀文件工具（超過 30,000 字截斷）；readFullText：附件放進 /附件 的全文（07 §4.9）
+// 只有一套讀法（2026-12-08：原本讀文件工具另有一個會截斷的 readText，修附件時沒一起換掉）：
+// readPages 讀出每頁的文字；附件放進 /附件 的全文（readFullText）、讀文件工具分段讀（readDocument）都用它
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractText, getDocumentProxy, registerImageDecoders } from 'unpdf';
+import { ATTACHMENT_MAX_FILE_BYTES, attachmentKind } from '@projecta/shared';
 
-export const TEXT_EXTS = ['.txt', '.md', '.csv', '.json', '.log'];
-export const PDF_EXTS = ['.pdf'];
-export const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
-/** App 的讀文件工具每個檔案最多 30,000 字（07 §3.1） */
-export const MAX_CHARS = 30_000;
-/** 讀取前檢查大小：PDF、文字類 20 MB（07 §4.3） */
-export const MAX_READ_BYTES = 20 * 1024 * 1024;
+/**
+ * 讀文件工具一次最多回傳多少字（整頁為單位；一頁就超過的切在這裡，後面的用 page、offset 接著讀，07 §3.1）。
+ * 比送給模型前的上限（core 的 OTHER_RESULT_MAX 40,000）小，留給欄位名稱和「從哪裡接著讀」
+ */
+export const DOCUMENT_CHARS_PER_CALL = 30_000;
 
 export type ReadResult =
-  | { ok: true; text: string; truncated?: { originalLength: number }; pages?: number }
+  | { ok: true; text: string; pages?: number }
   /** scanned：PDF 沒有文字（掃描的），可以每頁畫成圖片（renderPdfPages） */
   | { ok: false; reason: string; scanned?: true };
 
@@ -38,25 +38,17 @@ class LocalBinaryData {
   }
 }
 
-export function kindOf(file: string): 'text' | 'pdf' | 'image' | null {
-  const ext = path.extname(file).toLowerCase();
-  if (TEXT_EXTS.includes(ext)) return 'text';
-  if (PDF_EXTS.includes(ext)) return 'pdf';
-  if (IMAGE_EXTS.includes(ext)) return 'image';
-  return null;
-}
+/** 檔案種類：跟附件同一份副檔名清單（shared 的 attachmentKind） */
+export const kindOf = (file: string) => attachmentKind(path.basename(file));
 
-const cut = (text: string): { text: string; truncated?: { originalLength: number } } =>
-  text.length > MAX_CHARS ? { text: text.slice(0, MAX_CHARS), truncated: { originalLength: text.length } } : { text };
-
-/** 讀之前的檢查（種類、大小）：通過回傳 null */
+/** 讀之前的檢查（種類、大小，大小上限跟附件同一個）：通過回傳 null */
 async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
   const kind = kindOf(file);
-  if (kind !== 'text' && kind !== 'pdf')
-    return { ok: false, reason: '第一版只能讀文字類（txt、md、csv、json、log）和 PDF' };
+  if (kind !== 'text' && kind !== 'pdf') return { ok: false, reason: '只能讀文字類（txt、md、csv、json、log）和 PDF' };
   const st = await fs.promises.stat(file);
-  if (st.size > MAX_READ_BYTES)
-    return { ok: false, reason: `檔案太大（${(st.size / 1024 / 1024).toFixed(1)} MB），最多 20 MB` };
+  const max = ATTACHMENT_MAX_FILE_BYTES / 1024 / 1024;
+  if (st.size > ATTACHMENT_MAX_FILE_BYTES)
+    return { ok: false, reason: `檔案太大（${(st.size / 1024 / 1024).toFixed(1)} MB），最多 ${max} MB` };
   return null;
 }
 
@@ -74,32 +66,38 @@ const openPdf = async (file: string, extra: Record<string, unknown> = {}) => {
     ...(url ? { cMapUrl: url, cMapPacked: true, useWorkerFetch: false, BinaryDataFactory: LocalBinaryData } : {}),
   } as never);
 };
-const NO_PDF_TEXT = '這份 PDF 沒有文字（可能是掃描的圖片），第一版無法讀取';
-
-export async function readText(file: string): Promise<ReadResult> {
+/** PDF 每頁的文字（拿掉前後空白）；整份沒有文字是掃描檔（呼叫的地方改成每頁畫成圖片：renderPdfPages） */
+export async function readPages(
+  file: string,
+): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned?: true }> {
   const bad = await precheck(file);
   if (bad) return bad;
-  if (kindOf(file) === 'text') return { ok: true, ...cut(await readPlain(file)) };
-  const { text, totalPages } = await extractText(await openPdf(file), { mergePages: true });
-  const t = String(text).trim();
-  if (!t) return { ok: false, reason: NO_PDF_TEXT, scanned: true };
-  return { ok: true, pages: totalPages, ...cut(t) };
+  if (kindOf(file) !== 'pdf') return { ok: false, reason: '不是 PDF' };
+  return pdfPages(file);
 }
 
-const markPages = (pages: string[]) => pages.map((t, i) => `--- 第 ${i + 1} 頁 ---\n${t}`).join('\n\n');
+async function pdfPages(
+  file: string,
+): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned: true }> {
+  const { text } = await extractText(await openPdf(file), { mergePages: false });
+  const pages = text.map((t) => String(t).trim());
+  if (!pages.some(Boolean)) return { ok: false, reason: '這份 PDF 沒有文字（可能是掃描的圖片）', scanned: true };
+  return { ok: true, pages };
+}
+
+/** 頁碼標記：模型問第幾頁時先用搜尋找到那一行 */
+export const markPage = (n: number, text: string) => `--- 第 ${n} 頁 ---\n${text}`;
 
 /**
- * 讀出全文、不截斷（附件放進 /附件 讓模型自己讀，07 §4.9）：PDF 每頁前面標「--- 第 N 頁 ---」，
- * 模型問第幾頁時先用搜尋找到那一行
+ * 讀出全文、不截斷（附件放進 /附件 讓模型自己讀，07 §4.9）：PDF 每頁前面標「--- 第 N 頁 ---」
  */
 export async function readFullText(file: string): Promise<ReadResult> {
   const bad = await precheck(file);
   if (bad) return bad;
   if (kindOf(file) === 'text') return { ok: true, text: await readPlain(file) };
-  const { text, totalPages } = await extractText(await openPdf(file), { mergePages: false });
-  const pages = text.map((t) => String(t).trim());
-  if (!pages.some(Boolean)) return { ok: false, reason: NO_PDF_TEXT, scanned: true };
-  return { ok: true, pages: totalPages, text: markPages(pages) };
+  const r = await pdfPages(file);
+  if (!r.ok) return r;
+  return { ok: true, pages: r.pages.length, text: r.pages.map((t, i) => markPage(i + 1, t)).join('\n\n') };
 }
 
 /** 掃描版 PDF 一次給模型看幾頁：附件放進訊息的、讀文件工具一次回傳的（07 §4.9 ①，技術驗證 39） */

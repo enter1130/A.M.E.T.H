@@ -3,21 +3,14 @@
 // 這裡只檢查、讀檔，不碰 Electron（單元測試直接用）；CSS 的範圍（每條規則都要在包自己的 class 底下）由畫面用瀏覽器解析後再檢查一次
 import fs from 'node:fs';
 import path from 'node:path';
-import type { BallSkin, BallSkinDef, BallSkinsView, BallSkinPackCss, BallSwapStyle } from '@projecta/shared';
-
-/** 球的狀態（照 renderer 的 ball/fx.ts 的 BallState 抄的，改那邊要一起改）：fx-<狀態>.html、face-<狀態>.html、body-<狀態>.html */
-const SKIN_STATES = [
-  'idle',
-  'typing',
-  'shoot',
-  'work',
-  'confirm',
-  'done',
-  'error',
-  'alert',
-  'inhale',
-  'reject',
-] as const;
+import {
+  BALL_STATES,
+  type BallSkin,
+  type BallSkinDef,
+  type BallSkinsView,
+  type BallSkinPackCss,
+  type BallSwapStyle,
+} from '@projecta/shared';
 const PARTS = ['body-back', 'accessories', 'face', 'outside', 'swap'] as const;
 const SWAPS: readonly BallSwapStyle[] = ['swallow', 'ring', 'flash', 'torii'];
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
@@ -122,7 +115,7 @@ function readPack(dir: string, builtin: boolean): { pack: LoadedPack; skins: Loa
     const part = (f: string) => read(sid, f) ?? (typeof base === 'string' ? read(base, f) : null) ?? '';
     const p = Object.fromEntries(PARTS.map((f) => [f, part(f)])) as Record<(typeof PARTS)[number], string>;
     const byState = (pre: string) =>
-      Object.fromEntries(SKIN_STATES.flatMap((st) => (part(pre + st) ? [[st, part(pre + st)]] : [])));
+      Object.fromEntries(BALL_STATES.flatMap((st) => (part(pre + st) ? [[st, part(pre + st)]] : [])));
     skins.push({
       id: sid,
       pack: id,

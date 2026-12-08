@@ -176,7 +176,7 @@ export function rollSide(c: Point, displays: Display[]): 'left' | 'right' {
   return c.x >= b.x + b.width / 2 ? 'right' : 'left';
 }
 
-/** 球在螢幕上半部：右鍵選單、小面板往下展開 */
+/** 球在螢幕上半部：小面板往下展開（右鍵是系統選單，位置由系統決定） */
 export function inUpperHalf(c: Point, displays: Display[]): boolean {
   const b = displayOf(c, displays).bounds;
   return c.y < b.y + b.height / 2;

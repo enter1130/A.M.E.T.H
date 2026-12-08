@@ -6,6 +6,8 @@ import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Decision } from './confirm.js';
 import { createFileTools, type FileToolEnv, type TreeFilesystem } from './files.js';
+import { DOCUMENT_CHARS_PER_CALL } from './read.js';
+import { blankPdf, makePdf } from './test-pdf.js';
 
 let root: string;
 let docs: string;
@@ -165,29 +167,65 @@ describe('刪除（進資源回收筒）', () => {
   });
 });
 
-/** 只有空白頁、沒有文字的 PDF（像掃描檔） */
-function blankPdf(n: number): Buffer {
-  const objs = ['<< /Type /Catalog /Pages 2 0 R >>'];
-  objs.push(`<< /Type /Pages /Kids [${Array.from({ length: n }, (_, i) => `${3 + i} 0 R`).join(' ')}] /Count ${n} >>`);
-  for (let i = 0; i < n; i++) objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>');
-  let out = '%PDF-1.4\n';
-  const offsets: number[] = [];
-  objs.forEach((o, i) => {
-    offsets.push(out.length);
-    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const xref = out.length;
-  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
-  out += offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
-  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(out, 'latin1');
-}
-
 describe('讀文件', () => {
-  it('不用問；用樹裡的路徑讀', async () => {
-    const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' });
-    expect(r.content).toBe('報價單總金額 128400');
+  it('不用問；用樹裡的路徑讀；文字檔請它用 read_file', async () => {
+    fs.writeFileSync(path.join(docs, '下載', '報價.pdf'), makePdf(['TOTAL 128400']));
+    const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/報價.pdf' });
+    expect(r).toMatchObject({ pages: 1, content: '--- 第 1 頁 ---\nTOTAL 128400' });
+    expect(r.next).toBeUndefined();
     expect(asked).toEqual([]);
+    const t = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' });
+    expect(t.error).toBe('讀文件只讀 PDF；文字檔請用 read_file');
+  });
+
+  it('很長的 PDF 不截斷：整頁為單位分段，告訴模型下一次從第幾頁讀，讀得到最後一頁（2026-12-08）', async () => {
+    const line = 'X'.repeat(20);
+    const pages = Array.from({ length: 1000 }, (_, i) => `P${i + 1}${line}`);
+    fs.writeFileSync(path.join(docs, '下載', '長.pdf'), makePdf(pages));
+    const tools = createFileTools(env());
+    let page = 1;
+    const seen: string[] = [];
+    for (let i = 0; i < 20 && page; i++) {
+      const r = (await call(tools, 'readDocument', { path: '/Docs/下載/長.pdf', page })) as {
+        content: string;
+        next?: string;
+      };
+      expect(r.content.length).toBeLessThanOrEqual(DOCUMENT_CHARS_PER_CALL);
+      seen.push(r.content);
+      const m = /page: (\d+)/.exec(r.next ?? '');
+      page = m ? Number(m[1]) : 0;
+    }
+    expect(page).toBe(0);
+    const all = seen.join('\n\n');
+    expect(all).toContain('--- 第 1 頁 ---\nP1' + line);
+    expect(all).toContain('--- 第 1000 頁 ---\nP1000' + line);
+    expect(seen.length).toBeGreaterThan(1);
+  });
+
+  it('一頁就超過一次的量：切在上限，用 page＋offset 讀同一頁後面的；「從哪裡接著讀」放在內容前面（2026-12-08）', async () => {
+    const big = Array.from({ length: 7_000 }, (_, i) => `W${String(i).padStart(5, '0')}`).join(' ');
+    fs.writeFileSync(path.join(docs, '下載', '大頁.pdf'), makePdf([big, 'END-PAGE-2']));
+    const tools = createFileTools(env());
+    let at: { page: number; offset?: number } | null = { page: 1 };
+    const seen: string[] = [];
+    for (let i = 0; i < 10 && at; i++) {
+      const r = (await call(tools, 'readDocument', { path: '/Docs/下載/大頁.pdf', ...at })) as {
+        content: string;
+        next?: string;
+      };
+      expect(r.content.length).toBeLessThanOrEqual(DOCUMENT_CHARS_PER_CALL);
+      if (r.next) expect(Object.keys(r).indexOf('next')).toBeLessThan(Object.keys(r).indexOf('content'));
+      seen.push(r.content);
+      const m = /page: (\d+)(?:, offset: (\d+))?/.exec(r.next ?? '');
+      at = m ? { page: Number(m[1]), ...(m[2] ? { offset: Number(m[2]) } : {}) } : null;
+    }
+    expect(at).toBeNull();
+    // 第 1 頁約 4.9 萬字：第一次讀到上限，第二次從同一頁後面接著、連第 2 頁一起讀完
+    expect(seen.length).toBe(2);
+    const text = seen.map((s) => s.replace(/--- 第 \d+ 頁 ---\n/g, '')).join('');
+    expect(text).toContain('W00000');
+    expect(text).toContain('W06999');
+    expect(text).toContain('END-PAGE-2');
   });
 
   it('掃描檔（沒有文字）：一次 5 頁畫成圖片，照 read_file 讀圖片的原生格式交給模型；page 讀後面的', async () => {
@@ -206,7 +244,9 @@ describe('讀文件', () => {
     const r2 = await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 6 });
     expect(r2.content).toBe('掃描檔，沒有文字，第 6～7 頁轉成圖片（共 7 頁）');
     expect(r2.images).toHaveLength(2);
-    expect((await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 9 })).error).toBe('這份 PDF 只有 7 頁');
+    expect((await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 9 })).error).toBe(
+      '這份 PDF 只有 7 頁',
+    );
   });
 });
 

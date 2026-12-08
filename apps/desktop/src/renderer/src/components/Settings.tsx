@@ -1,6 +1,8 @@
-// 設定頁（10 §4、§4.2）：個人檔案、助理設定（模型、角色；解開造型後角色多懸浮球造型，09 §22）、授權資料夾、MCP、長期記憶、任務、LLM 提供者、一般
+// 設定頁（10 §4、§4.2）：個人檔案、助理設定（模型、角色；解開造型後角色多懸浮球造型，09 §22）、授權資料夾、MCP、Skill、長期記憶、任務、LLM 提供者、一般
 import { useEffect, useState } from 'react';
 import {
+  COMMON_PROVIDERS,
+  CONTEXT_TOKENS_RANGE,
   DEFAULT_PERSONA,
   isCustomKind,
   OLLAMA_DEFAULT_URL,
@@ -14,6 +16,7 @@ import {
   IcBack,
   IcBulb,
   IcChev,
+  IcContext,
   IcFolder,
   IcGear,
   IcGeneral,
@@ -31,7 +34,7 @@ import { SkillsPage } from './Skills';
 import { ActivityPage } from './Activity';
 import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
-import { modelsFor } from './Onboarding';
+import { modelLabel, modelsFor } from './Onboarding';
 import { colorOf, GeneralPage, ProfilePage } from './Profiles';
 import { TasksPage } from './Tasks';
 
@@ -41,12 +44,10 @@ const DESC = {
   folders: '助理只能讀寫這裡列出的資料夾，包含子資料夾。',
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
-  tasks: '時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。',
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
 };
 type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
-const COMMON = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
@@ -291,7 +292,7 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
                 <optgroup key={p.id} label={p.name}>
                   {list.map((m) => (
                     <option key={m} value={`${p.id}|${m}`}>
-                      {m}
+                      {modelLabel(p.kind, catalog, m)}
                     </option>
                   ))}
                 </optgroup>
@@ -299,12 +300,26 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
             })}
           </select>
         </div>
+        {cap?.deprecated && (
+          <div className="gr">
+            <span className="lbl">
+              <small>提供者已停用這個模型，之後可能不能用，建議換一個</small>
+            </span>
+          </div>
+        )}
       </div>
       {cur && (
-        <div className="group">
-          {row('vision', '看圖片', visionSup, IcImage)}
-          {row('reasoning', '深度思考', reasonSup, IcBulb)}
-        </div>
+        <CapGroup
+          key={`${cur.providerId}|${cur.model}`}
+          s={s}
+          server={curProvider?.modelContext?.[cur.model]}
+          rows={
+            <>
+              {row('vision', '看圖片', visionSup, IcImage)}
+              {row('reasoning', '深度思考', reasonSup, IcBulb)}
+            </>
+          }
+        />
       )}
       {cap?.releaseDate && (
         <div className="group">
@@ -314,6 +329,84 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * 模型頁的「能力」群組（2026-12-08）：看圖片、深度思考、上下文長度一組；說明跟 App 其他列一樣放在名稱底下。
+ * 上下文長度：Mastra 的模型資料和 AI SDK 都沒有這個數字。自訂網址的伺服器有回報（測試連線時查到）就先用它，
+ * 使用者可以改；填的和伺服器一樣就不另存。都沒有＝對話紀錄最多帶 80,000 token。離開輸入框就存，換模型時清空
+ */
+function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: React.ReactNode }) {
+  const cur = s.profile?.model ?? null;
+  const fmt = (n?: number) => (n ? n.toLocaleString('en-US') : '');
+  const [text, setText] = useState(fmt(cur?.contextTokens ?? server));
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState(false);
+  const [lo, hi] = CONTEXT_TOKENS_RANGE;
+  const save = async () => {
+    if (!cur) return;
+    const t = text.replace(/[,\s]/g, '');
+    const n = Number(t);
+    if (t && (!Number.isInteger(n) || n < lo || n > hi)) {
+      setErr(`上下文長度請填 ${lo.toLocaleString()}～${hi.toLocaleString()} 的整數`);
+      return;
+    }
+    // 空白或跟伺服器回報的一樣＝不另存，用伺服器的（沒有就用預設）
+    const want = !t || n === server ? undefined : n;
+    setText(fmt(want ?? server));
+    if (want === cur.contextTokens) return;
+    try {
+      const { contextTokens: _old, ...rest } = cur;
+      await api.providers.setModel(want ? { ...rest, contextTokens: want } : rest);
+      await s.refreshConfig();
+      setErr('');
+      setOk(true);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const mine = cur?.contextTokens;
+  const ctxNote = mine
+    ? server
+      ? `你填的；清空就用伺服器回報的 ${fmt(server)}`
+      : '你填的；清空時對話紀錄最多帶 80,000'
+    : server
+      ? '伺服器回報的，可以自己改'
+      : '看模型的說明填；沒填時對話紀錄最多帶 80,000';
+  return (
+    <>
+      <div className="gtitle">能力</div>
+      <div className="group">
+        {rows}
+        <div className="gr cap">
+          <IcContext />
+          <span className="lbl">
+            上下文長度
+            {err ? (
+              <small className="err">{err}</small>
+            ) : (
+              <small className={ok ? 'okt' : undefined}>{ok ? '已儲存' : ctxNote}</small>
+            )}
+          </span>
+          <input
+            type="text"
+            className="ctx"
+            inputMode="numeric"
+            aria-label="上下文長度"
+            placeholder="未設定"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setErr('');
+              setOk(false);
+            }}
+            onBlur={() => void save()}
+          />
+          <span className="tunit">token</span>
+        </div>
+      </div>
     </>
   );
 }
@@ -504,7 +597,7 @@ function ProviderEditor({
             }}
           >
             <optgroup label="常用">
-              {COMMON.map((k) => (
+              {COMMON_PROVIDERS.map((k) => (
                 <option key={k} value={k}>
                   {nameOf(k)}
                 </option>
@@ -512,7 +605,7 @@ function ProviderEditor({
             </optgroup>
             <optgroup label="更多提供者">
               {catalog
-                .filter((c) => !COMMON.includes(c.id))
+                .filter((c) => !COMMON_PROVIDERS.includes(c.id))
                 .map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

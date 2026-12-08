@@ -16,6 +16,7 @@ import {
   type ChatEventBody,
   type IpcErrorCode,
   type IpcMessage,
+  type McpStatus,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 
@@ -68,6 +69,8 @@ interface LiveRun {
 export interface AgentHostEvents {
   event: [ChatEvent];
   status: [AgentStatus];
+  /** MCP 伺服器的連線狀態（03 §3.8） */
+  mcpStatus: [McpStatus];
 }
 
 export class AgentHost extends EventEmitter<AgentHostEvents> {

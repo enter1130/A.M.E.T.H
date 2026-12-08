@@ -6,6 +6,7 @@ import {
   nextRun,
   TASK_KEEP_DAYS,
   TASK_NAME_MAX,
+  TASK_PREALLOW,
   TASK_PROMPT_MAX,
   TASK_RUNS_KEEP,
   TASK_TEXT_MAX,
@@ -80,9 +81,9 @@ export class TaskStore {
     if (name.length > TASK_NAME_MAX) throw new UserError(`任務名稱最多 ${TASK_NAME_MAX} 個字`);
     const trigger = cleanTrigger(draft?.trigger, this.now());
     const action = cleanAction(draft?.action);
-    const allow = [
-      ...new Set((Array.isArray(draft?.allow) ? draft.allow : []).filter((x) => typeof x === 'string' && x)),
-    ];
+    // 預先允許只收清單上的（需確認等級，09 §19）：設定頁、對話卡兩條路都在這裡檢查
+    const preallow = new Set(TASK_PREALLOW.map((x) => x.tool));
+    const allow = [...new Set((Array.isArray(draft?.allow) ? draft.allow : []).filter((x) => preallow.has(x)))];
     const iso = new Date(this.now()).toISOString();
     const task: Task = {
       id: old?.id ?? newId(),

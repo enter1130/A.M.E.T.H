@@ -27,7 +27,6 @@ import {
   fmtTrigger,
   isReminder,
   taskName,
-  TASK_PREALLOW,
   type Reminder,
   type AppInfo,
   type ChatEvent,
@@ -118,6 +117,8 @@ const host = new AgentHost({
         ...process.env,
         AGENT_LOG_DIR: logsDir,
         AGENT_DATA_DIR: path.join(userData, 'data'),
+        // App 的資料夾（跟每次 chat.send 帶的 appDataDir 同一個；停止暫停中的回答時用）
+        AGENT_APP_DIR: userData,
         // 本機 MCP 程式的工作資料夾（07 §7、技術驗證 27）
         AGENT_MCP_DIR: mcpWorkDir(userData),
         AGENT_PDF_CMAPS: pdfCmaps,
@@ -198,7 +199,9 @@ const restoreSuspended = async () => {
       toolName: s.toolName,
       args: s.args,
       reason: s.reason,
+      level: s.level,
       ...(s.login ? { login: s.login } : {}),
+      ...(s.input ? { input: s.input } : {}),
     });
   }
   if (list.length) log.info('暫停中、等確認的回答', { count: list.length });
@@ -435,6 +438,21 @@ function createWindow(show: boolean): BrowserWindow {
   // 主視窗打開 → 球偷看；關掉 / 縮到工作列 → 球跳回原位（提案-懸浮球 §1）
   const mainOpen = () => ball?.setMainOpen(!win.isDestroyed() && win.isVisible() && !win.isMinimized());
   for (const ev of ['show', 'hide', 'minimize', 'restore'] as const) win.on(ev as 'show', mainOpen);
+  // 頁面當掉（記憶體不夠、GPU 出錯等）：重新載入，不然主視窗一直空白到重開 App（2026-12-08 補上，懸浮球和小面板早就有）。
+  // 視窗本身還在，重新載入就好；回答在 Agent 裡照跑，頁面載入後跟平常打開一樣重新讀狀態
+  win.webContents.on('render-process-gone', (_e, details) => {
+    if (quitting || details.reason === 'clean-exit') return;
+    log.warn('主視窗的頁面當掉了，重新載入', { reason: details.reason });
+    if (!win.isDestroyed()) win.webContents.reload();
+  });
+  // Windows 關機、重新開機、登出：系統直接結束 App，不會送 before-quit（Electron 的 session-end 是給視窗的事件），
+  // 在這裡做結束前要做的事，不然暫停中還沒發的提醒會漏掉（2026-12-08 補上）。主視窗一開 App 就建立、按 ✕ 只是隱藏，一定收得到
+  win.on('session-end', () => {
+    quitting = true;
+    log.info('Windows 關機或登出，App 結束');
+    beforeQuit();
+    host.stop();
+  });
   // 按 ✕：隱藏，不結束（系統匣「結束」才真的結束）
   win.on('close', (ev) => {
     if (quitting) return;
@@ -553,8 +571,7 @@ app.whenReady().then(async () => {
     idleSec: () => powerMonitor.getSystemIdleTime(),
     // 助理自己的視窗不記
     ownPids: () => new Set(app.getAppMetrics().map((m) => m.pid)),
-    summarize: async (llm, kind, input) =>
-      (await host.request('activity.summarize', { llm, kind, input }, 180_000)) as string,
+    summarize: async (llm, kind, input) => (await host.request('activity.summarize', { llm, kind, input })) as string,
     writeMemory: async (resourceId, habits, recent) => {
       await host.request('activity.writeMemory', { resourceId, habits, recent });
     },
@@ -569,7 +586,9 @@ app.whenReady().then(async () => {
     }
   });
   powerMonitor.on('resume', () => activity.resume());
+  // 只做一次：Windows 關機時 session-end 先做了，之後如果還有 before-quit 不再做
   beforeQuit = () => {
+    beforeQuit = () => {};
     scheduler.holdToMissed();
     runner.shutdown();
     activity.stop();
@@ -657,7 +676,8 @@ app.whenReady().then(async () => {
     if (!THREAD_ID_RE.test(threadId) || !file || file !== path.basename(file)) return new Response('', { status: 404 });
     return net.fetch(pathToFileURL(path.join(attachmentsDir(userData, threadId), file)).toString());
   });
-  // Agent 要 Main 代做的事：移到資源回收筒（再檢查一次：送出訊息那個個人檔案的白名單）
+  // Agent 要 Main 代做的事（白名單見 AGENT_TO_MAIN_ALLOWED）：提醒和任務（tasks.*）、存 Skill、MCP 的登入資料和打開登入網址、
+  // 移到資源回收筒（再檢查一次：送出訊息那個個人檔案的白名單）。都只動送出訊息那個個人檔案的
   agentRequests = async (fn, args) => {
     // 提醒的工具（07 §5.3、§5.4）：只能動送出訊息那個個人檔案的
     if (fn.startsWith('tasks.')) {
@@ -687,15 +707,11 @@ app.whenReady().then(async () => {
                   what: t.action.kind === 'remind' ? '只提醒' : '讓助理做事',
                 },
           );
-      // 「建立任務」卡片按了「建立」（09 §21 決定 ③）：工具用改好的內容存，屬於那次回答的個人檔案和對話；預先允許只留能預先允許的
+      // 「建立任務」卡片按了「建立」（09 §21 決定 ③）：工具用改好的內容存，屬於那次回答的個人檔案和對話（預先允許在 TaskStore 檢查）
       if (fn === 'tasks.save') {
         const draft = (args as { draft?: TaskDraft })?.draft;
         if (!draft || typeof draft !== 'object') throw new Error('任務的內容不正確');
-        const ok = new Set(TASK_PREALLOW.map((x) => x.tool));
-        const t = tasks.save(rid, ta.threadId ?? null, {
-          ...draft,
-          allow: (draft.allow ?? []).filter((x) => ok.has(x)),
-        });
+        const t = tasks.save(rid, ta.threadId ?? null, draft);
         onTasksChanged();
         log.info('新增任務');
         return t.id;
@@ -716,8 +732,10 @@ app.whenReady().then(async () => {
       const rid = String(a?.resourceId ?? '');
       if (!cfg.listProfiles().some((p) => p.id === rid)) throw new Error('找不到這個個人檔案');
       if (!a.draft || typeof a.draft !== 'object') throw new Error('Skill 的內容不正確');
-      const id = skills.save({ ...a.draft, fields: a.draft.fields ?? [], references: a.draft.references ?? [] });
+      // 欄位、參考檔沒給時由 SkillStore 補成空的（跟設定頁同一個 save）
+      const id = skills.save(a.draft);
       cfg.setSkillEnabled(id, true, rid);
+      // 設定頁開著的話要重新讀 Skill 清單（設定頁自己存的不用：它自己會重新讀）
       broadcast(CHANNELS.profilesChanged, null);
       log.info('新增 Skill'); // 不記名稱和內容
       return id;
@@ -783,7 +801,7 @@ app.whenReady().then(async () => {
       if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, `/${page}.html`));
       else void w.loadFile(page === 'ball' ? ballFile : panelFile);
     },
-    // 點正在跳的球：切到那個提醒的對話（6b 起會展開小面板顯示）
+    // 點正在跳的球：切到那個提醒的對話（小面板由 ball-state 展開）
     onAlertClicked: () => {
       if (lastAlert) void switchToTask(lastAlert);
     },

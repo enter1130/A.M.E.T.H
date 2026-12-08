@@ -48,28 +48,6 @@
 .chead .sp {
   flex: 1;
 }
-.ttlin {
-  display: none;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--ink);
-  font: 600 14px var(--sans);
-  padding: 0 8px;
-  outline: 0;
-  width: 260px;
-}
-.ttlin:focus {
-  box-shadow: 0 0 0 3px var(--focus);
-}
-.chead.editing b {
-  display: none;
-}
-.chead.editing .ttlin {
-  display: block;
-}
-
 .minfo {
   display: flex;
   flex-direction: column;
@@ -143,9 +121,6 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.chead .prof {
-  margin-right: 2px;
 }
 .acct > button {
   width: 100%;
@@ -630,23 +605,6 @@
   height: 42px;
   border-radius: 8px;
   background: linear-gradient(135deg, #9ec5f8, #3d7bd9);
-}
-.notice {
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--info-bg);
-  color: var(--info-ink);
-  font-size: 13px;
-}
-.notice .sp {
-  flex: 1;
-}
-.notice .btn {
-  height: 28px;
 }
 .endnote {
   display: flex;
@@ -1373,14 +1331,16 @@ body {
 .a a {
   color: var(--accent);
 }
-.a .ts {
+/* 設定頁：模型頁「能力」群組的上下文長度（2026-12-08）：數字靠右、千分位，單位放在框外 */
+.gr input.ctx {
+  width: 110px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.gr .tunit {
+  font-size: 12px;
   color: var(--ink-3);
-}
-/* 設定頁：模型頁可以自己輸入清單外的模型 */
-.gr input.min {
-  width: 180px;
-}
-/* 原生下拉選單、捲軸跟著淺色 / 深色（不然深色模式的下拉清單是淺底白字） */
+}/* 原生下拉選單、捲軸跟著淺色 / 深色（不然深色模式的下拉清單是淺底白字） */
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -1424,6 +1384,64 @@ select optgroup {
 }
 .tsteps .st .card p.warnt {
   color: var(--warn-ink);
+}
+/* MCP 伺服器要你填資料的卡（技術驗證 45）：伺服器的說明照原文，下面照表單列欄位（跟 Skill 卡的欄位同一種填色） */
+.card.incard p.msg {
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.card.incard .infld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.card.incard .infld .lb {
+  font-weight: 500;
+}
+.card.incard .infld .req {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.card.incard .infld .ds {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.card.incard .infld input:not([type='checkbox']):not([type='radio']),
+.card.incard .infld select {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--ink);
+  font: 13px var(--sans);
+  padding: 0 10px;
+  outline: 0;
+}
+.card.incard .infld input:focus-visible,
+.card.incard .infld select:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.card.incard .infld .opt,
+.card.incard .infld.chk {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.card.incard .infld .opt {
+  display: flex;
+}
+.card.incard .infld input[type='checkbox'],
+.card.incard .infld input[type='radio'] {
+  accent-color: var(--accent);
+  margin: 0;
 }
 /* 助理存好的檔案（10 §6.3） */
 .fchips {

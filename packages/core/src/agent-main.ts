@@ -65,7 +65,7 @@ const stopArgs = (threadId: string, resourceId: string): QueuedChatArgs => ({
   nickname: '',
   assistantName: '',
   folders: [],
-  appDataDir: process.env.AGENT_DATA_DIR || '.',
+  appDataDir: process.env.AGENT_APP_DIR || '.',
 });
 const stopArgsOf = (runId: string, threadId: string) => stopArgs(threadId, parkedResource.get(runId) ?? '');
 
@@ -226,8 +226,6 @@ if (DEBUG) {
       }
     },
     'debug.ignore': () => NO_REPLY, // 模擬不回覆（測試逾時）
-    // 第 3a 階段技術驗證：PDF、MCP
-    'debug.spike3': async (args: unknown) => (await import('./testing/spike3.js')).spike3(args as never),
   } satisfies Record<string, Handler>);
 }
 

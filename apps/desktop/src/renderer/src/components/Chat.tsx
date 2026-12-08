@@ -4,8 +4,12 @@ import {
   ATTACHMENT_EXTS,
   ATTACHMENT_MAX_COUNT,
   attachmentKind,
+  ERROR_INFO,
   fmtTaskTime,
+  MAX_STEPS_DEFAULT,
+  unsupportedAttachment,
   type AnswerTiming,
+  type ErrorCategory,
   type AttachmentInfo,
   type TaskCardInfo,
   type ThreadMessage,
@@ -19,23 +23,6 @@ import { Steps, type StepView } from './Steps';
 import { useSkillPicker } from './SkillPicker';
 import { savedFile, skillIdOf, skillLabel } from './toolText';
 
-const CATEGORY_TEXT: Record<string, string> = {
-  llmNotConfigured: '未設定 LLM',
-  apiKey: 'API Key 錯誤',
-  rateLimit: '額度或頻率限制',
-  network: '網路問題',
-  modelConfig: '模型設定錯誤',
-  providerDown: '提供者服務異常',
-  internal: 'App 內部錯誤',
-  unknown: '其他',
-  requestRejected: '伺服器拒絕請求',
-};
-const WEEK = '日一二三四五六';
-const fmtTime = (t: number) => {
-  const d = new Date(t);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${p(d.getHours())}:${p(d.getMinutes())}`;
-};
 // 早安 5:00～11:59、午安 12:00～17:59、其他晚安（2026-12-02 使用者：11 點多說午安太早）
 const greet = (h = new Date().getHours()) => (h >= 5 && h < 12 ? '早安' : h >= 12 && h < 18 ? '午安' : '晚安');
 
@@ -119,7 +106,7 @@ function ErrorLine({
         </span>
       </div>
       <pre>
-        {`分類：${CATEGORY_TEXT[e.category] ?? e.category}\n提供者：${e.provider || '—'} · ${e.model || '—'}\n時間：${fmtTime(e.at)}\n訊息：${e.detail ?? e.message}（API Key 已遮掉）`}
+        {`分類：${ERROR_INFO[e.category]?.label ?? e.category}\n提供者：${e.provider || '—'} · ${e.model || '—'}\n時間：${fmtTaskTime(e.at)}\n訊息：${e.detail ?? e.message}（API Key 已遮掉）`}
       </pre>
     </div>
   );
@@ -180,13 +167,13 @@ function FileChip({ path, name: shown, thumb }: { path: string; name?: string; t
   );
 }
 
-/** 一則回答＋下方的提示（步數上限、已停止、錯誤） */
+/** 一則回答＋下方的提示（步數上限、被模型切掉、已停止、錯誤） */
 function Answer(props: {
   text: string;
   parts?: ViewPart[];
+  /** 存好的紀錄的思考內容（進行中的回答用 parts） */
   reasoning?: string;
-  thinkLive?: boolean;
-  /** 思考秒數、步數上限（存好的紀錄；進行中的回答只有步數上限） */
+  /** 思考秒數、回答沒有正常結束的原因（存好的紀錄；進行中的回答只有結束原因） */
   timing?: AnswerTiming | undefined;
   stopped?: boolean;
   error?: NonNullable<AnswerNote['error']>;
@@ -214,7 +201,7 @@ function Answer(props: {
           {
             kind: 'reasoning' as const,
             text: props.reasoning,
-            live: !!props.thinkLive,
+            live: false,
             ...(n?.thinkSec ? { sec: n.thinkSec } : {}),
           },
         ]
@@ -241,7 +228,7 @@ function Answer(props: {
     ...parts.flatMap((p) => (p.kind === 'tools' ? p.steps.map((x) => x.toolName) : [])),
   ];
   const tail =
-    n?.reason === 'stepLimit' || props.stopped || files.length || (!props.live && props.text) || showAt ? (
+    n?.reason || props.stopped || files.length || (!props.live && props.text) || showAt ? (
       <>
         {files.length > 0 && (
           <div className="fchips">
@@ -259,6 +246,17 @@ function Answer(props: {
             </button>
           </div>
         )}
+        {/* 模型那邊切掉了回答（AI SDK 的 finishReason，2026-12-08）：原本顯示成正常完成 */}
+        {n?.reason === 'length' && (
+          <div className="endnote">
+            回答太長，被模型的輸出上限截斷
+            <span className="dot">·</span>
+            <button className="lnk2" onClick={props.onContinue}>
+              繼續
+            </button>
+          </div>
+        )}
+        {n?.reason === 'contentFilter' && <div className="endnote">回答被模型的內容過濾擋下，沒有說完</div>}
         {props.stopped && <div className="endnote">已停止</div>}
         {/* 最下面一行：「複製」和完成時間（最右邊）都是滑過回答才出現（UI-04，2026-12-02） */}
         {!props.live && (props.text || showAt) && (
@@ -354,6 +352,7 @@ function liveParts(r: LiveRun): ViewPart[] {
         state: x.state,
         ...(x.to ? { sec: (x.to - x.from) / 1000 } : {}),
         ...(x.result !== undefined ? { result: x.result } : {}),
+        ...(x.truncated ? { truncated: x.truncated } : {}),
         ...(x.approval ? { approval: x.approval } : {}),
         ...(x.remote ? { remote: x.remote } : {}),
       })),
@@ -361,10 +360,6 @@ function liveParts(r: LiveRun): ViewPart[] {
   });
 }
 
-/**
- * 附件：照 Skill 的做法放在助理那邊（10 §6.3，2026-11-26）——一行灰字「讀了附件：檔名 ›」，
- * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」
- */
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
 
 /** 回答最上面「執行任務：名稱 ›」（09 §19 決定 ⑤，跟「使用了 Skill」同一種）；點開看任務的指令 */
@@ -418,6 +413,10 @@ function SkillLine({ ids }: { ids: string[] }) {
   );
 }
 
+/**
+ * 附件：照 Skill 的做法放在助理那邊（10 §6.3，2026-11-26）——一行灰字「讀了附件：檔名 ›」，
+ * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」
+ */
 function AttachLine({ items }: { items?: AttachmentInfo[] | undefined }) {
   const [open, setOpen] = useState(false);
   if (!items?.length) return null;
@@ -599,7 +598,7 @@ export function useChatBox(
     let bad = '';
     for (const f of Array.from(list)) {
       if (!attachmentKind(f.name)) {
-        bad = `不支援這種檔案：${f.name}（支援圖片、PDF、txt、md、csv、json、log）`;
+        bad = unsupportedAttachment(f.name);
         continue;
       }
       const p = api.app.pathForFile(f);
@@ -660,7 +659,7 @@ export function useChatBox(
       ? (note?.error ?? {
           category: m.error.category as never,
           message: m.error.message,
-          retryable: !['apiKey', 'modelConfig', 'llmNotConfigured'].includes(m.error.category),
+          retryable: ERROR_INFO[m.error.category as ErrorCategory]?.retryable ?? true,
           at: new Date(m.createdAt).getTime(),
           provider: '',
           model: '',
@@ -678,7 +677,7 @@ export function useChatBox(
         stopped={!!m.stopped}
         {...(m.taskCard ? { taskCard: m.taskCard } : {})}
         {...(error ? { error } : {})}
-        maxSteps={s.settings?.maxSteps ?? 20}
+        maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
         onContinue={() => void doSend('繼續')}
         {...(isLast && !busy ? { onRetry: () => retry(lastUserText(i)) } : {})}
         onSettings={goProviders}
@@ -718,8 +717,10 @@ export function useChatBox(
           onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
-          {...(r.finished === 'stepLimit' ? { timing: { reason: 'stepLimit' as const } } : {})}
-          maxSteps={s.settings?.maxSteps ?? 20}
+          {...(r.finished === 'stepLimit' || r.finished === 'length' || r.finished === 'contentFilter'
+            ? { timing: { reason: r.finished } }
+            : {})}
+          maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
           onContinue={() => void doSend('繼續')}
           onSettings={goProviders}
         />

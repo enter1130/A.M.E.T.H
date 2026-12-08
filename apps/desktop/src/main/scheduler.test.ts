@@ -191,6 +191,9 @@ describe('任務（第二版）', () => {
     const m = store.save('p', null, { ...weekly, name: '整理下載', trigger: { kind: 'manual' } });
     expect(m.next).toBeNull();
     expect(store.pending().map(taskName)).toEqual(['週報', '週報']);
+    // 預先允許只收清單上的（刪除是危險等級、不在清單上）：設定頁、對話卡兩條路都在這裡擋
+    const a = store.save('p', null, { ...weekly, allow: ['moveFiles', 'deleteFiles', 'moveFiles', 'x'] });
+    expect(a.allow).toEqual(['moveFiles']);
   });
 
   it('修改：保留執行紀錄和暫停；改了時間就重算下一次；別的個人檔案動不了；刪除', () => {

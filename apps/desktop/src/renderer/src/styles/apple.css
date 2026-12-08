@@ -32,7 +32,6 @@
   --ok: #248a3d;
   --ok-bg: #e9f7ec;
   --group: rgba(120, 120, 128, 0.06);
-  --desk: #e3e5ea;
   --sans:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang TC', 'Noto Sans TC',
     'Microsoft JhengHei', sans-serif;
@@ -70,7 +69,6 @@
   --ok: #30d158;
   --ok-bg: rgba(48, 209, 88, 0.16);
   --group: rgba(120, 120, 128, 0.12);
-  --desk: #0b0b0c;
 }
 
 /* ---------- 頁面（照 UI-01） ---------- */
@@ -89,10 +87,6 @@ body {
     background 0.2s var(--ease),
     color 0.2s var(--ease);
 }
-.page {
-  max-width: 1180px;
-  margin: 0 auto;
-}
 h1 {
   font-size: 24px;
   font-weight: 700;
@@ -103,23 +97,6 @@ h2 {
   font-size: 18px;
   font-weight: 600;
   margin: 28px 0 8px;
-}
-.sub {
-  color: var(--ink-3);
-  font-size: 13px;
-  margin: 0 0 16px;
-  max-width: 900px;
-}
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 16px;
-}
-.bar .lab {
-  font-size: 12px;
-  color: var(--ink-3);
 }
 .seg {
   display: inline-flex;
@@ -150,18 +127,6 @@ h2 {
 [data-theme='dark'] .seg button.on {
   background: var(--fill-2);
 }
-.desk {
-  position: relative;
-  background: var(--desk);
-  border-radius: 16px;
-  padding: 22px;
-  transition: background 0.2s var(--ease);
-}
-.fine {
-  font-size: 12px;
-  color: var(--ink-3);
-  margin-top: 12px;
-}
 button {
   font-family: var(--sans);
 }
@@ -181,27 +146,6 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   height: 580px;
-}
-.top {
-  position: relative;
-  z-index: 3;
-  height: 52px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  border-bottom: 0.5px solid var(--line);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  backdrop-filter: saturate(180%) blur(20px);
-  border-radius: var(--r-win) var(--r-win) 0 0;
-}
-.top .ttl {
-  font-size: 15px;
-  font-weight: 600;
-}
-.top .sp {
-  flex: 1;
 }
 .ibtn {
   width: 28px;
@@ -251,32 +195,6 @@ button:focus-visible {
   font-size: 13px;
 }
 .search svg {
-  width: 15px;
-  height: 15px;
-}
-.newbtn {
-  height: 32px;
-  border-radius: var(--r-ctl);
-  border: 0;
-  background: var(--accent-fill, var(--accent));
-  color: var(--accent-ink);
-  font: 600 13px var(--sans);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-  transition:
-    background 0.15s var(--ease),
-    transform 0.1s;
-}
-.newbtn:hover {
-  background: var(--accent-hover);
-}
-.newbtn:active {
-  transform: scale(0.98);
-}
-.newbtn svg {
   width: 15px;
   height: 15px;
 }
@@ -728,12 +646,6 @@ button:focus-visible {
   gap: 2px;
   border-radius: 0 0 0 var(--r-win);
 }
-.scat .hd {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-3);
-  padding: 8px 8px 4px;
-}
 .scat .item {
   display: flex;
   align-items: center;
@@ -1010,64 +922,6 @@ button:focus-visible {
   }
 }
 
-/* ---------- 工具步驟卡片（10 §2：照順序穿插、時間軸、可展開、可收合） ---------- */
-.steps {
-  align-self: stretch;
-  max-width: 560px;
-  background: var(--surface);
-  border-radius: var(--r-card);
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.08),
-    0 2px 8px rgba(0, 0, 0, 0.05);
-  overflow: hidden;
-}
-[data-theme='dark'] .steps {
-  box-shadow: var(--card-shadow);
-}
-.steps .sh {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 12px;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--ink-2);
-  user-select: none;
-  transition: background 0.15s var(--ease);
-}
-.steps .sh:hover {
-  background: var(--fill);
-}
-.steps .sh .chev {
-  width: 13px;
-  height: 13px;
-  color: var(--ink-3);
-  transition: transform 0.2s var(--ease);
-}
-.steps.open .sh .chev {
-  transform: rotate(90deg);
-}
-.steps .sh b {
-  font-weight: 600;
-  color: var(--ink);
-}
-.steps .sh .sp {
-  flex: 1;
-}
-.steps .sh small {
-  color: var(--ink-3);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.steps .sl {
-  display: none;
-  padding: 0 12px 10px;
-  border-top: 0.5px solid var(--line-soft);
-}
-.steps.open .sl {
-  display: block;
-}
 .st {
   position: relative;
   padding: 8px 0 4px 28px;
@@ -1188,29 +1042,6 @@ button:focus-visible {
 .result.no {
   color: var(--danger);
 }
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-.field label {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.field input {
-  height: 32px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-  color: var(--ink);
-  font: 14px var(--sans);
-  padding: 0 10px;
-  outline: 0;
-}
-.field input:focus {
-  box-shadow: 0 0 0 3px var(--focus);
-}
 .list {
   margin: 0 0 10px;
   padding: 6px 10px;
@@ -1228,19 +1059,6 @@ button:focus-visible {
 .list li span {
   margin-left: auto;
   color: var(--ink-3);
-}
-.fade-in {
-  animation: fi 0.2s var(--ease);
-}
-@keyframes fi {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 /* 確認對話框（只用在必須中斷的確認，例如刪除） */
 .alert-bg {
@@ -1423,26 +1241,6 @@ button:focus-visible {
   flex: none;
   color: var(--ink-2);
 }
-.gr .yes {
-  color: var(--ok);
-  font-size: 13px;
-}
-.gr .yes,
-.gr .no {
-  display: grid;
-  place-items: center;
-}
-.gr .yes {
-  color: var(--ok);
-}
-.gr .no {
-  color: var(--ink-3);
-}
-.gr svg.capi {
-  width: 16px;
-  height: 16px;
-  color: inherit;
-}
 .switch.dis {
   opacity: 0.4;
   cursor: default;
@@ -1452,95 +1250,6 @@ button:focus-visible {
   color: var(--danger);
   font-size: 11.5px;
   margin-top: 2px;
-}
-/* 模擬系統的「選擇資料夾」視窗（mockup 用） */
-.picker {
-  width: 440px;
-  background: var(--surface);
-  border-radius: 12px;
-  box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.28),
-    0 0 0 0.5px rgba(0, 0, 0, 0.1);
-  overflow: hidden;
-  font-size: 13px;
-}
-[data-theme='dark'] .picker {
-  background: #2c2c2e;
-}
-.pk-hd {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 12px 16px 8px;
-}
-.pk-hd b {
-  font-size: 14px;
-  font-weight: 600;
-}
-.pk-note {
-  font-size: 11px;
-  color: var(--ink-3);
-}
-.pk-addr {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px 10px;
-}
-.pk-addr span {
-  color: var(--ink-3);
-  flex: none;
-}
-.pk-addr input {
-  flex: 1;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--fill);
-  color: var(--ink);
-  font: 13px var(--sans);
-  padding: 0 8px;
-  outline: 0;
-}
-.pk-addr input:focus {
-  box-shadow: 0 0 0 3px var(--focus);
-}
-.pk-list {
-  border-top: 0.5px solid var(--line);
-  border-bottom: 0.5px solid var(--line);
-  max-height: 190px;
-  overflow: auto;
-  padding: 4px 0;
-}
-.pk-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 16px;
-  cursor: default;
-}
-.pk-row svg {
-  width: 15px;
-  height: 15px;
-  color: var(--ink-2);
-  flex: none;
-}
-.pk-row:hover {
-  background: var(--fill);
-}
-.pk-row.on {
-  background: var(--accent-fill, var(--accent));
-  color: #fff;
-}
-.pk-row.on svg {
-  color: #fff;
-}
-.pk-ft {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 16px;
 }
 /* MCP 編輯頁 */
 .gr input.wide {
@@ -1808,8 +1517,9 @@ button:focus-visible {
 .gr textarea.sk.sm {
   min-height: 64px;
 }
-/* Skill 的文字區下面：左邊說明、右邊字數（跟角色設定的 .role .cnt 一樣的字級和顏色） */
-.gr.col .cnt {
+/* Skill 的文字區下面：左邊說明、右邊字數（跟角色設定的 .role .cnt 一樣的字級和顏色）；設定頁和對話裡的「新增 Skill」卡共用 */
+.gr.col .cnt,
+.skdraft .cnt {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -1817,17 +1527,21 @@ button:focus-visible {
   font-size: 11.5px;
   color: var(--ink-3);
 }
-.gr.col .cnt > span {
+.gr.col .cnt > span,
+.skdraft .cnt > span {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.gr.col .cnt.near > span {
+.gr.col .cnt.near > span,
+.skdraft .cnt.near > span {
   color: #b25000;
 }
-[data-theme='dark'] .gr.col .cnt.near > span {
+[data-theme='dark'] .gr.col .cnt.near > span,
+[data-theme='dark'] .skdraft .cnt.near > span {
   color: #ffb340;
 }
 .gr.col .cnt.over > span,
+.skdraft .cnt.over > span,
 .gr .lbl small.over {
   color: var(--danger);
 }

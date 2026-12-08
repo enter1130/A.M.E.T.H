@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ACCENT_COLORS,
+  MAX_STEPS_DEFAULT,
   MAX_STEPS_RANGE,
   PROFILE_NAME_MAX,
   PROFILE_TYPES,
@@ -308,7 +309,11 @@ export function GeneralPage({ s }: { s: AppState }) {
       <div className="group">
         <div className="gr">
           <span className="lbl">
-            步數上限<small>每次回答最多呼叫幾次 LLM，5～50，預設 20；下一則訊息生效</small>
+            步數上限
+            <small>
+              每次回答最多呼叫幾次 LLM，{MAX_STEPS_RANGE[0]}～{MAX_STEPS_RANGE[1]}，預設 {MAX_STEPS_DEFAULT}
+              ；下一則訊息生效
+            </small>
           </span>
           <div className="stepper">
             <button

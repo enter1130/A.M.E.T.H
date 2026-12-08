@@ -1,5 +1,7 @@
 // 懸浮球的特效（汗、星星、失敗的線、氣流、檔案、?、!、紙飛機、墨鏡）：照 docs/mockups/animations.html 第 403–432 行的產生方式，數值不改
 // 產生的是固定的 SVG / HTML 字串（不含使用者的內容），用 innerHTML 放進球的 .fx 和 .face
+import type { BallState } from '@projecta/shared';
+
 const C = 40,
   R = 40,
   rad = (d: number) => (d * Math.PI) / 180;
@@ -80,9 +82,8 @@ const PLANE =
   '<div class="o3"><div class="o3s"><div class="o3r"><div class="p3"><i class="pw1"></i><i class="pw2"></i><i class="pk"></i></div></div></div></div>';
 const SG = '<b class="sg"><i></i><i></i></b>';
 
-/** 每種狀態：球的 class、右上角特效、臉上的配件（animations.html 的 ROWS） */
-export type BallState =
-  'idle' | 'typing' | 'shoot' | 'work' | 'confirm' | 'done' | 'error' | 'alert' | 'inhale' | 'reject';
+/** 每種狀態（shared 的 BALL_STATES）：球的 class、右上角特效、臉上的配件（animations.html 的 ROWS） */
+export type { BallState };
 export const STATES: Record<BallState, { cls: string; fx: string; face?: string }> = {
   idle: { cls: 'idle-a', fx: '' },
   // 小面板有字還沒送出：紙飛機一直繞圈（10 §7）；送出那一刻射出（shoot）

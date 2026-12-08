@@ -28,7 +28,7 @@ export interface McpServerInput {
   secrets?: Record<string, string>;
   /** 沒給：有機密是 key、沒有是 none（舊的呼叫方式照舊） */
   auth?: McpAuth;
-  /** OAuth：預先註冊的用戶端 ID（不是機密；第一版必填，09 §13 決定 ①） */
+  /** OAuth：預先註冊的用戶端 ID（不是機密；沒填就用動態註冊，09 §13） */
   oauthClientId?: string;
   /** OAuth：用戶端密鑰（機密，只能寫入；沒給＝不改，空字串＝刪掉；登入服務要求時才填，例如 Google，2026-12-08） */
   oauthClientSecret?: string;
@@ -70,7 +70,7 @@ export interface McpServerInfo {
   status: McpStatus;
 }
 
-/** mcp.parseJson 解析到的一個伺服器（機密只有名稱） */
+/** 「貼上 JSON」的檢查結果裡的一個伺服器（機密只有名稱，給畫面顯示） */
 export interface McpParsedServer {
   name: string;
   type: McpServerType;
@@ -123,7 +123,7 @@ const MCP_FORMAT = '格式要是 {"mcpServers": {"名稱": {…}}}';
  * 每個伺服器嚴格檢查，有一個不對就整份不收，不猜、不補預設值（2026-12-03 使用者決定）：
  * 本機程式 command（必填）、args（文字陣列）、env（名稱 → 文字）、type 只能 "stdio"；
  * 網址 url（必填，http/https）、headers（名稱 → 文字）、type 只能 "http" 或 "sse"；其他欄位都不收。
- * env、headers 的值是機密：Main 的 mcp.parseJson 只把名稱回給畫面顯示；按「新增」時畫面用同一個函式取出值，透過 mcp.save 寫入（只能寫入）
+ * env、headers 的值是機密：「檢查」只顯示名稱（parseMcpJson）；按「新增」時畫面用這個函式取出值，透過 mcp.save 寫入 Main（只能寫入）
  */
 export function parseMcpConfig(
   text: string,
@@ -198,6 +198,7 @@ export function parseMcpConfig(
   return { ok: true, servers };
 }
 
+/** 「檢查」用：同一個解析，去掉機密的值 */
 export function parseMcpJson(text: string): McpParseResult {
   const r = parseMcpConfig(text);
   return r.ok ? { ok: true, servers: r.servers.map(({ secrets: _drop, ...s }) => s) } : r;

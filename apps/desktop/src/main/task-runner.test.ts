@@ -63,6 +63,7 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
       toolName: 'moveFiles',
       args: {},
       reason: '搬移',
+      level: 'confirm',
       suspendedAt: new Date(Date.now()).toISOString(),
     });
   return { store, runner, started, stopped, notes, ev, park, parked, setReady: (v: boolean) => (ready = v) };
@@ -208,6 +209,24 @@ describe('任務執行', () => {
     runner.agentDown();
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('waiting');
     expect(notes).toEqual([expect.stringMatching(/^任務等你確認/)]);
+  });
+
+  it('MCP 伺服器要你填資料：通知寫「等你回答」和伺服器名稱（不是「沒有預先允許」）', async () => {
+    const { store, runner, ev, notes } = setup();
+    const t = store.save('p', null, draft());
+    runner.enqueue(t);
+    await flush();
+    ev('run-1', {
+      type: 'approvalRequired',
+      toolCallId: 'c1',
+      toolName: 'mail_send',
+      args: {},
+      reason: 'Mail 需要你回答',
+      level: 'input',
+      input: { server: 'Mail', message: 'Send?', fields: [] },
+    });
+    expect(store.get(t.id)?.runs?.[0]?.status).toBe('waiting');
+    expect(notes).toEqual([expect.stringMatching(/^任務等你回答：週報｜Mail 需要你回答/)]);
   });
 
   it('通知的第一行：拿掉 Markdown 符號、跳過空行', () => {

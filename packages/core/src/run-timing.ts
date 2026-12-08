@@ -48,12 +48,12 @@ export class RunTiming {
     }
   }
 
-  /** 回答結束：還沒結束的思考算到現在；還沒有結果的步驟算被停止 */
-  result(stepLimit: boolean, now = Date.now()): AnswerTiming {
+  /** 回答結束：還沒結束的思考算到現在；還沒有結果的步驟算被停止。reason：回答沒有正常結束的原因（步數上限、被模型切掉） */
+  result(reason?: AnswerTiming['reason'], now = Date.now()): AnswerTiming {
     const s = this.state;
     const out: AnswerTiming = {};
     if (s.thinkFrom) out.thinkSec = Math.max(1, Math.round(((s.thinkTo ?? now) - s.thinkFrom) / 1000));
-    if (stepLimit) out.reason = 'stepLimit';
+    if (reason) out.reason = reason;
     const steps: NonNullable<AnswerTiming['steps']> = {};
     for (const [id, st] of Object.entries(s.steps))
       steps[id] = {

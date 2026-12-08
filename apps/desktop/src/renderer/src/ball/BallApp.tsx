@@ -7,7 +7,7 @@ import { skinClass, skinModule, useBallSkin } from '../ballSkin';
 import { useAccent } from '../components/Profiles';
 import { useProfileColor } from '../state';
 import { STATES, type BallState } from './fx';
-import { AgentMood, ONCE } from './mood';
+import { AgentMood, ONCE, type Mood } from './mood';
 
 const api = getApi();
 /** 球的中心在視窗裡的位置：視窗固定 160×140（ball-geometry.ts BALL_WIN、BALL_IN_WIN） */
@@ -55,7 +55,7 @@ function swapKind(from: BallSkin, to: BallSkin): Pick<Swap, 'kind' | 'via'> {
 export function BallApp() {
   useAccent(useProfileColor());
 
-  const [mood, setMood] = useState<'idle' | 'work' | 'confirm'>('idle');
+  const [mood, setMood] = useState<Mood>('idle');
   /** 播一輪的動畫（完成、失敗）、拖檔案的動畫：蓋過 mood */
   const [once, setOnce] = useState<BallState | null>(null);
   const [hold, setHold] = useState(false);
@@ -223,11 +223,12 @@ export function BallApp() {
   };
 
   // ---- 拖檔案到球上（§3）：支援的 → 吸入、停在吸氣，放開吞下 → 收進小面板的附件球（收著就展開，6b 決定 ②）；不支援的 → 搖頭 ----
-  const SUPPORTED_MIME = /^(image\/(png|jpe?g|webp|gif)|application\/pdf|application\/json|text\/.*)$/;
+  // 拖著的時候瀏覽器只給 MIME、不給檔名，所以這裡照 ATTACHMENT_EXTS 對應的 MIME 先猜；放開時再用檔名（attachmentKind）確定。
+  // 系統不認得的副檔名（例如 .log、.md 在某些電腦）MIME 是空的，先當成支援，放開時再判斷
+  const SUPPORTED_MIME =
+    /^(image\/(png|jpeg|webp|gif)|application\/pdf|application\/json|application\/vnd\.ms-excel|text\/(plain|markdown|csv|x-log))$/;
   const looksUnsupported = (dt: DataTransfer) =>
-    [...dt.items].some(
-      (i) => i.kind === 'file' && i.type && !SUPPORTED_MIME.test(i.type) && i.type !== 'application/vnd.ms-excel',
-    );
+    [...dt.items].some((i) => i.kind === 'file' && i.type && !SUPPORTED_MIME.test(i.type));
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const over = (e: DragEvent) => {
@@ -291,6 +292,7 @@ export function BallApp() {
     : (once ?? (shoot ? 'shoot' : mood !== 'idle' ? mood : v.typing ? 'typing' : 'idle'));
   /** 畫面上的角色；換角色的動畫播放中是 null（兩個都畫在動畫裡） */
   const cur: BallSkin | null = swap ? null : (shown ?? 'ball');
+  // fb：造型包的 CSS 用 .fb.<造型的 class>.<外層狀態> 選（skins/README.md），不能拿掉
   const wrap = [
     'fb',
     cur ? skinClass(cur) : '',

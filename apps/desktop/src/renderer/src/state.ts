@@ -7,6 +7,8 @@ import {
   isCustomKind,
   type AgentStatus,
   type AppSettings,
+  type ApprovalInput,
+  type ApprovalLevel,
   type ApprovalLogin,
   type AttachmentInfo,
   type CatalogProvider,
@@ -41,9 +43,13 @@ export interface LiveStep {
   approval?: {
     reason: string;
     args?: unknown;
+    /** 卡片的種類：危險的沒有「一律允許」 */
+    level?: ApprovalLevel;
     decided?: 'allow' | 'allowAlways' | 'deny';
     /** MCP 伺服器的登入過期，要重新驗證身分（UI-14）；同一步先確認、再要求驗證時，後來的蓋掉前面的 */
     login?: ApprovalLogin;
+    /** MCP 伺服器要你填的資料（技術驗證 45） */
+    input?: ApprovalInput;
   };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間（毫秒） */
   remote?: { status: RemoteTaskStatus; since: number };
@@ -96,7 +102,8 @@ export type View =
   | { page: 'chat' }
   | {
       page: 'settings';
-      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general' | 'skins';
+      // model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁
+      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
       edit?: string | 'new';
     };
 
@@ -342,7 +349,13 @@ export function useAppState() {
           const st = step(e.toolCallId);
           if (st) {
             st.state = 'wait';
-            st.approval = { reason: e.reason, args: e.args, ...(e.login ? { login: e.login } : {}) };
+            st.approval = {
+              reason: e.reason,
+              args: e.args,
+              level: e.level,
+              ...(e.login ? { login: e.login } : {}),
+              ...(e.input ? { input: e.input } : {}),
+            };
           }
           break;
         }
@@ -521,7 +534,6 @@ export function useAppState() {
     mcp,
     refreshMcp: loadMcp,
     loadThreads,
-    setSettings,
   };
 }
 

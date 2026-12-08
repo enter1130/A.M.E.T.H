@@ -4,16 +4,23 @@
 // - 畫面上的截斷（translate.ts 的 5,000 字）只影響顯示，送給模型的不受限制
 // 這裡在每次呼叫模型前處理整個請求（包含舊的對話紀錄），所以已經壞掉的對話也會恢復；資料庫裡的原始紀錄不動
 import type { LanguageModelMiddleware } from 'ai';
+import { ATTACHMENT_MAX_IMAGE_BYTES } from '@projecta/shared';
 
 type Prompt = Parameters<NonNullable<LanguageModelMiddleware['transformParams']>>[0]['params']['prompt'];
 type Message = Prompt[number];
 
 /** MCP 工具結果的文字最多送幾個字 */
 export const MCP_TEXT_MAX = 20_000;
-/** 其他工具結果（App 內建的）的上限：讀檔最多 30,000 字，加上欄位名稱，留一點空間 */
+/**
+ * 其他工具結果（App 內建的）的上限，保險用：讀文件一次最多回傳 30,000 字（DOCUMENT_CHARS_PER_CALL，一頁太長也切在這裡）、
+ * Skill 的做法和參考檔每份最多 30,000 字（SKILL_LIMITS），加上欄位名稱都在這之內，正常不會被截
+ */
 export const OTHER_RESULT_MAX = 40_000;
-/** 一張圖片最大送多少（base64 字數，約 3 MB）；再大就不送，告訴模型原因 */
-export const IMAGE_DATA_MAX = 4_000_000;
+/**
+ * 一張圖片最大送多少（base64 字數）；再大就不送，告訴模型原因。
+ * 跟附件的圖片上限同一個（5 MB）：附件收得進來的圖片，之後用 read_file 從 /附件 再讀也送得出去（2026-12-08，原本約 3 MB 對不上）
+ */
+export const IMAGE_DATA_MAX = Math.ceil(ATTACHMENT_MAX_IMAGE_BYTES / 3) * 4;
 
 interface McpItem {
   type: string;

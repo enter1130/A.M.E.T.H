@@ -1,15 +1,16 @@
 // 工具步驟（10 §2、§6.3、UI-02）：一行灰色小字「執行了 N 個步驟 · X 秒 ›」，展開是時間軸
 // 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
 import { useEffect, useState } from 'react';
-import type { ApprovalLogin, RemoteTaskStatus } from '@projecta/shared';
+import type { ApprovalInput, ApprovalLevel, ApprovalLogin, RemoteTaskStatus } from '@projecta/shared';
 import { api } from '../state';
 import { IcChev } from './icons';
+import { InputCard } from './InputCard';
 import { SkillDraftCard } from './SkillDraftCard';
 import { TaskDraftCard } from './TaskDraftCard';
 
 /** 有自己的確認卡（內容可以改）的工具 */
 const OWN_CARD = ['skill_create', 'createTask'];
-import { approvalItems, DANGER_TOOLS, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
+import { approvalItems, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
 export interface StepView {
   toolCallId: string;
@@ -18,8 +19,18 @@ export interface StepView {
   state: 'run' | 'ok' | 'bad' | 'wait' | 'stop';
   sec?: number;
   result?: unknown;
+  /** 回答中的結果 Agent 已經截過：被截的文字原本幾個字（畫面「已截斷：共 N 字」） */
+  truncated?: { originalLength: number };
   /** args：確認機制送來、要你確認的內容（工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣） */
-  approval?: { reason: string; args?: unknown; decided?: 'allow' | 'allowAlways' | 'deny'; login?: ApprovalLogin };
+  approval?: {
+    reason: string;
+    args?: unknown;
+    level?: ApprovalLevel;
+    decided?: 'allow' | 'allowAlways' | 'deny';
+    login?: ApprovalLogin;
+    /** MCP 伺服器要你填的資料（技術驗證 45） */
+    input?: ApprovalInput;
+  };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間 */
   remote?: { status: RemoteTaskStatus; since: number };
 }
@@ -73,7 +84,9 @@ export function Steps(props: {
   const title = waiting
     ? waiting.approval?.login
       ? '等待你驗證身分'
-      : `等待你確認 · 第 ${props.steps.indexOf(waiting) + 1} 步`
+      : waiting.approval?.input
+        ? '等待你回答'
+        : `等待你確認 · 第 ${props.steps.indexOf(waiting) + 1} 步`
     : props.live && running
       ? `正在執行 · 第 ${n} 步`
       : stopped && !props.live
@@ -111,10 +124,12 @@ function Step({
   usedTools: readonly string[];
 }) {
   const [showRes, setShowRes] = useState(false);
-  const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
+  const res =
+    s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result, s.truncated) : null;
   const items = s.approval ? approvalItems(s.args) : [];
   const decided = s.approval?.decided;
   const login = s.approval?.login;
+  const input = s.approval?.input;
   return (
     <div className={'st' + (showRes ? ' show' : '')}>
       <span className="ic">{ICON[s.state]}</span>
@@ -137,38 +152,41 @@ function Step({
         <span className="result no">
           {login
             ? '你沒有驗證身分，這一步沒有執行'
-            : s.toolName === 'skill_create'
-              ? '已取消，沒有存'
-              : s.toolName === 'createTask'
-                ? '已取消，沒有建立'
-                : '你拒絕了這個操作'}
+            : input
+              ? '你拒絕回答'
+              : s.toolName === 'skill_create'
+                ? '已取消，沒有存'
+                : s.toolName === 'createTask'
+                  ? '已取消，沒有建立'
+                  : '你拒絕了這個操作'}
         </span>
       )}
       {decided === 'allow' && (
         <span className="result">
           {login
             ? '已重新驗證身分'
-            : s.toolName === 'skill_create'
-              ? '已儲存'
-              : s.toolName === 'createTask'
-                ? '已建立'
-                : '已允許這一次'}
+            : input
+              ? '已回答'
+              : s.toolName === 'skill_create'
+                ? '已儲存'
+                : s.toolName === 'createTask'
+                  ? '已建立'
+                  : '已允許這一次'}
         </span>
       )}
-      {/* 存成 Skill（09 §17 步驟 6）：可以改的確認卡，按「儲存」先存好才回覆 */}
+      {/* 存成 Skill（09 §17 步驟 6）：可以改的確認卡，按「儲存」把改好的內容回覆給助理，由工具經 Main 存（09 §21 決定 ③） */}
       {s.state === 'wait' && s.approval && onRespond && s.toolName === 'skill_create' && (
         <SkillDraftCard
-          args={s.approval.args ?? s.args}
+          args={s.approval.args}
           usedTools={usedTools}
           onDone={(d, content) => onRespond(s.toolCallId, d, content)}
         />
       )}
-      {/* 建立任務（09 §19 步驟 4）：可以改的確認卡，按「建立」先存好才回覆 */}
+      {/* 建立任務（09 §19 步驟 4）：可以改的確認卡，按「建立」把改好的內容回覆給助理，由工具經 Main 存（09 §21 決定 ③） */}
       {s.state === 'wait' && s.approval && onRespond && s.toolName === 'createTask' && (
-        <TaskDraftCard args={s.approval.args ?? s.args} onDone={(d, content) => onRespond(s.toolCallId, d, content)} />
+        <TaskDraftCard args={s.approval.args} onDone={(d, content) => onRespond(s.toolCallId, d, content)} />
       )}
       {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
-      {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}
       {/* MCP 伺服器的登入過期（UI-14）：在瀏覽器驗證，驗證完 Main 自動接回 */}
       {s.state === 'wait' && login && onRespond && (
         <LoginCard
@@ -178,7 +196,16 @@ function Step({
           onCancel={() => onRespond(s.toolCallId, 'deny')}
         />
       )}
-      {s.state === 'wait' && s.approval && !login && onRespond && !OWN_CARD.includes(s.toolName) && (
+      {/* MCP 伺服器要你填資料（技術驗證 45）：照伺服器的表單填，送出把填好的內容回覆給助理 */}
+      {s.state === 'wait' && input && onRespond && (
+        <InputCard
+          reason={s.approval?.reason ?? ''}
+          input={input}
+          onDone={(d, content) => onRespond(s.toolCallId, d, content)}
+        />
+      )}
+      {/* 確認卡：橘色「需要確認」、標題、項目清單；拒絕在左邊、紅色 */}
+      {s.state === 'wait' && s.approval && !login && !input && onRespond && !OWN_CARD.includes(s.toolName) && (
         <div className="card">
           <span className="k">需要確認</span>
           <b>{s.approval.reason}</b>
@@ -201,7 +228,8 @@ function Step({
             <button className="btn txt" onClick={() => onRespond(s.toolCallId, 'deny')}>
               拒絕
             </button>
-            {!DANGER_TOOLS.includes(s.toolName) && (
+            {/* 危險等級（例如刪除）每次都問，沒有「一律允許」：等級由工具決定、跟著事件來（07 §3.2） */}
+            {s.approval.level === 'confirm' && (
               <button className="btn" onClick={() => onRespond(s.toolCallId, 'allowAlways')}>
                 一律允許
               </button>

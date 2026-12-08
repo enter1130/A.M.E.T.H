@@ -3,14 +3,25 @@
 // OAuth（09 §13）：原樣使用 Mastra 的 MCPOAuthClientProvider＋MCPClient.authenticate()（沒登入也能連線的伺服器，
 // 用同樣的零件直接登入，技術驗證 44）；「已登入」看 provider 有沒有 Token，不是有沒有連上；
 // 登入跟著個人檔案，所以 OAuth 伺服器是「伺服器 × 個人檔案」各一條連線、各一份登入資料（Mastra 規定一個伺服器一個 provider）
+// 伺服器執行工具時要你填資料（elicitation，技術驗證 45）：Mastra 原生的 inputRequests，跳「填資料」的卡（跟確認卡同一套 suspend）
+import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import { noopLogger } from '@mastra/core/logger';
 import { createTool } from '@mastra/core/tools';
-import { createOAuthCallbackServer, MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mcp';
+import {
+  createOAuthCallbackServer,
+  MCPClient,
+  MCPOAuthClientProvider,
+  type MCPInputRequest,
+  type MCPInputRequestSuspendPayload,
+  type OAuthStorage,
+} from '@mastra/mcp';
 import { auth, UnauthorizedError } from '@modelcontextprotocol/client';
 import { mcpPermissionOf, PRODUCT, type McpServerConfig, type McpStatus, type McpToolInfo } from '@projecta/shared';
-import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from '@projecta/tools';
+import { notAllowed, PAUSED, STOPPED, toolCallIdOf, type Confirm, type ToolLevel } from '@projecta/tools';
+import { asReply, type ConfirmPayload } from './approval.js';
+import { answerOf, formOf, type ElicitAnswer } from './elicit.js';
 import { maskSecrets } from './errors.js';
 import { MCP_MOUNT } from './workspace.js';
 
@@ -178,6 +189,33 @@ const NEEDS_LOGIN = Symbol('needsLogin');
 /** 一次最多列幾個新檔案 */
 const NEW_FILES_SHOWN = 5;
 
+/**
+ * 一次 MCP 工具呼叫（伺服器要你填資料時，handler 用它找到是哪一次呼叫、用哪個 confirm 問）。
+ * 新版協定和遠端工作的 handler 在呼叫裡面被叫（AsyncLocalStorage 拿得到）；舊版協定的請求從連線進來，
+ * 只有這條連線剛好一個呼叫在跑時才知道是哪一次（技術驗證 45 之二）
+ */
+interface McpCall {
+  ctx: unknown;
+  confirm: Confirm;
+  /** 模型看到的工具名稱（前綴_工具） */
+  toolName: string;
+  args: unknown;
+  server: string;
+  /** 跳了填資料的卡（這次執行要結束、回答暫停） */
+  paused: boolean;
+  /** 遠端工作（Tasks）：Mastra 寫給 writer 的工作 ID、建立時間（要填資料時存進卡裡，接回同一個工作） */
+  task?: { taskId: string; createdAt: string };
+}
+/** 填資料的卡暫停時存的（ConfirmPayload.keep）：遠端工作要接回同一個工作（不能再執行一次，會多開一個工作） */
+interface InputKeep {
+  taskId: string;
+  createdAt: string;
+  key: string;
+  params: unknown;
+}
+/** handler 丟出去讓這次工具呼叫結束（不是錯誤：卡片已經跳了） */
+const PARK = '等使用者填資料';
+
 /** 登入的帳號：Token 是 JWT 時讀出來顯示（例如 Microsoft 的 upn）；看不出來就不顯示。只是顯示用，不驗證 */
 function accountOf(storage?: AuthStorage): string | undefined {
   try {
@@ -197,6 +235,9 @@ function accountOf(storage?: AuthStorage): string | undefined {
 
 export class McpManager {
   private conns = new Map<string, Conn>();
+  /** 正在執行的工具呼叫：這次呼叫（AsyncLocalStorage）、每條連線上的（舊版協定用） */
+  private readonly call = new AsyncLocalStorage<McpCall>();
+  private readonly calls = new Map<string, Set<McpCall>>();
   /**
    * 本機伺服器的工作資料夾（07 §7、技術驗證 27）：每個伺服器用 <workDir>/<前綴>（Mastra 原生的 cwd）。
    * 沒設定時沿用 App 的資料夾（MCP 存的檔案會跑進 App 裡，2026-12-04 使用者實測的截圖就是這樣）
@@ -291,10 +332,12 @@ export class McpManager {
         c.loggingIn = false;
         return this.loadTools(c, client);
       })
-      .catch((e: unknown) => {
+      .catch(async (e: unknown) => {
         if (this.conns.get(connIdOf(serverId, profileId)) !== c) return;
-        // 取消、逾時、使用者沒登入：回到「需要登入」；其他錯誤顯示原因
-        const stillNeeds = client.getServerAuthState(c.prefix) !== 'authorized';
+        // 取消、逾時、使用者沒登入：回到「需要登入」；其他錯誤顯示原因。
+        // 「已登入」看有沒有 Token（跟 loadTools 同一個判斷）：Mastra 的 getServerAuthState 連上就算 authorized，
+        // 沒登入也能連線的伺服器（Google）取消登入時會被當成已登入、顯示錯誤（2026-12-08 稽核發現）
+        const stillNeeds = !(await c.provider?.tokens().catch(() => undefined));
         const msg = this.clean(c, e);
         this.emit(
           c,
@@ -382,12 +425,75 @@ export class McpManager {
           description: String(tool.description ?? ''),
           inputSchema: tool.inputSchema as never,
           execute: async (input: unknown, ctx: unknown) => {
-            if (env.signal.aborted) return { error: '使用者已停止' };
             const toolCallId = toolCallIdOf(ctx);
-            const r = await env.confirm(ctx, { toolName: full, args: input, level, reason: `${c.cfg.name}：${name}` });
-            if (!r) return PAUSED;
-            if (r.decision === 'stopped') return { error: '使用者已停止' };
-            if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
+            // 接回「填資料」的卡、而且是遠端工作：把答案交給同一個工作（Mastra 原生的接回格式），不再執行一次
+            const parked = (ctx as { agent?: { suspendPayload?: unknown; resumeData?: unknown } })?.agent;
+            const parkedPayload = parked?.suspendPayload as Partial<ConfirmPayload> | undefined;
+            const keep =
+              asReply(parked?.resumeData) && parkedPayload?.level === 'input'
+                ? (parkedPayload.keep as InputKeep | undefined)
+                : undefined;
+            if (env.signal.aborted) {
+              // 等的時候按了停止：伺服器上的工作也取消（不然它一直等答案）
+              if (keep)
+                void this.conns
+                  .get(cid)
+                  ?.client?.tasks.cancel(c.prefix, keep.taskId)
+                  .catch(() => {});
+              return STOPPED;
+            }
+            const no = notAllowed(
+              await env.confirm(ctx, { toolName: full, args: input, level, reason: `${c.cfg.name}：${name}` }),
+            );
+            if (no) return no;
+            const me: McpCall = {
+              ctx,
+              confirm: env.confirm,
+              toolName: full,
+              args: input,
+              server: c.cfg.name,
+              paused: false,
+            };
+            if (keep && parkedPayload?.input) {
+              const r = await env.confirm(ctx, {
+                toolName: full,
+                args: input,
+                level: 'input',
+                reason: parkedPayload.reason ?? '',
+                input: parkedPayload.input,
+              });
+              if (!r) return PAUSED;
+              const resume: MCPInputRequestSuspendPayload = {
+                type: 'mcp-input-request',
+                serverName: c.prefix,
+                toolName: name,
+                taskId: keep.taskId,
+                createdAt: keep.createdAt,
+                requestedAt: keep.createdAt,
+                requests: { [keep.key]: { method: 'elicitation/create', params: keep.params } as never },
+              };
+              const answer = answerOf(r, parkedPayload.input.fields);
+              const now = this.conns.get(cid);
+              const t = now?.tools[name];
+              if (!now?.client || !t?.execute) return { error: '這個伺服器已經關閉，工作沒有做完' };
+              try {
+                return await this.track(now, me, env, toolCallId, (writer) =>
+                  t.execute!(input, {
+                    ...(ctx as object),
+                    writer,
+                    agent: {
+                      ...parked,
+                      suspendPayload: resume,
+                      resumeData: { inputResponses: { [keep.key]: answer } },
+                    },
+                    abortSignal: env.signal,
+                  }),
+                );
+              } catch (e) {
+                if (me.paused) return PAUSED;
+                return { error: `遠端工作沒有做完：${this.clean(now, e, true)}` };
+              }
+            }
             // 用當下的連線和工具（登入過期重新連線後，連線換了一條）
             const run = async (): Promise<unknown> => {
               const now = this.conns.get(cid);
@@ -398,12 +504,14 @@ export class McpManager {
               try {
                 const before = now.cwd ? await fileStamps(now.cwd) : undefined;
                 // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）
-                const result = await env.track(
-                  toolCallId,
-                  t.execute(input, { ...(ctx as object), abortSignal: env.signal }),
+                const result = await this.track(now, me, env, toolCallId, (writer) =>
+                  t.execute!(input, { ...(ctx as object), writer, abortSignal: env.signal }),
                 );
+                // 跳了填資料的卡：伺服器（舊版協定）可能照常回一個結果，不給模型
+                if (me.paused) return PAUSED;
                 return before ? await this.withNewFiles(now, before, result) : result;
               } catch (e) {
+                if (me.paused) return PAUSED;
                 // 登入過期（SDK 的錯誤類別，用它原生的判斷）：重新連線，變成「需要登入」才跳卡；
                 // 重新連線後還是已連線（例如權限不夠的 403，設計 1）就照一般錯誤回給模型，不跳卡
                 if (now.cfg.oauth && UnauthorizedError.isInstance(e) && (await this.expire(now)) === 'needsLogin')
@@ -420,9 +528,8 @@ export class McpManager {
               reason: `${c.cfg.name} 需要重新驗證身分`,
               login: { serverId: c.cfg.id, ...(c.profileId ? { profileId: c.profileId } : {}), server: c.cfg.name },
             });
-            if (!login) return PAUSED;
-            if (login.decision === 'stopped') return { error: '使用者已停止' };
-            if (login.decision === 'deny') return { error: '使用者沒有驗證身分，這一步沒有執行' };
+            const noLogin = notAllowed(login, '使用者沒有驗證身分，這一步沒有執行');
+            if (noLogin) return noLogin;
             // 驗證完接回：再執行一次；一次呼叫最多跳一張卡
             const second = await run();
             return second === NEEDS_LOGIN ? { error: '驗證身分後還是沒有權限，這一步沒有執行' } : second;
@@ -431,6 +538,68 @@ export class McpManager {
       }
     }
     return out;
+  }
+
+  /**
+   * 執行工具：記下這次呼叫（填資料的 handler 找得到）；遠端工作的 ID 從 Mastra 寫給 writer 的 mcp-task 拿
+   * （Mastra 的 MCP 工具只用 writer.write）
+   */
+  private async track<T>(
+    c: Conn,
+    me: McpCall,
+    env: McpToolEnv,
+    toolCallId: string,
+    run: (writer: { write(x: unknown): Promise<void> }) => Promise<T>,
+  ): Promise<T> {
+    const cid = connIdOf(c.cfg.id, c.profileId);
+    const set = this.calls.get(cid) ?? new Set<McpCall>();
+    this.calls.set(cid, set);
+    set.add(me);
+    const writer = (me.ctx as { writer?: { write(x: unknown): Promise<void> } })?.writer;
+    const tap = {
+      write: async (x: unknown) => {
+        const o = x as { type?: string; taskId?: string; createdAt?: string };
+        if (o?.type === 'mcp-task' && o.taskId) me.task = { taskId: o.taskId, createdAt: String(o.createdAt ?? '') };
+        return writer?.write(x);
+      },
+    };
+    try {
+      return await env.track(
+        toolCallId,
+        this.call.run(me, () => run(tap)),
+      );
+    } finally {
+      set.delete(me);
+    }
+  }
+
+  /**
+   * 伺服器要你填資料（Mastra 的 inputRequests handler）：找到是哪一次工具呼叫，用那次的 confirm 跳「填資料」的卡。
+   * 卡片跳了（還沒有答案）就丟錯讓這次執行結束，回答暫停；使用者回覆後 Mastra 再執行一次工具，這次 confirm 回答案
+   * （遠端工作不再執行一次，接回同一個工作，見 toolsFor）。找不到是哪一次、表單不支援：拒絕，不猜
+   */
+  private async answer(cid: string, r: MCPInputRequest): Promise<ElicitAnswer> {
+    const inflight = [...(this.calls.get(cid) ?? [])];
+    const me = this.call.getStore() ?? (inflight.length === 1 ? inflight[0] : undefined);
+    const form = formOf(r.params);
+    if (!me || !form) return { action: 'decline' };
+    // 同一輪問了好幾題：第一題跳卡，其他的跟著結束
+    if (me.paused) throw new Error(PARK);
+    const input = { server: me.server, message: form.message, fields: form.fields };
+    const keep: InputKeep | undefined = me.task ? { ...me.task, key: r.key, params: r.params } : undefined;
+    const reply = await me.confirm(me.ctx, {
+      toolName: me.toolName,
+      args: me.args,
+      level: 'input',
+      reason: `${me.server} 需要你回答`,
+      input,
+      ...(keep ? { keep } : {}),
+    });
+    if (!reply) {
+      me.paused = true;
+      throw new Error(PARK);
+    }
+    return answerOf(reply, form.fields);
   }
 
   async closeAll(): Promise<void> {
@@ -527,6 +696,7 @@ export class McpManager {
             stderr: 'pipe' as const,
             logger: () => {},
             tasks: { maxWaitMs: this.taskMaxWaitMs },
+            inputRequests: (r: MCPInputRequest) => this.answer(cid, r),
           }
         : {
             url: new URL(String(cfg.url)),
@@ -534,6 +704,7 @@ export class McpManager {
             ...(authProvider ? { authProvider } : {}),
             logger: () => {},
             tasks: { maxWaitMs: this.taskMaxWaitMs },
+            inputRequests: (r: MCPInputRequest) => this.answer(cid, r),
           };
     const client = new MCPClient({
       id: `projecta-${cid}-${attempt}`,
@@ -567,6 +738,14 @@ export class McpManager {
         return;
       }
       c.expired = false;
+      // 伺服器說工具清單變了（MCP 的 notifications/tools/list_changed，Mastra 原生的 tools.onListChanged）：重新取得工具。
+      // 同一個 client 再註冊只是換掉原本的（重新登入後會再走到這裡）
+      void client.tools
+        .onListChanged(c.prefix, () => {
+          if (this.conns.get(cid) === c && c.status.state === 'connected')
+            void this.loadTools(c, client).catch(() => {});
+        })
+        .catch(() => {});
       const account = c.cfg.oauth ? accountOf(c.storage) : undefined;
       this.emit(c, {
         ...base,

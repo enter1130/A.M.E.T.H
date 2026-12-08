@@ -409,9 +409,6 @@ export class Ball {
   setMainOpen(open: boolean): void {
     if (open !== this.m.mainOpen) this.dispatch({ t: 'mainOpen', on: open });
   }
-  get panelOpen(): boolean {
-    return this.m.panel !== 'closed';
-  }
   /** 球現在的位置（找它在哪個螢幕） */
   get center(): Point {
     return { ...this.m.at };
@@ -426,16 +423,9 @@ export class Ball {
   closePanel(instant = false): void {
     this.dispatch({ t: 'closePanel', instant });
   }
-  openPanel(): void {
-    this.dispatch({ t: 'openPanel' });
-  }
   /** 螢幕設定變了（接上 / 拔掉螢幕、改解析度或縮放）：重讀螢幕，球和小面板放到該在的位置 */
   refreshDisplays(): void {
     this.dispatch({ t: 'displays', displays: displays(), primary: primary() });
-  }
-  /** 自動測試用：把球放到指定的位置（不記住） */
-  placeAt(c: Point): void {
-    this.dispatch({ t: 'placeAt', at: c });
   }
   /** 自動測試用：現在的狀態 */
   state() {

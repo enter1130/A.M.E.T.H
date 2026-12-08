@@ -164,6 +164,12 @@ export const IcBulb = () => (
     <path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5" />
   </S>
 );
+/** 上下文長度（模型頁，2026-12-08） */
+export const IcContext = () => (
+  <S>
+    <path d="M4 6h16M4 12h16M4 18h10" />
+  </S>
+);
 export const IcFile = () => (
   <S>
     <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />

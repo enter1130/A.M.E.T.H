@@ -7,6 +7,7 @@ import {
   ACTIVITY_TIMES,
   type ActivitySettings,
   ACCENT_COLORS,
+  CONTEXT_TOKENS_RANGE,
   isCustomKind,
   PROFILE_NAME_MAX,
   DEFAULT_PERSONA,
@@ -54,6 +55,8 @@ interface StoredProvider {
   keyNeedsReentry?: boolean;
   /** 自訂網址：上次測試連線查到的伺服器模型 */
   serverModels?: string[];
+  /** 自訂網址：同一次查到的上下文長度（伺服器有回報的模型才有） */
+  serverContext?: Record<string, number>;
 }
 
 /** 使用者看得懂的錯誤（例如「還沒設定 LLM」），畫面直接顯示 message */
@@ -88,15 +91,8 @@ export class ConfigStore {
       };
       writeJson(this.f.profiles, this.profiles);
     }
-    // 第 4 階段以前建立的個人檔案沒有類型和強調色：補上預設（其他、藍，10 §5.3）
-    for (const p of this.profiles.profiles) {
-      p.type ??= 'other';
-      p.color ??= 'blue';
-    }
     this.providers = readJson<{ providers: StoredProvider[] }>(this.f.providers, { providers: [] }).providers;
     const s = readJson<Partial<AppSettings>>(this.f.settings, {});
-    // 舊版放在共用設定的欄位（2026-12-03 起每個個人檔案一個）：下面帶入個人檔案
-    const legacySkin = (s as { ballSkin?: unknown }).ballSkin;
     this.settings = {
       maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
       onboarded: s.onboarded ?? false,
@@ -107,28 +103,12 @@ export class ConfigStore {
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
       ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
-      // 解開的造型（09 §22，所有個人檔案共用）：舊版正在用的一定算解開（這個欄位出現以前就換過的）
+      // 解開的造型（09 §22，所有個人檔案共用）
       ...(() => {
-        const u = [
-          ...new Set([...(Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []), legacySkin].filter(isSkinId)),
-        ];
+        const u = [...new Set((Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []).filter(isSkinId))];
         return u.length ? { unlockedSkins: u } : {};
       })(),
     };
-    // 助理的名字以前是共用設定（2026-12-03 起每個個人檔案一個，UI-10）：舊的帶入每個還沒有名字的個人檔案，共用設定不再留
-    const legacyName = String((s as { assistantName?: unknown }).assistantName ?? '')
-      .trim()
-      .slice(0, PROFILE_NAME_MAX);
-    // 懸浮球的造型也是（09 §22）：舊版正在用的帶入每個還沒選的個人檔案。
-    // 舊版記著的「解開時打的那句」（skinLabels，當時拿來當名字）：名字改寫在造型包裡（2026-12-03），原文不留，重寫一次就沒了
-    if ('assistantName' in s || 'ballSkin' in s || 'skinLabels' in s) {
-      for (const p of this.profiles.profiles) {
-        if (legacyName) p.assistantName ??= legacyName;
-        if (isSkinId(legacySkin)) p.ballSkin ??= legacySkin;
-      }
-      writeJson(this.f.profiles, this.profiles);
-      writeJson(this.f.settings, this.settings);
-    }
   }
 
   /** 啟動時：解不開的 Key 已被 SecretStore 刪掉，把那些提供者標成「需要重新輸入」 */
@@ -339,14 +319,18 @@ export class ConfigStore {
       keyNeedsReentry: !!p.keyNeedsReentry,
       hasHeaders: this.secrets.has(headersName(p.id)),
       ...(p.serverModels?.length ? { models: [...p.serverModels] } : {}),
+      ...(p.serverContext ? { modelContext: { ...p.serverContext } } : {}),
     }));
   }
 
-  /** 測試連線查到伺服器上的模型時記下來（09 §6 決定 ②） */
-  setServerModels(id: string, models: string[] | undefined): void {
+  /** 測試連線查到伺服器上的模型時記下來，伺服器回報的上下文長度一起換新（09 §6 決定 ②） */
+  setServerModels(id: string, models: string[] | undefined, context?: Record<string, number>): void {
     const p = this.providers.find((x) => x.id === id);
     if (!p || !models?.length) return;
     p.serverModels = models.slice(0, 200);
+    const kept = Object.entries(context ?? {}).filter(([m]) => p.serverModels!.includes(m));
+    if (kept.length) p.serverContext = Object.fromEntries(kept);
+    else delete p.serverContext;
     this.saveProviders();
   }
 
@@ -365,7 +349,10 @@ export class ConfigStore {
       // 換提供者種類時 Key 清空（06 §3）
       if (p.kind !== kind) this.secrets.delete(keyName(p.id));
       // 換了種類或網址，伺服器上的模型要重新查
-      if (p.kind !== kind || p.url !== url) delete p.serverModels;
+      if (p.kind !== kind || p.url !== url) {
+        delete p.serverModels;
+        delete p.serverContext;
+      }
       Object.assign(p, { kind, name, url });
       if (!url) delete p.url;
     } else {
@@ -406,11 +393,16 @@ export class ConfigStore {
     if (!this.providers.some((p) => p.id === choice?.providerId)) throw new UserError('找不到這個提供者');
     const model = String(choice.model ?? '').trim();
     if (!model) throw new UserError('請選擇模型');
+    const ctx = choice.contextTokens;
+    const [lo, hi] = CONTEXT_TOKENS_RANGE;
+    if (ctx !== undefined && (!Number.isInteger(ctx) || ctx < lo || ctx > hi))
+      throw new UserError(`上下文長度請填 ${lo.toLocaleString()}～${hi.toLocaleString()} 的整數`);
     this.current().model = {
       providerId: choice.providerId,
       model,
       vision: !!choice.vision,
       reasoning: !!choice.reasoning,
+      ...(ctx !== undefined ? { contextTokens: ctx } : {}),
     };
     writeJson(this.f.profiles, this.profiles);
   }
@@ -447,6 +439,9 @@ export class ConfigStore {
       ...(headers ? { headers: JSON.parse(headers) as Record<string, string> } : {}),
       vision: m.vision,
       reasoning: m.reasoning,
+      ...((m.contextTokens ?? p.serverContext?.[m.model])
+        ? { contextTokens: m.contextTokens ?? p.serverContext![m.model] }
+        : {}),
     };
   }
 

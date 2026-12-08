@@ -107,9 +107,7 @@ export type BallEvent =
   | { t: 'alert' }
   | { t: 'alertStop' }
   | { t: 'alertTimeout'; seq: number }
-  | { t: 'displays'; displays: Display[]; primary: Display }
-  /** 自動測試用：把球放到指定的位置（不記住） */
-  | { t: 'placeAt'; at: Point };
+  | { t: 'displays'; displays: Display[]; primary: Display };
 
 export type Effect =
   /** 確定球的視窗在（沒有就建立；載入好會送 ballLoaded） */
@@ -130,7 +128,7 @@ export type Effect =
   | { t: 'view' }
   /** 拖動：開始跟著游標，每一格送 dragMove（停用 stop） */
   | { t: 'follow' }
-  /** 小面板：放到這裡並顯示、拿焦點；球疊到最上面 */
+  /** 小面板：放到這裡並顯示、拿焦點（球是小面板的子視窗，本來就在上面，09 §20） */
   | { t: 'panelShow'; win: Rect }
   | { t: 'panelHide' }
   | { t: 'panelSend'; msg: PanelOpenMsg }
@@ -440,13 +438,6 @@ export function step(m0: BallModel, ev: BallEvent): { m: BallModel; fx: Effect[]
       if (panelVisible(m)) fx.push({ t: 'panelShow', win: panelLayout(m.home, m.displays).win });
       break;
     }
-    case 'placeAt':
-      stopMotion();
-      m.home = ev.at;
-      m.at = ev.at;
-      m.peek = null;
-      fx.push({ t: 'place', at: ev.at });
-      break;
   }
 
   reconcile();

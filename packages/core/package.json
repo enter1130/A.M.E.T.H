@@ -5,7 +5,6 @@
   "type": "module",
   "description": "Agent：在 Electron 的 utilityProcess 執行（第 1 階段是假 Agent；第 2 階段換成 Mastra）",
   "exports": {
-    ".": "./src/index.ts",
     "./agent-main": "./src/agent-main.ts"
   },
   "scripts": {

@@ -1,7 +1,7 @@
 // 側欄（10 §6.1、§6.2）：個人檔案列、搜尋標題、對話清單（日期分組、回答中小轉圈、右鍵選單）、左下角設定
 // 選取模式（2026-12-02，UI-04）：右鍵「選取…」進入；點一列＝勾選或取消；全選只選搜尋篩出來的；「完成」或 Esc 離開；勾好的一起刪除
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ThreadSummary } from '@projecta/shared';
+import { fmtTaskTime, type ThreadSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { IcGear, IcPencil, IcSearch, IcSelect, IcTasks, IcTrash } from './icons';
 import { colorOf, ProfileMenu } from './Profiles';
@@ -13,12 +13,6 @@ function groupOf(iso: string, now = new Date()): string {
   const n = Math.round((start(now) - start(d)) / DAY);
   return n <= 0 ? '今天' : n === 1 ? '昨天' : n <= 7 ? '前 7 天' : n <= 30 ? '前 30 天' : '更早';
 }
-const WEEK = '日一二三四五六';
-const fmtDate = (iso: string) => {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${p(d.getHours())}:${p(d.getMinutes())}`;
-};
 
 function Highlight({ text, q }: { text: string; q: string }) {
   if (!q) return <>{text}</>;
@@ -260,7 +254,7 @@ export function Sidebar({ s }: { s: AppState }) {
             <div className="minfo">
               <b>{ctx.t.model ?? '—'}</b>
               <small>
-                {ctx.t.provider ?? ''} · 建立於 {fmtDate(ctx.t.createdAt)}
+                {ctx.t.provider ?? ''} · 建立於 {fmtTaskTime(ctx.t.createdAt)}
               </small>
             </div>
             <div className="msep" />

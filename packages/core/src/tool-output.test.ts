@@ -75,7 +75,7 @@ describe('工具結果送給模型前整理（tool-output.ts）', () => {
     expect(output(out, 1)).toEqual({ type: 'error-text', value: '失敗' });
   });
 
-  it('App 內建工具的結果：沒超過 4 萬字原樣不動（讀檔最多 3 萬字），超過才截斷', () => {
+  it('App 內建工具的結果：沒超過 4 萬字原樣不動（讀文件、Skill 一次最多 3 萬字），超過才截斷', () => {
     const small = [call('a'), result('a', { text: 'y'.repeat(30_000) })] as P;
     expect(shapeToolResults(small, { vision: false })).toEqual(small);
     const out = shapeToolResults([call('a'), result('a', 'z'.repeat(50_000), 'text')] as P, { vision: false });

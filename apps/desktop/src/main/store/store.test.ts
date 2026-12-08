@@ -117,6 +117,41 @@ describe('設定（profiles、providers、settings）', () => {
     expect(fs.readFileSync(path.join(dir, 'providers.json'), 'utf8')).not.toContain('tok-1');
   });
 
+  it('上下文長度（2026-12-08）：存在模型選擇裡、交給 Agent；超出範圍或不是整數擋下；沒填就不帶', () => {
+    const { cfg } = open();
+    const id = cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
+    cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false, contextTokens: 131_072 });
+    expect(cfg.llmForChat().contextTokens).toBe(131_072);
+    expect(() =>
+      cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false, contextTokens: 1_000 }),
+    ).toThrow('上下文長度');
+    expect(() =>
+      cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false, contextTokens: 50_000.5 }),
+    ).toThrow('上下文長度');
+    cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false });
+    expect(cfg.llmForChat().contextTokens).toBeUndefined();
+  });
+
+  it('伺服器回報的上下文長度：沒填時用它、自己填的優先；換網址就清掉', () => {
+    const { cfg } = open();
+    const id = cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
+    // 不在模型清單裡的長度不收
+    cfg.setServerModels(id, ['g', 'h'], { g: 131_072, x: 65_536 });
+    expect(cfg.listProviders()[0]?.modelContext).toEqual({ g: 131_072 });
+    cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false });
+    expect(cfg.llmForChat().contextTokens).toBe(131_072);
+    cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false, contextTokens: 65_536 });
+    expect(cfg.llmForChat().contextTokens).toBe(65_536);
+    cfg.setModel({ providerId: id, model: 'h', vision: false, reasoning: false });
+    expect(cfg.llmForChat().contextTokens).toBeUndefined();
+    // 再測一次伺服器不回報了：舊的長度清掉
+    cfg.setServerModels(id, ['g', 'h']);
+    expect(cfg.listProviders()[0]?.modelContext).toBeUndefined();
+    cfg.setServerModels(id, ['g'], { g: 131_072 });
+    cfg.saveProvider({ id, kind: 'openai-compatible', name: '公司', url: 'http://h:9000/v1' });
+    expect(cfg.listProviders()[0]?.modelContext).toBeUndefined();
+  });
+
   it('有個人檔案正在使用的提供者不能刪除', () => {
     const { cfg } = open();
     const id = cfg.saveProvider({ kind: 'anthropic', name: 'A' });
@@ -187,22 +222,6 @@ describe('設定（profiles、providers、settings）', () => {
     expect(b.assistantName(other)).toBe('小筆');
   });
 
-  it('助理的名字以前是共用設定：舊的帶入每個還沒有名字的個人檔案，共用設定不再留（2026-12-03）', () => {
-    const a = open().cfg;
-    const id = a.currentProfile().id;
-    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
-    a.updateProfile({ id: other, assistantName: '小筆' });
-    // 舊版的 settings.json：有共用的 assistantName
-    const f = path.join(dir, 'settings.json');
-    const old = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>) : {};
-    fs.writeFileSync(f, JSON.stringify({ ...old, assistantName: ' 小球 ' }));
-    const b = open().cfg;
-    expect(b.assistantName(id)).toBe('小球');
-    expect(b.assistantName(other)).toBe('小筆');
-    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('assistantName');
-    expect(b.getSettings()).not.toHaveProperty('assistantName');
-  });
-
   it('懸浮球的造型（09 §22）：預設白球；換過去後重開還在；再換回白球不留欄位', () => {
     const a = open().cfg;
     expect(a.ballSkin()).toBe('ball');
@@ -229,18 +248,13 @@ describe('設定（profiles、providers、settings）', () => {
     expect(() => b.toggleBallSkin('../x')).toThrow();
   });
 
-  it('解開的造型（09 §22）：切換過的都記著（換回白球也留著）；舊設定檔裡正在用的算解開的', () => {
+  it('解開的造型（09 §22）：切換過的都記著（換回白球也留著）', () => {
     const a = open().cfg;
     expect(a.getSettings().unlockedSkins).toBeUndefined();
     a.toggleBallSkin('halo');
     a.toggleBallSkin('xiaoai');
     a.toggleBallSkin('xiaoai');
     expect(open().cfg.getSettings().unlockedSkins).toEqual(['halo', 'xiaoai']);
-    // 這個欄位出現以前就換過造型的設定檔
-    const f = path.join(dir, 'settings.json');
-    const old = JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>;
-    fs.writeFileSync(f, JSON.stringify({ ...old, ballSkin: 'halo-alt', unlockedSkins: undefined }));
-    expect(open().cfg.getSettings().unlockedSkins).toEqual(['halo-alt']);
   });
 
   it('每個個人檔案一個造型（2026-12-03）：切換個人檔案就換；新的個人檔案是白球；解開的所有個人檔案共用', () => {
@@ -263,41 +277,12 @@ describe('設定（profiles、providers、settings）', () => {
     expect(b.ballSkin()).toBe('halo');
   });
 
-  it('造型以前是共用設定：舊版正在用的帶入每個還沒選的個人檔案，共用設定不再留（2026-12-03）', () => {
-    const a = open().cfg;
-    const id = a.currentProfile().id;
-    const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
-    a.setCurrentProfile(other);
-    a.setBallSkin('xiaoai');
-    a.setCurrentProfile(id);
-    // 舊版的 settings.json：有共用的 ballSkin
-    const f = path.join(dir, 'settings.json');
-    const old = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>) : {};
-    fs.writeFileSync(f, JSON.stringify({ ...old, ballSkin: 'halo' }));
-    const b = open().cfg;
-    expect(b.ballSkin()).toBe('halo');
-    expect(b.getSettings().unlockedSkins).toContain('halo');
-    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('ballSkin');
-    b.setCurrentProfile(other);
-    expect(b.ballSkin()).toBe('xiaoai');
-  });
-
   it('設定頁的造型區（09 §22）：直接選（白球不留欄位）', () => {
     const a = open().cfg;
     expect(a.setBallSkin('halo')).toBe('halo');
     expect(a.setBallSkin('ball')).toBe('ball');
     expect(a.currentProfile()).not.toHaveProperty('ballSkin');
     expect(() => a.setBallSkin('Nope!')).toThrow();
-  });
-
-  it('舊版記著的「解開時打的那句」（skinLabels）：啟動時清掉，原文不留（2026-12-03 名字改寫在造型包）', () => {
-    open();
-    const f = path.join(dir, 'settings.json');
-    const old = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, unknown>) : {};
-    fs.writeFileSync(f, JSON.stringify({ ...old, skinLabels: { xiaoai: '那句話' } }));
-    const b = open().cfg;
-    expect(b.getSettings()).not.toHaveProperty('skinLabels');
-    expect(JSON.parse(fs.readFileSync(f, 'utf8'))).not.toHaveProperty('skinLabels');
   });
 });
 

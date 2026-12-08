@@ -30,13 +30,15 @@ describe('球跟著回答的狀態', () => {
     expect(m.onEvent(ev('b', { type: 'finish', reason: 'stopped' }))).toBeNull();
     m.onEvent(ev('c', { type: 'start' }));
     expect(m.onEvent(ev('c', { type: 'finish', reason: 'stepLimit' }))).toBe('done');
+    m.onEvent(ev('d', { type: 'start' }));
+    expect(m.onEvent(ev('d', { type: 'finish', reason: 'length' }))).toBe('done');
   });
 
   it('兩個回答：一個還在進行就維持工作中；任何一個等待確認就是等待確認', () => {
     const m = new AgentMood();
     m.onEvent(ev('a', { type: 'start' }));
     m.onEvent(ev('b', { type: 'start' }));
-    m.onEvent(ev('b', { type: 'state', state: 'awaitingInput' }));
+    m.onEvent(ev('b', { type: 'state', state: 'awaitingApproval' }));
     expect(m.mood).toBe('confirm');
     expect(m.onEvent(ev('b', { type: 'finish', reason: 'complete' }))).toBeNull();
     expect(m.mood).toBe('work');

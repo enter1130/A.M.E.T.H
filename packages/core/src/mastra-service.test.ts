@@ -5,13 +5,17 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
+import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { ChatQueue } from './chat-queue.js';
 import type { McpManager } from './mcp.js';
 import {
   buildUserInput,
+  HISTORY_MAX_TOKENS,
+  historyBudget,
   MastraService,
+  OUTPUT_MAX_TOKENS,
   pickTestModel,
   plainText,
   splitAttachments,
@@ -26,7 +30,12 @@ let svc: MastraService;
 let dir: string;
 
 beforeAll(async () => {
-  llm = await startFakeLlm({ key: KEY, models: ['fake-model', 'other-model'] });
+  // other-model 回報的長度比可填的下限小，不收
+  llm = await startFakeLlm({
+    key: KEY,
+    models: ['fake-model', 'other-model'],
+    contextLen: { 'fake-model': 131072, 'other-model': 512 },
+  });
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
   svc = new MastraService({ dataDir: dir, debugTools: true });
 });
@@ -122,6 +131,18 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect((await svc.getThread(a.threadId, 'me')).length).toBe(4);
   });
 
+  it('上下文長度（設定填的）：Mastra 照這次的預算從最舊的不帶；沒填用 80,000', async () => {
+    const { send } = makeQueue();
+    const a = await send('舊內容標記ZQ ' + '很長的舊內容。'.repeat(4_000));
+    const lastBody = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages);
+    // 預算 32,768 − 16,384：第一則（約 2.8 萬字）放不下，不帶
+    await send('第二句', { threadId: a.threadId, llm: cfg({ contextTokens: 32_768 }) });
+    expect(lastBody()).not.toContain('舊內容標記ZQ');
+    // 沒填：80,000，放得下
+    await send('第三句', { threadId: a.threadId });
+    expect(lastBody()).toContain('舊內容標記ZQ');
+  });
+
   it('停止：部分回答保留，標記已停止', async () => {
     const { send } = makeQueue();
     const r = await send('請慢慢回答', {}, 400);
@@ -175,9 +196,10 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect((await svc.listThreads('me')).some((t) => t.id === r.threadId)).toBe(false);
   });
 
-  it('測試連線：成功時回傳伺服器上的模型清單', async () => {
+  it('測試連線：成功時回傳伺服器上的模型清單和回報的上下文長度', async () => {
     const r = await svc.testProvider(cfg({ model: '' }));
     expect(r).toMatchObject({ ok: true, models: ['fake-model', 'other-model'] });
+    expect(r.modelContext).toEqual({ 'fake-model': 131072 });
   });
 
   it('測試連線：網址少了 /v1 → 失敗並提示', async () => {
@@ -204,6 +226,18 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(c.length).toBeGreaterThan(100);
     const anth = c.find((p) => p.id === 'anthropic')!;
     expect(anth.models.length).toBeGreaterThan(0);
+    // 已停用的模型照 Mastra 模型資料的 deprecatedModels 標出來，其他的不標
+    const reg = (PROVIDER_REGISTRY as unknown as Record<string, { deprecatedModels?: string[] }>).openai!;
+    const openai = c.find((p) => p.id === 'openai')!;
+    expect(openai.models.filter((m) => m.deprecated).map((m) => m.id)).toEqual(
+      openai.models.map((m) => m.id).filter((m) => reg.deprecatedModels?.includes(m)),
+    );
+    expect(openai.models.some((m) => m.deprecated)).toBe(true);
+  });
+
+  it('對話紀錄的預算：沒填上下文長度用 80,000；有填就減掉一次回答的輸出上限', () => {
+    expect(historyBudget({})).toBe(HISTORY_MAX_TOKENS);
+    expect(historyBudget({ contextTokens: 131_072 })).toBe(131_072 - OUTPUT_MAX_TOKENS);
   });
 
   it('第二輪一送出就停止：前一則完整的回答不會被標成已停止', async () => {
@@ -332,7 +366,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
   const readable = (threadId: string, name: string) => path.join(dir, 'attachments', threadId, 'fulltext', name);
   /** 4 萬多字：答案在最後面 */
   const BIG =
-    Array.from({ length: 800 }, (_, i) => `第 ${i + 1} 條　一般規定的內容，照公司規章辦理。`.padEnd(50, '。')).join(
+    Array.from({ length: 800 }, (_, i) => `第 ${i + 1} 條：一般規定的內容，照公司規章辦理。`.padEnd(50, '。')).join(
       '\n',
     ) + '\n加班餐費每人 185 元（NEEDLE-185）\n';
   const streams = () => llm.requests.filter((x) => x.body.stream);

@@ -50,7 +50,6 @@ const api: AppApi = {
   },
   mcp: {
     list: () => invoke('mcp.list'),
-    parseJson: (text) => invoke('mcp.parseJson', text),
     save: (input) => invoke('mcp.save', input),
     delete: (serverId) => invoke('mcp.delete', serverId),
     setEnabled: (serverId, enabled) => invoke('mcp.setEnabled', { serverId, enabled }),

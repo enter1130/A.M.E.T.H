@@ -210,7 +210,7 @@ body,
   }
 }
 
-/* ---- 右鍵：球被壓一下（press），選單從球的位置長出來、選項依序出現（mnu / mnuI） ---- */
+/* ---- 右鍵：球被壓一下（press）；選單是系統的右鍵選單（ball.ts） ---- */
 .press .body {
   animation: press1 0.36s;
 }
@@ -290,10 +290,6 @@ body,
     transform: none;
   }
 }
-.gone .stagebox {
-  visibility: hidden;
-}
-
 /* 減少動態效果：不播動畫（10 §7） */
 @media (prefers-reduced-motion: reduce) {
   .bot,

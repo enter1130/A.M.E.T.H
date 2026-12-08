@@ -1,19 +1,25 @@
 // 回答事件的格式（規格見 docs/04-事件格式.md）
 // Agent 送出、經過 Main 轉送給畫面；畫面用 chat.onEvent 接收
 
-/** Agent 目前的狀態（04 §4，共 8 種） */
+/** Agent 目前的狀態（04 §4，共 7 種） */
 export type AgentState =
   | 'queued' // 排隊中
   | 'thinking' // 思考中
   | 'usingTool' // 使用工具中
-  | 'awaitingApproval' // 等待確認
-  | 'awaitingInput' // 等待輸入
+  | 'awaitingApproval' // 等待確認（含 MCP 伺服器要你填資料）
   | 'done' // 完成
   | 'failed' // 失敗
   | 'stopped'; // 已停止
 
-/** 結束原因（04 §5） */
-export type FinishReason = 'complete' | 'stepLimit' | 'stopped' | 'error';
+/**
+ * 結束原因（04 §5）。length、contentFilter：模型那邊切掉了回答（AI SDK 的 finishReason
+ * 'length'、'content-filter'），狀態還是完成，但回答不完整，畫面要說（2026-12-08）
+ */
+export type FinishReason = 'complete' | 'stepLimit' | 'length' | 'contentFilter' | 'stopped' | 'error';
+
+/** 狀態是「完成」的結束原因（回答有結束，只是可能不完整） */
+export const isDoneReason = (r: FinishReason): boolean =>
+  r === 'complete' || r === 'stepLimit' || r === 'length' || r === 'contentFilter';
 
 /** 錯誤分類（04 §6，共 9 種） */
 export type ErrorCategory =
@@ -27,17 +33,17 @@ export type ErrorCategory =
   | 'unknown' // 8. 其他
   | 'requestRejected'; // 9. 伺服器拒絕這次請求（400 等：內容太長、不接受圖片…；2026-11-27 新增，原本都當成模型設定錯誤）
 
-/** 每種錯誤給使用者看的訊息、能不能重試（04 §6） */
-export const ERROR_INFO: Readonly<Record<ErrorCategory, { message: string; retryable: boolean }>> = {
-  llmNotConfigured: { message: '還沒設定 LLM', retryable: false },
-  apiKey: { message: 'API Key 無效', retryable: false },
-  rateLimit: { message: '請求太頻繁或額度不足，請稍後再試', retryable: true },
-  network: { message: '網路連線失敗', retryable: true },
-  modelConfig: { message: '模型設定有誤', retryable: false },
-  providerDown: { message: 'LLM 服務暫時異常，請稍後再試', retryable: true },
-  internal: { message: '發生內部錯誤', retryable: true },
-  unknown: { message: '發生未知錯誤', retryable: true },
-  requestRejected: { message: 'LLM 伺服器拒絕了這次請求', retryable: true },
+/** 每種錯誤的分類名稱（錯誤卡「詳細」裡的「分類：」）、給使用者看的訊息、能不能重試（04 §6） */
+export const ERROR_INFO: Readonly<Record<ErrorCategory, { label: string; message: string; retryable: boolean }>> = {
+  llmNotConfigured: { label: '未設定 LLM', message: '還沒設定 LLM', retryable: false },
+  apiKey: { label: 'API Key 錯誤', message: 'API Key 無效', retryable: false },
+  rateLimit: { label: '額度或頻率限制', message: '請求太頻繁或額度不足，請稍後再試', retryable: true },
+  network: { label: '網路問題', message: '網路連線失敗', retryable: true },
+  modelConfig: { label: '模型設定錯誤', message: '模型設定有誤', retryable: false },
+  providerDown: { label: '提供者服務異常', message: 'LLM 服務暫時異常，請稍後再試', retryable: true },
+  internal: { label: 'App 內部錯誤', message: '發生內部錯誤', retryable: true },
+  unknown: { label: '其他', message: '發生未知錯誤', retryable: true },
+  requestRejected: { label: '伺服器拒絕請求', message: 'LLM 伺服器拒絕了這次請求', retryable: true },
 };
 
 /** 共同欄位（04 §3） */
@@ -58,7 +64,7 @@ export interface TokenUsage {
   totalTokens?: number;
 }
 
-/** 12 種事件（04 §5；第 12 種 2026-11-30 加） */
+/** 11 種事件（04 §5；第 12 種 2026-11-30 加；第 9 種「需要輸入」2026-12-08 拿掉，併進第 7 種） */
 export type ChatEventBody =
   | { type: 'start'; provider: string; model: string } // 1. 開始
   | { type: 'state'; state: AgentState } // 2. 狀態改變
@@ -78,19 +84,61 @@ export type ChatEventBody =
       toolName: string;
       args: unknown;
       reason: string;
+      /**
+       * 哪一種卡：需確認（可以「一律允許」）、危險（每次都問，沒有「一律允許」）、login（要重新驗證身分）、
+       * input（MCP 伺服器執行工具時要你填資料，技術驗證 45）。
+       * 由工具的等級決定，畫面照這個顯示（2026-12-08：原本畫面自己寫死哪些工具是危險的）
+       */
+      level: ApprovalLevel;
       /** MCP 伺服器的登入過期，要重新驗證身分（技術驗證 40、UI-14）；沒有就是一般的確認 */
       login?: ApprovalLogin;
+      /** MCP 伺服器要你填的資料（level 是 input） */
+      input?: ApprovalInput;
     } // 7. 需要確認
   | {
       type: 'userResponded';
       toolCallId: string;
-      kind: 'approval' | 'input';
+      kind: 'approval';
       decision?: 'allow' | 'allowAlways' | 'deny';
     } // 8. 使用者已回覆
-  | { type: 'inputRequired'; toolCallId: string; toolName: string; message: string; fields: unknown } // 9. 需要輸入
   | { type: 'error'; category: ErrorCategory; message: string; retryable: boolean; detail?: string } // 10. 錯誤
   | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
   | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string }; // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
+
+/** 確認卡的種類（07 §3.2；login：技術驗證 40；input：技術驗證 45） */
+export type ApprovalLevel = 'confirm' | 'danger' | 'login' | 'input';
+
+/**
+ * MCP 伺服器要你填的一個欄位（MCP elicitation 表單的一項，技術驗證 45）。
+ * App 支援的：文字、數字、整數、是否、單選；其他的（多選、網址模式）Agent 直接回「拒絕」，不跳卡
+ */
+export interface InputField {
+  key: string;
+  type: 'string' | 'number' | 'integer' | 'boolean';
+  /** 欄位名稱（伺服器沒給就用 key） */
+  title: string;
+  description?: string;
+  required: boolean;
+  /** 單選的選項 */
+  options?: { value: string; label: string }[];
+  default?: string | number | boolean;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  /** 文字的格式（email、uri、date、date-time） */
+  format?: string;
+}
+
+/** MCP 伺服器執行工具時要你填的資料（技術驗證 45） */
+export interface ApprovalInput {
+  /** 伺服器名稱 */
+  server: string;
+  /** 伺服器的說明（照原文顯示） */
+  message: string;
+  /** 要填的欄位（照伺服器給的順序） */
+  fields: InputField[];
+}
 
 /** 要重新驗證身分的 MCP 伺服器：Main 在那個個人檔案登入，登入好了自動接回 */
 export interface ApprovalLogin {

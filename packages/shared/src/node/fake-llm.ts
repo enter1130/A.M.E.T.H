@@ -42,7 +42,9 @@ $$
  * - 其他：FAKE_REPLY；不是串流的請求（產生標題）回 FAKE_TITLE
  * - 有設定 key 時，Authorization 不對就回 401
  */
-export async function startFakeLlm(opts: { key?: string; models?: string[] } = {}): Promise<FakeLlm> {
+export async function startFakeLlm(
+  opts: { key?: string; models?: string[]; contextLen?: Record<string, unknown> } = {},
+): Promise<FakeLlm> {
   const requests: FakeLlm['requests'] = [];
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -76,7 +78,11 @@ export async function startFakeLlm(opts: { key?: string; models?: string[] } = {
     if (req.method === 'GET' && path.endsWith('/v1/models'))
       return json(200, {
         object: 'list',
-        data: (opts.models ?? ['fake-model']).map((id) => ({ id, object: 'model' })),
+        data: (opts.models ?? ['fake-model']).map((id) => ({
+          id,
+          object: 'model',
+          ...(opts.contextLen && id in opts.contextLen ? { max_model_len: opts.contextLen[id] } : {}),
+        })),
       });
     if (req.method !== 'POST' || !path.endsWith('/v1/chat/completions')) return fail(404);
     const model = String(body.model ?? '');

@@ -95,7 +95,8 @@ describe('暫停等確認、接回（09 §21）', () => {
       'approvalRequired',
     ]);
     const ask = s.of(r.runId).find((e) => e.type === 'approvalRequired');
-    expect(ask).toMatchObject({ toolName: MKDIR, reason: expect.stringContaining('建立資料夾') });
+    // 等級跟著事件（建資料夾是需確認：卡片有「一律允許」）
+    expect(ask).toMatchObject({ toolName: MKDIR, reason: expect.stringContaining('建立資料夾'), level: 'confirm' });
     expect(s.q.activeCount).toBe(0);
     expect(s.q.parkedRuns()).toEqual([
       { runId: r.runId, threadId: r.threadId, toolCallId: (ask as { toolCallId: string }).toolCallId },
@@ -186,11 +187,14 @@ describe('暫停等確認、接回（09 §21）', () => {
         toolName: MKDIR,
         args: expect.objectContaining({ path: '/c-docs/重開後' }),
         reason: expect.stringContaining('建立資料夾'),
+        // 卡片的種類跟著存（App 重開還原的卡也知道有沒有「一律允許」）
+        level: 'confirm',
         suspendedAt: expect.any(String),
       },
     ]);
-    s2.q.adopt({ runId: r.runId, threadId: r.threadId, toolCallId: found[0]!.toolCallId, seq: lastSeq });
-    expect(s2.q.respond(r.runId, { decision: 'allow' }, s2.args({ threadId: r.threadId }))).toBe(true);
+    // 跟 App 一樣：Agent 啟動時 adopt（不知道流水號），使用者回覆時 Main 帶上手上最後的流水號
+    s2.q.adopt({ runId: r.runId, threadId: r.threadId, toolCallId: found[0]!.toolCallId });
+    expect(s2.q.respond(r.runId, { decision: 'allow' }, s2.args({ threadId: r.threadId }), lastSeq)).toBe(true);
     expect(await s2.until(() => s2.of(r.runId).some((e) => e.type === 'finish'))).toBe(true);
     expect(s2.of(r.runId)[0]).toMatchObject({ type: 'userResponded', seq: lastSeq + 1 });
     expect(s2.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });

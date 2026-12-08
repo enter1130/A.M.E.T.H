@@ -1,4 +1,5 @@
-// 路徑檢查（docs/07 §3.3）：Main（加入資料夾、移到資源回收筒）和 Agent（每次使用檔案工具）共用同一套
+// 路徑檢查（docs/07 §3.3）：Main 用（加入資料夾、刪除時移到資源回收筒、用其他程式打開）。
+// Agent 的檔案工具不經過這裡：授權資料夾掛進 Mastra Workspace，路徑由 Workspace 原生的 resolveAbsolutePath 限制在裡面（09 §24）
 // 規則：先轉成真正的位置（捷徑、連結、8.3 短檔名都展開），再檢查在不在白名單裡、是不是禁止的地方
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ const CASE_INSENSITIVE = WIN || process.platform === 'darwin';
 
 export type PathCheck = { ok: true; real: string } | { ok: false; reason: string };
 
-/** 使用者或 LLM 給的路徑：接受正斜線；一定要是完整路徑 */
+/** 傳到 Main 的路徑（使用者選的、助理刪除的檔案）：接受正斜線；一定要是完整路徑 */
 export function normalizeInput(p: string): string | null {
   if (typeof p !== 'string' || !p.trim()) return null;
   let s = p.trim().replace(/^["']|["']$/g, '');
@@ -91,7 +92,7 @@ export function forbiddenReason(real: string, appDataDir: string, name = path.ba
  */
 export const mcpWorkDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'mcp');
 
-/** 檔案工具要用某個路徑前的檢查 */
+/** Main 要動某個路徑前的檢查（移到資源回收筒、用其他程式打開）；訊息會回給助理的刪除工具，所以寫成給它看的 */
 export function checkAccess(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
   const p = normalizeInput(input);
   if (!p) return { ok: false, reason: '路徑要是完整路徑，例如 C:\\Users\\me\\Documents\\報價單.pdf' };

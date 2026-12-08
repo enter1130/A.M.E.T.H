@@ -1,10 +1,12 @@
 // 從對話存成 Skill 的確認卡（09 §17 步驟 6、10 §8、UI-06「存成 Skill」）：藍色標籤「新增 Skill」，名稱、什麼時候用、做法都可以改
 // 按「儲存」把改好的內容回覆給助理，由工具經 Main 存、在這次回答的個人檔案啟用（09 §21 決定 ③）；存不了由助理回報原因
 // 需要的 MCP 伺服器：這段對話用過的預先選好，可以改（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（Steps 裡用）
+// 字數上限跟設定頁的編輯器一樣（SKILL_LIMITS，字數那一行共用 Skills.tsx 的 Count）；超過時 Main 存檔會擋，由助理回報
 import { useEffect, useState } from 'react';
-import type { SkillDraft, SkillMcpNeed } from '@projecta/shared';
+import { SKILL_LIMITS, type SkillDraft, type SkillMcpNeed } from '@projecta/shared';
 import { api } from '../state';
 import { McpNeedRows } from './McpNeeds';
+import { Count } from './Skills';
 import { mcpServersUsed } from './toolText';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -40,15 +42,21 @@ export function SkillDraftCard(props: {
       <b>確認要存的內容，可以直接改</b>
       <label className="skfld">
         <span>名稱</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} />
+        <input value={name} maxLength={SKILL_LIMITS.name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="skfld">
         <span>什麼時候用</span>
         <textarea className="sm" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <Count n={description.length} max={SKILL_LIMITS.description}>
+          {null}
+        </Count>
       </label>
       <label className="skfld">
         <span>做法</span>
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+        <Count n={instructions.length} max={SKILL_LIMITS.instructions}>
+          {null}
+        </Count>
       </label>
       <div className="skfld">
         <span>需要的 MCP 伺服器</span>

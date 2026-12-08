@@ -22,7 +22,7 @@ import type {
   ThreadMessage,
   ThreadSummary,
 } from './models.js';
-import type { McpParseResult, McpPermission, McpServerInfo, McpServerInput, McpStatus, McpToolInfo } from './mcp.js';
+import type { McpPermission, McpServerInfo, McpServerInput, McpStatus, McpToolInfo } from './mcp.js';
 import { PRODUCT } from './product.js';
 import type { TaskDraft, TaskInfo } from './tasks.js';
 
@@ -32,7 +32,7 @@ export type AgentStatus = 'running' | 'restarting' | 'failed';
 export interface ChatSendArgs {
   /** 對話 ID；新對話可以不填 */
   threadId?: string;
-  /** 只有附件時可以是空字串（10 §6.4） */
+  /** 提問的文字，不能空白（只有附件不能送，Main 和 Agent 都擋；打 / 選任務卡時才可以空白，見 task） */
   text: string;
   /** 附件的檔案路徑（07 §4；畫面用 app.pathForFile 取得），最多 5 個 */
   attachments?: string[];
@@ -125,7 +125,6 @@ export interface AppApi {
   /** MCP 伺服器（07 §7.5）：伺服器共用，開關作用在目前的個人檔案 */
   mcp: {
     list(): Promise<McpServerInfo[]>;
-    parseJson(text: string): Promise<McpParseResult>;
     save(input: McpServerInput): Promise<string>;
     delete(serverId: string): Promise<void>;
     setEnabled(serverId: string, enabled: boolean): Promise<void>;
@@ -201,12 +200,12 @@ export interface AppApi {
     /** Main → 面板：拖到球上的檔案 */
     onFiles(handler: (paths: string[]) => void): Unsubscribe;
   };
-  /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；只能在對話中建立 */
+  /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；在對話中（助理的工具）或設定頁建立 */
   tasks: {
     list(): Promise<TaskInfo[]>;
     /** 取消等待中的；對錯過的就是「知道了」（使用者親手操作，不用確認） */
     cancel(taskId: string): Promise<void>;
-    /** 新增（沒給 id）或修改任務：對話中的「建立任務」確認卡、設定頁（09 §19）；回傳任務 ID */
+    /** 設定頁新增（沒給 id，不屬於任何對話）或修改任務（09 §19）；回傳任務 ID。對話中的「建立任務」卡由工具存（09 §21 決定 ③） */
     save(draft: TaskDraft, id?: string): Promise<string>;
     /** 暫停 / 繼續重複的任務（設定頁的開關） */
     setPaused(id: string, paused: boolean): Promise<void>;
@@ -290,7 +289,6 @@ export const RENDERER_FUNCTIONS = [
   'providers.test',
   'providers.catalog',
   'mcp.list',
-  'mcp.parseJson',
   'mcp.save',
   'mcp.delete',
   'mcp.setEnabled',

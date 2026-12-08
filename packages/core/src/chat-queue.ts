@@ -85,14 +85,13 @@ export class ChatQueue<A extends { threadId?: string }> {
 
   /**
    * App 重開（或 Agent 重新啟動）後找回來的暫停回答：放回那個對話的最前面，等使用者回覆。
-   * seq：Main 手上這個回答最後的流水號（畫面靠它略過重複的事件）
+   * 流水號在回覆時由 Main 帶上（respond 的 seq，畫面靠它略過重複的事件）
    */
-  adopt(p: ParkedRun & { seq?: number }): void {
+  adopt(p: ParkedRun): void {
     if (this.runs.has(p.runId)) return;
     const run = this.newRun(p.runId, p.threadId);
     run.started = true;
     run.parked = p.toolCallId;
-    run.seq = p.seq ?? 0;
     this.queues.set(p.threadId, [run, ...(this.queues.get(p.threadId) ?? [])]);
   }
 

@@ -4,7 +4,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { draftFromArgs, type TaskDraft } from '@projecta/shared';
-import { PAUSED, type Confirm } from './confirm.js';
+import { notAllowed, STOPPED, type Confirm } from './confirm.js';
 
 export interface TaskToolEnv {
   signal: AbortSignal;
@@ -21,7 +21,7 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e);
 
 export function createTaskTools(env: TaskToolEnv) {
   const call = async (fn: Parameters<TaskToolEnv['request']>[0], args: Record<string, unknown>) => {
-    if (env.signal.aborted) return { error: '使用者已停止' };
+    if (env.signal.aborted) return STOPPED;
     try {
       return await env.request(fn, args);
     } catch (e) {
@@ -64,7 +64,7 @@ export function createTaskTools(env: TaskToolEnv) {
         notify: z.boolean().optional().describe('做完要不要通知'),
       }),
       execute: async (input, ctx) => {
-        if (env.signal.aborted) return { error: '使用者已停止' };
+        if (env.signal.aborted) return STOPPED;
         const draft = draftFromArgs(input);
         const r = await env.confirm(ctx, {
           toolName: 'createTask',
@@ -72,10 +72,9 @@ export function createTaskTools(env: TaskToolEnv) {
           level: 'danger',
           reason: `建立任務「${input.name}」`,
         });
-        if (!r) return PAUSED;
-        if (r.decision === 'stopped') return { error: '使用者已停止' };
-        if (r.decision === 'deny') return { error: '使用者取消了，沒有建立任務' };
-        const saved = (r.content as TaskDraft | undefined) ?? draft;
+        const no = notAllowed(r, '使用者取消了，沒有建立任務');
+        if (no) return no;
+        const saved = (r?.content as TaskDraft | undefined) ?? draft;
         const res = await call('tasks.save', { draft: saved });
         if (res && typeof res === 'object' && 'error' in res) return res;
         return { ok: `已建立任務「${saved.name}」`, ...(saved.name !== draft.name ? { renamedFrom: draft.name } : {}) };
@@ -87,7 +86,7 @@ export function createTaskTools(env: TaskToolEnv) {
         '取消一個等待中的提醒（ID 用 listReminders 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。',
       inputSchema: z.object({ id: z.string().describe('提醒的 ID') }),
       execute: async (input, ctx) => {
-        if (env.signal.aborted) return { error: '使用者已停止' };
+        if (env.signal.aborted) return STOPPED;
         // 確認卡的標題要看得出是哪一筆：先查內容和時間
         const list = await env.request('tasks.list', {}).catch(() => []);
         const t = (Array.isArray(list) ? (list as Pending[]) : []).find((x) => x.id === input.id);
@@ -98,9 +97,8 @@ export function createTaskTools(env: TaskToolEnv) {
           level: 'confirm',
           reason: `取消提醒「${t.text}」（${t.time}）`,
         });
-        if (!r) return PAUSED;
-        if (r.decision === 'stopped') return { error: '使用者已停止' };
-        if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有取消' };
+        const no = notAllowed(r, '使用者拒絕了這個操作，沒有取消');
+        if (no) return no;
         return call('tasks.cancel', { id: input.id });
       },
     }),

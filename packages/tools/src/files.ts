@@ -5,8 +5,8 @@ import path from 'node:path';
 import { createTool } from '@mastra/core/tools';
 import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
-import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from './confirm.js';
-import { readText, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
+import { notAllowed, STOPPED, toolCallIdOf, type Confirm, type ToolLevel } from './confirm.js';
+import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
 
 /** Workspace 的 filesystem（mounts 組成的 CompositeFilesystem）：這裡用到的原生方法 */
 export type TreeFilesystem = WorkspaceFilesystem & {
@@ -28,12 +28,12 @@ export interface FileToolEnv {
   track<T>(toolCallId: string, p: Promise<T>): Promise<T>;
 }
 
-const TOOL_LEVELS: Record<string, ToolLevel> = {
+const TOOL_LEVELS = {
   moveFiles: 'confirm',
   copyFiles: 'confirm',
   deleteFiles: 'danger',
   readDocument: 'safe',
-};
+} as const satisfies Record<string, ToolLevel>;
 
 class ToolFail extends Error {}
 const fail = (reason: string): never => {
@@ -53,13 +53,16 @@ function outcome<T>(done: T[], errors: string[]) {
 export function createFileTools(env: FileToolEnv) {
   const { fs } = env;
   /** 包一層：檢查停止、問使用者、記下執行中、錯誤變成給 LLM 的結果（工具失敗不中斷回答，05） */
-  const run = async <T>(name: string, ctx: unknown, args: unknown, reason: string, body: () => Promise<T>) => {
-    if (env.signal.aborted) return { error: '使用者已停止' };
-    const level = TOOL_LEVELS[name] ?? 'confirm';
-    const r = await env.confirm(ctx, { toolName: name, args, level, reason });
-    if (!r) return PAUSED;
-    if (r.decision === 'stopped') return { error: '使用者已停止' };
-    if (r.decision === 'deny') return { error: '使用者拒絕了這個操作，沒有執行' };
+  const run = async <T>(
+    name: keyof typeof TOOL_LEVELS,
+    ctx: unknown,
+    args: unknown,
+    reason: string,
+    body: () => Promise<T>,
+  ) => {
+    if (env.signal.aborted) return STOPPED;
+    const no = notAllowed(await env.confirm(ctx, { toolName: name, args, level: TOOL_LEVELS[name], reason }));
+    if (no) return no;
     try {
       return await env.track(toolCallIdOf(ctx), body());
     } catch (e) {
@@ -126,23 +129,25 @@ export function createFileTools(env: FileToolEnv) {
     ...(fs.readOnly ? {} : writeTools),
     readDocument: createTool({
       id: 'readDocument',
-      description: '讀 PDF 的文字（read_file 讀不了 PDF）。超過 30,000 字會截斷。文字檔請用 read_file。',
+      description: `讀 PDF（read_file 讀不了 PDF）。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。文字檔請用 read_file。`,
       inputSchema: z.object({
         path: PathIn,
-        page: z.number().int().min(1).optional().describe(`掃描檔（沒有文字）從第幾頁開始看，一次 ${SCANNED_PAGES_SHOWN} 頁`),
+        page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe('一頁太長、結果叫你接著讀同一頁時才用：從那一頁的第幾個字開始'),
       }),
       execute: (input, ctx) =>
         run('readDocument', ctx, input, '讀文件', async () => {
           const file = real(input.path);
-          const r = await readText(file);
-          if (!r.ok && r.scanned) return scanned(input.path, file, input.page ?? 1);
-          if (!r.ok) return fail(r.reason);
-          return {
-            path: input.path,
-            content: r.text,
-            ...(r.truncated ? { note: `內容已截斷：只有前 30,000 字（共 ${r.truncated.originalLength} 字）` } : {}),
-            ...(r.pages ? { pages: r.pages } : {}),
-          };
+          const from = input.page ?? 1;
+          const r = await readPages(file);
+          if (!r.ok && r.scanned) return scanned(input.path, file, from);
+          if (!r.ok) return fail(r.reason === '不是 PDF' ? '讀文件只讀 PDF；文字檔請用 read_file' : r.reason);
+          return textPages(input.path, r.pages, from, input.offset ?? 0);
         }),
       // 掃描檔的頁面圖片：照 Workspace read_file 讀圖片的原生格式（AI SDK 的 content：文字＋media），
       // 之後跟 read_file 的圖片同一條路送給模型（core 的 tool-output.ts）
@@ -159,6 +164,50 @@ export function createFileTools(env: FileToolEnv) {
       },
     }),
   };
+
+  /**
+   * 有文字的 PDF：從 from 頁的第 offset 字起，整頁為單位放到 DOCUMENT_CHARS_PER_CALL 字以內，後面的告訴模型從哪裡接著讀。
+   * 一頁就超過的（很少見）切在上限，下次用 page＋offset 讀同一頁後面的：不然整個結果超過送給模型的上限會被截掉，
+   * 連「從哪裡接著讀」也一起不見（2026-12-08 稽核發現）
+   */
+  function textPages(treePath: string, pages: string[], from: number, offset: number) {
+    if (from > pages.length) return fail(`這份 PDF 只有 ${pages.length} 頁`);
+    if (offset && offset >= pages[from - 1]!.length) return fail(`第 ${from} 頁只有 ${pages[from - 1]!.length} 字`);
+    const parts: string[] = [];
+    let size = 0;
+    let to = from - 1;
+    let next: string | undefined;
+    while (to < pages.length) {
+      const text = to === from - 1 ? pages[to]!.slice(offset) : pages[to]!;
+      // 頁與頁之間空一行（2 個字）也算進去
+      const part = (parts.length ? '\n\n' : '') + markPage(to + 1, text);
+      if (size + part.length <= DOCUMENT_CHARS_PER_CALL) {
+        parts.push(part);
+        size += part.length;
+        to++;
+        continue;
+      }
+      if (parts.length) {
+        next = `後面的用 page: ${to + 1} 再讀`;
+        break;
+      }
+      // 這一頁一次放不下：放到上限，下次從這一頁後面的字接著讀
+      // （只會發生在第一頁：parts 是空的）
+      const room = DOCUMENT_CHARS_PER_CALL - markPage(to + 1, '').length;
+      parts.push(markPage(to + 1, text.slice(0, room)));
+      const at = offset + room;
+      next = `這一頁太長（共 ${pages[to]!.length} 字），讀到第 ${at} 字，後面的用 page: ${to + 1}, offset: ${at} 再讀`;
+      break;
+    }
+    const last = parts.length ? from - 1 + parts.length : from;
+    return {
+      path: treePath,
+      pages: pages.length,
+      // 「從哪裡接著讀」放在內容前面：萬一結果被截，這句還在
+      ...(next ? { next: `第 ${from === last ? from : `${from}～${last}`} 頁（共 ${pages.length} 頁），${next}` } : {}),
+      content: parts.join(''),
+    };
+  }
 
   /** 掃描版 PDF（沒有文字）：從 from 頁起畫成圖片（07 §4.2，技術驗證 39） */
   async function scanned(treePath: string, file: string, from: number) {

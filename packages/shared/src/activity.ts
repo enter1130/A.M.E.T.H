@@ -154,19 +154,6 @@ export const RECENT_DAYS = 3;
 /** 「電腦使用習慣」最多幾條 */
 export const HABITS_MAX = 5;
 
-/** 讀出記憶裡某一段的條列（沒有這段回傳空陣列）；一段＝標題那一行，到下一個空行或結尾 */
-export function readSection(memory: string, heading: string): string[] {
-  const lines = memory.split(/\r?\n/);
-  const i = lines.findIndex((l) => l.trim() === heading);
-  if (i < 0) return [];
-  const out: string[] = [];
-  for (const l of lines.slice(i + 1)) {
-    if (!l.trim()) break;
-    out.push(l.replace(/^\s*-\s*/, '').trim());
-  }
-  return out;
-}
-
 /** 換掉記憶裡某一段（沒有就加在最後；items 空的就拿掉這段）；其他內容原樣保留 */
 export function writeSection(memory: string, heading: string, items: readonly string[]): string {
   const lines = memory.replace(/\s+$/, '').split(/\r?\n/);

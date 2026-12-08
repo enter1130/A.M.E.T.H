@@ -282,7 +282,10 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
       for (let i = 0; i < 400 && last()?.state !== 'connected'; i++) await new Promise((r) => setTimeout(r, 50));
       expect(last()?.state).toBe('connected');
       expect(opened.length).toBe(1);
-      const tools = mgr.toolsFor(['mcp-g'], env, 'work') as Record<string, { execute: (i: unknown, c: unknown) => Promise<unknown> }>;
+      const tools = mgr.toolsFor(['mcp-g'], env, 'work') as Record<
+        string,
+        { execute: (i: unknown, c: unknown) => Promise<unknown> }
+      >;
       const r = await Object.values(tools)[0]!.execute({}, { agent: { toolCallId: 'c1' } });
       expect(JSON.stringify(r)).toContain('user1@example.com');
       expect(g.seen.calls).toEqual(['auth']);
@@ -290,4 +293,33 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
       await g.close();
     });
   }
+
+  it('按登入後在瀏覽器取消：回到「需要登入」，不是錯誤（2026-12-08：原本用連上就算登入的判斷）', async () => {
+    const g = await startFakeOAuthMcp({ openDiscovery: 401 });
+    const statuses: McpStatus[] = [];
+    let opened = 0;
+    const mgr = new McpManager((s) => statuses.push(s), { save: async () => {}, open: async () => void opened++ });
+    const last = () => statuses.filter((s) => s.profileId === 'work').at(-1);
+    mgr.configure([
+      {
+        id: 'mcp-g',
+        name: 'Google',
+        type: 'url',
+        url: g.url,
+        permissions: { '*': 'allow' },
+        oauth: { clientId: g.clientId, profiles: { work: {} } },
+      },
+    ]);
+    for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
+    mgr.login('mcp-g', 'work');
+    for (let i = 0; i < 400 && !opened; i++) await new Promise((r) => setTimeout(r, 50));
+    expect(opened).toBe(1);
+    await mgr.cancelLogin('mcp-g', 'work');
+    for (let i = 0; i < 400 && (last()?.loggingIn || last()?.state !== 'needsLogin'); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    expect(last()).toMatchObject({ state: 'needsLogin' });
+    expect(last()?.error).toBeUndefined();
+    await mgr.closeAll();
+    await g.close();
+  });
 });

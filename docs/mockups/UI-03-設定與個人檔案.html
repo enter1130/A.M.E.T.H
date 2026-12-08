@@ -124,7 +124,7 @@ function CAPS(p){const m=p.use.m,im=IMG[m];
     const note=s==='不能'?'<small>這個模型不支援</small>':s===undefined?'<small>判斷不出來，確定支援再打開</small>':'';
     return cap(k,name+note,'<button class="switch'+(on&&s!=='不能'?' on':'')+(s==='不能'?' dis':'')+'" data-capsw="'+k+'"'+(s==='不能'?' disabled':'')+' aria-label="'+name+'"></button>')};
   const pr=PRICE[m],rd=RELEASE[m];
-  return '<div class="group">'+row('img','看圖片')+row('think','深度思考')+'</div>'+(pr||rd?'<div class="group">'+(pr?'<div class="gr"><span class="lbl">價格<small>每百萬 token，美元</small></span><span class="val">輸入 $'+pr[0]+' · 輸出 $'+pr[1]+'</span></div>':'')+(rd?'<div class="gr"><span class="lbl">發布日期</span><span class="val">'+rd+'</span></div>':'')+'</div>':'')}
+  return '<div class="group">'+row('img','看圖片')+row('think','深度思考')+'</div>'+(rd?'<div class="group">'+(rd?'<div class="gr"><span class="lbl">發布日期</span><span class="val">'+rd+'</span></div>':'')+'</div>':'')}
 const needUrl=pv=>pv==='Ollama'||pv==='OpenAI 相容（自訂網址）';
 const usedBy=i=>P.filter(x=>x.use.c===i).map(x=>'「'+x.name+'」');
 const BACK=(t,id)=>'<button class="back" id="'+id+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>'+t+'</button>';

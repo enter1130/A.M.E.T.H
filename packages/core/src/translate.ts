@@ -2,10 +2,31 @@
 // 開頭（開始、思考中）和結尾（狀態改變、結束）由 ChatQueue 負責；這裡只翻中間的內容，最後回報結束原因
 // chunk 的順序依技術驗證 spikes/10-mastra-chunks/結果.md
 import type { AgentState, ChatEventBody, FinishReason, RemoteTaskStatus, TokenUsage } from '@projecta/shared';
+import type { ConfirmPayload } from './approval.js';
 import { classifyError } from './errors.js';
 
 /** 工具結果超過 5,000 字就截斷（04 §7 規則 6） */
 export const TOOL_RESULT_MAX = 5_000;
+
+/**
+ * 給畫面的工具結果：每個超過 5,000 字的文字欄位只留前面，結構不動（2026-12-08：原本整個轉成字串再切，
+ * 畫面認不出 stopped、error 這些欄位，被停止的步驟打勾；讀文件點開看到的是一段 JSON 開頭）。
+ * longest：被截的文字裡最長的那段原本幾個字（畫面「共 N 字」）
+ */
+export function trimForScreen(result: unknown): { result: unknown; longest: number } {
+  let longest = 0;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      if (v.length <= TOOL_RESULT_MAX) return v;
+      longest = Math.max(longest, v.length);
+      return v.slice(0, TOOL_RESULT_MAX);
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return { result: walk(result), longest };
+}
 
 /**
  * 畫面不用圖片本身（base64，一張就幾十萬字）：Workspace read_file 讀的圖片拿掉 data，讀文件工具的掃描頁換成張數。
@@ -39,6 +60,7 @@ export class Translator {
   private errored = false;
   private aborted = false;
   private stepLimit = false;
+  private cut: 'length' | 'contentFilter' | null = null;
   private usage: TokenUsage | undefined;
   /** 暫停在哪一個工具（等使用者確認） */
   private suspendedAt: string | null = null;
@@ -74,12 +96,7 @@ export class Translator {
         break;
       // 要問使用者（approval.ts suspend）：這一段串流停在這裡，畫面跳確認卡（技術驗證 21）
       case 'tool-call-suspended': {
-        const sp = (p.suspendPayload ?? {}) as {
-          toolName?: string;
-          args?: unknown;
-          reason?: string;
-          login?: { serverId: string; profileId?: string; server: string };
-        };
+        const sp = (p.suspendPayload ?? {}) as Partial<ConfirmPayload>;
         this.suspendedAt = String(p.toolCallId);
         setState('awaitingApproval');
         out.push({
@@ -88,8 +105,12 @@ export class Translator {
           toolName: String(sp.toolName ?? p.toolName ?? ''),
           args: sp.args ?? {},
           reason: String(sp.reason ?? ''),
+          // 沒寫等級的（不是我們的 suspend）當成危險：每次都問、沒有「一律允許」
+          level: sp.level ?? 'danger',
           // MCP 登入過期要重新驗證身分（技術驗證 40、UI-14）
           ...(sp.login ? { login: sp.login } : {}),
+          // MCP 伺服器要你填資料（技術驗證 45）
+          ...(sp.input ? { input: sp.input } : {}),
         });
         break;
       }
@@ -108,12 +129,12 @@ export class Translator {
       case 'tool-result':
       case 'tool-error': {
         const isError = chunk.type === 'tool-error' || p.isError === true;
-        let result: unknown = isError
-          ? String((p.error as { message?: string })?.message ?? p.error ?? p.result)
-          : withoutImageData(p.result);
-        const s = typeof result === 'string' ? result : JSON.stringify(result ?? null);
-        const truncated = s.length > TOOL_RESULT_MAX ? { originalLength: s.length } : undefined;
-        if (truncated) result = s.slice(0, TOOL_RESULT_MAX);
+        const { result, longest } = trimForScreen(
+          isError
+            ? String((p.error as { message?: string })?.message ?? p.error ?? p.result)
+            : withoutImageData(p.result),
+        );
+        const truncated = longest ? { originalLength: longest } : undefined;
         out.push({
           type: 'toolResult',
           toolCallId: String(p.toolCallId),
@@ -143,6 +164,9 @@ export class Translator {
         if (p.stopCause === 'max_steps') this.stepLimit = true;
         const stepResult = p.stepResult as { reason?: string } | undefined;
         if (stepResult?.reason === 'abort') this.aborted = true;
+        // 模型那邊切掉了回答（AI SDK 的 finishReason）：狀態還是完成，畫面要說回答不完整
+        if (stepResult?.reason === 'length') this.cut = 'length';
+        if (stepResult?.reason === 'content-filter') this.cut = 'contentFilter';
         if (stepResult?.reason === 'error' && !this.errored) {
           this.errored = true;
           const c = classifyError({ message: '回答中斷' }, this.ctx);
@@ -167,11 +191,8 @@ export class Translator {
     if (this.suspendedAt && !this.aborted && !this.errored) return { state: 'suspended', toolCallId: this.suspendedAt };
     if (this.aborted) return { state: 'stopped', reason: 'stopped', ...usage };
     if (this.errored) return { state: 'failed', reason: 'error', ...usage };
+    if (this.cut) return { state: 'done', reason: this.cut, ...usage };
     if (this.stepLimit) return { state: 'done', reason: 'stepLimit', ...usage };
     return { state: 'done', reason: 'complete', ...usage };
-  }
-
-  get hadError(): boolean {
-    return this.errored;
   }
 }

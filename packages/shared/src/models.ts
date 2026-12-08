@@ -1,5 +1,5 @@
 import type { ActivitySettings } from './activity.js';
-import type { ApprovalLogin } from './events.js';
+import type { ApprovalInput, ApprovalLevel, ApprovalLogin } from './events.js';
 // 第 2 階段：對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
 
 // ---- 對話紀錄（threads） ----
@@ -65,6 +65,9 @@ export function attachmentKind(name: string): AttachmentInfo['kind'] | null {
     if ((list as readonly string[]).includes(ext)) return k as AttachmentInfo['kind'];
   return null;
 }
+/** 不支援的檔案的提示（畫面和 Main 同一句） */
+export const unsupportedAttachment = (name: string) =>
+  `不支援這種檔案：${name}（支援圖片、PDF、${ATTACHMENT_EXTS.text.map((e) => e.slice(1)).join('、')}）`;
 
 export interface ThreadMessage {
   id: string;
@@ -91,8 +94,11 @@ export interface ThreadMessage {
 export interface AnswerTiming {
   /** 沒有工具的回答：「已思考 N 秒」 */
   thinkSec?: number;
-  /** 停在步數上限：「已達步數上限 · 繼續」 */
-  reason?: 'stepLimit';
+  /**
+   * 回答沒有正常結束：停在步數上限「已達步數上限 · 繼續」；被模型的輸出長度上限切掉「回答太長被截斷 · 繼續」；
+   * 被模型的內容過濾擋下「被模型的內容過濾擋下」（2026-12-08）
+   */
+  reason?: 'stepLimit' | 'length' | 'contentFilter';
   /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止 */
   steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
@@ -124,6 +130,8 @@ export interface ProviderInfo {
   hasHeaders: boolean;
   /** 自訂網址：上次測試連線查到的伺服器模型（助理設定頁的模型下拉清單用） */
   models?: string[];
+  /** 自訂網址：伺服器回報的各模型上下文長度（token；沒回報的模型沒有） */
+  modelContext?: Record<string, number>;
 }
 
 /** providers.save 的參數：Key 另外用 setApiKey；標頭只能寫入 */
@@ -142,7 +150,16 @@ export interface ModelChoice {
   model: string;
   vision: boolean;
   reasoning: boolean;
+  /**
+   * 模型的上下文長度（token，使用者在設定填；2026-12-08）。Mastra 的模型資料和 AI SDK 都沒有這個數字。
+   * 沒填：用自訂網址伺服器回報的長度（ProviderInfo.modelContext），也沒有就對話紀錄最多帶 HISTORY_MAX_TOKENS（80,000）；
+   * 有長度：上下文長度減掉一次回答的輸出上限（05 已確認）
+   */
+  contextTokens?: number;
 }
+
+/** 上下文長度可以填的範圍（token）：下限要比一次回答的輸出上限（16,384）大不少，留得下對話紀錄 */
+export const CONTEXT_TOKENS_RANGE = [32_768, 10_000_000] as const;
 
 export interface ProviderTestResult {
   ok: boolean;
@@ -152,6 +169,8 @@ export interface ProviderTestResult {
   message?: string;
   /** 自訂網址：伺服器上的模型（查 <網址>/models，查不到時沒有；09 §6 決定 ②） */
   models?: string[];
+  /** 自訂網址：同一個回應裡伺服器回報的上下文長度（max_model_len 或 context_length；沒有或超出可填範圍就不收） */
+  modelContext?: Record<string, number>;
 }
 
 export type Capability = 'yes' | 'no' | 'unknown';
@@ -161,7 +180,19 @@ export interface CatalogModel {
   vision: Capability;
   reasoning: Capability;
   releaseDate?: string;
+  /** 提供者已停用（Mastra 模型資料的 deprecatedModels；2026-12-08）：選單裡排在最後、標「已停用」 */
+  deprecated?: boolean;
 }
+
+/** 常用的提供者（設定精靈、設定頁的選單排在最前面，06 §5） */
+export const COMMON_PROVIDERS: readonly string[] = [
+  'openai',
+  'anthropic',
+  'google',
+  'openrouter',
+  'ollama',
+  'openai-compatible',
+];
 
 export interface CatalogProvider {
   id: ProviderKind;
@@ -255,6 +286,20 @@ export type Appearance = 'system' | 'light' | 'dark';
 
 /** 懸浮球的角色（09 §22）：'ball'＝白球（公開版、預設），其他是造型包裡的造型 id（小寫英文、數字、-） */
 export type BallSkin = string;
+/** 球的 10 種狀態（畫面的動畫、造型包的檔名 fx-／face-／body-<狀態>.html 都照這份） */
+export const BALL_STATES = [
+  'idle',
+  'typing',
+  'shoot',
+  'work',
+  'confirm',
+  'done',
+  'error',
+  'alert',
+  'inhale',
+  'reject',
+] as const;
+export type BallState = (typeof BALL_STATES)[number];
 /** 換造型的動畫（動作在 ball.css，造型只提供特效）：swallow 吸進去吐出另一個、ring 降下來套上／飛走、flash 只閃一下、torii 鳥居從地面升起（光蓋住時換好、鳥居沉回去） */
 export type BallSwapStyle = 'swallow' | 'ring' | 'flash' | 'torii';
 
@@ -357,6 +402,8 @@ export interface LlmConfig {
   headers?: Record<string, string>;
   vision: boolean;
   reasoning: boolean;
+  /** 上下文長度：使用者填的（ModelChoice.contextTokens），沒填用伺服器回報的 */
+  contextTokens?: number;
 }
 
 /**
@@ -373,8 +420,12 @@ export interface SuspendedRun {
   args: unknown;
   /** 確認卡的標題 */
   reason: string;
+  /** 確認卡的種類（需確認、危險、重新驗證身分、MCP 伺服器要你填資料） */
+  level: ApprovalLevel;
   /** 要重新驗證身分的 MCP 伺服器（技術驗證 40） */
   login?: ApprovalLogin;
+  /** MCP 伺服器要你填的資料（技術驗證 45） */
+  input?: ApprovalInput;
   /** 什麼時候暫停的（ISO） */
   suspendedAt: string;
 }
@@ -393,7 +444,7 @@ export interface AgentChatSendArgs {
   assistantName: string;
   /** 這個個人檔案授權的資料夾（07 §3.4，每次附上） */
   folders: string[];
-  /** App 自己的資料夾（檔案工具一律不能碰，07 §3.3） */
+  /** App 自己的資料夾（Agent 用它找這個對話的附件 attachments/<對話ID>；授權資料夾不能包含它，07 §3.3） */
   appDataDir: string;
   /** 附件（Main 檢查、複製好的；07 §4.5） */
   attachments?: { path: string; name: string; kind: AttachmentInfo['kind']; file: string }[];

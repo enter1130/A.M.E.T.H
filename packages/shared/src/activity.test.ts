@@ -6,11 +6,23 @@ import {
   cleanTitle,
   compressDay,
   HABITS_HEADING,
-  readSection,
   RECENT_HEADING,
   writeSection,
   type ActivityDay,
 } from './activity.js';
+
+/** 測試用：讀出記憶裡某一段的條列；一段＝標題那一行，到下一個空行或結尾 */
+function readSection(memory: string, heading: string): string[] {
+  const lines = memory.split(/\r?\n/);
+  const i = lines.findIndex((l) => l.trim() === heading);
+  if (i < 0) return [];
+  const out: string[] = [];
+  for (const l of lines.slice(i + 1)) {
+    if (!l.trim()) break;
+    out.push(l.replace(/^\s*-\s*/, '').trim());
+  }
+  return out;
+}
 
 describe('不記錄的規則（決定 ③）', () => {
   it('擋密碼管理器、無痕視窗、網路銀行；回傳是哪條規則', () => {

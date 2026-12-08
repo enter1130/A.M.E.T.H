@@ -22,7 +22,6 @@ import {
   dueAt,
   isExecutable,
   localPath,
-  TASK_PREALLOW,
   taskName,
   webLink,
   type Task,
@@ -35,7 +34,6 @@ import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
 import { checkAccess, checkFolderToAdd, isInside } from '@projecta/shared/node';
 import {
   attachmentUrl,
-  parseMcpJson,
   type McpPermission,
   type McpServerInfo,
   type McpServerInput,
@@ -455,7 +453,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
           : { serverId: s.id, state: 'off' },
       }));
     },
-    'mcp.parseJson': (text) => parseMcpJson(String(text ?? '')),
     'mcp.save': async (input) => {
       const a = input as McpServerInput;
       const isNew = !a?.id;
@@ -494,7 +491,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       log.info('登出 MCP 伺服器');
       await host.request('mcp.logout', t);
     },
-    // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
     // ---- Skill（第二版，07 §5.9、10 §8） ----
     'skills.list': () => {
       const on = new Set(cfg.skillsEnabled());
@@ -552,6 +548,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.activity.remove(String(x.app ?? ''), String(x.title ?? ''));
     },
     'activity.pause': (on) => d.activity.pause(on === true),
+    // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
     'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
     'memory.update': (text) => {
       if (typeof text !== 'string') throw new UserError('記憶的內容不正確');
@@ -576,17 +573,11 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         };
       });
     },
-    // 新增或修改任務（09 §19）：目前的個人檔案；新增時記下建立它的對話；預先允許只收清單上的（需確認等級）
+    // 設定頁新增或修改任務（09 §19）：目前的個人檔案。不屬於任何對話（2026-12-08：原本記成當時剛好開著的對話，
+    // 點提醒通知會跳到不相干的對話）；對話中建立的走 Agent 那條（index.ts），記下那次回答的對話
     'tasks.save': (arg) => {
       const o = (arg ?? {}) as { draft?: TaskDraft; id?: unknown };
-      const ok = new Set(TASK_PREALLOW.map((x) => x.tool));
-      const draft = { ...(o.draft as TaskDraft), allow: (o.draft?.allow ?? []).filter((x) => ok.has(x)) };
-      const t = d.tasks.save(
-        resourceId(),
-        cfg.currentThread ?? null,
-        draft,
-        typeof o.id === 'string' ? o.id : undefined,
-      );
+      const t = d.tasks.save(resourceId(), null, o.draft as TaskDraft, typeof o.id === 'string' ? o.id : undefined);
       d.onTasksChanged();
       log.info(o.id ? '修改任務' : '新增任務');
       return t.id;
@@ -636,7 +627,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'providers.test': async (id) => {
       const pid = str(id, '提供者');
       const r = (await host.request('providers.test', { llm: cfg.llmForProvider(pid) })) as ProviderTestResult;
-      cfg.setServerModels(pid, r.models);
+      cfg.setServerModels(pid, r.models, r.modelContext);
       return r;
     },
     'providers.catalog': () => host.request('providers.catalog'),
@@ -670,7 +661,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (cfg.listProfiles().length <= 1) throw new UserError('至少要保留一個個人檔案');
       if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError('找不到這個個人檔案');
       // Agent：停止它的回答、刪它的對話、清空記憶（09 §8 決定 ③）；Main：刪附件、移除、切到剩下的第一個
-      const r = (await host.request('profiles.purge', { resourceId: pid }, 60_000)) as { threadIds?: string[] };
+      const r = (await host.request('profiles.purge', { resourceId: pid })) as { threadIds?: string[] };
       d.mcp.deleteAuthForProfile(pid); // 它在 MCP 伺服器的登入（09 §13）
       d.activity.profileDeleted(pid); // 電腦使用習慣記到它的話就關掉、刪資料（09 §16 決定 ⑥）
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);

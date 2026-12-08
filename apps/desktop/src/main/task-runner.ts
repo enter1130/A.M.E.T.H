@@ -4,7 +4,7 @@
 //   24 小時從 Agent 回報的暫停時間（SuspendedRun.suspendedAt）算，不另外記（09 §21 決定 ④）
 // - 結束：完成（做完通知可以關）、失敗一律通知；點通知打開那個對話
 // - 等的時候 Agent 重新啟動或 App 結束：暫停的狀態存在資料庫裡，接得回來（09 §21）；沒在等確認的那次接不回來，標失敗並通知
-import { taskName, type ChatEvent, type SuspendedRun, type Task, type TaskRun } from '@projecta/shared';
+import { isDoneReason, taskName, type ChatEvent, type SuspendedRun, type Task, type TaskRun } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { StartTaskRun } from './handlers.js';
 import type { TaskStore } from './store/tasks.js';
@@ -81,11 +81,6 @@ export class TaskRunner {
 
   constructor(private readonly d: TaskRunnerDeps) {
     this.now = d.now ?? Date.now;
-  }
-
-  /** 正在跑的（自動測試、設定頁用） */
-  get running(): { taskId: string; threadId: string } | null {
-    return this.cur ? { taskId: this.cur.task.id, threadId: this.cur.threadId } : null;
   }
 
   /** 時間到（或補做）：排進去，一次一個 */
@@ -166,9 +161,7 @@ export class TaskRunner {
       if (e.type === 'approvalRequired') set('waiting');
       else if (e.type === 'userResponded') set('running');
       else if (e.type === 'finish') {
-        set(
-          e.reason === 'complete' || e.reason === 'stepLimit' ? 'done' : e.reason === 'stopped' ? 'stopped' : 'failed',
-        );
+        set(isDoneReason(e.reason) ? 'done' : e.reason === 'stopped' ? 'stopped' : 'failed');
         this.cards.delete(e.runId);
       }
       return;
@@ -191,6 +184,9 @@ export class TaskRunner {
         this.setStatus(c, 'waiting');
         // MCP 伺服器的登入過期（UI-14 ⑥）：要使用者重新驗證身分，不是預先允許的問題
         if (e.login) this.d.notify(`任務「${name}」暫停了`, `${e.login.server} 需要重新驗證身分，點這裡繼續。`, open);
+        // MCP 伺服器要你填資料（技術驗證 45）：預先允許管不到，每次都要回答
+        else if (e.input)
+          this.d.notify(`任務等你回答：${name}`, `${e.input.server} 需要你回答，打開對話回答（24 小時內）`, open);
         else this.d.notify(`任務等你確認：${name}`, '有一個操作沒有預先允許，打開對話確認（24 小時內）', open);
         this.scheduleWait();
         break;
@@ -202,8 +198,11 @@ export class TaskRunner {
       case 'finish': {
         c.waiting = false;
         this.scheduleWait();
-        const status: TaskRun['status'] =
-          e.reason === 'complete' || e.reason === 'stepLimit' ? 'done' : e.reason === 'stopped' ? 'stopped' : 'failed';
+        const status: TaskRun['status'] = isDoneReason(e.reason)
+          ? 'done'
+          : e.reason === 'stopped'
+            ? 'stopped'
+            : 'failed';
         this.setStatus(c, status);
         if (status === 'done') {
           if (c.task.notify !== false) this.d.notify(`任務完成：${name}`, firstLine(c.answer) || '已完成', open);

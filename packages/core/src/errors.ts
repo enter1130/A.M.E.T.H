@@ -37,6 +37,11 @@ const NETWORK =
 const TOO_LONG =
   /context (length|window)|maximum context|max_model_len|too many tokens|token limit|prompt is too long|too long|exceeds? (the )?(maximum|limit)|input.*too large|request too large/i;
 const NO_IMAGE = /image|vision|multimodal|multi-modal|image_url/i;
+// 模型不支援工具（2026-12-08）：Mastra 的模型資料、AI SDK 都沒有「支不支援工具」的欄位，只能看伺服器的錯誤文字。
+// 例如 Ollama「… does not support tools」、vLLM「"auto" tool choice requires --enable-auto-tool-choice」。
+// 重試也一樣會失敗，要換模型（原本當成「伺服器拒絕」、給「重試」）
+const NO_TOOLS =
+  /does not support (tools|tool use|tool calling|function calling|functions)|tools? (are|is) not supported|tool choice requires|enable-auto-tool-choice|tool-call-parser|(no endpoints|not) .{0,30}support tool/i;
 const NO_MODEL =
   /model.{0,40}(not found|does not exist|not exist|unknown|invalid|not available)|(unknown|invalid) model/i;
 
@@ -53,7 +58,10 @@ export function classifyError(
   let message: string | undefined;
   if (status === 401 || status === 403) category = 'apiKey';
   else if (status === 429) category = 'rateLimit';
-  else if (status === 404) category = 'modelConfig';
+  else if (status !== undefined && status >= 400 && status < 500 && NO_TOOLS.test(why)) {
+    category = 'modelConfig';
+    message = '目前的模型不支援工具，請在設定換一個模型';
+  } else if (status === 404) category = 'modelConfig';
   else if (status === 413 || (status !== undefined && status >= 400 && status < 500 && TOO_LONG.test(why))) {
     category = 'requestRejected';
     message = '這個對話的內容超過模型能處理的長度';

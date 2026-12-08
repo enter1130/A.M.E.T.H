@@ -1,0 +1,54 @@
+{
+  "a-park": "THROW Error: PARK",
+  "b-park": "THROW {\"message\":\"PARK\",\"domain\":\"MCP\",\"category\":\"THIRD_PARTY\",\"code\":\"MCP_CLIENT_TOOL_EXECUTION_FAILED\",\"details\":{\"toolName\":\"send_message\",\"serverName\":\"b\"}}",
+  "sentAfterPark": [],
+  "c-park": "THROW {\"message\":\"Polling MCP task jkGjX-NxJeV8Rsd0uBGT7UTTcrFTsidg failed: PARK\",\"domain\":\"MCP\",\"category\":\"THIRD_PARTY\",\"code\":\"MCP_CLIENT_TOOL_TASK_POLL_FAILED\",\"details\":{\"toolName\":\"approve_job\",\"serve",
+  "chunks": [
+    {
+      "type": "mcp-task",
+      "taskId": "_QtrYPodYdFOGRHAnhHozgpHasWmRAoK",
+      "status": "working",
+      "createdAt": "2026-12-08T04:34:09.776Z",
+      "serverName": "c"
+    },
+    {
+      "type": "mcp-task",
+      "taskId": "_QtrYPodYdFOGRHAnhHozgpHasWmRAoK",
+      "status": "input_required",
+      "createdAt": "2026-12-08T04:34:09.776Z",
+      "serverName": "c"
+    }
+  ],
+  "countAfterPark": "start\n",
+  "c-resume": {
+    "isError": false,
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"text\":\"工作 1 完成\"}"
+      }
+    ]
+  },
+  "handlerCalledOnResume": 0,
+  "countAfterResume": "start\ndone\n",
+  "c-park2": "THROW {\"message\":\"Polling MCP task _QtrYPodYdFOGRHAnhHozgpHasWmRAoK failed: PARK\",\"domain\":\"MCP\",\"category\":\"THIRD_PARTY\",\"code\":\"MCP_CLIENT_TOOL_TASK_POLL_FAILED\",\"details\":{\"toolName\":\"approve_job\",\"serve",
+  "c-decline": "THROW {\"message\":\"Tool 'approve_job' was declined\",\"domain\":\"MCP\",\"category\":\"THIRD_PARTY\",\"code\":\"MCP_CLIENT_TOOL_EXECUTION_FAILED\",\"details\":{\"toolName\":\"approve_job\",\"serverName\":\"c\"}}",
+  "countAfterDecline": "start\ndone\nstart\n",
+  "seen": [
+    {
+      "tag": "a-park",
+      "key": "approval_choice"
+    },
+    {
+      "key": "0"
+    },
+    {
+      "tag": "c-park",
+      "key": "input-e0eb3995-d00d-4ed5-8fc4-7ff88e6e5c9d"
+    },
+    {
+      "tag": "c-park2",
+      "key": "input-ba1b3b00-df92-4a1f-8987-a3f47b1d4c72"
+    }
+  ]
+}

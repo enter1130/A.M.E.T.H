@@ -7,7 +7,7 @@
 | 內建的包   | 這個資料夾（打包後在安裝資料夾的 `resources/skins/`）                                                                    |
 | 自己做的包 | App 資料夾的 `skins/`（Windows：`%APPDATA%\ameth\skins\`）。資料夾名稱跟內建的一樣時取代內建的；讀不進來的話照常用內建的 |
 
-App 啟動時讀造型包；改了之後按設定頁「懸浮球造型」的「重新載入」，不用重開 App。讀不進來的包整包不用，原因記在 log。
+App 啟動時讀造型包；改了之後按設定頁「助理設定」裡「造型包」那一組的「重新載入」，不用重開 App。讀不進來的包整包不用，原因記在 log。
 
 ## 1. 檔案
 
@@ -162,6 +162,6 @@ torii：.hswap.torii（3 秒）
 3. 每個造型開一個資料夾，放需要的 HTML 片段（只放有用到的檔名）。
 4. 需要出現條件的話：用 `npm run skin:hash` 產生，填進 pack.json。
 5. 系統匣圖示：放 `tray*.png`；內建的包放 `icon.svg`、`icon-small.svg`，再跑 `npx electron scripts/make-icons.mjs`。
-6. 按設定頁的「重新載入」（或重開 App）看；讀不進來的話看 log（`%APPDATA%\ameth\logs\main.log`，「造型包讀不進來」）。
+6. 按設定頁「助理設定」→「造型包」的「重新載入」（或重開 App）看；讀不進來的話看 log（`%APPDATA%\ameth\logs\main.log`，「造型包讀不進來」）。
 
 內建的兩個包可以當範例：`xiaoai/`（特效放在 `fx-<狀態>`）、`halo/`（螢幕畫面放在 `body-<狀態>`，`halo-alt` 用 `base`）。

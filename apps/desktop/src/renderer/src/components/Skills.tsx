@@ -376,7 +376,7 @@ function SkillEditor({
 /**
  * 文字區下面那一行（跟角色設定一樣）：左邊說明、右邊「字數 / 上限」；快到上限變橘色，超過變紅色（匯入的可能超過，存的時候 Main 會擋）
  */
-function Count({ n, max, children }: { n: number; max: number; children: React.ReactNode }) {
+export function Count({ n, max, children }: { n: number; max: number; children: React.ReactNode }) {
   const state = n > max ? ' over' : max - n <= max * 0.05 ? ' near' : '';
   return (
     <div className={'cnt' + state}>

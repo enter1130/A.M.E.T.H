@@ -37,16 +37,19 @@ export type IpcErrorCode =
   | 'agentUnavailable' // Agent 無法啟動或正在重新啟動
   | 'notAllowed' // 不在白名單的功能
   | 'unknownFunction' // 沒有這個功能
-  | 'badRequest' // 參數不對
   | 'failed'; // 處理時出錯
 
 /**
- * 逾時（03 §3.5）：一般 10 秒，providers.test 30 秒。chat.send 排進佇列就回（附件在回答裡讀，技術驗證 30），也是 10 秒。
- * Agent 真的卡住由心跳判斷，不靠這個逾時
+ * 逾時（03 §3.5）：一般 10 秒；要比較久的列在下面（全部在這裡，不在呼叫的地方另外寫）。
+ * chat.send 排進佇列就回（附件在回答裡讀，技術驗證 30），也是 10 秒。Agent 真的卡住由心跳判斷，不靠這個逾時
  */
 export const REQUEST_TIMEOUT_MS = 10_000;
 export const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = {
   'providers.test': 30_000,
+  // 刪除個人檔案：停止回答、刪對話、清記憶（09 §8）
+  'profiles.purge': 60_000,
+  // 電腦使用習慣的摘要（09 §16）：Agent 自己 120 秒就放棄，這裡多等一點，收得到它的錯誤
+  'activity.summarize': 180_000,
 };
 export const timeoutFor = (fn: string): number => LONG_REQUEST_TIMEOUT_MS[fn] ?? REQUEST_TIMEOUT_MS;
 
@@ -80,6 +83,5 @@ export const IPC_ERROR_MESSAGES: Readonly<Record<IpcErrorCode, string>> = {
   agentUnavailable: 'Agent 目前無法使用',
   notAllowed: '不允許的功能',
   unknownFunction: '沒有這個功能',
-  badRequest: '參數不正確',
   failed: '處理時發生錯誤',
 };

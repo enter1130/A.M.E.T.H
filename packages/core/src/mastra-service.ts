@@ -23,6 +23,7 @@ import {
   protectCurrency,
   isCustomKind,
   OLLAMA_DEFAULT_URL,
+  CONTEXT_TOKENS_RANGE,
   type AgentChatSendArgs,
   type AnswerTiming,
   type AttachmentInfo,
@@ -141,6 +142,15 @@ export const HISTORY_MAX_TOKENS = 80_000;
 export const OUTPUT_MAX_TOKENS = 16_384;
 export const FREQUENCY_PENALTY = 0.2;
 
+/**
+ * 這次請求的對話紀錄預算（Mastra 記憶的 messageHistory.maxTokens，每次請求帶，Mastra 原生的覆寫）：
+ * 使用者在設定填了模型的上下文長度（2026-12-08）就用它減掉一次回答的輸出上限；沒填用 80,000。
+ * Mastra 的模型資料和 AI SDK 都沒有上下文長度，所以要使用者填
+ */
+export function historyBudget(llm: Pick<LlmConfig, 'contextTokens'>): number {
+  return llm.contextTokens ? llm.contextTokens - OUTPUT_MAX_TOKENS : HISTORY_MAX_TOKENS;
+}
+
 export interface ServiceOptions {
   dataDir: string;
   /** 只有測試模式：多一個測試用工具（讓自動測試能觸發「步數上限」） */
@@ -258,12 +268,6 @@ export function modelConfig(llm: LlmConfig) {
   return { id: `${llm.kind}/${llm.model}` as `${string}/${string}`, ...(llm.apiKey ? { apiKey: llm.apiKey } : {}) };
 }
 
-/**
- * 產生這次回答用的模型。錯誤在進到 Mastra 之前先清掉：
- * Mastra 會把原始錯誤（含提供者的回應內容，例如「Incorrect API key provided: <Key>」）存進資料庫，
- * 事後再改也還留在 SQLite 的 WAL 檔裡，所以要在源頭處理（03 §4「Key 不寫檔」）。保留狀態碼和能不能重試。
- * 伺服器的回應內容遮掉 Key、限制長度後保留：真正的原因（例如「內容超過 131072 個 token」）在這裡（2026-11-27）
- */
 /** 每次呼叫模型的計時和大小（只有數字，不含內容；2026-11-30 查「送出到開始思考很慢」） */
 export interface ModelCallTiming {
   /** 這次回答第幾次呼叫模型 */
@@ -278,6 +282,12 @@ export interface ModelCallTiming {
   toolChars: number;
 }
 
+/**
+ * 產生這次回答用的模型。錯誤在進到 Mastra 之前先清掉：
+ * Mastra 會把原始錯誤（含提供者的回應內容，例如「Incorrect API key provided: <Key>」）存進資料庫，
+ * 事後再改也還留在 SQLite 的 WAL 檔裡，所以要在源頭處理（03 §4「Key 不寫檔」）。保留狀態碼和能不能重試。
+ * 伺服器的回應內容遮掉 Key、限制長度後保留：真正的原因（例如「內容超過 131072 個 token」）在這裡（2026-11-27）
+ */
 export function createModel(llm: LlmConfig, onCall?: (t: ModelCallTiming) => void, startedAt = Date.now()) {
   const secrets = [llm.apiKey, ...Object.values(llm.headers ?? {})];
   let step = 0;
@@ -665,7 +675,11 @@ export class MastraService {
             ],
           }
         : {}),
-      memory: { thread: threadId, resource: args.resourceId },
+      memory: {
+        thread: threadId,
+        resource: args.resourceId,
+        options: { messageHistory: { maxTokens: historyBudget(llm) } },
+      },
       instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona),
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
       context: [{ role: 'user' as const, content: runContext(new Date(), args.skill, args.taskCard) }],
@@ -778,7 +792,9 @@ export class MastraService {
           toolName: String(p.toolName ?? call.toolName ?? ''),
           args: p.args ?? call.args ?? {},
           reason: String(p.reason ?? ''),
+          level: p.level ?? 'danger',
           ...(p.login ? { login: p.login } : {}),
+          ...(p.input ? { input: p.input } : {}),
           suspendedAt: new Date(r.suspendedAt).toISOString(),
         },
       ];
@@ -820,10 +836,10 @@ export class MastraService {
     args: AgentChatSendArgs,
     outcome: RunOutcome,
     since: Since,
-    realResults: Map<string, unknown> = new Map(),
-    abortedCalls: Set<string> = new Set(),
-    stepReasoning = '',
-    hidden: HiddenTool[] = [],
+    realResults: Map<string, unknown>,
+    abortedCalls: Set<string>,
+    stepReasoning: string,
+    hidden: HiddenTool[],
   ): Promise<void> {
     const thread = await this.memory.getThreadById({ threadId });
     if (!thread) return;
@@ -912,7 +928,10 @@ export class MastraService {
       .at(-1);
     if (!suspended && timing && runLast) {
       const base = fixes.get(runLast.id) ?? runLast.content;
-      const tm: AnswerTiming = timing.result(outcome.state === 'done' && outcome.reason === 'stepLimit');
+      const r = outcome.state === 'done' ? outcome.reason : undefined;
+      const tm: AnswerTiming = timing.result(
+        r === 'stepLimit' || r === 'length' || r === 'contentFilter' ? r : undefined,
+      );
       fixes.set(runLast.id, { ...base, metadata: { ...base.metadata, timing: tm } });
     }
     if (stopped && last) {
@@ -950,9 +969,8 @@ export class MastraService {
         ...meta,
         pendingTiming: pending,
         preview,
-        firstText:
-          meta.firstText ??
-          (args.text.trim() ? args.text : (args.attachments ?? []).map((a) => a.name).join('、')).slice(0, 40),
+        // 提問一定有文字（Main、Agent 都擋掉只有附件的，10 §6.4）
+        firstText: meta.firstText ?? args.text.slice(0, 40),
         provider: meta.provider ?? args.llm.providerName,
         model: meta.model ?? args.llm.model,
       },
@@ -1148,7 +1166,8 @@ export class MastraService {
   /** 測試連線：送一個很短的請求；自訂網址順便查 <網址>/models（09 §6 決定 ②） */
   async testProvider(llm: LlmConfig): Promise<ProviderTestResult> {
     const t0 = Date.now();
-    const models = isCustomKind(llm.kind) ? await listServerModels(llm) : undefined;
+    const server = isCustomKind(llm.kind) ? await listServerModels(llm) : undefined;
+    const models = server?.ids;
     const probeModel = pickTestModel(llm, models);
     if (!probeModel)
       return { ok: false, ms: 0, category: 'modelConfig', message: '查不到伺服器上的模型，請自己輸入模型名稱' };
@@ -1178,14 +1197,20 @@ export class MastraService {
       error = { category: c.category, message: c.message };
     }
     const ms = Date.now() - t0;
-    return { ok: !error, ms, ...(error ?? {}), ...(models ? { models } : {}) };
+    return {
+      ok: !error,
+      ms,
+      ...(error ?? {}),
+      ...(models ? { models } : {}),
+      ...(server?.context ? { modelContext: server.context } : {}),
+    };
   }
 
   /** 提供者和模型清單（06 §5），從 Mastra 內建資料讀 */
   catalog(): CatalogProvider[] {
     const reg = PROVIDER_REGISTRY as unknown as Record<
       string,
-      { name: string; models: string[]; modelReleaseDates?: Record<string, string> }
+      { name: string; models: string[]; modelReleaseDates?: Record<string, string>; deprecatedModels?: string[] }
     >;
     const cap = (v: boolean | undefined): Capability => (v === undefined ? 'unknown' : v ? 'yes' : 'no');
     const list: CatalogProvider[] = Object.entries(reg).map(([id, p]) => ({
@@ -1201,6 +1226,8 @@ export class MastraService {
           vision: cap(modelSupportsAttachments(`${id}/${m}`)),
           reasoning: r === undefined ? 'unknown' : r.length ? 'yes' : 'no',
           ...(date ? { releaseDate: date } : {}),
+          // 提供者已停用的模型（Mastra 模型資料的 deprecatedModels，2026-12-08）
+          ...(p.deprecatedModels?.includes(m) ? { deprecated: true } : {}),
         };
       }),
     }));
@@ -1218,7 +1245,7 @@ export class MastraService {
   }
 }
 
-/** 測試連線用哪個模型：已選的 → 伺服器上的第一個 → 常用提供者的便宜模型 → 清單上第一個（設定精靈先測試、後選模型） */
+/** 常用提供者測試連線用的便宜模型（pickTestModel） */
 const TEST_MODELS: Record<string, string> = {
   openai: 'gpt-4.1-mini',
   anthropic: 'claude-haiku-4-5',
@@ -1257,6 +1284,7 @@ export function mergeSameRun(msgs: ThreadMessage[], runIds: string[]): ThreadMes
   return out;
 }
 
+/** 測試連線用哪個模型：已選的 → 伺服器上的第一個 → 常用提供者的便宜模型 → 清單上第一個（設定精靈先測試、後選模型） */
 export function pickTestModel(llm: LlmConfig, serverModels?: string[]): string {
   if (llm.model) return llm.model;
   if (serverModels?.[0]) return serverModels[0];
@@ -1295,8 +1323,13 @@ function textOf(m: DbMessage): string {
   return t || (typeof m.content.content === 'string' ? m.content.content : '');
 }
 
-/** OpenAI 相容的 GET <網址>/models；查不到就回 undefined（不算失敗），最多等 5 秒 */
-async function listServerModels(llm: LlmConfig): Promise<string[] | undefined> {
+/**
+ * OpenAI 相容的 GET <網址>/models；查不到就回 undefined（不算失敗），最多等 5 秒。
+ * 同一個回應裡有上下文長度就一起收（vLLM、SGLang 是 max_model_len，OpenRouter 是 context_length）；超出可填範圍的不收
+ */
+async function listServerModels(
+  llm: LlmConfig,
+): Promise<{ ids: string[]; context?: Record<string, number> } | undefined> {
   const base = (llm.url || (llm.kind === 'ollama' ? OLLAMA_DEFAULT_URL : '')).replace(/\/+$/, '');
   if (!base) return undefined;
   try {
@@ -1305,9 +1338,18 @@ async function listServerModels(llm: LlmConfig): Promise<string[] | undefined> {
       signal: AbortSignal.timeout(MODELS_LOOKUP_MS),
     });
     if (!r.ok) return undefined;
-    const j = (await r.json()) as { data?: { id?: string }[] };
-    const ids = (j.data ?? []).map((d) => d.id).filter((x): x is string => typeof x === 'string');
-    return ids.length ? ids : undefined;
+    const j = (await r.json()) as { data?: { id?: unknown; max_model_len?: unknown; context_length?: unknown }[] };
+    const ids: string[] = [];
+    const context: Record<string, number> = {};
+    const [lo, hi] = CONTEXT_TOKENS_RANGE;
+    for (const d of j.data ?? []) {
+      if (typeof d.id !== 'string') continue;
+      ids.push(d.id);
+      const n = d.max_model_len ?? d.context_length;
+      if (typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi) context[d.id] = n;
+    }
+    if (!ids.length) return undefined;
+    return Object.keys(context).length ? { ids, context } : { ids };
   } catch {
     return undefined;
   }

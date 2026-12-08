@@ -1,19 +1,30 @@
 // 執行前的確認（docs/07 §3.2、04 §5、09 §21）：用 Mastra 原生的 suspend / resumeStream（取代 09 §7 決定 ③ 自己等 Promise 的做法）
 // 要不要問由這裡決定：安全不問；需確認的看這個對話按過「一律允許」、任務的預先允許；危險每次都問。
 // 要問就 suspend（Mastra 把狀態存進資料庫，App 重開也接得回來）；接回時 Mastra 再執行一次工具，這裡回使用者的回覆。
-// 同一個工具可能問兩次（先確認、執行時登入過期再要求驗證身分，技術驗證 40）：接回時的回覆是哪一張卡的，看 Mastra 存的 suspendPayload
-import type { ChatEventBody } from '@projecta/shared';
-import type { Confirm, Decision, LoginTarget, Reply } from '@projecta/tools';
+// 同一個工具可能問兩次（先確認、執行時登入過期再要求驗證身分（技術驗證 40）、或 MCP 伺服器要你填資料（技術驗證 45））：
+// 接回時的回覆是哪一張卡的，看 Mastra 存的 suspendPayload
+import type { ApprovalInput, ApprovalLevel, ApprovalLogin, ChatEventBody } from '@projecta/shared';
+import type { Confirm, Decision, Reply } from '@projecta/tools';
 
 /** 暫停時存下來給確認卡的（Mastra 的 suspendPayload） */
 export interface ConfirmPayload {
   toolName: string;
   args: unknown;
-  level: 'confirm' | 'danger' | 'login';
+  level: ApprovalLevel;
   reason: string;
   /** level 是 login：要重新驗證身分的 MCP 伺服器 */
-  login?: LoginTarget;
+  login?: ApprovalLogin;
+  /** level 是 input：MCP 伺服器要填的資料 */
+  input?: ApprovalInput;
+  /** 工具自己要的（ConfirmRequest.keep） */
+  keep?: unknown;
 }
+
+/** 卡的種類：執行前的確認（需確認、危險）、驗證身分、填資料。回覆只給同一種卡 */
+const cardOf = (level?: ApprovalLevel | 'safe') =>
+  level === 'login' || level === 'input' ? level : level ? 'tool' : undefined;
+/** 同一題：伺服器、說明、欄位都一樣 */
+const sameInput = (a?: ApprovalInput, b?: ApprovalInput) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
 const DECISIONS: readonly Decision[] = ['allow', 'allowAlways', 'deny', 'stopped'];
 
@@ -42,12 +53,19 @@ export class Confirmations {
         return { decision: 'allow' };
       const a = (ctx as AgentCtx)?.agent;
       const resumed = asReply(a?.resumeData);
-      const parkedLogin = (a?.suspendPayload as Partial<ConfirmPayload> | undefined)?.level === 'login';
-      // 接回的是「驗證身分」的卡：執行前的確認那時已經過了（不然不會執行到登入過期），停止照停止
-      if (resumed && parkedLogin && req.level !== 'login')
-        return { decision: resumed.decision === 'stopped' ? 'stopped' : 'allow' };
+      const parked = a?.suspendPayload as Partial<ConfirmPayload> | undefined;
+      // 沒有我們的 suspendPayload（舊的暫停）當成執行前的確認
+      const parkedCard = resumed ? (cardOf(parked?.level) ?? 'tool') : undefined;
+      const card = cardOf(req.level);
+      // 接回的是「驗證身分」或「填資料」的卡：執行前的確認那時已經過了（不然不會執行到那裡），停止照停止
+      if (parkedCard && parkedCard !== 'tool' && card === 'tool')
+        return { decision: resumed!.decision === 'stopped' ? 'stopped' : 'allow' };
+      // 填資料：接回後伺服器問的是別題（例如問完第一題接著問第二題）→ 拒絕，不再跳卡（不然兩題會輪流問下去；
+      // 前一題的答案不存，技術驗證 45 之二）。停止照停止
+      if (parkedCard === 'input' && card === 'input' && !sameInput(parked?.input, req.input))
+        return { decision: resumed!.decision === 'stopped' ? 'stopped' : 'deny' };
       // 回覆只給同一種卡（確認的回覆不能當成驗證身分的，反過來也一樣）
-      const reply = resumed && parkedLogin === (req.level === 'login') ? resumed : null;
+      const reply = parkedCard === card ? resumed : null;
       if (reply) {
         // 危險等級不接受「一律允許」（當成只允許這一次）
         const decision: Decision =
@@ -70,6 +88,8 @@ export class Confirmations {
         level: req.level,
         reason: req.reason,
         ...(req.login ? { login: req.login } : {}),
+        ...(req.input ? { input: req.input } : {}),
+        ...(req.keep !== undefined ? { keep: req.keep } : {}),
       };
       await a?.suspend?.(payload);
       return null;

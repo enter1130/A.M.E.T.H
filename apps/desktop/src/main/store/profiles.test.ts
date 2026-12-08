@@ -34,17 +34,6 @@ describe('個人檔案', () => {
     expect(cfg.listProfiles()).toEqual([{ id: expect.any(String), name: '我的', type: 'other', color: 'blue' }]);
   });
 
-  it('第 4 階段以前的個人檔案沒有類型和強調色：補上預設', () => {
-    fs.writeFileSync(
-      path.join(dir, 'profiles.json'),
-      JSON.stringify({
-        currentId: 'p1',
-        profiles: [{ id: 'p1', name: '舊的', nickname: '', model: null, currentThread: null }],
-      }),
-    );
-    expect(open().listProfiles()).toEqual([{ id: 'p1', name: '舊的', type: 'other', color: 'blue' }]);
-  });
-
   it('新增：模型複製目前的；授權資料夾、MCP 是空的；不會自動切換', () => {
     const cfg = open();
     const me = cfg.currentProfileId;

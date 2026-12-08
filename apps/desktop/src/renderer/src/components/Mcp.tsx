@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   MCP_ALL_TOOLS,
   parseMcpConfig,
+  parseMcpJson,
   type McpAuth,
   type McpParsedServer,
   type McpPermission,
@@ -111,9 +112,7 @@ function ClientIdRows({
           <span className="lbl">
             用戶端密鑰
             <small>
-              {secretSet && !secretEdit
-                ? '只能寫入，存檔後看不到'
-                : '選填。登入服務要求時才填，例如 Google'}
+              {secretSet && !secretEdit ? '只能寫入，存檔後看不到' : '選填。登入服務要求時才填，例如 Google'}
             </small>
           </span>
           {secretSet && !secretEdit ? (
@@ -212,8 +211,9 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const check = async () => {
-    const r = await api.mcp.parseJson(json).catch((e: Error) => ({ ok: false as const, reason: e.message }));
+  /** 「檢查」：在畫面直接解析，只顯示機密的名稱 */
+  const check = () => {
+    const r = parseMcpJson(json);
     setParsed(r.ok ? { servers: r.servers } : { err: r.reason });
   };
   /** 「新增 N 個伺服器」：機密的值只在這裡從貼上的文字取出，透過 mcp.save 寫入（只能寫入） */

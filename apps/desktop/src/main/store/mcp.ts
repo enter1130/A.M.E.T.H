@@ -205,15 +205,6 @@ export class McpStore {
       });
   }
 
-  /** 遮掉機密用：目前所有伺服器的機密值 */
-  secretValues(): string[] {
-    return this.servers.flatMap((s) => {
-      const raw = this.secrets.get(secretKey(s.id));
-      const cs = s.oauthClientSecret ? this.secrets.get(clientSecretKey(s.id)) : undefined;
-      return [...(raw ? Object.values(JSON.parse(raw) as Record<string, string>) : []), ...(cs ? [cs] : [])];
-    });
-  }
-
   private write(): void {
     writeJson(this.file, { servers: this.servers });
   }

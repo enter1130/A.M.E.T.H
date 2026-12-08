@@ -1,13 +1,12 @@
 // 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
 import { useState } from 'react';
-import { isCustomKind, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
+import { COMMON_PROVIDERS, isCustomKind, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 
 /** 精靈裡列出的提供者（06 §4 常用的 6 個） */
-const WIZARD_KINDS = ['openai', 'anthropic', 'google', 'openrouter', 'ollama', 'openai-compatible'];
 /** 「建議」的模型：放在第一個並預設勾選 */
 export const RECOMMENDED: Record<string, string> = {
   openai: 'gpt-4.1',
@@ -16,11 +15,19 @@ export const RECOMMENDED: Record<string, string> = {
   openrouter: 'openrouter/auto',
 };
 
+/** 選單裡的模型：推薦的在最前面，提供者已停用的排在最後（2026-12-08） */
 export function modelsFor(kind: string, catalog: CatalogProvider[], serverModels?: string[]): string[] {
   if (isCustomKind(kind)) return serverModels ?? [];
-  const all = catalog.find((c) => c.id === kind)?.models.map((m) => m.id) ?? [];
+  const models = catalog.find((c) => c.id === kind)?.models ?? [];
+  const all = [...models.filter((m) => !m.deprecated), ...models.filter((m) => m.deprecated)].map((m) => m.id);
   const rec = RECOMMENDED[kind];
   return rec && all.includes(rec) ? [rec, ...all.filter((m) => m !== rec)] : all;
+}
+
+/** 模型在選單裡的名稱：提供者已停用的後面加「（已停用）」（Mastra 模型資料的 deprecatedModels） */
+export function modelLabel(kind: string, catalog: CatalogProvider[], model: string): string {
+  const dep = catalog.find((c) => c.id === kind)?.models.find((m) => m.id === model)?.deprecated;
+  return dep ? `${model}（已停用）` : model;
 }
 
 export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
@@ -158,7 +165,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
                   setModel('');
                 }}
               >
-                {WIZARD_KINDS.map((k) => (
+                {COMMON_PROVIDERS.map((k) => (
                   <option key={k} value={k}>
                     {catalog.find((c) => c.id === k)?.name ?? k}
                   </option>
@@ -228,7 +235,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
                   onClick={() => setModel(m)}
                 >
                   <span className="lbl">
-                    {m}
+                    {modelLabel(kind, catalog, m)}
                     {i === 0 && <span className="tag">建議</span>}
                     <small>{name}</small>
                   </span>

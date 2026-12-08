@@ -7,6 +7,7 @@ import {
   ATTACHMENT_MAX_FILE_BYTES,
   ATTACHMENT_MAX_IMAGE_BYTES,
   attachmentKind,
+  unsupportedAttachment,
   type AgentChatSendArgs,
 } from '@projecta/shared';
 
@@ -37,7 +38,7 @@ export function prepareAttachments(
   const checked = (paths as string[]).map((p) => {
     const name = path.basename(p);
     const kind = attachmentKind(name);
-    if (!kind) throw new AttachmentError(`不支援這種檔案：${name}（支援圖片、PDF、txt、md、csv、json、log）`);
+    if (!kind) throw new AttachmentError(unsupportedAttachment(name));
     let st: fs.Stats;
     try {
       st = fs.statSync(p);

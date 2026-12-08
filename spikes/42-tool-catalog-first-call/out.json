@@ -1,0 +1,174 @@
+{
+  "摘要": {
+    "A": {
+      "直接呼叫清單上的工具": "3/5",
+      "第一次就成功": "2/5",
+      "最後查到薪資": "5/5",
+      "平均秒數": 22.8
+    },
+    "B": {
+      "直接呼叫清單上的工具": "5/5",
+      "第一次就成功": "0/5",
+      "最後查到薪資": "5/5",
+      "平均秒數": 32.3
+    },
+    "C": {
+      "直接呼叫清單上的工具": "0/5",
+      "第一次就成功": "5/5",
+      "最後查到薪資": "5/5",
+      "平均秒數": 17.8
+    }
+  },
+  "每次": [
+    {
+      "variant": "A",
+      "n": 1,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "請問您想查詢哪位 HR 人員的薪資？請提供完整的姓名，以便我為您查詢。",
+      "sec": "26.6"
+    },
+    {
+      "variant": "A",
+      "n": 2,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據查詢結果，HR 相關薪資資訊如下：\n\n* **姓名**：測試員\n* **薪資**：52,000\n* **月份**：2026/11",
+      "sec": "19.6"
+    },
+    {
+      "variant": "A",
+      "n": 3,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據您的查詢，目前的薪資資訊如下：\n\n* **姓名**：測試員\n* **薪資**：52,000 元\n* **月份**：2026 年 11 月",
+      "sec": "23.0"
+    },
+    {
+      "variant": "A",
+      "n": 4,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據查詢結果，HR（測試員）在 2026 年 11 月的薪資為 **52,000 元**。",
+      "sec": "21.6"
+    },
+    {
+      "variant": "A",
+      "n": 5,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "根據查詢結果，HR 相關的薪資資訊如下：\n\n* **姓名**：測試員\n* **月份**：2026/11\n* **薪資**：52,000",
+      "sec": "23.4"
+    },
+    {
+      "variant": "B",
+      "n": 1,
+      "順序": "hr_salary✗ → search_tools → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "目前查到的結果如下：\n\n* **姓名**：測試員\n* **月份**：2026/11\n* **薪資**：52,000\n\n如果您要查詢特定 HR 人員的薪資，請提供",
+      "sec": "27.6"
+    },
+    {
+      "variant": "B",
+      "n": 2,
+      "順序": "hr_salary✗ → search_tools → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據查詢結果，2026 年 11 月「測試員」的薪資為 52,000 元。",
+      "sec": "40.2"
+    },
+    {
+      "variant": "B",
+      "n": 3,
+      "順序": "hr_salary✗ → search_tools → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據查詢結果，HR 相關（或您查詢的對象）的薪資資訊如下：\n\n* **姓名**：測試員\n* **月份**：2026年11月\n* **薪資**：52,000 元",
+      "sec": "17.2"
+    },
+    {
+      "variant": "B",
+      "n": 4,
+      "順序": "hr_salary✗ → search_tools → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據查詢結果，HR（測試員）在 2026 年 11 月的薪資為 52,000 元。",
+      "sec": "31.4"
+    },
+    {
+      "variant": "B",
+      "n": 5,
+      "順序": "hr_salary✗ → search_tools → hr_salary",
+      "directFirst": true,
+      "firstOk": false,
+      "gotSalary": true,
+      "回答": "根據查詢結果，目前找到的薪資資訊如下：\n\n* **姓名**：測試員\n* **月份**：2026/11\n* **薪資**：52,000 元",
+      "sec": "45.0"
+    },
+    {
+      "variant": "C",
+      "n": 1,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "根據您的查詢，目前查得相關資訊如下：\n\n* **姓名**：測試員\n* **月份**：2026/11\n* **薪資**：52,000\n\n若您是要查詢特定 HR 人",
+      "sec": "38.9"
+    },
+    {
+      "variant": "C",
+      "n": 2,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "根據查詢結果，2026 年 11 月「測試員」的薪資為 52,000 元。",
+      "sec": "10.1"
+    },
+    {
+      "variant": "C",
+      "n": 3,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "根據查詢結果，目前查得的薪資資訊如下：\n\n* **姓名：** 測試員\n* **月份：** 2026/11\n* **薪資：** 52,000",
+      "sec": "16.0"
+    },
+    {
+      "variant": "C",
+      "n": 4,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "根據查詢結果，HR（或與該關鍵字相關）的薪資資訊如下：\n\n* **姓名**：測試員\n* **月份**：2026/11\n* **薪資**：52,000",
+      "sec": "12.6"
+    },
+    {
+      "variant": "C",
+      "n": 5,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "firstOk": true,
+      "gotSalary": true,
+      "回答": "查詢結果顯示，HR 相關職位（測試員）的薪資為每月 52,000 元（日期：2026/11）。",
+      "sec": "11.5"
+    }
+  ]
+}

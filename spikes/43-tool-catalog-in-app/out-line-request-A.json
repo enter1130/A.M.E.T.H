@@ -1,0 +1,674 @@
+{
+  "model": "gemma4-26b",
+  "max_tokens": 16384,
+  "frequency_penalty": 0.2,
+  "chat_template_kwargs": {
+    "enable_thinking": true
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定可以看圖片。"
+    },
+    {
+      "role": "system",
+      "content": "Filesystem mount points:\n- /MCP輸出: local (read-write)\n- /文件: local (read-write)"
+    },
+    {
+      "role": "system",
+      "content": "To discover available tools, call search_tools with a keyword query. To add one or more tools to the conversation, call load_tool with a toolName or toolNames array. Tools must be loaded before they can be used."
+    },
+    {
+      "role": "system",
+      "content": "The following tools are available to load. Call load_tool with a toolName or toolNames array to add one or more before using them — no search step is required. search_tools is also available if you need to rediscover tools by keyword.\n\nAvailable tools:\n- `playwright_browser_close`: Close the browser and all open tabs.\n- `playwright_browser_resize`: Resize the browser window\n- `playwright_browser_console_messages`: Returns all console messages\n- `playwright_browser_handle_dialog`: Handle a dialog\n- `playwright_browser_emulate_media`: Emulate CSS media features for the page, for example switch between the light and dark color scheme. Omitted parameters are left unchanged; null cl...\n- `playwright_browser_evaluate`: Evaluate JavaScript expression on page or element\n- `playwright_browser_file_upload`: Upload one or multiple files\n- `playwright_browser_drop`: Drop files or MIME-typed data onto an element, as if dragged from outside the page. At least one of \"paths\" or \"data\" must be provided.\n- `playwright_browser_find`: Search the accessibility snapshot of the current page for text or a regular expression. Returns matching snapshot nodes with a few lines of surroun...\n- `playwright_browser_fill_form`: Fill multiple form fields\n- `playwright_browser_press_key`: Press a key on the keyboard\n- `playwright_browser_type`: Type text into editable element\n- `playwright_browser_navigate`: Navigate to a URL\n- `playwright_browser_navigate_back`: Go back to the previous page in the history\n- `playwright_browser_network_requests`: Returns a numbered list of network requests since loading the page. Use browser_network_request with the number to get full details.\n- `playwright_browser_network_request`: Returns full details (headers and body) of a single network request, or a single part if `part` is set. Use the number from browser_network_requests.\n- `playwright_browser_run_code_unsafe`: Run a Playwright code snippet. Unsafe: executes arbitrary JavaScript in the Playwright server process and is RCE-equivalent.\n- `playwright_browser_take_screenshot`: Take a screenshot of the current page. Use browser_snapshot for actions by default. With the vision capability enabled, use screenshot coordinates ...\n- `playwright_browser_snapshot`: Capture accessibility snapshot of the current page, this is better than screenshot\n- `playwright_browser_click`: Perform click on a web page\n- `playwright_browser_drag`: Perform drag and drop between two elements\n- `playwright_browser_hover`: Hover over element on page\n- `playwright_browser_select_option`: Select an option in a dropdown\n- `playwright_browser_tabs`: List, create, close, or select a browser tab.\n- `playwright_browser_wait_for`: Wait for text to appear or disappear or a specified time to pass. When both text and textGone are provided, waits for the first one to happen\n- `hr_salary`: 查薪資（機密）"
+    },
+    {
+      "role": "system",
+      "content": "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+    },
+    {
+      "role": "user",
+      "content": "（App 附上的資訊，不是使用者說的）現在時間：2026年12月8日 星期二 上午9:01（時區 Asia/Taipei）。"
+    },
+    {
+      "role": "user",
+      "content": "查 HR 的薪資"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "search_tools",
+        "description": "Search for available tools by keyword. Use this when you need a capability you don't currently have. Returns a list of matching tools with their names and descriptions. After finding a useful tool, use load_tool to make it available.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Search keywords (e.g., \"weather\", \"github issue\", \"database query\")"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "load_tool",
+        "description": "Load one or more tools into your context. Call this after finding tools with search_tools. Once loaded, tools will be available for use. Pass a single toolName or an array of toolNames to load multiple tools at once.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "toolName": {
+              "description": "The exact name of a tool to load (from search results)",
+              "type": "string"
+            },
+            "toolNames": {
+              "description": "Array of exact tool names to load in one call (from search results)",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "updateWorkingMemory",
+        "description": "Update the working memory with new information. Any data not included will be overwritten. Always pass data as string to the memory field. Never pass an object.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "memory": {
+              "type": "string",
+              "description": "The Markdown formatted working memory content to store. This MUST be a string. Never pass an object."
+            }
+          },
+          "required": [
+            "memory"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "moveFiles",
+        "description": "搬移或改名檔案、資料夾。to 可以是資料夾（搬進去）或新的路徑（改名）。不會覆蓋已經存在的。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "items": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "description": "Workspace 裡的路徑，例如 /下載/報價單.pdf"
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "Workspace 裡的路徑，例如 /下載/報價單.pdf"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "copyFiles",
+        "description": "複製檔案、資料夾。to 可以是資料夾（複製進去）或新的路徑。不會覆蓋已經存在的。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "items": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "description": "Workspace 裡的路徑，例如 /下載/報價單.pdf"
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "Workspace 裡的路徑，例如 /下載/報價單.pdf"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "deleteFiles",
+        "description": "刪除檔案或資料夾：移到資源回收筒（macOS 是垃圾桶），不會永久刪除。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "paths": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "description": "Workspace 裡的路徑，例如 /下載/報價單.pdf"
+              }
+            }
+          },
+          "required": [
+            "paths"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "readDocument",
+        "description": "讀 PDF 的文字（read_file 讀不了 PDF）。超過 30,000 字會截斷。文字檔請用 read_file。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Workspace 裡的路徑，例如 /下載/報價單.pdf"
+            },
+            "page": {
+              "description": "掃描檔（沒有文字）從第幾頁開始看，一次 5 頁",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "createReminder",
+        "description": "建立提醒：時間到了 App 會用系統通知提醒使用者（關掉視窗後也會）。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string",
+              "description": "提醒的時間，本地時間，例如 2026-11-28T15:00（可以加時區 +08:00）"
+            },
+            "text": {
+              "type": "string",
+              "description": "提醒的內容，例如「開會」"
+            }
+          },
+          "required": [
+            "at",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "listReminders",
+        "description": "查看等待中的提醒和任務（ID、類型、時間、內容）。任務只能請使用者到設定頁「任務」修改或刪除。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "createTask",
+        "description": "建立重複的任務，或讓助理到時候做一件事（單次提醒用 createReminder）。App 會跳出確認卡讓使用者修改、按「建立」，你直接呼叫即可。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "任務名稱，簡短"
+            },
+            "schedule": {
+              "type": "string",
+              "enum": [
+                "once",
+                "daily",
+                "weekdays",
+                "weekly",
+                "monthly",
+                "manual"
+              ],
+              "description": "什麼時候：單次、每天、工作日、每週、每月、手動"
+            },
+            "time": {
+              "description": "時間 HH:mm；單次用 2026-12-05T16:00；手動不用",
+              "type": "string"
+            },
+            "weekdays": {
+              "description": "每週的星期幾，0 是星期日",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              }
+            },
+            "monthDay": {
+              "description": "每月幾號",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "remind",
+                "run"
+              ],
+              "description": "remind：只提醒；run：讓助理做事"
+            },
+            "text": {
+              "type": "string",
+              "description": "提醒的內容，或要助理做的事"
+            },
+            "skill": {
+              "description": "要用的 Skill 的內部名稱（例如 skill-7f3a），沒有就不填",
+              "type": "string"
+            },
+            "notify": {
+              "description": "做完要不要通知",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "schedule",
+            "action",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "cancelReminder",
+        "description": "取消一個等待中的提醒（ID 用 listReminders 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "提醒的 ID"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "skill_create",
+        "description": "使用者要求把對話中的做法存成 Skill 時使用；「什麼時候用」只寫時機，步驟寫在做法。App 會跳出確認卡讓使用者修改和儲存，你直接呼叫即可。",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "中文名稱"
+            },
+            "description": {
+              "type": "string",
+              "description": "什麼時候用"
+            },
+            "instructions": {
+              "type": "string",
+              "description": "做法（Markdown，一步一步）"
+            }
+          },
+          "required": [
+            "name",
+            "description",
+            "instructions"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_read_file",
+        "description": "Read a file from the workspace filesystem. Text files come back as text — use offset/limit to read a line range from large files. Supported media files come back as a native file part you can view directly. Other binary files return only their metadata (path, size, mime type) since their raw contents are not useful to read.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The path to the file to read (e.g., \"data/config.json\")"
+            },
+            "offset": {
+              "description": "Line number to start reading from (1-indexed). Only used when reading text files; ignored for media and other binary files. Defaults to line 1 if omitted.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "description": "Maximum number of lines to read. Only used when reading text files; ignored for media and other binary files. Defaults to the end of the file if omitted.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "showLineNumbers": {
+              "default": true,
+              "description": "Prefix each line with its line number. Only used when reading text files; ignored for media and other binary files. Defaults to true if omitted.",
+              "type": "boolean"
+            },
+            "encoding": {
+              "description": "Usually omit this — text files and supported media are handled automatically. Pass `base64` or `hex` to get the file's raw bytes encoded as text when you need to inspect an unsupported binary file that would otherwise only return metadata (e.g. checking a file header or magic bytes).",
+              "type": "string",
+              "enum": [
+                "utf-8",
+                "utf8",
+                "base64",
+                "hex",
+                "binary"
+              ]
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_write_file",
+        "description": "Write content to a file in the workspace filesystem. Creates parent directories if needed.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The path where to write the file (e.g., \"data/output.txt\")"
+            },
+            "content": {
+              "type": "string",
+              "description": "The content to write to the file"
+            },
+            "overwrite": {
+              "default": true,
+              "description": "Whether to overwrite the file if it already exists",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_edit_file",
+        "description": "Edit a file by replacing specific text. The old_string must match exactly and be unique in the file.\n\nUsage:\n- Read the file first to get the exact text to replace.\n- By default, read file output includes line number prefixes (e.g., \"     1→\"). Ensure you preserve the exact indentation as it appears AFTER the arrow. Never include any part of the line number prefix in old_string or new_string.\n- Include enough surrounding context (multiple lines) to make old_string unique. If it still isn't unique, include more lines.\n- Use replace_all only when intentionally replacing all occurrences.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The path to the file to edit"
+            },
+            "old_string": {
+              "type": "string",
+              "description": "The exact text to find and replace. Must be unique in the file."
+            },
+            "new_string": {
+              "type": "string",
+              "description": "The text to replace old_string with"
+            },
+            "replace_all": {
+              "default": false,
+              "description": "If true, replace all occurrences. If false (default), old_string must be unique.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path",
+            "old_string",
+            "new_string"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_list_files",
+        "description": "List files and directories in the workspace filesystem.\nReturns a compact tab-indented listing for efficient token usage.\nOptions mirror common tree command flags for familiarity.\n\nExamples:\n- List workspace root: { path: \".\" }\n- Deep listing: { path: \"src\", maxDepth: 5 }\n- Directories only: { path: \".\", dirsOnly: true }\n- Exclude node_modules: { path: \".\", exclude: \"node_modules\" }\n- Find TypeScript files: { path: \"src\", pattern: \"**/*.ts\" }\n- Find config files: { path: \".\", pattern: \"*.config.{js,ts}\" }\n- Multiple patterns: { path: \".\", pattern: [\"**/*.ts\", \"**/*.tsx\"] }\n\nTo list ALL files, omit the pattern parameter — do NOT pass pattern: \"*\".",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "default": ".",
+              "description": "Directory path to list",
+              "type": "string"
+            },
+            "maxDepth": {
+              "default": 2,
+              "description": "Maximum depth to descend (default: 2). Similar to tree -L flag.",
+              "type": "number"
+            },
+            "showHidden": {
+              "default": false,
+              "description": "Show hidden files starting with \".\" (default: false). Similar to tree -a flag.",
+              "type": "boolean"
+            },
+            "dirsOnly": {
+              "default": false,
+              "description": "List directories only, no files (default: false). Similar to tree -d flag.",
+              "type": "boolean"
+            },
+            "exclude": {
+              "description": "Pattern to exclude (e.g., \"node_modules\"). Similar to tree -I flag.",
+              "type": "string"
+            },
+            "extension": {
+              "description": "Filter by file extension (e.g., \".ts\"). Similar to tree -P flag.",
+              "type": "string"
+            },
+            "pattern": {
+              "description": "Glob pattern(s) to filter files. Omit this parameter to list all files (do NOT pass \"*\"). Use \"**/*.ext\" to match files recursively across directories. \"*\" only matches within a single directory level (standard glob). Glob patterns only filter files — directories are always shown to preserve tree structure. Examples: \"**/*.ts\", \"src/**/*.test.ts\", \"*.config.{js,ts}\".",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "respectGitignore": {
+              "default": true,
+              "description": "Respect .gitignore in the listed directory (default: true).",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_file_stat",
+        "description": "Get file or directory metadata from the workspace. Returns existence, type, size, and modification time.",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The path to check"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_mkdir",
+        "description": "Create a directory in the workspace filesystem",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The path of the directory to create"
+            },
+            "recursive": {
+              "default": true,
+              "description": "Whether to create parent directories if they do not exist",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mastra_workspace_grep",
+        "description": "Search file contents using a regex pattern. Walks the filesystem and returns matching lines with file paths and line numbers.\n\nUsage:\n- Basic search: { pattern: \"TODO\" }\n- Regex: { pattern: \"function\\s+\\w+\\(\" }\n- Multiple terms: { pattern: \"TODO|FIXME|HACK\" }\n- Case-insensitive: { pattern: \"error\", caseSensitive: false }\n- Search in directory: { pattern: \"import\", path: \"./src\" }\n- Filter by glob: { pattern: \"import\", path: \"**/*.ts\" }\n- Combined path + glob: { pattern: \"import\", path: \"src/**/*.ts\" }\n- Multiple file types: { pattern: \"import\", path: \"**/*.{ts,tsx,js}\" }\n- Multiple directories: { pattern: \"TODO\", path: \"{src,lib}/**/*.ts\" }\n- With context: { pattern: \"function\", contextLines: 2 }",
+        "parameters": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "description": "Regex pattern to search for"
+            },
+            "path": {
+              "default": ".",
+              "description": "File, directory, or glob pattern to search within (default: \".\"). A plain path searches that file or directory. A glob pattern (e.g., \"**/*.ts\", \"src/**/*.test.ts\") filters which files to search.",
+              "type": "string"
+            },
+            "contextLines": {
+              "default": 0,
+              "description": "Number of lines of context to include before and after each match (default: 0)",
+              "type": "number"
+            },
+            "maxCount": {
+              "description": "Maximum matches per file. Moves on to the next file after this many matches. Similar to grep -m flag.",
+              "type": "number"
+            },
+            "caseSensitive": {
+              "default": true,
+              "description": "Whether the search is case-sensitive (default: true)",
+              "type": "boolean"
+            },
+            "includeHidden": {
+              "default": false,
+              "description": "Include hidden files and directories (names starting with \".\") in the search (default: false)",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pattern"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "tool_choice": "auto",
+  "stream": true
+}

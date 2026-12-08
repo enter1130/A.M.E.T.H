@@ -40,7 +40,7 @@ export interface McpStatus {
   /** 錯誤原因（已遮掉機密） */
   error?: string;
   toolCount?: number;
-  /** 已連線時：模型看到的工具名稱前綴（「前綴_工具」），畫面用來顯示來源「GitHub · MCP」 */
+  /** 模型看到的工具名稱前綴（「前綴_工具」），畫面用來顯示來源「GitHub · MCP」；連線開始就有（2026-12-08 起不限已連線：登入過期時也要認得出來） */
   prefix?: string;
   /** OAuth 伺服器：這個狀態屬於哪個個人檔案（登入跟著個人檔案） */
   profileId?: string;

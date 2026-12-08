@@ -1,0 +1,96 @@
+{
+  "摘要": {
+    "A": {
+      "先直接呼叫": "5/5",
+      "最後查到": "5/5",
+      "平均秒數": 11.7
+    },
+    "C": {
+      "先直接呼叫": "2/5",
+      "最後查到": "5/5",
+      "平均秒數": 7.3
+    }
+  },
+  "每次": [
+    {
+      "variant": "A",
+      "n": 1,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "12.1"
+    },
+    {
+      "variant": "A",
+      "n": 2,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "9.5"
+    },
+    {
+      "variant": "A",
+      "n": 3,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "8.1"
+    },
+    {
+      "variant": "A",
+      "n": 4,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "12.9"
+    },
+    {
+      "variant": "A",
+      "n": 5,
+      "順序": "hr_salary✗ → search_tools → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "15.8"
+    },
+    {
+      "variant": "C",
+      "n": 1,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "gotSalary": true,
+      "sec": "5.6"
+    },
+    {
+      "variant": "C",
+      "n": 2,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "9.5"
+    },
+    {
+      "variant": "C",
+      "n": 3,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "gotSalary": true,
+      "sec": "4.2"
+    },
+    {
+      "variant": "C",
+      "n": 4,
+      "順序": "hr_salary✗ → load_tool → hr_salary",
+      "directFirst": true,
+      "gotSalary": true,
+      "sec": "12.2"
+    },
+    {
+      "variant": "C",
+      "n": 5,
+      "順序": "load_tool → hr_salary",
+      "directFirst": false,
+      "gotSalary": true,
+      "sec": "4.9"
+    }
+  ]
+}

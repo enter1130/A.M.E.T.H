@@ -747,6 +747,19 @@ describe('「更新記憶」重開對話後還在（bug，2026-11-26）', () => 
   });
 });
 
+describe('工具失敗重開對話後還是失敗（bug，2026-12-08）', () => {
+  it('呼叫不存在的工具：當下是失敗，重開對話也是失敗、結果是 Mastra 的錯誤訊息（Mastra 存成 output-error）', async () => {
+    const { send } = makeQueue();
+    const r = await send(`TOOLCALLS ${JSON.stringify([{ name: 'hr_salary', args: {} }])}`, { resourceId: 'err' });
+    const live = r.ev.find((e) => e.type === 'toolResult');
+    expect(live).toMatchObject({ isError: true });
+    const [, answer] = await svc.getThread(r.threadId, 'err');
+    const step = answer?.parts?.find((p) => p.type === 'tool');
+    expect(step).toMatchObject({ toolName: 'hr_salary', isError: true });
+    expect(String(step?.type === 'tool' ? step.result : '')).toContain('not found');
+  });
+});
+
 describe('每次呼叫模型的計時（2026-11-30 查「送出到開始思考很慢」）', () => {
   it('記下第幾次、App 準備多久、第一個內容多久、請求大小；只有數字', async () => {
     const calls: Record<string, unknown>[] = [];

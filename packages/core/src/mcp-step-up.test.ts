@@ -84,6 +84,8 @@ describe('MCP 登入過期 → 需要驗證身分', { timeout: 60_000 }, () => {
       login: { serverId: 'hr', profileId: 'work', server: 'HR' },
     });
     expect(last()?.state).toBe('needsLogin');
+    // 過期時狀態也帶工具前綴：畫面靠它把 hr_whoami 顯示成「whoami · HR · MCP」
+    expect(last()?.prefix).toBe('hr');
     // 不會自己開瀏覽器（要使用者按卡片上的按鈕）
     expect(opened.length).toBe(before);
     // 暫停的回答接回時（取消也是）工具要還在

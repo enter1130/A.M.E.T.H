@@ -422,9 +422,10 @@ export class McpManager {
     });
   }
 
+  /** 狀態都帶工具前綴：連線時就決定了，跟有沒有連上無關（畫面靠它顯示「HR · MCP」；登入過期時也要認得出來） */
   private emit(c: Conn, s: McpStatus): void {
-    c.status = s;
-    this.onStatus(s);
+    c.status = { ...s, prefix: c.prefix };
+    this.onStatus(c.status);
   }
 
   /** known：登入過期時沿用的工具（見 Conn.expired） */
@@ -450,7 +451,7 @@ export class McpManager {
       ...(storage ? { storage } : {}),
     };
     this.conns.set(cid, c);
-    this.onStatus(c.status);
+    this.emit(c, c.status);
     // OAuth：有填用戶端 ID 用 Mastra 的 provider；沒填就用動態註冊（DynamicOAuthProvider，09 §13、spikes/14 dcr.mjs）
     const opts = cfg.oauth
       ? {
@@ -520,7 +521,6 @@ export class McpManager {
         ...base,
         state: 'connected',
         toolCount: Object.keys(c.tools).length,
-        prefix: c.prefix,
         ...(c.loggingIn ? { loggingIn: true } : {}),
         ...(account ? { account } : {}),
       });

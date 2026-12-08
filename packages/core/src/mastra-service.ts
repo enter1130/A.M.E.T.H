@@ -451,7 +451,14 @@ const PING_TOOL = createTool({
 
 type DbPart = {
   type: string;
-  toolInvocation?: { toolCallId?: string; toolName?: string; state?: string; args?: unknown; result?: unknown };
+  toolInvocation?: {
+    toolCallId?: string;
+    toolName?: string;
+    state?: string;
+    args?: unknown;
+    result?: unknown;
+    errorText?: string;
+  };
   text?: string;
   reasoning?: string;
   details?: { text?: string }[];
@@ -1076,8 +1083,10 @@ export class MastraService {
               });
             else if (p.type === 'tool-invocation' && p.toolInvocation) {
               const ti = p.toolInvocation;
-              const result = withoutImageData(ti.result);
-              const isError = !!result && typeof result === 'object' && 'error' in (result as object);
+              // 工具失敗（找不到工具、丟出錯誤）Mastra 存成 output-error＋errorText，跟串流時的 tool-error 一樣算失敗
+              const failed = ti.state === 'output-error';
+              const result = failed ? (ti.errorText ?? ti.result) : withoutImageData(ti.result);
+              const isError = failed || (!!result && typeof result === 'object' && 'error' in (result as object));
               ordered.push({
                 type: 'tool',
                 toolCallId: String(ti.toolCallId ?? ''),

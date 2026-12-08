@@ -287,6 +287,9 @@
 | 2026-12-08 | **撤掉「先載入才能呼叫」那一句；技術驗證 43 第 2 輪：autoLoad 也沒用**（使用者：不要一直補丁，撤掉、回去測 B）：那一句從程式、05、09 §14 撤掉。App 流程測 Mastra 原生的 `autoLoad`：5/5 一樣先直接呼叫、失敗一次（現在的程式也是 5/5）。只要清單列出完整名稱，gemma 就照抄。等使用者決定 | 05、09 §14、[spikes/43](../spikes/43-tool-catalog-in-app/結果.md) |
 | 2026-12-08 | **技術驗證 43 第 3 輪：關掉清單更糟**（使用者：先量關掉清單）：App 流程、`injectCatalog: false`，各 5 次：問「查 HR 的薪資」不會先失敗，但 5 次都去翻授權資料夾、回找不到，0/5 查到；問「有哪些工具」5 次都只列內建工具。現在的做法 5/5 查到、最快。Mastra 原生的設定裡現在的最好，等使用者決定 | 09 §14、[spikes/43](../spikes/43-tool-catalog-in-app/結果.md) |
 | 2026-12-08 | **工具搜尋維持現在的做法**（使用者決定）：有清單、要先載入；第一步先失敗一次是 gemma 的習慣，Mastra 原生的錯誤訊息讓它自己改正 | 09 §14 |
+| 2026-12-08 | **MCP 登入加「用戶端密鑰」**（使用者要接 Google Workspace 的 MCP，OAuth 失敗；使用者：用 Mastra 原生做法）：Google 換 Token 一定要帶用戶端密鑰，App 原本只有用戶端 ID。Mastra 原生的 `clientInformation` 一起帶 `client_secret`；進階設定多一欄（選填、加密、只能寫入）。貼上 JSON 不收 Google 文件的 `serverUrl`、`oauth`（維持 `url`），用逐項填寫。打包測試的版本號改成 0.1.1（使用者選 B） | 07 §7、09 §13、10 §4.4 |
+| 2026-12-08 | **技術驗證 44：沒登入也能連線的 MCP 伺服器（像 Google）**（使用者：沒填進階也顯示已登入，實際沒連）：Google 列工具不用登入，App 的「已登入」只是連上了；Mastra 的 `authenticate()` 連上就結束，不開瀏覽器。假伺服器重現（執行工具回的錯誤跟使用者看到的一樣）。改用 Mastra 的 `MCPOAuthClientProvider`、`createOAuthCallbackServer` ＋ MCP SDK 的 `auth()` 主動登入：開瀏覽器、拿到 Token、工具用登入的身分執行。等使用者決定要不要改 App | [spikes/44](../spikes/44-mcp-open-discovery/結果.md) |
+| 2026-12-08 | **MCP「已登入」改看有沒有 Token**（使用者：照技術驗證 44 改）：OAuth 伺服器連上了但沒 Token 是「需要登入」、不給工具；按登入時連線沒被拒，就用 Mastra 和 MCP SDK 公開的零件直接登入、開瀏覽器。使用者用 Google Calendar 實測：會開瀏覽器、工具可以用 | 07 §7、09 §13、[spikes/44](../spikes/44-mcp-open-discovery/結果.md) |
 
 ## 目前進度
 

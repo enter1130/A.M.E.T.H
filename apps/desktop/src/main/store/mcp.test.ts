@@ -157,4 +157,30 @@ describe('MCP 伺服器的登入（OAuth，09 §13）', () => {
     expect(mcp.list()[0]).toMatchObject({ name: 'Notion 2', auth: 'oauth', oauthClientId: 'c' });
     expect(mcp.configs([id], () => ['work'])[0]?.oauth?.profiles.work).toEqual({ tokens: 't' });
   });
+
+  it('用戶端密鑰（2026-12-08）：加密、只能寫入；沒給不動、空字串刪掉；離開 oauth、刪伺服器時刪掉；會被遮掉', () => {
+    const { mcp } = open();
+    const id = mcp.save({ ...oauthServer, oauthClientId: 'g', oauthClientSecret: 'GOCSPX-SECRET9' });
+    expect(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).not.toContain('GOCSPX-SECRET9');
+    expect(fs.readFileSync(path.join(dir, 'secrets.bin')).includes('GOCSPX-SECRET9')).toBe(false);
+    expect(JSON.stringify(mcp.list())).not.toContain('GOCSPX-SECRET9');
+    expect(mcp.list()[0]).toMatchObject({ oauthClientSecret: true });
+    expect(open().mcp.configs([id])[0]?.oauth).toMatchObject({ clientId: 'g', clientSecret: 'GOCSPX-SECRET9' });
+    expect(mcp.secretValues()).toContain('GOCSPX-SECRET9');
+    // 改名稱（沒給密鑰）不動
+    mcp.save({ id, ...oauthServer, name: 'Google' });
+    expect(mcp.configs([id])[0]?.oauth?.clientSecret).toBe('GOCSPX-SECRET9');
+    // 空字串刪掉
+    mcp.save({ id, ...oauthServer, oauthClientSecret: '' });
+    expect(mcp.list()[0]?.oauthClientSecret).toBeUndefined();
+    expect(mcp.configs([id])[0]?.oauth?.clientSecret).toBeUndefined();
+    // 離開 oauth 刪掉
+    mcp.save({ id, ...oauthServer, oauthClientSecret: 's2' });
+    mcp.save({ id, ...oauthServer, auth: 'none' });
+    expect(mcp.secretValues()).not.toContain('s2');
+    // 刪伺服器刪掉
+    const b = mcp.save({ ...oauthServer, name: 'B', oauthClientSecret: 's3' });
+    mcp.delete(b);
+    expect(fs.readFileSync(path.join(dir, 'secrets.bin'), 'utf8')).not.toContain(`mcp:${b}:client-secret`);
+  });
 });

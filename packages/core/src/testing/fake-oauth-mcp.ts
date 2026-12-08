@@ -15,7 +15,7 @@ export interface FakeOAuthMcp {
   /** 接受的用戶端 ID */
   clientId: string;
   /** 登入次數、換 Token 的方式（authorization_code / refresh_token） */
-  seen: { authorize: string[]; token: string[]; register: string[] };
+  seen: { authorize: string[]; token: string[]; register: string[]; calls: string[] };
   /** 模擬瀏覽器：打開登入網址 → 跟著轉址回到 127.0.0.1 的回呼 */
   browse(url: string): Promise<void>;
   close(): Promise<void>;
@@ -37,6 +37,13 @@ export async function startFakeOAuthMcp(
     dynamicRegistration?: boolean;
     noRefresh?: boolean;
     scopeTool?: boolean;
+    /** 像 Google：換 Token 時一定要帶用戶端密鑰（client_secret_post 或 client_secret_basic），沒帶回 invalid_client */
+    clientSecret?: string;
+    /**
+     * 像 Google 的 MCP（技術驗證 44）：沒登入也能連線、列出工具（initialize、tools/list 不檢查），
+     * 執行工具才檢查：401＝照 MCP 標準回 401＋WWW-Authenticate；403＝像 Google 回 403「Permission denied on the service.」
+     */
+    openDiscovery?: 401 | 403;
   } = {},
 ): Promise<FakeOAuthMcp> {
   const life = opts.tokenLifeMs ?? 60_000;
@@ -44,7 +51,7 @@ export async function startFakeOAuthMcp(
   const codes = new Map<string, { challenge: string; redirect: string; user: string }>();
   const tokens = new Map<string, { user: string; exp: number }>();
   const refreshes = new Map<string, string>();
-  const seen = { authorize: [] as string[], token: [] as string[], register: [] as string[] };
+  const seen = { authorize: [] as string[], token: [] as string[], register: [] as string[], calls: [] as string[] };
   const registered = new Set<string>();
   let n = 0;
   let base = '';
@@ -73,7 +80,9 @@ export async function startFakeOAuthMcp(
         response_types_supported: ['code'],
         grant_types_supported: ['authorization_code', 'refresh_token'],
         code_challenge_methods_supported: ['S256'],
-        token_endpoint_auth_methods_supported: ['none'],
+        token_endpoint_auth_methods_supported: opts.clientSecret
+          ? ['client_secret_post', 'client_secret_basic']
+          : ['none'],
         authorization_response_iss_parameter_supported: true,
       });
     if (u.pathname === '/register' && r.method === 'POST' && opts.dynamicRegistration) {
@@ -108,6 +117,14 @@ export async function startFakeOAuthMcp(
     if (u.pathname === '/token' && r.method === 'POST') {
       const p = Object.fromEntries(new URLSearchParams(await readBody(r)));
       seen.token.push(p.grant_type ?? '');
+      if (opts.clientSecret) {
+        const basic = /^Basic (.+)$/i.exec(String(r.headers.authorization ?? ''))?.[1];
+        const [bid, bsecret] = basic
+          ? Buffer.from(basic, 'base64').toString('utf8').split(':').map(decodeURIComponent)
+          : [];
+        const ok = (bid === clientId && bsecret === opts.clientSecret) || p.client_secret === opts.clientSecret;
+        if (!ok) return json(401, { error: 'invalid_client', error_description: 'client_secret is missing' });
+      }
       let user: string | undefined;
       if (p.grant_type === 'authorization_code') {
         const c = codes.get(p.code ?? '');
@@ -140,14 +157,28 @@ export async function startFakeOAuthMcp(
     }
     if (u.pathname === '/mcp') {
       const auth = String(r.headers.authorization ?? '').replace(/^Bearer /, '');
-      const hit = tokens.get(auth);
-      if (!hit || hit.exp < Date.now()) {
+      const valid = tokens.get(auth);
+      const body = r.method === 'POST' ? (JSON.parse((await readBody(r)) || 'null') as unknown) : undefined;
+      const method = (body as { method?: string } | null)?.method ?? '';
+      const open = !!opts.openDiscovery && (r.method !== 'POST' || method !== 'tools/call');
+      if ((!valid || valid.exp < Date.now()) && !open) {
+        if (opts.openDiscovery === 403) {
+          res.writeHead(403, { 'content-type': 'application/json' });
+          return res.end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: (body as { id?: unknown } | null)?.id ?? null,
+              result: { content: [{ type: 'text', text: 'Permission denied on the service.' }], isError: true },
+            }),
+          );
+        }
         res.writeHead(401, {
           'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
         });
         return res.end();
       }
-      const body = r.method === 'POST' ? (JSON.parse((await readBody(r)) || 'null') as unknown) : undefined;
+      if (method === 'tools/call') seen.calls.push(valid ? 'auth' : 'anon');
+      const hit = valid ?? { user: '(沒登入)', exp: Date.now() + 60_000 };
       const server = new McpServer({ name: 'fake-oauth-mcp', version: '1.0.0' });
       server.registerTool('whoami', { description: '回傳登入的使用者', inputSchema: z.object({}) }, async () => ({
         content: [{ type: 'text', text: hit.user }],

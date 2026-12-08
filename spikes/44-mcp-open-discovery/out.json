@@ -1,0 +1,58 @@
+{
+  "A-401": {
+    "連上後的狀態": "connected",
+    "按登入後": {
+      "state": "connected",
+      "loggingIn": false
+    },
+    "拿到的工具": [
+      "google_whoami"
+    ],
+    "開瀏覽器次數": 0,
+    "換Token次數": 0,
+    "執行工具": "{\"error\":\"執行失敗：Unauthorized\"}",
+    "伺服器收到的呼叫": []
+  },
+  "B-401": {
+    "沒登入時拿得到的工具": [
+      "whoami"
+    ],
+    "沒登入時有Token": false,
+    "auth()第一次": "REDIRECT",
+    "auth()換Token": "AUTHORIZED",
+    "開瀏覽器次數": 1,
+    "登入後有Token": true,
+    "執行工具": "{\"content\":[{\"type\":\"text\",\"text\":\"user1@example.com\"}]}",
+    "伺服器收到的呼叫": [
+      "auth"
+    ]
+  },
+  "A-403": {
+    "連上後的狀態": "connected",
+    "按登入後": {
+      "state": "connected",
+      "loggingIn": false
+    },
+    "拿到的工具": [
+      "google_whoami"
+    ],
+    "開瀏覽器次數": 0,
+    "換Token次數": 0,
+    "執行工具": "{\"error\":\"執行失敗：Error POSTing to endpoint: {\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":3,\\\"result\\\":{\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"Permission denied on the service.\\\"}],\\\"isError\\\":true}}\"}",
+    "伺服器收到的呼叫": []
+  },
+  "B-403": {
+    "沒登入時拿得到的工具": [
+      "whoami"
+    ],
+    "沒登入時有Token": false,
+    "auth()第一次": "REDIRECT",
+    "auth()換Token": "AUTHORIZED",
+    "開瀏覽器次數": 1,
+    "登入後有Token": true,
+    "執行工具": "{\"content\":[{\"type\":\"text\",\"text\":\"user1@example.com\"}]}",
+    "伺服器收到的呼叫": [
+      "auth"
+    ]
+  }
+}

@@ -67,10 +67,25 @@ function AuthSelect({ type, value, onPick }: { type: McpServerType; value: McpAu
 }
 
 /** 進階設定：用戶端 ID（選填；沒填時用動態註冊，伺服器不支援才要填，09 §13） */
-function ClientIdRows({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+/** 進階設定：用戶端 ID、用戶端密鑰（2026-12-08：Google 這類登入服務要求；只能寫入，存檔後看不到） */
+function ClientIdRows({
+  value,
+  onSave,
+  secretSet,
+  onSecret,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+  secretSet: boolean;
+  /** 回傳是否存好（新增畫面只是記下來） */
+  onSecret: (v: string) => Promise<boolean> | boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
+  const [secretEdit, setSecretEdit] = useState(!secretSet);
+  useEffect(() => setSecretEdit(!secretSet), [secretSet]);
+  const [secret, setSecret] = useState('');
   return (
     <>
       <div className="gr link" onClick={() => setOpen(!open)}>
@@ -80,7 +95,7 @@ function ClientIdRows({ value, onSave }: { value: string; onSave: (v: string) =>
         <div className="gr">
           <span className="lbl">
             用戶端 ID
-            <small>選填。伺服器不支援自動註冊時才要填：在它的登入服務註冊的應用程式 ID（例如 Microsoft Entra）</small>
+            <small>選填。伺服器不支援自動註冊時才填</small>
           </span>
           <input
             type="text"
@@ -89,6 +104,40 @@ function ClientIdRows({ value, onSave }: { value: string; onSave: (v: string) =>
             onChange={(e) => setV(e.target.value)}
             onBlur={() => v.trim() !== value && onSave(v.trim())}
           />
+        </div>
+      )}
+      {open && (
+        <div className="gr">
+          <span className="lbl">
+            用戶端密鑰
+            <small>
+              {secretSet && !secretEdit
+                ? '只能寫入，存檔後看不到'
+                : '選填。登入服務要求時才填，例如 Google'}
+            </small>
+          </span>
+          {secretSet && !secretEdit ? (
+            <>
+              <span className="val">已設定</span>
+              <button className="lnk" onClick={() => setSecretEdit(true)}>
+                更換…
+              </button>
+            </>
+          ) : (
+            <input
+              type="password"
+              placeholder="值"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              onBlur={async () => {
+                if (!secret) return;
+                if (await onSecret(secret)) {
+                  setSecret('');
+                  setSecretEdit(false);
+                }
+              }}
+            />
+          )}
         </div>
       )}
     </>
@@ -159,6 +208,7 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
   const [keyVal, setKeyVal] = useState('');
   const [auth, setAuth] = useState<McpAuth>('none');
   const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -198,6 +248,7 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
         auth: auth === 'key' && !(keyName.trim() && keyVal) ? 'none' : auth,
         ...(auth === 'key' && keyName.trim() && keyVal ? { secrets: { [keyName.trim()]: keyVal } } : {}),
         ...(auth === 'oauth' ? { oauthClientId: clientId.trim() } : {}),
+        ...(auth === 'oauth' && clientSecret ? { oauthClientSecret: clientSecret } : {}),
       });
       await s.refreshMcp();
       onBack();
@@ -330,7 +381,14 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
                 <input type="password" placeholder="值" value={keyVal} onChange={(e) => setKeyVal(e.target.value)} />
               </div>
             )}
-            {auth === 'oauth' && <ClientIdRows value={clientId} onSave={setClientId} />}
+            {auth === 'oauth' && (
+              <ClientIdRows
+                value={clientId}
+                onSave={setClientId}
+                secretSet={!!clientSecret}
+                onSecret={(v) => (setClientSecret(v), true)}
+              />
+            )}
           </div>
           <p className="gnote">
             {auth === 'oauth'
@@ -495,7 +553,13 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
 
   if (!m) return null;
   const save = async (
-    over: { type?: McpServerType; secrets?: Record<string, string>; auth?: McpAuth; oauthClientId?: string } = {},
+    over: {
+      type?: McpServerType;
+      secrets?: Record<string, string>;
+      auth?: McpAuth;
+      oauthClientId?: string;
+      oauthClientSecret?: string;
+    } = {},
   ) => {
     const t = over.type ?? type;
     setErr('');
@@ -508,6 +572,7 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
         ...(over.secrets ? { secrets: over.secrets } : {}),
         ...(over.auth ? { auth: over.auth } : {}),
         ...(over.oauthClientId !== undefined ? { oauthClientId: over.oauthClientId } : {}),
+        ...(over.oauthClientSecret !== undefined ? { oauthClientSecret: over.oauthClientSecret } : {}),
       });
       await s.refreshMcp();
       return true;
@@ -605,7 +670,12 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
         {auth === 'oauth' && m.auth === 'oauth' && (
           <>
             <LoginRow s={s} m={m} />
-            <ClientIdRows value={m.oauthClientId ?? ''} onSave={(v) => void save({ oauthClientId: v })} />
+            <ClientIdRows
+              value={m.oauthClientId ?? ''}
+              onSave={(v) => void save({ oauthClientId: v })}
+              secretSet={!!m.oauthClientSecretSet}
+              onSecret={(v) => save({ oauthClientSecret: v })}
+            />
           </>
         )}
       </div>

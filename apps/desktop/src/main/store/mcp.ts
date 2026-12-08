@@ -27,12 +27,16 @@ interface StoredServer {
   auth?: 'oauth';
   /** OAuth：預先註冊的用戶端 ID（不是機密） */
   oauthClientId?: string;
+  /** OAuth：有用戶端密鑰（值在 SecretStore） */
+  oauthClientSecret?: true;
 }
 
 const secretKey = (id: string) => `mcp:${id}:secrets`;
 /** OAuth 的登入資料（Mastra 存的 Token 等）：一個「伺服器 × 個人檔案」一筆，加密保存（09 §13 步驟 2） */
 const authKey = (id: string, profileId: string) => `mcp:${id}:oauth:${profileId}`;
 const authPrefix = (id: string) => `mcp:${id}:oauth:`;
+/** OAuth 的用戶端密鑰（2026-12-08）：伺服器設定共用，一個伺服器一筆 */
+const clientSecretKey = (id: string) => `mcp:${id}:client-secret`;
 export const authOf = (s: { auth?: 'oauth'; secretNames: string[] }): McpAuth =>
   s.auth === 'oauth' ? 'oauth' : s.secretNames.length ? 'key' : 'none';
 const newId = () => `mcp-${crypto.randomUUID().slice(0, 8)}`;
@@ -89,6 +93,12 @@ export class McpStore {
       input.auth ?? (input.secrets && Object.keys(input.secrets).length ? 'key' : old ? authOf(old) : 'none');
     if (auth !== 'key') input = { ...input, secrets: {} };
     if (auth !== 'oauth') this.secrets.deletePrefix(authPrefix(id));
+    // 用戶端密鑰：離開 oauth 時刪掉；給了值就換、空字串刪掉、沒給照舊
+    const clientSecret = input.oauthClientSecret === undefined ? undefined : String(input.oauthClientSecret);
+    if (auth !== 'oauth' || clientSecret === '') this.secrets.delete(clientSecretKey(id));
+    else if (clientSecret) this.secrets.set(clientSecretKey(id), clientSecret);
+    const hasClientSecret =
+      auth === 'oauth' && (clientSecret ? true : clientSecret === '' ? false : !!old?.oauthClientSecret);
     const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (old?.oauthClientId ?? '') : '')).trim();
     const secrets = input.secrets
       ? Object.fromEntries(
@@ -104,7 +114,13 @@ export class McpStore {
       ...(input.type === 'local' ? { command, args: (input.args ?? []).map(String) } : { url }),
       secretNames: secrets ? Object.keys(secrets) : (old?.secretNames ?? []),
       permissions: old?.permissions ?? {},
-      ...(auth === 'oauth' ? { auth: 'oauth' as const, ...(clientId ? { oauthClientId: clientId } : {}) } : {}),
+      ...(auth === 'oauth'
+        ? {
+            auth: 'oauth' as const,
+            ...(clientId ? { oauthClientId: clientId } : {}),
+            ...(hasClientSecret ? { oauthClientSecret: true as const } : {}),
+          }
+        : {}),
     };
     if (secrets) {
       if (Object.keys(secrets).length) this.secrets.set(secretKey(id), JSON.stringify(secrets));
@@ -119,6 +135,7 @@ export class McpStore {
     if (!this.has(id)) throw new UserError('找不到這個伺服器');
     this.servers = this.servers.filter((s) => s.id !== id);
     this.secrets.delete(secretKey(id));
+    this.secrets.delete(clientSecretKey(id));
     this.secrets.deletePrefix(authPrefix(id));
     this.write();
   }
@@ -174,6 +191,7 @@ export class McpStore {
             ? {
                 oauth: {
                   ...(s.oauthClientId ? { clientId: s.oauthClientId } : {}),
+                  ...(s.oauthClientSecret ? { clientSecret: this.secrets.get(clientSecretKey(s.id)) ?? '' } : {}),
                   profiles: Object.fromEntries(
                     profilesOf(s.id).map((pid) => {
                       const raw = this.secrets.get(authKey(s.id, pid));
@@ -191,7 +209,8 @@ export class McpStore {
   secretValues(): string[] {
     return this.servers.flatMap((s) => {
       const raw = this.secrets.get(secretKey(s.id));
-      return raw ? Object.values(JSON.parse(raw) as Record<string, string>) : [];
+      const cs = s.oauthClientSecret ? this.secrets.get(clientSecretKey(s.id)) : undefined;
+      return [...(raw ? Object.values(JSON.parse(raw) as Record<string, string>) : []), ...(cs ? [cs] : [])];
     });
   }
 

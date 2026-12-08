@@ -201,3 +201,93 @@ describe('動態註冊（沒填用戶端 ID，09 §13）', { timeout: 60_000 }, 
     }
   });
 });
+
+describe('用戶端密鑰（像 Google：換 Token 一定要帶，2026-12-08）', { timeout: 60_000 }, () => {
+  let g: FakeOAuthMcp;
+  beforeAll(async () => {
+    g = await startFakeOAuthMcp({ clientId: 'g-client', clientSecret: 'g-secret' });
+  });
+  afterAll(async () => {
+    await g.close();
+  });
+  const cfg = (clientSecret?: string): McpServerConfig => ({
+    id: 'mcp-g',
+    name: 'Google',
+    type: 'url',
+    url: g.url,
+    permissions: { '*': 'allow' },
+    oauth: { clientId: 'g-client', ...(clientSecret ? { clientSecret } : {}), profiles: { work: {} } },
+  });
+  const run = async (clientSecret?: string) => {
+    const statuses: McpStatus[] = [];
+    const mgr = new McpManager((s) => statuses.push(s), { save: async () => {}, open: (u) => g.browse(u) });
+    const last = () => statuses.filter((s) => s.profileId === 'work').at(-1);
+    mgr.configure([cfg(clientSecret)]);
+    for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
+    mgr.login('mcp-g', 'work');
+    for (
+      let i = 0;
+      i < 400 && !(last()?.state === 'connected' || (last()?.state !== 'connecting' && !last()?.loggingIn && i > 20));
+      i++
+    )
+      await new Promise((r) => setTimeout(r, 50));
+    const out = { state: last()?.state, tools: Object.keys(mgr.toolsFor(['mcp-g'], env, 'work')) };
+    await mgr.closeAll();
+    return out;
+  };
+
+  it('有填用戶端密鑰：登入成功、工具拿得到', async () => {
+    const r = await run('g-secret');
+    expect(r.state).toBe('connected');
+    expect(r.tools.length).toBeGreaterThan(0);
+  });
+
+  it('沒填：換 Token 失敗，不會連上', async () => {
+    const r = await run();
+    expect(r.state).not.toBe('connected');
+    expect(r.tools).toEqual([]);
+  });
+});
+
+describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', { timeout: 60_000 }, () => {
+  for (const kind of [401, 403] as const) {
+    it(`沒 Token 是「需要登入」、不給工具；按登入開瀏覽器、拿到 Token 後用登入的身分執行（執行工具回 ${kind}）`, async () => {
+      const g = await startFakeOAuthMcp({ openDiscovery: kind });
+      const statuses: McpStatus[] = [];
+      const opened: string[] = [];
+      const mgr = new McpManager((s) => statuses.push(s), {
+        save: async () => {},
+        open: async (u) => {
+          opened.push(u);
+          await g.browse(u);
+        },
+      });
+      const last = () => statuses.filter((s) => s.profileId === 'work').at(-1);
+      mgr.configure([
+        {
+          id: 'mcp-g',
+          name: 'Google',
+          type: 'url',
+          url: g.url,
+          permissions: { '*': 'allow' },
+          oauth: { clientId: g.clientId, profiles: { work: {} } },
+        },
+      ]);
+      for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
+      expect(last()?.state).toBe('needsLogin');
+      expect(Object.keys(mgr.toolsFor(['mcp-g'], env, 'work'))).toEqual([]);
+      expect(mgr.listTools('mcp-g').length).toBeGreaterThan(0);
+
+      mgr.login('mcp-g', 'work');
+      for (let i = 0; i < 400 && last()?.state !== 'connected'; i++) await new Promise((r) => setTimeout(r, 50));
+      expect(last()?.state).toBe('connected');
+      expect(opened.length).toBe(1);
+      const tools = mgr.toolsFor(['mcp-g'], env, 'work') as Record<string, { execute: (i: unknown, c: unknown) => Promise<unknown> }>;
+      const r = await Object.values(tools)[0]!.execute({}, { agent: { toolCallId: 'c1' } });
+      expect(JSON.stringify(r)).toContain('user1@example.com');
+      expect(g.seen.calls).toEqual(['auth']);
+      await mgr.closeAll();
+      await g.close();
+    });
+  }
+});

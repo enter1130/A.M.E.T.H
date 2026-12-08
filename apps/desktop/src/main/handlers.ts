@@ -444,6 +444,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         type: s.type,
         auth: authOf(s),
         ...(s.oauthClientId ? { oauthClientId: s.oauthClientId } : {}),
+        ...(s.oauthClientSecret ? { oauthClientSecretSet: true } : {}),
         ...(s.command ? { command: s.command, args: s.args ?? [] } : {}),
         ...(s.url ? { url: s.url } : {}),
         secretNames: s.secretNames,

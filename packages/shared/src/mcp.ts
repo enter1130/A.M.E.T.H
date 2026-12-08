@@ -30,6 +30,8 @@ export interface McpServerInput {
   auth?: McpAuth;
   /** OAuth：預先註冊的用戶端 ID（不是機密；第一版必填，09 §13 決定 ①） */
   oauthClientId?: string;
+  /** OAuth：用戶端密鑰（機密，只能寫入；沒給＝不改，空字串＝刪掉；登入服務要求時才填，例如 Google，2026-12-08） */
+  oauthClientSecret?: string;
 }
 
 /** 連線狀態（設定頁每一列下方的小字） */
@@ -61,6 +63,8 @@ export interface McpServerInfo {
   secretNames: string[];
   auth: McpAuth;
   oauthClientId?: string;
+  /** OAuth：有沒有設定用戶端密鑰（值看不到） */
+  oauthClientSecretSet?: boolean;
   /** 目前的個人檔案有沒有啟用 */
   enabled: boolean;
   status: McpStatus;
@@ -102,7 +106,7 @@ export interface McpServerConfig {
    * OAuth（09 §13）：用戶端 ID，和「有啟用這個伺服器的個人檔案 → Mastra 存的登入資料」（解密後的，只在記憶體裡）。
    * 每個個人檔案一條連線、一份登入資料
    */
-  oauth?: { clientId?: string; profiles: Record<string, Record<string, string>> };
+  oauth?: { clientId?: string; clientSecret?: string; profiles: Record<string, Record<string, string>> };
 }
 
 /** 某個工具的權限：個別設定 → 「全部工具」→ 預設「詢問」 */

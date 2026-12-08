@@ -1,13 +1,14 @@
 // MCP 伺服器（docs/07 §7）：Main 用 mcp.configure 給「所有個人檔案有啟用的」伺服器，Agent 連著；
 // 每次回答只把這個個人檔案啟用的伺服器的工具交給模型，每個工具外面包一層我們的確認（允許／詢問；拒絕的不給）
-// OAuth（09 §13）：原樣使用 Mastra 的 MCPOAuthClientProvider＋MCPClient.authenticate()；
+// OAuth（09 §13）：原樣使用 Mastra 的 MCPOAuthClientProvider＋MCPClient.authenticate()（沒登入也能連線的伺服器，
+// 用同樣的零件直接登入，技術驗證 44）；「已登入」看 provider 有沒有 Token，不是有沒有連上；
 // 登入跟著個人檔案，所以 OAuth 伺服器是「伺服器 × 個人檔案」各一條連線、各一份登入資料（Mastra 規定一個伺服器一個 provider）
 import fs from 'node:fs';
 import path from 'node:path';
 import { noopLogger } from '@mastra/core/logger';
 import { createTool } from '@mastra/core/tools';
-import { MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mcp';
-import { UnauthorizedError } from '@modelcontextprotocol/client';
+import { createOAuthCallbackServer, MCPClient, MCPOAuthClientProvider, type OAuthStorage } from '@mastra/mcp';
+import { auth, UnauthorizedError } from '@modelcontextprotocol/client';
 import { mcpPermissionOf, PRODUCT, type McpServerConfig, type McpStatus, type McpToolInfo } from '@projecta/shared';
 import { PAUSED, toolCallIdOf, type Confirm, type ToolLevel } from '@projecta/tools';
 import { maskSecrets } from './errors.js';
@@ -114,6 +115,10 @@ interface Conn {
   /** OAuth：這條連線屬於哪個個人檔案、它的登入資料 */
   profileId?: string;
   storage?: AuthStorage;
+  /** OAuth：Mastra 的 provider（「已登入」看它有沒有 Token，技術驗證 44） */
+  provider?: MCPOAuthClientProvider;
+  /** OAuth：自己走登入時等瀏覽器回來的伺服器（取消登入時關掉） */
+  callback?: { close(): Promise<void> };
   /** OAuth：使用者按了「在瀏覽器登入…」（只有這時候才開瀏覽器；一般連線遇到 401，Mastra 也會要求開，spikes/14） */
   loggingIn?: boolean;
   /** 連線、取得工具做完（expire 等這個） */
@@ -133,7 +138,7 @@ const connKey = (c: McpServerConfig) =>
     c.url,
     c.env ?? {},
     c.headers ?? {},
-    c.oauth ? (c.oauth.clientId ?? '') : null,
+    c.oauth ? [c.oauth.clientId ?? '', c.oauth.clientSecret ?? ''] : null,
   ]);
 const connIdOf = (serverId: string, profileId?: string) => (profileId ? `${serverId}|${profileId}` : serverId);
 const CONNECT_TIMEOUT_MS = 60_000;
@@ -277,7 +282,12 @@ export class McpManager {
     const client = c.client;
     void client
       .authenticate(c.prefix, { timeoutMs: LOGIN_TIMEOUT_MS })
-      .then(() => {
+      .then(async () => {
+        // 沒登入也能連線的伺服器（例如 Google）：authenticate() 連上就結束、沒開瀏覽器，自己走登入（技術驗證 44）
+        if (c.provider && !(await c.provider.tokens())) {
+          await this.authorize(c, c.provider);
+          await client.reconnectServer(c.prefix);
+        }
         c.loggingIn = false;
         return this.loadTools(c, client);
       })
@@ -301,6 +311,30 @@ export class McpManager {
   async cancelLogin(serverId: string, profileId: string): Promise<void> {
     const c = this.oauthConn(serverId, profileId);
     await c.client?.cancelAuthentication(c.prefix).catch(() => false);
+    await c.callback?.close().catch(() => {});
+  }
+
+  /**
+   * 不靠連線被拒、直接登入（技術驗證 44）：Mastra authenticate() 裡的步驟，用 Mastra 和 MCP SDK 公開的零件
+   * （Mastra 的說明：authenticate() 處理不了的情況，直接用 MCPOAuthClientProvider）。
+   * auth() 回 REDIRECT 時 provider 開瀏覽器，等瀏覽器帶 code 回來再換 Token；取消、逾時會丟錯
+   */
+  private async authorize(c: Conn, provider: MCPOAuthClientProvider): Promise<void> {
+    const serverUrl = String(c.cfg.url);
+    const state = await provider.beginAuthorizationSession();
+    let cb: Awaited<ReturnType<typeof createOAuthCallbackServer>> | undefined;
+    try {
+      cb = await createOAuthCallbackServer({ redirectUrl: OAUTH_REDIRECT_URL, state });
+      c.callback = cb;
+      provider.applyResolvedRedirectUrl(cb.url);
+      if ((await auth(provider, { serverUrl })) === 'AUTHORIZED') return;
+      const { code, iss } = await cb.waitForCode({ timeoutMs: LOGIN_TIMEOUT_MS });
+      await auth(provider, { serverUrl, authorizationCode: code, ...(iss ? { iss } : {}) });
+    } finally {
+      provider.endAuthorizationSession();
+      c.callback = undefined;
+      await cb?.close().catch(() => {});
+    }
   }
 
   /**
@@ -473,8 +507,16 @@ export class McpManager {
     const authProvider = !opts
       ? undefined
       : cfg.oauth?.clientId
-        ? new MCPOAuthClientProvider({ ...opts, clientInformation: { client_id: cfg.oauth.clientId } })
+        ? new MCPOAuthClientProvider({
+            ...opts,
+            // 用戶端密鑰：Mastra 原生的 clientInformation 帶 client_secret，換 Token 時由 MCP SDK 照伺服器支援的方式送（例如 Google）
+            clientInformation: {
+              client_id: cfg.oauth.clientId,
+              ...(cfg.oauth.clientSecret ? { client_secret: cfg.oauth.clientSecret } : {}),
+            },
+          })
         : new DynamicOAuthProvider(opts, storage!);
+    if (authProvider) c.provider = authProvider;
     const server =
       cfg.type === 'local'
         ? {
@@ -515,6 +557,15 @@ export class McpManager {
       if (this.conns.get(cid) !== c) return void client.disconnect().catch(() => {});
       if (errors[c.prefix]) throw new Error(errors[c.prefix]);
       c.tools = ((toolsets as Record<string, unknown>)[c.prefix] ?? {}) as Record<string, AnyTool>;
+      // 要登入的伺服器：連上了不代表登入了（Google 沒登入也能列工具，技術驗證 44）。沒 Token 就是「需要登入」、不給工具
+      // （工具留著給設定頁設權限；toolsFor 只給已連線的）
+      if (c.provider && !(await c.provider.tokens())) {
+        if (this.conns.get(cid) !== c) return;
+        // 登入過期（SDK 清掉了 Token）的保留 expired：模型呼叫時跳「需要驗證身分」的卡
+        this.emit(c, { ...base, state: 'needsLogin', ...(c.loggingIn ? { loggingIn: true } : {}) });
+        if (!c.loggingIn) void client.disconnect().catch(() => {});
+        return;
+      }
       c.expired = false;
       const account = c.cfg.oauth ? accountOf(c.storage) : undefined;
       this.emit(c, {

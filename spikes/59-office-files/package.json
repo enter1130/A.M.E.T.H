@@ -1,0 +1,11 @@
+{
+  "name": "spike-59-office-files",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "docx": "*",
+    "exceljs": "*",
+    "officeparser": "8.9.0",
+    "pptxgenjs": "*"
+  }
+}

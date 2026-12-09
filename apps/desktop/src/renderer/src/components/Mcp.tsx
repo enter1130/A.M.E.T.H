@@ -67,8 +67,10 @@ function AuthSelect({ type, value, onPick }: { type: McpServerType; value: McpAu
   );
 }
 
-/** 進階設定：用戶端 ID（選填；沒填時用動態註冊，伺服器不支援才要填，09 §13） */
-/** 進階設定：用戶端 ID、用戶端密鑰（2026-12-08：Google 這類登入服務要求；只能寫入，存檔後看不到） */
+/**
+ * 進階設定：用戶端 ID（選填；沒填時用動態註冊，伺服器不支援才要填，09 §13）、
+ * 用戶端密鑰（2026-12-08：Google 這類登入服務要求；只能寫入，存檔後看不到）
+ */
 function ClientIdRows({
   value,
   onSave,

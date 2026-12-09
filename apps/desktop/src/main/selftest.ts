@@ -245,7 +245,6 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
     'panel.onOpen',
     'panel.onFiles',
     'chat.onSent',
-    'activity.onChanged',
   ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',
@@ -254,8 +253,6 @@ async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnTy
       JSON.stringify(iso.keys) === JSON.stringify(expectKeys),
     { 多的: iso.keys.filter((k) => !expectKeys.includes(k)), 少的: expectKeys.filter((k) => !iso.keys.includes(k)) },
   );
-
-  // （第 3a 階段的技術驗證 debug.spike3 已拿掉，2026-12-08：PDF 由 3a-1 走正式的讀文件工具測，MCP 由 3b 測）
 
   // ── 2b：第一次開 App 是設定精靈（10 §6.5） ──
   const wizard = await t.js<boolean>(

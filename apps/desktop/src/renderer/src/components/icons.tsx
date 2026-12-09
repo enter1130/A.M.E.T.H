@@ -54,6 +54,13 @@ export const IcTasks = () => (
     <path d="M12 7.5V12l3 2" />
   </S>
 );
+/** 日期欄（UI-17：月曆） */
+export const IcCalendar = () => (
+  <S>
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </S>
+);
 /** 一般（UI-03） */
 export const IcGeneral = () => (
   <S>
@@ -168,6 +175,12 @@ export const IcBulb = () => (
 export const IcContext = () => (
   <S>
     <path d="M4 6h16M4 12h16M4 18h10" />
+  </S>
+);
+/** 整理長對話（UI-16） */
+export const IcOrganize = () => (
+  <S>
+    <path d="M4 5h16M4 9h16M12 12v8M8.5 16.5 12 20l3.5-3.5" />
   </S>
 );
 export const IcFile = () => (

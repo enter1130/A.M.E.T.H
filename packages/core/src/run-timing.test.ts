@@ -9,7 +9,7 @@ describe('RunTiming', () => {
     t.see({ type: 'reasoning', text: '想' }, 2_000);
     t.see({ type: 'text', text: '好' }, 4_400);
     t.see({ type: 'toolCall', toolCallId: 'a', toolName: 'x', args: {} }, 5_000);
-    t.see({ type: 'userResponded', toolCallId: 'a', kind: 'approval', decision: 'allow' }, 6_000);
+    t.see({ type: 'userResponded', toolCallId: 'a', decision: 'allow' }, 6_000);
     t.see({ type: 'toolResult', toolCallId: 'a', result: { ok: true }, isError: false }, 7_500);
     t.see({ type: 'toolCall', toolCallId: 'b', toolName: 'x', args: {} }, 8_000);
     t.see({ type: 'toolResult', toolCallId: 'b', result: { stopped: true }, isError: false }, 8_200);
@@ -34,10 +34,25 @@ describe('RunTiming', () => {
     a.see({ type: 'toolCall', toolCallId: 'a', toolName: 'x', args: {} }, 1_000);
     const b = new RunTiming(JSON.parse(JSON.stringify(a.state)));
     b.see({ type: 'toolCall', toolCallId: 'a', toolName: 'x', args: {} }, 50_000);
-    b.see({ type: 'userResponded', toolCallId: 'a', kind: 'approval', decision: 'deny' }, 60_000);
+    b.see({ type: 'userResponded', toolCallId: 'a', decision: 'deny' }, 60_000);
     b.see({ type: 'toolResult', toolCallId: 'a', result: { error: '使用者拒絕' }, isError: false }, 61_000);
     expect(b.result(undefined, 62_000)).toEqual({ steps: { a: { sec: 60, decided: 'deny' } } });
     // 讀回來的是複本：原本那份不受影響
     expect(a.state.steps.a!.to).toBeUndefined();
+  });
+
+  it('整理之前的對話：多次整理加起來；失敗的不算；很短也顯示 1 秒', () => {
+    const t = new RunTiming();
+    t.see({ type: 'organize', phase: 'start' }, 1_000);
+    t.see({ type: 'organize', phase: 'end' }, 3_000);
+    t.see({ type: 'organize', phase: 'start' }, 4_000);
+    t.see({ type: 'organize', phase: 'failed' }, 9_000);
+    t.see({ type: 'organize', phase: 'start' }, 10_000);
+    t.see({ type: 'organize', phase: 'end' }, 11_500);
+    expect(t.result(undefined, 12_000)).toEqual({ organizeSec: 4 });
+    const u = new RunTiming();
+    u.see({ type: 'organize', phase: 'start' }, 1_000);
+    u.see({ type: 'organize', phase: 'end' }, 1_000);
+    expect(u.result(undefined, 2_000)).toEqual({ organizeSec: 1 });
   });
 });

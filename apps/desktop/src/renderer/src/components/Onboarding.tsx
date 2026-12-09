@@ -6,7 +6,6 @@ import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 
-/** 精靈裡列出的提供者（06 §4 常用的 6 個） */
 /** 「建議」的模型：放在第一個並預設勾選 */
 export const RECOMMENDED: Record<string, string> = {
   openai: 'gpt-4.1',

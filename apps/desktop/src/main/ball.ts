@@ -417,6 +417,7 @@ export class Ball {
   alert(): void {
     this.dispatch({ t: 'alert' });
   }
+  /** 停止跳動。目前只有自動測試用（平常是點球或 1 分鐘後自己停） */
   stopAlert(): void {
     this.dispatch({ t: 'alertStop' });
   }

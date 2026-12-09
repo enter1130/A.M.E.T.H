@@ -1,5 +1,5 @@
 // 工具在畫面上怎麼顯示（10 §2）：名稱、一行說明、結果、確認卡的項目清單
-// 工具名稱和等級跟 packages/tools 一致（畫面在沙盒裡，不 import Node 的套件）
+// 工具名稱跟 packages/tools 一致（畫面在沙盒裡，不 import Node 的套件）；確認卡的等級由事件帶來（2026-12-08）
 
 export const TOOL_LABELS: Record<string, string> = {
   updateWorkingMemory: '更新記憶',

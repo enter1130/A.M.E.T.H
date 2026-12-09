@@ -9,7 +9,7 @@ import { notAllowed, STOPPED, type Confirm } from './confirm.js';
 export interface SkillToolEnv {
   signal: AbortSignal;
   confirm: Confirm;
-  /** 向 Main 發請求（skills.save）；Agent 附上個人檔案 */
+  /** 向 Main 發請求（skills.save，回傳存好的 ID）；Agent 附上個人檔案 */
   request(fn: 'skills.save', args: Record<string, unknown>): Promise<unknown>;
 }
 
@@ -24,6 +24,8 @@ export function createSkillTools(env: SkillToolEnv) {
         name: z.string().describe('中文名稱'),
         description: z.string().describe('什麼時候用'),
         instructions: z.string().describe('做法（Markdown，一步一步）'),
+        // 確認卡用工具名稱的前綴預先勾「需要的 MCP 伺服器」（跟這段對話用過的合在一起；技術驗證 58：gemma 15/15 對）
+        mcpTools: z.array(z.string()).optional().describe('做法要用到的 MCP 工具（照你看到的工具名稱）；不用就不填'),
       }),
       execute: async (input, ctx) => {
         if (env.signal.aborted) return STOPPED;
@@ -35,13 +37,21 @@ export function createSkillTools(env: SkillToolEnv) {
         });
         const no = notAllowed(r, '使用者取消了，沒有存成 Skill');
         if (no) return no;
-        const saved = (r?.content as SkillDraft | undefined) ?? input;
+        // 沒有卡片改好的內容時存原本的草稿（工具名稱只給卡片用，不存）
+        const saved = (r?.content as SkillDraft | undefined) ?? {
+          name: input.name,
+          description: input.description,
+          instructions: input.instructions,
+        };
+        let id: unknown;
         try {
-          await env.request('skills.save', { draft: saved });
+          id = await env.request('skills.save', { draft: saved });
         } catch (e) {
           return { error: String((e as Error)?.message ?? e) };
         }
-        return { ok: `已存成 Skill「${saved.name}」，在目前的個人檔案啟用了` };
+        // 帶上 ID：Mastra 的 Skill 清單只給模型 ID，沒有中文名稱；只看過中文名稱時建立任務會把名稱填進 skill（技術驗證 55、56）
+        const ref = typeof id === 'string' && id ? `「${saved.name}」（${id}）` : `「${saved.name}」`;
+        return { ok: `已存成 Skill${ref}，在目前的個人檔案啟用了` };
       },
     }),
   };

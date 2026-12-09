@@ -73,14 +73,6 @@ const api: AppApi = {
     setEnabled: (id, enabled) => invoke('skills.setEnabled', { id, enabled }),
     pickImport: () => invoke('skills.pickImport'),
   },
-  activity: {
-    get: () => invoke('activity.get'),
-    set: (u) => invoke('activity.set', u),
-    today: () => invoke('activity.today'),
-    remove: (app, title) => invoke('activity.remove', { app, title }),
-    pause: (on) => invoke('activity.pause', on),
-    onChanged: (handler) => subscribe<void>(CHANNELS.activityChanged, handler),
-  },
   ball: {
     press: (down) => invoke('ball.press', down),
     dragStart: () => invoke('ball.dragStart'),

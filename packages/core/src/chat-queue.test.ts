@@ -1,11 +1,37 @@
+// 佇列和事件規則（04 §7、§8）：用一個寫死的 Runner 測，不呼叫 LLM
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEvent } from '@projecta/shared';
-import { FakeAgent } from './fake-agent.js';
-import { createRouter, NO_REPLY } from './router.js';
+import { ChatQueue, type Runner } from './chat-queue.js';
+
+/** 每 10 毫秒送一段文字，停止時馬上結束 */
+const runner: Runner<{ text: string; threadId?: string }> = ({ args, signal, out }) =>
+  new Promise((resolve) => {
+    const chunks = `收到：「${args.text}」。這是測試用的回答。`.match(/.{1,4}/gsu) ?? [];
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve({ state: 'stopped', reason: 'stopped' });
+    });
+    const next = () => {
+      if (signal.aborted) return;
+      if (i < chunks.length) {
+        out({ type: 'text', text: chunks[i++] ?? '' });
+        timer = setTimeout(next, 10);
+      } else resolve({ state: 'done', reason: 'complete' });
+    };
+    timer = setTimeout(next, 10);
+  });
 
 let events: ChatEvent[];
 let n: number;
-const make = () => new FakeAgent((e) => events.push(e), { chunkDelayMs: 10, newId: (p) => `${p}-${++n}` });
+const make = () =>
+  new ChatQueue<{ text: string; threadId?: string }>((e) => events.push(e), {
+    runner,
+    resumer: () => Promise.reject(new Error('這個測試沒有需要確認的工具')),
+    describe: () => ({ provider: 'fake', model: 'fake-model' }),
+    newId: (p) => `${p}-${++n}`,
+  });
 const of = (runId: string) => events.filter((e) => e.runId === runId);
 const types = (runId: string) => of(runId).map((e) => (e.type === 'state' ? `state:${e.state}` : e.type));
 
@@ -16,7 +42,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe('假 Agent 的事件符合 04 的規則', () => {
+describe('ChatQueue 的事件符合 04 的規則', () => {
   it('開頭固定、結尾固定、流水號連續', async () => {
     const a = make();
     const { runId, threadId } = a.send({ text: '你好' });
@@ -74,37 +100,5 @@ describe('假 Agent 的事件符合 04 的規則', () => {
     a.stop(r1.runId);
     await vi.runAllTimersAsync();
     expect(types(r2.runId).slice(-2)).toEqual(['state:done', 'finish']);
-  });
-
-  it('空訊息不接受', async () => {
-    expect(() => make().send({ text: '  ' })).toThrow();
-  });
-});
-
-describe('router', () => {
-  const route = createRouter({
-    ok: () => 1,
-    bad: () => {
-      throw new Error('壞了');
-    },
-    silent: () => NO_REPLY,
-  });
-  it('回覆帶同一個 id', async () => {
-    expect(await route({ kind: 'req', id: 7, fn: 'ok' })).toEqual({ kind: 'res', id: 7, ok: true, result: 1 });
-  });
-  it('處理時出錯', async () => {
-    expect(await route({ kind: 'req', id: 8, fn: 'bad' })).toMatchObject({
-      ok: false,
-      error: { code: 'failed', message: '壞了' },
-    });
-  });
-  it('沒有這個功能', async () => {
-    expect(await route({ kind: 'req', id: 9, fn: 'nope' })).toMatchObject({
-      ok: false,
-      error: { code: 'unknownFunction' },
-    });
-  });
-  it('NO_REPLY 不回覆', async () => {
-    expect(await route({ kind: 'req', id: 10, fn: 'silent' })).toBeNull();
   });
 });

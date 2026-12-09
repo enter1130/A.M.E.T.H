@@ -48,8 +48,6 @@ export const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = {
   'providers.test': 30_000,
   // 刪除個人檔案：停止回答、刪對話、清記憶（09 §8）
   'profiles.purge': 60_000,
-  // 電腦使用習慣的摘要（09 §16）：Agent 自己 120 秒就放棄，這裡多等一點，收得到它的錯誤
-  'activity.summarize': 180_000,
 };
 export const timeoutFor = (fn: string): number => LONG_REQUEST_TIMEOUT_MS[fn] ?? REQUEST_TIMEOUT_MS;
 

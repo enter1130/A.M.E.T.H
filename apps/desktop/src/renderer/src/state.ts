@@ -38,8 +38,12 @@ export interface LiveStep {
   from: number;
   to?: number;
   result?: unknown;
+  /** 回答中的結果 Agent 已經截過：被截的文字原本幾個字（畫面「已截斷：共 N 字」） */
   truncated?: { originalLength: number };
-  /** 需要確認：卡片標題；回覆後記下決定 */
+  /**
+   * 需要確認：卡片標題；回覆後記下決定。args：確認機制送來、要你確認的內容
+   * （工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣）
+   */
   approval?: {
     reason: string;
     args?: unknown;
@@ -81,6 +85,9 @@ export interface LiveRun {
   parts: LivePart[];
   thinkFrom?: number;
   thinkTo?: number;
+  /** 整理之前的對話（UI-16）：正在整理的開始時間、整理完成的合計毫秒 */
+  organizeFrom?: number;
+  organizeMs?: number;
   toolSteps: number;
   error?: { category: ErrorCategory; message: string; retryable: boolean; detail?: string; at: number };
   provider: string;
@@ -98,14 +105,11 @@ export interface AnswerNote {
   attachments?: AttachmentInfo[];
 }
 
-export type View =
-  | { page: 'chat' }
-  | {
-      page: 'settings';
-      // model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁
-      cat: 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
-      edit?: string | 'new';
-    };
+/** 設定頁的分類：model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁 */
+export type SettingsCat =
+  'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
+
+export type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new' };
 
 /**
  * 目前個人檔案的顏色（懸浮球用）：懸浮球只要這個，不用整套 useAppState——
@@ -336,6 +340,14 @@ export function useAppState() {
           }
           break;
         }
+        // 整理之前的對話（UI-16）：開始時顯示「正在整理…」，完成後記秒數；失敗就拿掉
+        case 'organize':
+          if (e.phase === 'start') u.organizeFrom ??= now;
+          else if (u.organizeFrom !== undefined) {
+            if (e.phase === 'end') u.organizeMs = (u.organizeMs ?? 0) + (now - u.organizeFrom);
+            delete u.organizeFrom;
+          }
+          break;
         case 'toolProgress': {
           // 遠端工作的狀態（只在改變時送）：開始時間用伺服器給的，沒有就用第一次收到的時間
           const st = step(e.toolCallId);
@@ -387,11 +399,11 @@ export function useAppState() {
       }
       return rs.map((x) => (x.runId === e.runId ? u : x));
     });
-    if (e.type === 'finish') void afterFinish(e.runId, e.threadId);
+    if (e.type === 'finish') void afterFinish(e.threadId);
   };
 
   /** 回答結束：重新讀清單和紀錄，把提示接到那則回答上，再拿掉這個進行中的回答 */
-  const afterFinish = async (_runId: string, threadId: string) => {
+  const afterFinish = async (threadId: string) => {
     void loadThreads();
     delete pendingTitles.current[threadId];
     if (threadId !== currentRef.current) {
@@ -427,11 +439,12 @@ export function useAppState() {
 
   /** 每個對話最後一次送出的附件路徑：重試時一起再送（只記在這次開著的 App） */
   const lastPaths = useRef<Record<string, string[]>>({});
-  const send = async (text: string, paths: string[] = [], skill?: string, task?: string) => {
+  /** newThread：不管現在開著哪個對話，開新對話送出（內容太長時「在新對話重問」） */
+  const send = async (text: string, paths: string[] = [], skill?: string, task?: string, newThread = false) => {
     // 暗號（09 §22）：整句剛好是某個造型的暗號就切換懸浮球的角色，不送給助理、不建對話（Main 比對雜湊）
     const phrase = ballPhraseCandidate(text, { attachments: paths.length, skill, task });
     if (phrase && (await api.app.trySkinPhrase(phrase))) return;
-    const threadId = currentRef.current;
+    const threadId = newThread ? null : currentRef.current;
     const sentAt = Date.now();
     if (threadId)
       setTailNotes((n) => {

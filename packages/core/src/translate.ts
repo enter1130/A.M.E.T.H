@@ -2,7 +2,7 @@
 // 開頭（開始、思考中）和結尾（狀態改變、結束）由 ChatQueue 負責；這裡只翻中間的內容，最後回報結束原因
 // chunk 的順序依技術驗證 spikes/10-mastra-chunks/結果.md
 import type { AgentState, ChatEventBody, FinishReason, RemoteTaskStatus, TokenUsage } from '@projecta/shared';
-import type { ConfirmPayload } from './approval.js';
+import { approvalCard } from './approval.js';
 import { classifyError } from './errors.js';
 
 /** 工具結果超過 5,000 字就截斷（04 §7 規則 6） */
@@ -96,21 +96,12 @@ export class Translator {
         break;
       // 要問使用者（approval.ts suspend）：這一段串流停在這裡，畫面跳確認卡（技術驗證 21）
       case 'tool-call-suspended': {
-        const sp = (p.suspendPayload ?? {}) as Partial<ConfirmPayload>;
         this.suspendedAt = String(p.toolCallId);
         setState('awaitingApproval');
         out.push({
           type: 'approvalRequired',
           toolCallId: String(p.toolCallId),
-          toolName: String(sp.toolName ?? p.toolName ?? ''),
-          args: sp.args ?? {},
-          reason: String(sp.reason ?? ''),
-          // 沒寫等級的（不是我們的 suspend）當成危險：每次都問、沒有「一律允許」
-          level: sp.level ?? 'danger',
-          // MCP 登入過期要重新驗證身分（技術驗證 40、UI-14）
-          ...(sp.login ? { login: sp.login } : {}),
-          // MCP 伺服器要你填資料（技術驗證 45）
-          ...(sp.input ? { input: sp.input } : {}),
+          ...approvalCard(p.suspendPayload, { toolName: p.toolName }),
         });
         break;
       }
@@ -165,6 +156,18 @@ export class Translator {
       }
       case 'abort':
         this.aborted = true;
+        break;
+      // 整理之前的對話（觀察記憶，技術驗證 52、UI-16）：要停下來整理時 Mastra 送開始、結束或失敗（反思也是這三種）。
+      // 失敗但還會再試（retrying）不算結束；背景先整理（buffering-*）不用等，不送給畫面
+      case 'data-om-observation-start':
+        out.push({ type: 'organize', phase: 'start' });
+        break;
+      case 'data-om-observation-end':
+        out.push({ type: 'organize', phase: 'end' });
+        break;
+      case 'data-om-observation-failed':
+        if (!(chunk as { data?: { retrying?: boolean } }).data?.retrying)
+          out.push({ type: 'organize', phase: 'failed' });
         break;
       case 'finish': {
         if (p.stopCause === 'max_steps') this.stepLimit = true;

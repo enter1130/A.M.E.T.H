@@ -602,6 +602,7 @@ export class McpManager {
     return answerOf(reply, form.fields);
   }
 
+  /** 關掉所有連線。目前只有測試用（App 結束時 Agent 直接結束，沒有呼叫這個） */
   async closeAll(): Promise<void> {
     await Promise.allSettled([...this.conns.values()].map((c) => c.client?.disconnect()));
     this.conns.clear();

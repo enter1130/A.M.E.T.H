@@ -1,9 +1,8 @@
 // 設定頁「長期記憶」（10 §4.5、UI-03）：顯示、就地編輯、清除；作用在目前的個人檔案（07 §6.2）
 import { useEffect, useState } from 'react';
 import { api, type AppState } from '../state';
-import { ActivityGroup } from './Activity';
 
-export function MemoryPage({ s, onActivity }: { s: AppState; onActivity: () => void }) {
+export function MemoryPage({ s }: { s: AppState }) {
   const [mem, setMem] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState('');
@@ -78,8 +77,6 @@ export function MemoryPage({ s, onActivity }: { s: AppState; onActivity: () => v
               編輯…
             </div>
           </div>
-          {/* 電腦使用習慣（09 §16、UI-08）：在記憶內容和「清除記憶…」中間 */}
-          <ActivityGroup s={s} onOpen={onActivity} />
           <div className="group">
             <div className="gr danger" onClick={() => setAskClear(true)}>
               清除記憶…
@@ -104,7 +101,6 @@ export function MemoryPage({ s, onActivity }: { s: AppState; onActivity: () => v
           </div>
         </div>
       )}
-      {!mem && !edit && <ActivityGroup s={s} onOpen={onActivity} />}
       {saved && !edit && <p className="gnote okt">已儲存</p>}
       {err && <p className="gnote">{err}</p>}
       <div className={'alert-bg' + (askClear ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskClear(false)}>

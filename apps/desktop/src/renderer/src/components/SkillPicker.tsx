@@ -14,8 +14,11 @@ function compose(skill: SkillSummary, extra: string): string {
   return extra.trim() || `使用「${skill.name}」`;
 }
 
-/** onGoMcp：缺伺服器的提示按「前往設定」（主視窗到 MCP 頁，小面板打開主視窗的設定頁） */
-export function useSkillPicker(onGoMcp: () => void) {
+/**
+ * onGoMcp：缺伺服器的提示按「前往設定」（主視窗到 MCP 頁，小面板打開主視窗的設定頁）。
+ * clearText：選了清單裡的一項就清空輸入欄（拿掉打的「/…」）；按 Enter 和用滑鼠點都一樣（2026-12-09 滑鼠點的會留下「/」）
+ */
+export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
   const [chosen, setChosen] = useState<SkillSummary | null>(null);
@@ -54,6 +57,7 @@ export function useSkillPicker(onGoMcp: () => void) {
     ...taskItems.map((t) => ({ kind: 'task' as const, t })),
   ];
   const choose = (it: (typeof items)[number]) => {
+    clearText();
     if (it.kind === 'skill') return pick(it.sk);
     setMenu(null);
     setCard(it.t);
@@ -77,7 +81,7 @@ export function useSkillPicker(onGoMcp: () => void) {
   };
 
   /** 清單開著時的按鍵：上下選、Enter 選、Esc 關；有處理回傳 true（輸入欄就不送出） */
-  const onKey = (e: React.KeyboardEvent, clearText: () => void): boolean => {
+  const onKey = (e: React.KeyboardEvent): boolean => {
     if (!menu) {
       // 標籤在、輸入欄空的時候按 Backspace：拿掉標籤
       if (e.key === 'Backspace' && (chosen || card) && !(e.currentTarget as HTMLTextAreaElement).value) {
@@ -96,10 +100,7 @@ export function useSkillPicker(onGoMcp: () => void) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
       e.preventDefault();
       const it = items[menu.i];
-      if (it) {
-        clearText();
-        choose(it);
-      }
+      if (it) choose(it);
       return true;
     }
     if (e.key === 'Escape') {
@@ -133,12 +134,14 @@ export function useSkillPicker(onGoMcp: () => void) {
       }}
     >
       {icon}
-      {/* 名稱一行、說明放第二行（2026-12-02 使用者要求） */}
+      {/* 名稱一行、說明放第二行（2026-12-02 使用者要求）；「缺少 MCP」接在名稱後面，跟設定頁的 Skill 清單一樣（2026-12-09 使用者要求） */}
       <span className="sotx">
-        <b>{name}</b>
+        <span className="sonm">
+          <b>{name}</b>
+          {tag}
+        </span>
         <small>{sub}</small>
       </span>
-      {tag}
     </div>
   );
   const menuEl = menu && (

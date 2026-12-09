@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：整理之前的對話（觀察記憶）</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:20px;margin:0;flex:1}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--ink);font:13px var(--sans);height:28px;padding:0 12px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600}
+.btn{border:0;border-radius:8px;height:32px;padding:0 14px;font:600 13px var(--sans);background:var(--accent);color:#fff;cursor:pointer}
+.btn:hover{background:var(--accent-hover)}
+.btn:active{transform:scale(.98)}
+.intro{color:var(--ink-3);font-size:12.5px;margin:0 0 14px;max-width:900px;line-height:1.7}
+.rec{display:inline-block;font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.done{display:inline-block;font-size:11px;font-weight:600;color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section{margin:0 0 40px}
+section>h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+
+.cols{display:flex;gap:22px;flex-wrap:wrap}
+.col{flex:1;min-width:300px;max-width:430px}
+.col h3{font-size:14px;margin:0 0 4px}
+.col p.d{color:var(--ink-3);font-size:12px;margin:0 0 10px;line-height:1.6;min-height:58px}
+.win{border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);padding:16px 18px}
+
+/* 第 1 部分：跟 App 的訊息區一樣（main-window.css） */
+.chat{max-width:560px}
+.msgs{--msg-gap:14px;display:flex;flex-direction:column;gap:var(--msg-gap)}
+.u{align-self:flex-end;max-width:80%;background:var(--fill);border-radius:16px;padding:8px 13px;font-size:13.5px;line-height:1.6}
+.ans{display:flex;flex-direction:column;gap:var(--msg-gap);width:100%}
+.ans>.atail{margin-top:calc(2px - var(--msg-gap))}
+.think{align-self:stretch;font-size:12px;color:var(--ink-3)}
+.think .th0{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;transition:color .15s var(--ease)}
+.think .th0:hover{color:var(--ink)}
+.think .th0 .chev{width:12px;height:12px;transition:transform .2s var(--ease)}
+.think.live .th0,.think.plain .th0{cursor:default}
+.think.live .th0:hover,.think.plain .th0:hover{color:var(--ink-3)}
+.think.live .th0 span{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.think.live .th0 span{animation:none}}
+.txt{font-size:13.5px;line-height:1.75}
+.atail{display:flex;font-size:11.5px;color:var(--ink-3)}
+.atail .atime{margin-left:auto;font-variant-numeric:tabular-nums}
+.hide{display:none!important}
+.fade{animation:fin .2s var(--ease)}
+@keyframes fin{from{opacity:0;translate:0 4px}}
+
+/* 第 2 部分：設定頁的一頁（跟 App 一樣：‹ 對話、標題、一行說明、群組） */
+.page{padding:14px 18px 18px;background:var(--surface);border-radius:12px;box-shadow:var(--card-shadow)}
+.page .back{font-size:12.5px;color:var(--accent)}
+.page .ttl{font-size:20px;font-weight:700;margin:6px 0 2px}
+.page .desc{font-size:12.5px;color:var(--ink-3);margin:0 0 4px}
+.page .group{margin-top:10px}
+.page .gtitle{margin:14px 4px 6px}
+.gr.cap svg{width:16px;height:16px;flex:none;color:var(--ink-2)}
+.gr .numbox{height:28px;width:86px;border-radius:6px;background:var(--fill);display:flex;align-items:center;justify-content:flex-end;padding:0 8px;font-variant-numeric:tabular-nums}
+.gr .tunit{color:var(--ink-3);font-size:12px}
+.gr.new{box-shadow:inset 3px 0 0 var(--accent)}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper button{width:26px;height:26px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font-size:14px}
+.memtext{font-size:12.5px;line-height:1.7;color:var(--ink-2);white-space:pre-wrap}
+.note{color:var(--ink-3);font-size:12px;margin-top:16px;max-width:900px;line-height:1.7}
+.note b{color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>整理之前的對話（觀察記憶）</h1>
+  <div class="seg"><button data-t="light" class="on">淺色</button><button data-t="dark">深色</button></div>
+</div>
+
+<section>
+  <h2>1. 回答裡的那一行<span class="done">已選 A</span><button class="btn" id="play">播放一次</button></h2>
+  <p class="intro">
+    對話很長時，助理要先把之前的對話整理成重點才開始回答（第一次大約 15～20 秒）。
+    整理時「正在整理之前的對話…」，完成後留一行「整理過之前的對話 · 18 秒」，重開對話也看得到，不能展開。
+    只有要停下來整理時才出現；伺服器回「內容太長」、自動整理後重送時也是這一行。懸浮球面板一起有。
+  </p>
+  <div class="win chat"><div class="msgs" id="chat"></div></div>
+</section>
+
+<section>
+  <h2>2. 開關放在哪裡</h2>
+  <p class="intro">
+    預設打開。關掉時跟現在一樣：對話太長只帶最近的部分，最前面的會被略過；已經整理好的重點留著，再打開會接著用。
+    下一則訊息生效。藍色左邊線是新加的那一列（只是 mockup 標示）。
+  </p>
+  <div class="cols">
+    <div class="col">
+      <h3>A：助理設定 →「能力」群組<span class="rec">建議</span></h3>
+      <p class="d">放在上下文長度下面：兩個都跟「對話太長」有關。每個個人檔案分開（工作用付費模型可以關、私人的開），跟模型、上下文長度一樣。</p>
+      <div class="page">
+        <div class="back">‹ 對話</div>
+        <div class="ttl">助理設定</div>
+        <p class="desc">這個個人檔案用的模型、助理的名字和角色。</p>
+        <div class="group"><div class="gr"><span class="lbl">模型</span><span class="val">gemma4-26b</span></div></div>
+        <div class="gtitle">能力</div>
+        <div class="group">
+          <div class="gr cap"><span data-i="image"></span><span class="lbl">看圖片<small>可以看你附的圖片和截圖</small></span><button class="switch on" aria-label="看圖片"></button></div>
+          <div class="gr cap"><span data-i="bulb"></span><span class="lbl">深度思考<small>回答前先想過，比較慢</small></span><button class="switch on" aria-label="深度思考"></button></div>
+          <div class="gr cap"><span data-i="ctx"></span><span class="lbl">上下文長度<small>伺服器回報的，可以自己改</small></span><span class="numbox">131,072</span><span class="tunit">token</span></div>
+          <div class="gr cap new" data-om><span data-i="om"></span><span class="lbl">整理長對話<small></small></span><button class="switch on" aria-label="整理長對話"></button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <h3>B：一般 →「助理行為」</h3>
+      <p class="d">放在步數上限下面。所有個人檔案共用一個開關；最簡單，但不能只在某個個人檔案關掉。</p>
+      <div class="page">
+        <div class="back">‹ 對話</div>
+        <div class="ttl">一般</div>
+        <p class="desc">所有個人檔案共用。</p>
+        <div class="group"><div class="gr"><span class="lbl">外觀</span><span class="val">跟隨系統</span></div></div>
+        <div class="group">
+          <div class="gr"><span class="lbl">步數上限<small>每次回答最多呼叫幾次 LLM，5～50，預設 20；下一則訊息生效</small></span><div class="stepper"><button>−</button><span>20</span><button>＋</button></div></div>
+          <div class="gr new" data-om><span class="lbl">整理長對話<small></small></span><button class="switch on" aria-label="整理長對話"></button></div>
+          <div class="gr"><span class="lbl">開機自動啟動<small>關掉視窗後 App 會留在系統匣，任務照常通知</small></span><button class="switch" aria-label="開機自動啟動"></button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <h3>C：長期記憶頁</h3>
+      <p class="d">跟「記憶」放一起，每個個人檔案分開。但長期記憶是「所有對話共用的事」，這個是「同一個對話裡」的，放一起容易搞混。</p>
+      <div class="page">
+        <div class="back">‹ 對話</div>
+        <div class="ttl">長期記憶</div>
+        <p class="desc">助理在對話中記住的事，這個個人檔案的所有對話共用。</p>
+        <div class="group">
+          <div class="gr"><div class="memtext">- 住台北
+- 偏好簡短回答</div></div>
+          <div class="gr link">編輯…</div>
+        </div>
+        <div class="group">
+          <div class="gr new" data-om><span class="lbl">整理長對話<small></small></span><button class="switch on" aria-label="整理長對話"></button></div>
+        </div>
+        <div class="group"><div class="gr danger">清除記憶…</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">
+    <b>說明文字</b>（三種一樣，開關切換時換）：
+    打開：「對話太長時，先把之前的對話整理成重點，助理才記得前面講過的事；整理時會多呼叫模型」。
+    關掉：「關掉時，對話太長只帶最近的部分，最前面的會被略過」。
+  </p>
+  <p class="note">
+    <b>2026-12-09 定案</b>：使用者先選 C，又改成 A（長期記憶是所有對話共用，這個是一個對話的），做好後再跟上下文長度交換位置：「能力」順序是看圖片、深度思考、整理長對話、上下文長度。
+    整理長對話開著時，上下文長度的小字改成「整理長對話打開時，太長會先整理，不照這個數字刪掉舊的」（Mastra 這時不照這個數字刪）。
+    送了「太長」被拒、Mastra 自己整理後重送的情況，聊天裡沒有「整理過之前的對話」這一行。
+  </p>
+</section>
+
+<script>
+const I={
+  image:'<path d="M4 5h16v14H4z"/><circle cx="9" cy="10" r="1.6"/><path d="M20 16l-5-5-8 8"/>',
+  bulb:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',
+  ctx:'<path d="M4 6h16M4 12h16M4 18h10"/>',
+  om:'<path d="M4 5h16M4 9h16M12 12v8M8.5 16.5 12 20l3.5-3.5"/>',
+};
+document.querySelectorAll('[data-i]').forEach(e=>{e.outerHTML='<svg viewBox="0 0 24 24">'+I[e.dataset.i]+'</svg>';});
+const ON='對話太長時，先把之前的對話整理成重點，助理才記得前面講過的事；整理時會多呼叫模型';
+const OFF='關掉時，對話太長只帶最近的部分，最前面的會被略過';
+document.querySelectorAll('[data-om]').forEach(r=>{
+  const sw=r.querySelector('.switch'),sm=r.querySelector('small');
+  const upd=()=>{sm.textContent=sw.classList.contains('on')?ON:OFF};upd();
+  sw.onclick=()=>{sw.classList.toggle('on');upd()};
+});
+document.querySelectorAll('.switch:not([data-om] .switch)').forEach(s=>{if(!s.closest('[data-om]'))s.onclick=()=>s.classList.toggle('on')});
+
+// 第 1 部分
+const CHEV='<svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>';
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+const m=document.getElementById('chat');
+function build(){
+  m.innerHTML='<div class="u">我出差住哪間飯店？訂房代號是什麼？</div>'+
+    '<div class="ans"><div class="think om plain"><div class="th0"><span>整理過之前的對話 · 18 秒</span></div></div>'+
+    '<div class="think th"><div class="th0"><span>已思考 6 秒</span>'+CHEV+'</div></div>'+
+    '<div class="txt">你 12/17（四）去台中，住<b>綠光旅店</b>，訂房代號 <b>GX-4471</b>。</div>'+
+    '<div class="atail"><span class="atime">09:42</span></div></div>';
+  return {om:m.querySelector('.om'),th:m.querySelector('.th'),txt:m.querySelector('.txt'),tail:m.querySelector('.atail')};
+}
+function show(el){el.classList.remove('hide');el.classList.add('fade');}
+build();
+document.getElementById('play').onclick=async()=>{
+  const c=build();
+  for(const e of [c.om,c.th,c.txt,c.tail])e.classList.add('hide');
+  await sleep(300);
+  c.om.classList.remove('plain');c.om.classList.add('live');c.om.querySelector('span').textContent='正在整理之前的對話…';show(c.om);
+  await sleep(2600);
+  c.om.classList.remove('live');c.om.classList.add('plain');c.om.querySelector('span').textContent='整理過之前的對話 · 18 秒';
+  c.th.classList.add('live');c.th.querySelector('.th0').innerHTML='<span>思考中…</span>';show(c.th);
+  await sleep(1600);
+  c.th.classList.remove('live');c.th.querySelector('.th0').innerHTML='<span>已思考 6 秒</span>'+CHEV;show(c.txt);show(c.tail);
+};
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));});
+</script>
+</body>
+</html>

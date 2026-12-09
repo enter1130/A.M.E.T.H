@@ -1,12 +1,12 @@
 // Agent 的進入點：在 Electron 的 utilityProcess 裡執行（Main 用 utilityProcess.fork 啟動）
-// 用 process.parentPort 跟 Main 收發訊息（docs/03 §3.1）；第 2 階段起用 Mastra 產生回答
+// 用 process.parentPort 跟 Main 收發訊息（docs/03 §3.1）；用 Mastra 產生回答
 import type { AgentChatSendArgs, IpcMessage, LlmConfig, McpServerConfig } from '@projecta/shared';
 import type { Decision } from '@projecta/tools';
 import { HEARTBEAT_FN } from '@projecta/shared';
 import { createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import { createMainBridge } from './main-bridge.js';
-import { MastraService, type QueuedChatArgs } from './mastra-service.js';
+import { MastraService } from './mastra-service.js';
 import { McpManager } from './mcp.js';
 import { createRouter, NO_REPLY, type Handler } from './router.js';
 
@@ -35,7 +35,9 @@ svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)
 svc.onModelCall = (t) => log.info('呼叫模型', { ...t });
 // 每一步怎麼結束（結束原因、伺服器原本回的、token 數；技術驗證 51）
 svc.onStepFinish = (s) => log.info('這一步結束', { ...s });
-const chat = new ChatQueue<QueuedChatArgs>(
+svc.onOrganize = (phase) =>
+  log.info({ start: '開始整理之前的對話', end: '整理完之前的對話', failed: '整理之前的對話失敗' }[phase]);
+const chat = new ChatQueue<AgentChatSendArgs>(
   (event) => {
     // 回答失敗寫進日誌（2026-11-27：之前沒記，事後查不到原因）。只記分類和詳細資訊（狀態碼、伺服器的原因，已遮掉 Key、限制長度），不記對話內容
     if (event.type === 'error') log.warn('回答失敗', { category: event.category, detail: event.detail });
@@ -58,7 +60,7 @@ const parkedResource = new Map<string, string>();
  * 停止暫停中的回答（刪除對話、個人檔案，或 App 重開後找回來的按停止）：接回並馬上中止（技術驗證 21 D），
  * 不會再呼叫模型，所以只需要對話和個人檔案；工具用空的白名單建
  */
-const stopArgs = (threadId: string, resourceId: string): QueuedChatArgs => ({
+const stopArgs = (threadId: string, resourceId: string): AgentChatSendArgs => ({
   threadId,
   text: '',
   resourceId,
@@ -198,22 +200,6 @@ const handlers: Record<string, Handler> = {
     const a = args as WithResource & { text?: unknown };
     if (typeof a?.text !== 'string') throw new Error('記憶的內容不正確');
     return svc.updateMemory(need(a.resourceId, 'resourceId'), a.text);
-  },
-  // 電腦使用習慣（09 §16）：Main 排程、保留正本；這裡只呼叫模型、換掉記憶的兩段
-  'activity.summarize': (args) => {
-    const a = args as { llm?: LlmConfig; kind?: string; input?: unknown };
-    if (!a?.llm || (a.kind !== 'day' && a.kind !== 'week') || typeof a.input !== 'string')
-      throw new Error('參數不正確');
-    return svc.summarizeActivity({ llm: a.llm, kind: a.kind, input: a.input });
-  },
-  'activity.writeMemory': (args) => {
-    const a = args as WithResource & { habits?: unknown; recent?: unknown };
-    const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
-    return svc.writeActivityMemory({
-      resourceId: need(a.resourceId, 'resourceId'),
-      habits: list(a.habits),
-      recent: list(a.recent),
-    });
   },
 };
 

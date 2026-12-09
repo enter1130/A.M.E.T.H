@@ -14,8 +14,6 @@ export type ToolLevel = 'safe' | 'confirm' | 'danger';
  */
 export type ConfirmLevel = ToolLevel | 'login' | 'input';
 
-/** 要重新驗證身分的 MCP 伺服器（login 才有）：跟事件裡的同一個型別 */
-export type LoginTarget = ApprovalLogin;
 /** 使用者的回覆；stopped：等的時候按了停止 */
 export type Decision = 'allow' | 'allowAlways' | 'deny' | 'stopped';
 
@@ -31,7 +29,8 @@ export interface ConfirmRequest {
   level: ConfirmLevel;
   /** 確認卡的標題，例如「搬移 4 個項目」 */
   reason: string;
-  login?: LoginTarget;
+  /** 要重新驗證身分的 MCP 伺服器（login 才有） */
+  login?: ApprovalLogin;
   /** input：伺服器要填的資料 */
   input?: ApprovalInput;
   /** 暫停時跟著卡片存起來、接回時原樣拿回的（MCP 遠端工作的 ID 等，給工具自己用；不放使用者填的內容） */

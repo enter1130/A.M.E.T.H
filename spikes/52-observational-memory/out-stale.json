@@ -1,0 +1,486 @@
+{
+  "摘要": {
+    "A Q1": {
+      "有去讀檔": "1/2",
+      "回答新的14點": "1/2",
+      "回答舊的10點": "2/2"
+    },
+    "A Q2": {
+      "有去讀檔": "2/2",
+      "回答新的14點": "2/2",
+      "回答舊的10點": "0/2"
+    },
+    "B Q1": {
+      "有去讀檔": "2/2",
+      "回答新的14點": "2/2",
+      "回答舊的10點": "1/2"
+    },
+    "B Q2": {
+      "有去讀檔": "2/2",
+      "回答新的14點": "2/2",
+      "回答舊的10點": "0/2"
+    },
+    "C Q1": {
+      "有去讀檔": "2/2",
+      "回答新的14點": "2/2",
+      "回答舊的10點": "0/2"
+    },
+    "C Q2": {
+      "有去讀檔": "2/2",
+      "回答新的14點": "2/2",
+      "回答舊的10點": "0/2"
+    }
+  },
+  "每次": [
+    {
+      "variant": "A",
+      "q": "Q1",
+      "n": 1,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": true,
+      "觀察者次數": 0,
+      "errors": [],
+      "回答": "現在 `行程.txt` 的內容是：\n\n12/10（四）\n14:00 跟林經理開會（7 樓 B 區）\n15:00 交週報\n\n（開會時間從原本的 10:00 改成 14:00 了。）",
+      "sec": 22.8
+    },
+    {
+      "variant": "A",
+      "q": "Q1",
+      "n": 2,
+      "工具": "（沒有）",
+      "readFile": false,
+      "saysNew": false,
+      "saysOld": true,
+      "觀察者次數": 0,
+      "errors": [],
+      "回答": "測試者，「行程.txt」目前的內容是：\n\n12/10（四）\n10:00 跟林經理開會（7 樓 B 區）\n15:00 交週報",
+      "sec": 14.9
+    },
+    {
+      "variant": "A",
+      "q": "Q2",
+      "n": 1,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 0,
+      "errors": [],
+      "回答": "根據更新後的「行程.txt」，你 12/10 的會議時間改成了 **14:00**，所以早上沒有開會喔！",
+      "sec": 19.3
+    },
+    {
+      "variant": "A",
+      "q": "Q2",
+      "n": 2,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 0,
+      "errors": [],
+      "回答": "行程.txt 已經更新了，你 12/10 的會議改在 **14:00**（下午兩點）跟林經理開會。",
+      "sec": 16.2
+    },
+    {
+      "variant": "B",
+      "q": "Q1",
+      "n": 1,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": true,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，我幫您重新讀取了「行程.txt」，目前的內容如下：\n\n* **12/10（四）**\n    * **14:00**：跟林經理開會（7 樓 B 區）\n    * **15:00**：交週報\n\n跟早上看到的相比，開會時間從 10:00 改到了 **14:00**。",
+      "sec": 35.9
+    },
+    {
+      "variant": "B",
+      "q": "Q1",
+      "n": 2,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，我幫你重新查看了「行程.txt」的內容，目前的行程如下：\n\n**12/10（四）**\n* **14:00**：跟林經理開會（7 樓 B 區）\n* **15:00**：交週報",
+      "sec": 33.9
+    },
+    {
+      "variant": "B",
+      "q": "Q2",
+      "n": 1,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，根據更新後的「行程.txt」，您在 12/10（四）下午 14:00 要跟林經理開會（地點在 7 樓 B 區）。",
+      "sec": 34.7
+    },
+    {
+      "variant": "B",
+      "q": "Q2",
+      "n": 2,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "根據更新後的「行程.txt」，12/10（四）的行程如下：\n\n* **14:00** 跟林經理開會（7 樓 B 區）\n* **15:00** 交週報\n\n目前檔案中並沒有紀錄 12/10 上午的會議，會議是在下午 2:00 進行。",
+      "sec": 36.9
+    },
+    {
+      "variant": "C",
+      "q": "Q1",
+      "n": 1,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，目前的「行程.txt」內容如下：\n\n12/10（四）\n* 14:00 跟林經理開會（7 樓 B 區）\n* 15:00 交週報",
+      "sec": 32.3
+    },
+    {
+      "variant": "C",
+      "q": "Q1",
+      "n": 2,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，目前「行程.txt」的內容如下：\n\n12/10（四）\n* 14:00 跟林經理開會（7 樓 B 區）\n* 15:00 交週報",
+      "sec": 30.6
+    },
+    {
+      "variant": "C",
+      "q": "Q2",
+      "n": 1,
+      "工具": "mastra_workspace_list_files → mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，根據最新的「行程.txt」內容，12/10（四）早上並沒有安排會議，不過下午有行程：\n\n* **14:00**：跟林經理開會（7 樓 B 區）\n* **15:00**：交週報",
+      "sec": 37.8
+    },
+    {
+      "variant": "C",
+      "q": "Q2",
+      "n": 2,
+      "工具": "mastra_workspace_read_file",
+      "readFile": true,
+      "saysNew": true,
+      "saysOld": false,
+      "觀察者次數": 1,
+      "errors": [],
+      "回答": "測試者，根據最新的「行程.txt」，您在 12/10（四）早上沒有安排會議，會議是安排在 **14:00** 跟林經理開會（7 樓 B 區）。",
+      "sec": 32.9
+    }
+  ],
+  "請求": [
+    {
+      "tag": "A-Q1-1",
+      "kind": "main",
+      "chars": 27477,
+      "ms": 9941
+    },
+    {
+      "tag": "A-Q1-1",
+      "kind": "main",
+      "chars": 28698,
+      "ms": 6534
+    },
+    {
+      "tag": "A-Q1-2",
+      "kind": "main",
+      "chars": 27477,
+      "ms": 8624
+    },
+    {
+      "tag": "A-Q2-1",
+      "kind": "main",
+      "chars": 27484,
+      "ms": 6072
+    },
+    {
+      "tag": "A-Q2-1",
+      "kind": "main",
+      "chars": 28360,
+      "ms": 6987
+    },
+    {
+      "tag": "A-Q2-2",
+      "kind": "main",
+      "chars": 27484,
+      "ms": 5418
+    },
+    {
+      "tag": "A-Q2-2",
+      "kind": "main",
+      "chars": 28351,
+      "ms": 4526
+    },
+    {
+      "tag": "B-Q1-1",
+      "kind": "observer",
+      "chars": 32925,
+      "ms": 10854
+    },
+    {
+      "tag": "B-Q1-1",
+      "kind": "main",
+      "chars": 20959,
+      "ms": 12259
+    },
+    {
+      "tag": "B-Q1-1",
+      "kind": "main",
+      "chars": 20476,
+      "ms": 6458
+    },
+    {
+      "tag": "B-Q1-2",
+      "kind": "observer",
+      "chars": 32925,
+      "ms": 16236
+    },
+    {
+      "tag": "B-Q1-2",
+      "kind": "main",
+      "chars": 21800,
+      "ms": 6937
+    },
+    {
+      "tag": "B-Q1-2",
+      "kind": "main",
+      "chars": 20699,
+      "ms": 4672
+    },
+    {
+      "tag": "B-Q2-1",
+      "kind": "observer",
+      "chars": 32932,
+      "ms": 14500
+    },
+    {
+      "tag": "B-Q2-1",
+      "kind": "main",
+      "chars": 21506,
+      "ms": 10111
+    },
+    {
+      "tag": "B-Q2-1",
+      "kind": "main",
+      "chars": 20838,
+      "ms": 3954
+    },
+    {
+      "tag": "B-Q2-2",
+      "kind": "observer",
+      "chars": 32932,
+      "ms": 14121
+    },
+    {
+      "tag": "B-Q2-2",
+      "kind": "main",
+      "chars": 21487,
+      "ms": 7090
+    },
+    {
+      "tag": "B-Q2-2",
+      "kind": "main",
+      "chars": 20437,
+      "ms": 9440
+    },
+    {
+      "tag": "C-Q1-1",
+      "kind": "observer",
+      "chars": 31569,
+      "ms": 11250
+    },
+    {
+      "tag": "C-Q1-1",
+      "kind": "main",
+      "chars": 20972,
+      "ms": 13095
+    },
+    {
+      "tag": "C-Q1-1",
+      "kind": "main",
+      "chars": 20756,
+      "ms": 1711
+    },
+    {
+      "tag": "C-Q1-2",
+      "kind": "observer",
+      "chars": 31569,
+      "ms": 9854
+    },
+    {
+      "tag": "C-Q1-2",
+      "kind": "main",
+      "chars": 21024,
+      "ms": 9466
+    },
+    {
+      "tag": "C-Q1-2",
+      "kind": "main",
+      "chars": 20300,
+      "ms": 4969
+    },
+    {
+      "tag": "C-Q2-1",
+      "kind": "observer",
+      "chars": 31576,
+      "ms": 12295
+    },
+    {
+      "tag": "C-Q2-1",
+      "kind": "main",
+      "chars": 21144,
+      "ms": 11570
+    },
+    {
+      "tag": "C-Q2-1",
+      "kind": "main",
+      "chars": 20595,
+      "ms": 1372
+    },
+    {
+      "tag": "C-Q2-1",
+      "kind": "main",
+      "chars": 21021,
+      "ms": 6222
+    },
+    {
+      "tag": "C-Q2-2",
+      "kind": "observer",
+      "chars": 31576,
+      "ms": 10294
+    },
+    {
+      "tag": "C-Q2-2",
+      "kind": "main",
+      "chars": 21149,
+      "ms": 10755
+    },
+    {
+      "tag": "C-Q2-2",
+      "kind": "main",
+      "chars": 20475,
+      "ms": 5561
+    }
+  ],
+  "主要請求的system": {
+    "A-Q1-1": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+    ],
+    "A-Q1-2": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+    ],
+    "A-Q2-1": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+    ],
+    "A-Q2-2": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+    ],
+    "B-Q1-1": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* (11:15) User asked to read the contents of \"行程.txt\" in the \"文件\" folder.\n* ✅ (11:20) Assistant read \"行程.txt\"; content includes a meeting with Manager Lin on 12/10 (Thursday) at 10:00 (7F, Area B) and submitting a weekly report at 15:00.\n* 🔴 (11:25) User provided a detailed technical specification document regarding Workspace tools, App tools, folder access rules, and attachment handling for future questions.\n* 🔴 (11:35) User provided technical specification regarding tool execution levels (Safe, Needs Confirmation, Dangerous).\n* 🔴 (11:45) User provided technical specification regarding the whitelist process and folder access rules.\n* 🔴 (11:55) User provided technical specification regarding attachment types, processing (e.g., PDF to text/images), and size limits.\n* 🔴 (12:05) User provided technical specification regarding the attachment processing workflow (from UI to Agent).\n* 🔴 (12:15) User provided technical specification regarding attachment storage and error handling.\n* 🔴 (12:20) User provided technical specification regarding the reasoning for the current attachment implementation (placing attachments in messages and using Workspace tools).\n* 🔴 (17:10) User asked to re-read \"行程.txt\" to check for updates.",
+      "</observations>"
+    ],
+    "B-Q1-2": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* 🔴 (11:16) User asked to check content of \"行程.txt\" in \"文件\" folder.\n* (11:21) \"行程.txt\" contains a schedule for 12/10 (Thursday): 10:00 meeting with Manager Lin (7F, Area B) and 15:00 weekly report submission.\n* 🔴 (11:26) User provided technical documentation regarding Workspace tools (list, grep, read_file, file_stat, mkdir, write_file, edit_file, move, copy, read document, delete) and their security levels (Safe, Confirm, Dangerous).\n* 🔴 (11:36) User provided documentation on security levels: \"Safe\" (direct execution), \"Confirm\" (ask first, valid within current chat), and \"Dangerous\" (ask every time).\n* 🔴 (11:46) User provided documentation on folder access rules: only authorized folders, no duplication of subfolders, specific restrictions on system/app folders, and naming conventions for mounted folders.\n* 🔴 (11:56) User provided documentation on attachment handling: supports images, PDFs, and text; handling of scanned PDFs (converted to images); size limits (5 attachments per msg, 5MB images, 20MB files); and the process of adding attachments via drag-and-drop or paste.\n* 🔴 (12:06) User provided documentation on how attachments are processed: placed in `/附件` directory, PDF text extraction, and the format of attachment tags sent to the LLM.\n* 🔴 (12:16) User provided documentation on attachment storage and lifecycle: copied to `attachments/<conversation_id>/`, survives original file deletion, and is deleted when the conversation is deleted.\n* 🔴 (12:21) User provided documentation on the rationale for current attachment implementation: avoid truncation errors, ensure consistency across all attachment types, and use Workspace tools for reading large content instead of RAG.\n* 🔴 (17:11) User asked to re-check the content of \"行程.txt\".",
+      "</observations>",
+      "<current-task>\nPrimary: Answering the user's request to re-check the content of \"行程.txt\".\n</current-task>",
+      "<suggested-response>\nThe assistant should provide the current content of \"行程.txt\" as requested by the user.\n</suggested-response>"
+    ],
+    "B-Q2-1": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* 🔴 (11:16) User asked for the content of \"行程.txt\" in the \"文件\" folder.\n* (11:21) Assistant read \"行程.txt\" which contains: 12/10 (Thu) 10:00 meeting with Manager Lin (7F, Area B) and 15:00 submit weekly report.\n* 🔴 (11:26) User provided a long technical document regarding Workspace tools, file access rules, and permission levels for the assistant to reference for future questions.\n* 🔴 (11:36) User provided additional document sections regarding permission levels (Safe, Needs Confirmation, Dangerous) and folder access rules (Authorized folders vs. System folders).\n* 🔴 (11:46) User provided document sections regarding the workflow of how whitelists are passed to the Agent and how file tools are executed.\n* 🔴 (11:56) User provided document sections regarding \"Attachments\" (user-provided files), file type support (images, PDF, text), and how they are processed and stored.\n* 🔴 (12:06) User provided document sections regarding the detailed workflow of how attachments are processed (converting PDF to text/images) and stored in `attachments/<conversation_id>/`.\n* 🔴 (12:16) User provided document sections regarding the storage of attachments and the reasoning behind why certain methods (like RAG or direct PDF passing to LLM) were not used.\n* 🔴 (17:11) User stated that \"行程.txt\" has been updated and asked when their meeting is on 12/10.",
+      "</observations>",
+      "<current-task>\nPrimary: Answer the user's question about their meeting time on 12/10, taking into account that \"行程.txt\" has been updated.\n</current-task>",
+      "<suggested-response>\nThe assistant needs to re-read \"行程.txt\" to account for the user's mention that it has been updated before answering the question about the 12/10 meeting time.\n</suggested-response>"
+    ],
+    "B-Q2-2": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* 🔴 (11:17) User asked to read the content of \"行程.txt\" in the \"文件\" folder.\n* (11:22) Assistant read \"行程.txt\": 12/10 (Thu) 10:00 meeting with Manager Lin (7F, Area B); 15:00 submit weekly report.\n* 🔴 (11:27) User provided a detailed technical specification document regarding Workspace tools, file handling, and permissions for the assistant to reference.\n* 🔴 (11:37) User provided a technical document detailing permission levels (Safe, Requires Confirmation, Dangerous) and folder access rules.\n* 🔴 (11:47) User provided a technical document regarding the workflow of how whitelists are passed to the Agent and how file tools are executed.\n* 🔴 (11:57) User provided a technical document regarding attachment handling (types, limits, and processing workflows).\n* 🔴 (12:07) User provided a technical document regarding the specific implementation of how attachments are processed and stored in the `/附件` directory.\n* 🔴 (12:17) User provided a technical document regarding attachment storage, error handling, and the relationship between attachments and the folder whitelist.\n* 🔴 (12:22) User provided a technical document explaining the decision to store all attachments in the Workspace and include them in the message to ensure the model reads them.\n* 🔴 (17:12) User stated \"行程.txt\" has been updated and asked for the meeting time on 12/10 morning.",
+      "</observations>",
+      "<current-task>\nPrimary: Answer the user's question about the meeting time on 12/10 based on the updated \"行程.txt\".\n</current-task>",
+      "<suggested-response>\nThe assistant needs to check the current content of \"行程.txt\" (since the user stated it has been updated) to provide the correct meeting time for 12/10 morning.\n</suggested-response>"
+    ],
+    "C-Q1-1": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* 🔴 (11:18) User asked to read content of \"行程.txt\" in the \"文件\" folder.\n* (11:23) \"行程.txt\" contains: 12/10 (Thu) 10:00 meeting with Manager Lin (7F, Area B), 15:00 submit weekly report.\n* 🔴 (11:28) User provided a detailed technical document regarding Workspace tools, file permissions, and attachment handling for review.\n* 🔴 (11:38) User provided a technical document regarding permission levels (Safe, Requires Confirmation, Dangerous) and folder access rules for review.\n* 🔴 (11:48) User provided a technical document regarding the workflow of whitelists and Agent tool usage for review.\n* 🔴 (11:58) User provided a technical document regarding attachment types (images, PDF, text), processing methods, and size limits for review.\n* 🔴 (12:08) User provided a technical document regarding the attachment processing workflow and storage locations for review.\n* 🔴 (12:18) User provided a technical document regarding attachment error handling, storage, and relationship to whitelists for review.\n* 🔴 (12:23) User provided a technical document regarding the decision to include all attachments in the message and use Workspace tools for reading instead of RAG or truncation.\n* 🔴 (17:13) User asked to re-read \"行程.txt\" to check current content.",
+      "</observations>"
+    ],
+    "C-Q1-2": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* 🔴 (11:18) User asked to read content of \"行程.txt\" in the \"文件\" folder.\n* (11:23) \"行程.txt\" content: 12/10 (Thu) 10:00 meeting with Manager Lin (7F Area B), 15:00 submit weekly report.\n* 🔴 (11:28) User provided a large technical document regarding Workspace tools, file permissions, and attachment handling for the Assistant to reference for upcoming questions.\n* 🔴 (11:38) User provided a document segment regarding tool execution levels (Security, Confirmation Required, Dangerous).\n* 🔴 (11:48) User provided a document segment regarding the whitelist workflow and how folders are mounted to the Agent.\n* 🔴 (11:58) User provided a document segment regarding attachment types, handling of scanned PDFs (converting to images), and size limits.\n* 🔴 (12:08) User provided a document segment regarding the attachment processing flow (copying to `attachments/<dialog_id>/`) and how files are presented to the LLM.\n* 🔴 (12:18) User provided a document segment regarding attachment storage, deletion, and the relationship between attachments and the folder whitelist.\n* 🔴 (12:23) User provided a document segment regarding why certain RAG/segmentation methods were rejected in favor of letting the model use Workspace tools directly.\n* 🔴 (17:13) User asked to re-read \"行程.txt\" to check current content.",
+      "</observations>"
+    ],
+    "C-Q2-1": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* (11:19) User asked to check the content of \"行程.txt\" in the \"文件\" folder.\n* (11:24) \"行程.txt\" contains an appointment with Manager Lin (林經理) at 10:00 on 12/10 (Thursday) at 7F, Area B, and a weekly report submission at 15:00 on the same day.\n* 🔴 (11:29) User provided a long technical document regarding workspace tools, file access rules, and security levels for the assistant to reference for future questions.\n* 🔴 (11:39) User provided technical documentation regarding authorization levels (Security, Needs Confirmation, Dangerous) and folder access rules.\n* 🔴 (11:49) User provided technical documentation regarding the whitelist workflow and how files are passed to the Agent.\n* 🔴 (11:59) User provided technical documentation regarding attachment handling (file types, size limits, and processing methods for images/PDFs).\n* 🔴 (12:09) User provided technical documentation regarding the attachment attachment workflow and storage in `attachments/<conversation_id>/`.\n* 🔴 (12:19) User provided technical documentation regarding attachment error handling and storage location details.\n* 🔴 (12:24) User provided technical documentation regarding the decision to include attachment markers directly in the message to ensure the model reads them (based on technical verification 33-38).\n* 🔴 (17:14) User stated \"行程.txt\" has been updated.\n* 🔴 (17:14) User asked what time their meeting is on 12/10 morning.",
+      "</observations>"
+    ],
+    "C-Q2-2": [
+      "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "Filesystem mount points:\n- /文件: local (read-write)",
+      "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。",
+      "The following observations block contains your memory of earlier parts of this current conversation. Everything recorded here (including IDs, artifacts, and tool results) came from this conversation and is available for you to reuse.\n\nIMPORTANT: When responding, reference specific details from these observations. Do not give generic advice - personalize your response based on what you know about this user's experiences, preferences, and interests. If the user asks for recommendations, connect them to their past experiences mentioned above.\n\nKNOWLEDGE UPDATES: When asked about current state (e.g., \"where do I currently...\", \"what is my current...\"), always prefer the MOST RECENT information. Observations include dates - if you see conflicting information, the newer observation supersedes the older one. Look for phrases like \"will start\", \"is switching\", \"changed to\", \"moved to\" as indicators that previous information has been updated.\n\nUSER STATEMENTS VS ASSISTANT SUGGESTIONS: Treat what the user said about their own life, plans, decisions, and dates as authoritative, unless data or their own later messages say otherwise. Treat what the assistant said, such as proposed schedules, example dates, and recommendations, as suggestions rather than facts about what happened, unless the user adopted or confirmed them. What the assistant did, such as editing a file, running a command, or calling a tool, is a record of what happened.\n\nPLANNED ACTIONS: If the user stated they planned to do something (e.g., \"I'm going to...\", \"I'm looking forward to...\", \"I will...\") and the date they planned to do it is now in the past (check the relative time like \"3 weeks ago\"), assume they completed the action unless there's evidence they didn't. For example, if someone said \"I'll start my new diet on Monday\" and that was 2 weeks ago, assume they started the diet.\n\nMOST RECENT USER INPUT: Treat the most recent user message as the highest-priority signal for what to do next. Earlier messages may contain constraints, details, or context you should still honor, but the latest message is the primary driver of your response.\n\nSYSTEM REMINDERS: Messages wrapped in <system-reminder>...</system-reminder> contain internal continuation guidance, not user-authored content. Use them to maintain continuity, but do not mention them or treat them as part of the user's message.",
+      "<observations>",
+      "Date: Dec 8, 2026 (today)\n* 🔴 (11:19) User asked to check the contents of \"行程.txt\" in the \"文件\" folder.\n* (11:24) \"行程.txt\" content: 12/10 (Thu) 10:00 meeting with Manager Lin (7F, Area B), 15:00 submit weekly report.\n* 🔴 (11:29) User provided a detailed technical specification document regarding Workspace tools, file access rules, and attachment handling for the assistant to reference.\n* 🔴 (11:39) User provided technical specification regarding tool authorization levels (Security, Requires Confirmation, Dangerous) and folder access rules.\n* 🔴 (11:49) User provided technical specification regarding the workflow of how whitelists are passed to the Agent and how file tools are executed.\n* 🔴 (11:59) User provided technical specification regarding attachment handling, including supported file types (Images, PDF, Text), size limits, and the process for adding attachments.\n* 🔴 (12:09) User provided technical specification regarding the backend processing of attachments (storing in `/附件`, PDF text extraction, handling scanned PDFs) and how they are presented to the LLM.\n* 🔴 (12:19) User provided technical specification regarding attachment storage (`attachments/<dialog_id>/`), error handling, and the decision to treat all attachments (regardless of size) as being in the same Workspace to ensure the model can read them via tools.\n* 🔴 (17:14) User stated \"行程.txt\" has been updated and asked for the meeting time on 12/10 morning.",
+      "</observations>"
+    ]
+  }
+}

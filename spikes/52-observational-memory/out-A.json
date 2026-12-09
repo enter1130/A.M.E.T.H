@@ -1,0 +1,55 @@
+{
+  "A": {
+    "舊訊息數": 26,
+    "第一題": {
+      "sec": 23.8,
+      "finish": {
+        "runId": "run-c02f1027-6177-4e7f-bf40-2b0418e137f9",
+        "threadId": "55521dcc-9a7f-4ca4-ba2d-5882e6fdc078",
+        "seq": 819,
+        "type": "finish",
+        "reason": "complete"
+      },
+      "errors": [],
+      "eventTypes": {
+        "start": 1,
+        "state": 2,
+        "reasoning": 642,
+        "text": 173,
+        "finish": 1
+      },
+      "answer": "測試者，根據您剛才提供的文件內容，這些文件主要是在說明這款 App 的功能設計與技術實作細節（例如任務、Skill、長期記憶的運作機制），裡面**並沒有包含您的個人行程或專案資料**。\n\n目前的對話紀錄中，我沒有掌握以下資訊：\n1.  **出差資訊**：出發日期、飯店名稱、訂房代號。\n2.  **專案資訊**：預算上限、簽核對象。\n\n如果您希望我記住這些資訊以便日後隨時查詢，您可以直接告訴我（例如：「我出差是 12 月 20 日出發，住台北晶華酒店，代號 ABC123」），我會透過「長期記憶」功能將它們儲存起來。",
+      "factsFound": []
+    },
+    "觀察記憶的資料": [],
+    "畫面讀到的訊息數": 28,
+    "畫面讀到的角色": "user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant,user,assistant",
+    "畫面讀到的最後一則": "{\"id\":\"5d4d2266-4c92-49a8-978c-2741918abd72\",\"role\":\"assistant\",\"text\":\"測試者，根據您剛才提供的文件內容，這些文件主要是在說明這款 App 的功能設計與技術實作細節（例如任務、Skill、長期記憶的運作機制），裡面**並沒有包含您的個人行程或專案資料**。\\n\\n目前的對話紀錄中，我沒有掌握以下資訊：\\n1.  **出差資訊**：出發日期、飯店名稱、訂房代號。\\n2.  **專案資訊**：預算上限、簽核對象。\\n\\n如果您希望我記住這些資訊以便日後隨時查詢，您可以直接告訴我（例如：「我出差是 12 月 20 日出發，住台北晶華酒店，代號 ABC123」），我會透過「長期記憶」功能將它們儲存起來。\",\"createdAt\":\"2026-12-08T08:58:12.007Z\",\"reasoning\":\"*   User question 1: \\\"我出差是哪天出發、住哪間飯店、訂房代號是什麼？\\\" (When am I departing for my business trip, which hotel am I staying in, and what is the booking code?)\\n    *   User question 2: \\\"專案預算上限多少、超過要找誰簽？\\\" (What is t"
+  },
+  "所有請求": [
+    {
+      "variant": "A",
+      "kind": "main",
+      "status": 200,
+      "chars": 19773,
+      "messages": 15,
+      "systemHead": "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「測試者」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。",
+      "ms": 23600
+    }
+  ],
+  "其他對外連線": [],
+  "chunk種類": {
+    "A": {
+      "start": 1,
+      "step-start": 1,
+      "reasoning-start": 1,
+      "reasoning-delta": 642,
+      "reasoning-end": 1,
+      "text-start": 1,
+      "text-delta": 173,
+      "text-end": 1,
+      "step-finish": 1,
+      "finish": 1
+    }
+  }
+}

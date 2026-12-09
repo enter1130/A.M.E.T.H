@@ -49,6 +49,29 @@ describe('skill_create', () => {
     expect((await run({ decision: 'allow' })).saved).toEqual([{ draft }]);
   });
 
+  it('助理填了要用的 MCP 工具：確認卡拿得到（預先勾伺服器），存的草稿不含（技術驗證 58）', async () => {
+    const withTools = { ...draft, mcpTools: ['currency_conversion_convert_currency'] };
+    const asked: unknown[] = [];
+    const saved: unknown[] = [];
+    const t = createSkillTools({
+      signal: new AbortController().signal,
+      confirm: async (_ctx, a) => {
+        asked.push(a.args);
+        return { decision: 'allow' };
+      },
+      request: async (_fn, a) => {
+        saved.push(a);
+        return 'skill-1';
+      },
+    });
+    const r = (await (t.skill_create as unknown as AnyTool).execute(withTools, {
+      agent: { toolCallId: 'c1' },
+    })) as Record<string, unknown>;
+    expect(asked).toEqual([withTools]);
+    expect(saved).toEqual([{ draft }]);
+    expect(r.ok).toBe('已存成 Skill「報價單計算」（skill-1），在目前的個人檔案啟用了');
+  });
+
   it('按取消：回報沒有存', async () => {
     const { r, saved } = await run({ decision: 'deny' });
     expect(r.error).toContain('取消');

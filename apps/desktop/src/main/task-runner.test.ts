@@ -71,7 +71,7 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe('任務執行', () => {
-  it('用任務所屬個人檔案送出：欄位放在指令前面、Skill、預先允許、新對話標題「名稱（12/4）」；完成記一筆、通知寫回答的第一行', async () => {
+  it('用任務所屬個人檔案送出：指令、Skill、預先允許、新對話標題「名稱（12/4）」；完成記一筆、通知寫回答的第一行', async () => {
     const { store, runner, started, notes, ev } = setup();
     const t = store.save('p2', null, draft());
     runner.enqueue(t);
@@ -113,7 +113,7 @@ describe('任務執行', () => {
     ev('run-1', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
     expect(store.get(t.id)?.runs?.[0]).toMatchObject({ status: 'waiting', makeup: true });
     expect(notes[0]).toMatch(/^任務等你確認：週報（補做）/);
-    ev('run-1', { type: 'userResponded', toolCallId: 'c1', kind: 'approval', decision: 'allow' });
+    ev('run-1', { type: 'userResponded', toolCallId: 'c1', decision: 'allow' });
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('running');
     park('run-1', 'thread-1');
     ev('run-1', { type: 'approvalRequired', toolCallId: 'c2', toolName: 'moveFiles', args: {}, reason: '搬移' });
@@ -192,7 +192,7 @@ describe('任務執行', () => {
     expect(again.store.get(t.id)?.runs?.[0]?.status).toBe('waiting');
     expect(again.store.get(c.id)?.runs?.[0]?.status).toBe('waiting');
     expect(again.notes).toEqual([]);
-    again.ev('run-t', { type: 'userResponded', toolCallId: 'c', kind: 'approval', decision: 'allow' });
+    again.ev('run-t', { type: 'userResponded', toolCallId: 'c', decision: 'allow' });
     again.ev('run-t', { type: 'finish', reason: 'complete' });
     again.ev('run-c', { type: 'finish', reason: 'complete' });
     expect(again.store.get(t.id)?.runs?.[0]?.status).toBe('done');

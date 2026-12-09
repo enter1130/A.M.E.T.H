@@ -5,13 +5,11 @@ import { IcFolder } from './icons';
 
 const nameOf = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
-export function FolderList({ onChange }: { onChange?: (folders: string[]) => void }) {
+export function FolderList() {
   const [folders, setFolders] = useState<string[]>([]);
   const [err, setErr] = useState('');
   const load = async () => {
-    const f = await api.folders.list();
-    setFolders(f);
-    onChange?.(f);
+    setFolders(await api.folders.list());
   };
   useEffect(() => {
     void load();

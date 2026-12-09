@@ -11,7 +11,7 @@ import {
   type CatalogProvider,
   type ProviderInfo,
 } from '@projecta/shared';
-import { api, type AppState } from '../state';
+import { api, type AppState, type SettingsCat } from '../state';
 import {
   IcBack,
   IcBulb,
@@ -25,13 +25,13 @@ import {
   IcSkill,
   IcMemory,
   IcModel,
+  IcOrganize,
   IcProviders,
   IcTasks,
 } from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
 import { SkillsPage } from './Skills';
-import { ActivityPage } from './Activity';
 import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
 import { modelLabel, modelsFor } from './Onboarding';
@@ -47,13 +47,12 @@ const DESC = {
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: '所有個人檔案共用。',
 };
-type Cat = 'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
-
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const hasSkins = useHasBallSkins();
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  const go = (cat: Cat, edit?: string | 'new') => s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
+  const go = (cat: SettingsCat, edit?: string | 'new') =>
+    s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
   const back = (
     <button className="back" onClick={() => s.setView({ page: 'chat' })}>
       <IcBack />
@@ -62,7 +61,7 @@ export function Settings({ s }: { s: AppState }) {
   );
 
   return (
-    <div className="settings" style={{ display: 'flex' }}>
+    <div className="settings">
       <nav className="scat">
         <button className={'item acct' + (v.cat === 'profile' ? ' on' : '')} onClick={() => go('profile')}>
           <span className="av" style={{ background: colorOf(s.profile?.color).fill }}>
@@ -163,15 +162,14 @@ export function Settings({ s }: { s: AppState }) {
         {v.cat === 'mcp' && v.edit && v.edit !== 'new' && (
           <McpEditor key={v.edit} s={s} id={v.edit} onBack={() => go('mcp')} />
         )}
-        {v.cat === 'memory' && !v.edit && (
+        {v.cat === 'memory' && (
           <>
             {back}
             <h3>長期記憶</h3>
             <p className="hint">{DESC.memory}</p>
-            <MemoryPage s={s} onActivity={() => go('memory', 'activity')} />
+            <MemoryPage s={s} />
           </>
         )}
-        {v.cat === 'memory' && v.edit === 'activity' && <ActivityPage s={s} onBack={() => go('memory')} />}
         {v.cat === 'providers' && !v.edit && (
           <>
             {back}
@@ -205,6 +203,39 @@ export function Settings({ s }: { s: AppState }) {
           <ProviderEditor key={v.edit} s={s} catalog={catalog} id={v.edit} onBack={() => go('providers')} />
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * 整理長對話（觀察記憶，UI-16，2026-12-09 使用者決定放在助理設定「能力」、上下文長度上面；長期記憶是所有對話共用，這個是每個對話自己的）：每個個人檔案一個開關，預設打開，下一則訊息生效。
+ */
+function OrganizeRow({ s }: { s: AppState }) {
+  const p = s.profile;
+  if (!p) return null;
+  const on = p.organizeHistory !== false;
+  return (
+    <div className="gr cap">
+      <IcOrganize />
+      <span className="lbl">
+        整理長對話
+        <small>
+          {on
+            ? '對話太長時，先把之前的對話整理成重點，助理才記得前面講過的事；整理時會多呼叫模型'
+            : '關掉時，對話太長只帶最近的部分，最前面的會被略過'}
+        </small>
+      </span>
+      <button
+        className={'switch' + (on ? ' on' : '')}
+        aria-label="整理長對話"
+        aria-pressed={on}
+        onClick={() =>
+          void api.profiles
+            .update({ id: p.id, organizeHistory: !on })
+            .then(s.refreshConfig)
+            .catch(() => {})
+        }
+      />
     </div>
   );
 }
@@ -334,9 +365,10 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
 }
 
 /**
- * 模型頁的「能力」群組（2026-12-08）：看圖片、深度思考、上下文長度一組；說明跟 App 其他列一樣放在名稱底下。
+ * 模型頁的「能力」群組（2026-12-08）：看圖片、深度思考、整理長對話（2026-12-09）、上下文長度一組；說明跟 App 其他列一樣放在名稱底下。
  * 上下文長度：Mastra 的模型資料和 AI SDK 都沒有這個數字。自訂網址的伺服器有回報（測試連線時查到）就先用它，
- * 使用者可以改；填的和伺服器一樣就不另存。都沒有＝對話紀錄最多帶 80,000 token。離開輸入框就存，換模型時清空
+ * 使用者可以改；填的和伺服器一樣就不另存。都沒有＝對話紀錄最多帶 80,000 token。離開輸入框就存，換模型時清空。
+ * 整理長對話打開時 Mastra 不照這個數字刪舊的，只在關掉時有用
  */
 function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: React.ReactNode }) {
   const cur = s.profile?.model ?? null;
@@ -368,18 +400,23 @@ function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: Rea
     }
   };
   const mine = cur?.contextTokens;
-  const ctxNote = mine
-    ? server
-      ? `你填的；清空就用伺服器回報的 ${fmt(server)}`
-      : '你填的；清空時對話紀錄最多帶 80,000'
-    : server
-      ? '伺服器回報的，可以自己改'
-      : '看模型的說明填；沒填時對話紀錄最多帶 80,000';
+  // 整理長對話打開時 Mastra 不照這個數字刪舊的（技術驗證 52），只在關掉時有用
+  const ctxNote =
+    s.profile?.organizeHistory !== false
+      ? '整理長對話打開時，太長會先整理，不照這個數字刪掉舊的'
+      : mine
+        ? server
+          ? `你填的；清空就用伺服器回報的 ${fmt(server)}`
+          : '你填的；清空時對話紀錄最多帶 80,000'
+        : server
+          ? '伺服器回報的，可以自己改'
+          : '看模型的說明填；沒填時對話紀錄最多帶 80,000';
   return (
     <>
       <div className="gtitle">能力</div>
       <div className="group">
         {rows}
+        <OrganizeRow s={s} />
         <div className="gr cap">
           <IcContext />
           <span className="lbl">

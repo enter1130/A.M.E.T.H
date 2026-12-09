@@ -1,0 +1,201 @@
+{
+  "問題": "用動漫與遊戲資訊專家這個 Skill，建立每天早上 9 點的任務：整理 https://www.animenewsnetwork.com/news/rss.xml",
+  "摘要": {
+    "A 改之前（任意文字）": {
+      "第一次就填對ID": "5/5",
+      "第一次填中文名稱": "0/5",
+      "被參數檢查擋下": "0/5",
+      "確認卡上的Skill是對的": "5/5",
+      "沒跳出確認卡": "0/5"
+    },
+    "B 現在（只能填能用的 ID）": {
+      "第一次就填對ID": "5/5",
+      "第一次填中文名稱": "0/5",
+      "被參數檢查擋下": "0/5",
+      "確認卡上的Skill是對的": "5/5",
+      "沒跳出確認卡": "0/5"
+    }
+  },
+  "每次": [
+    {
+      "variant": "A",
+      "n": 1,
+      "秒": 17,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "createTask"
+    },
+    {
+      "variant": "B",
+      "n": 1,
+      "秒": 16,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "skill_search → createTask"
+    },
+    {
+      "variant": "A",
+      "n": 2,
+      "秒": 13,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "skill_search → createTask"
+    },
+    {
+      "variant": "B",
+      "n": 2,
+      "秒": 20,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "skill_search → createTask"
+    },
+    {
+      "variant": "A",
+      "n": 3,
+      "秒": 19,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "skill_search → createTask"
+    },
+    {
+      "variant": "B",
+      "n": 3,
+      "秒": 19,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "createTask"
+    },
+    {
+      "variant": "A",
+      "n": 4,
+      "秒": 24,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "createTask"
+    },
+    {
+      "variant": "B",
+      "n": 4,
+      "秒": 16,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "skill → createTask"
+    },
+    {
+      "variant": "A",
+      "n": 5,
+      "秒": 28,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "createTask"
+    },
+    {
+      "variant": "B",
+      "n": 5,
+      "秒": 32,
+      "每次填的skill": [
+        "skill-2f58"
+      ],
+      "firstOk": true,
+      "firstName": false,
+      "rejected": false,
+      "檢查的錯誤": [
+        "{\"error\":\"使用者已停止\"}"
+      ],
+      "card": true,
+      "確認卡的Skill": "skill-2f58",
+      "cardOk": true,
+      "工具順序": "skill → createTask"
+    }
+  ]
+}

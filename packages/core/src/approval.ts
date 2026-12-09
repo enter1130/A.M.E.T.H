@@ -20,6 +20,34 @@ export interface ConfirmPayload {
   keep?: unknown;
 }
 
+/**
+ * 確認卡要顯示的（事件「需要確認」、App 重開後找回來的暫停回答共用）：從 Mastra 存的 suspendPayload 取，
+ * 沒有的用 Mastra 工具呼叫本身的名稱和參數。沒寫等級的（不是我們的 suspend）當成危險：每次都問、沒有「一律允許」
+ */
+export function approvalCard(
+  payload: unknown,
+  call: { toolName?: unknown; args?: unknown },
+): {
+  toolName: string;
+  args: unknown;
+  reason: string;
+  level: ApprovalLevel;
+  login?: ApprovalLogin;
+  input?: ApprovalInput;
+} {
+  const p = (payload ?? {}) as Partial<ConfirmPayload>;
+  return {
+    toolName: String(p.toolName ?? call.toolName ?? ''),
+    args: p.args ?? call.args ?? {},
+    reason: String(p.reason ?? ''),
+    level: p.level ?? 'danger',
+    // MCP 登入過期要重新驗證身分（技術驗證 40、UI-14）
+    ...(p.login ? { login: p.login } : {}),
+    // MCP 伺服器要你填資料（技術驗證 45）
+    ...(p.input ? { input: p.input } : {}),
+  };
+}
+
 /** 卡的種類：執行前的確認（需確認、危險）、驗證身分、填資料。回覆只給同一種卡 */
 const cardOf = (level?: ApprovalLevel | 'safe') =>
   level === 'login' || level === 'input' ? level : level ? 'tool' : undefined;
@@ -54,7 +82,7 @@ export class Confirmations {
       const a = (ctx as AgentCtx)?.agent;
       const resumed = asReply(a?.resumeData);
       const parked = a?.suspendPayload as Partial<ConfirmPayload> | undefined;
-      // 沒有我們的 suspendPayload（舊的暫停）當成執行前的確認
+      // 暫停時沒有存卡的種類（不是我們的 suspend，或卡片資訊加上之前存的暫停）：當成執行前的確認
       const parkedCard = resumed ? (cardOf(parked?.level) ?? 'tool') : undefined;
       const card = cardOf(req.level);
       // 接回的是「驗證身分」或「填資料」的卡：執行前的確認那時已經過了（不然不會執行到那裡），停止照停止
@@ -77,7 +105,7 @@ export class Confirmations {
         }
         if (decision !== 'stopped') {
           const toolCallId = String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
-          out({ type: 'userResponded', toolCallId, kind: 'approval', decision });
+          out({ type: 'userResponded', toolCallId, decision });
           if (decision !== 'deny') out({ type: 'state', state: 'usingTool' });
         }
         return { ...reply, decision };

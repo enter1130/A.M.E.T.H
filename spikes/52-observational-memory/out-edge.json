@@ -1,0 +1,542 @@
+{
+  "E8": {
+    "anthropic": {
+      "provider": "anthropic",
+      "modelId": "m1",
+      "specificationVersion": "v2"
+    },
+    "openai": {
+      "provider": "openai",
+      "modelId": "m1",
+      "specificationVersion": "v2"
+    },
+    "deepseek": {
+      "provider": "deepseek",
+      "modelId": "m1",
+      "specificationVersion": "v2"
+    },
+    "openai-compatible": {
+      "provider": "custom",
+      "modelId": "m1",
+      "specificationVersion": "v2"
+    }
+  },
+  "E1": {
+    "第一題": {
+      "秒": 0.2,
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "有筆記": false,
+      "反思次數": 0,
+      "資料庫最後兩則": [
+        {
+          "role": "assistant",
+          "parts": [
+            "data-om-observation-start",
+            "data-om-observation-failed",
+            "text"
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            "text"
+          ]
+        }
+      ],
+      "畫面最後一則": "{\"id\":\"85e1ee18-8de8-4cd3-982d-faf693953be3\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:51:14.555Z\",\"timing\":{}}"
+    },
+    "第二題": {
+      "秒": 0.1,
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "有筆記": false,
+      "反思次數": 0,
+      "資料庫最後兩則": [
+        {
+          "role": "assistant",
+          "parts": [
+            "data-om-observation-start",
+            "data-om-observation-failed",
+            "text"
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            "text"
+          ]
+        }
+      ],
+      "畫面最後一則": "{\"id\":\"6147943b-197d-4f57-a397-0a82f66ab4ad\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:51:16.213Z\",\"timing\":{}}"
+    }
+  },
+  "E2": {
+    "秒": 247.2,
+    "結束": "complete",
+    "錯誤": [],
+    "回答": "好的，你 12/17 去台中，住綠光旅店。",
+    "有筆記": false,
+    "反思次數": 0,
+    "資料庫最後兩則": [
+      {
+        "role": "assistant",
+        "parts": [
+          "data-om-observation-start",
+          "data-om-observation-failed",
+          "text"
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          "text"
+        ]
+      }
+    ],
+    "畫面最後一則": "{\"id\":\"d653c756-e2c8-4c88-8b17-b23cdf3c628c\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:51:17.797Z\",\"timing\":{}}"
+  },
+  "E3": {
+    "秒": 2.1,
+    "按停止後幾秒結束": 0.1,
+    "結束": "noAnswer",
+    "錯誤": [],
+    "回答": "",
+    "有筆記": false,
+    "反思次數": 0,
+    "資料庫最後兩則": [
+      {
+        "role": "assistant",
+        "parts": [
+          "data-om-observation-start"
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          "text"
+        ]
+      }
+    ],
+    "畫面最後一則": "{\"id\":\"0785087c-c429-44ee-a245-81a516cc77b7\",\"role\":\"assistant\",\"text\":\"\",\"createdAt\":\"2026-12-08T23:55:26.518Z\",\"timing\":{\"reason\":\"noAnswer\"}}"
+  },
+  "E4": {
+    "秒": 0.1,
+    "結束": "complete",
+    "錯誤": [],
+    "回答": "好的，你 12/17 去台中，住綠光旅店。",
+    "有筆記": true,
+    "反思次數": 0,
+    "資料庫最後兩則": [
+      {
+        "role": "assistant",
+        "parts": [
+          "text"
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          "text"
+        ]
+      }
+    ],
+    "畫面最後一則": "{\"id\":\"6f750974-429c-4547-820e-d6bdd1802b92\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:55:30.333Z\",\"timing\":{}}"
+  },
+  "E5": {
+    "第一題": {
+      "秒": 0.1,
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "有筆記": true,
+      "反思次數": 0,
+      "資料庫最後兩則": [
+        {
+          "role": "assistant",
+          "parts": [
+            "text"
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            "text"
+          ]
+        }
+      ],
+      "畫面最後一則": "{\"id\":\"6f02378a-7997-4460-89f2-d0ee107d4e29\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:55:31.884Z\",\"timing\":{}}"
+    },
+    "第二題": {
+      "秒": 0.1,
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "有筆記": true,
+      "反思次數": 0,
+      "資料庫最後兩則": [
+        {
+          "role": "assistant",
+          "parts": [
+            "text"
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            "text"
+          ]
+        }
+      ],
+      "畫面最後一則": "{\"id\":\"ec82f8b8-042a-48a1-a0ad-9122c4fc4a63\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:55:33.505Z\",\"timing\":{}}"
+    }
+  },
+  "E6": {
+    "秒": 0.1,
+    "結束": "complete",
+    "錯誤": [],
+    "回答": "好的，你 12/17 去台中，住綠光旅店。",
+    "有筆記": false,
+    "反思次數": 0,
+    "資料庫最後兩則": [
+      {
+        "role": "assistant",
+        "parts": [
+          "text"
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          "text"
+        ]
+      }
+    ],
+    "畫面最後一則": "{\"id\":\"aed3c147-704d-42f7-82cb-65905ea921bb\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:55:35.088Z\",\"timing\":{}}"
+  },
+  "E7": {
+    "關掉": {
+      "秒": 0.1,
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "有筆記": false,
+      "反思次數": null,
+      "資料庫最後兩則": [
+        {
+          "role": "assistant",
+          "parts": [
+            "text"
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            "text"
+          ]
+        }
+      ],
+      "畫面最後一則": "{\"id\":\"676d75a6-acd9-476d-aa6b-432aa06e2a0a\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:55:36.638Z\",\"timing\":{}}"
+    },
+    "關掉時的請求": [
+      "main"
+    ],
+    "再打開": {
+      "秒": 0.1,
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "有筆記": true,
+      "反思次數": 0,
+      "資料庫最後兩則": [
+        {
+          "role": "assistant",
+          "parts": [
+            "data-om-observation-start",
+            "data-om-observation-end",
+            "text"
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            "text"
+          ]
+        }
+      ],
+      "畫面最後一則": "{\"id\":\"872a3de9-e09b-46d2-a6f6-507ebc7309ce\",\"role\":\"assistant\",\"text\":\"好的，你 12/17 去台中，住綠光旅店。\",\"createdAt\":\"2026-12-08T23:55:38.200Z\",\"timing\":{}}"
+    }
+  },
+  "標記": {
+    "E1": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-failed(observation) 78ms Bad Request: HTTP 400: Input length (140000 tokens) exceeds the maximum allowed ",
+      "data-om-observation-start(observation)",
+      "data-om-observation-failed(observation) 16ms Bad Request: HTTP 400: Input length (140000 tokens) exceeds the maximum allowed "
+    ],
+    "E2": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-failed(observation) 247134ms spike: observer failed: HTTP 500: spike: observer failed: HTTP 500"
+    ],
+    "E3": [
+      "data-om-observation-start(observation)"
+    ],
+    "E4": [
+      "data-om-buffering-start(observation)",
+      "data-om-buffering-end(observation) 27ms",
+      "data-om-activation(observation)"
+    ],
+    "E5": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-end(observation) 19ms",
+      "data-om-observation-start(reflection)",
+      "data-om-observation-failed(reflection)[retrying] 17ms Did not compress below threshold (33 → 33, target: 20), retrying at level 2",
+      "data-om-observation-start(reflection)",
+      "data-om-observation-failed(reflection)[retrying] 9ms Did not compress below threshold (33 → 33, target: 20), retrying at level 3",
+      "data-om-observation-start(reflection)",
+      "data-om-observation-failed(reflection)[retrying] 10ms Did not compress below threshold (33 → 33, target: 20), retrying at level 4",
+      "data-om-observation-start(reflection)",
+      "data-om-observation-end(reflection) 11ms"
+    ],
+    "E7b": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-end(observation) 13ms"
+    ]
+  },
+  "請求": [
+    {
+      "tag": "E1",
+      "kind": "observer",
+      "chars": 51325,
+      "at": 1796773874614,
+      "status": 400,
+      "ms": 0
+    },
+    {
+      "tag": "E1",
+      "kind": "main",
+      "chars": 35998,
+      "at": 1796773874663,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E1",
+      "kind": "observer",
+      "chars": 51422,
+      "at": 1796773876225,
+      "status": 400,
+      "ms": 0
+    },
+    {
+      "tag": "E1",
+      "kind": "main",
+      "chars": 36089,
+      "at": 1796773876235,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773877812,
+      "status": 500,
+      "ms": 1
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773878652,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773880837,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773884972,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773893791,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773912990,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796773947720,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796774002903,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796774124927,
+      "status": 500,
+      "ms": 0
+    },
+    {
+      "tag": "E2",
+      "kind": "main",
+      "chars": 19779,
+      "at": 1796774124936,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E3",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796774126530,
+      "status": "client-aborted",
+      "ms": 2089
+    },
+    {
+      "tag": "E4",
+      "kind": "main",
+      "chars": 19779,
+      "at": 1796774130292,
+      "status": 400,
+      "ms": 0
+    },
+    {
+      "tag": "E4",
+      "kind": "observer",
+      "chars": 34883,
+      "at": 1796774130292,
+      "status": 200,
+      "ms": 1
+    },
+    {
+      "tag": "E4",
+      "kind": "main",
+      "chars": 6734,
+      "at": 1796774130330,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E5",
+      "kind": "observer",
+      "chars": 34846,
+      "at": 1796774131896,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E5",
+      "kind": "reflector",
+      "chars": 23967,
+      "at": 1796774131917,
+      "status": 200,
+      "ms": 1
+    },
+    {
+      "tag": "E5",
+      "kind": "reflector",
+      "chars": 24160,
+      "at": 1796774131930,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E5",
+      "kind": "reflector",
+      "chars": 24201,
+      "at": 1796774131940,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E5",
+      "kind": "reflector",
+      "chars": 24513,
+      "at": 1796774131951,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E5",
+      "kind": "main",
+      "chars": 6734,
+      "at": 1796774131963,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E5",
+      "kind": "main",
+      "chars": 6790,
+      "at": 1796774133503,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E6",
+      "kind": "main",
+      "chars": 19779,
+      "at": 1796774135086,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E7",
+      "kind": "main",
+      "chars": 19779,
+      "at": 1796774136637,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E7b",
+      "kind": "observer",
+      "chars": 34943,
+      "at": 1796774138210,
+      "status": 200,
+      "ms": 0
+    },
+    {
+      "tag": "E7b",
+      "kind": "main",
+      "chars": 8429,
+      "at": 1796774138223,
+      "status": 200,
+      "ms": 0
+    }
+  ]
+}

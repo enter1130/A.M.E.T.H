@@ -1,5 +1,5 @@
 // 回答的佇列和事件規則（docs/04 §7、§8）：每個對話各自排隊；開頭、結尾、流水號由這裡統一處理
-// 真正產生回答的是 Runner（第 1 階段是假的，第 2 階段是 Mastra），換 Runner 不影響這些規則
+// 真正產生回答的是 Runner（MastraService），這裡只管規則，不管回答怎麼產生
 // 等使用者確認（09 §21）：這一段串流暫停（Mastra suspend），回答還沒結束——不送「結束」、同一個對話後面的照樣排隊；
 // 使用者回覆後用同一個回答 ID、接著的流水號繼續（Resumer）。App 重開後找回來的暫停回答用 adopt 放回來
 import type { ChatEvent, ChatEventBody, ChatSendResult } from '@projecta/shared';
@@ -139,7 +139,7 @@ export class ChatQueue<A extends { threadId?: string }> {
     return runs.length;
   }
 
-  /** 正在進行或排隊中的回答數（不含暫停等確認的：那些存在資料庫裡，App 結束也接得回來） */
+  /** 正在進行或排隊中的回答數（不含暫停等確認的：那些存在資料庫裡，App 結束也接得回來）。目前只有測試用 */
   get activeCount(): number {
     return [...this.runs.values()].filter((r) => !r.parked).length;
   }

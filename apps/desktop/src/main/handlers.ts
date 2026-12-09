@@ -41,7 +41,6 @@ import {
   type McpStatus,
 } from '@projecta/shared';
 import { authOf, type McpStore } from './store/mcp.js';
-import type { ActivityControl } from './activity-control.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
 import { taskPrompt } from './task-runner.js';
@@ -63,9 +62,8 @@ export interface StartTaskRun {
   text: string;
   skillId?: string;
   allow?: string[];
-  /** 新對話（時間到的任務）：固定標題、記任務；任務卡在目前的對話裡跑就不帶，改帶 threadId */
+  /** 新對話的固定標題、記任務（任務卡在目前的對話裡跑走 chat.send，不經過這裡） */
   task?: AgentChatSendArgs['task'];
-  threadId?: string;
 }
 
 export interface HandlerDeps {
@@ -112,8 +110,6 @@ export interface HandlerDeps {
   /** 剪貼簿裡的圖片（Electron clipboard.readImage）轉成 PNG；沒有圖片回傳 null */
   readClipboardImage: () => Promise<Buffer | null>;
   openExternal: (url: string) => Promise<void>;
-  /** 電腦使用習慣（09 §16） */
-  activity: ActivityControl;
   /** Skill（第二版，09 §17） */
   skills: SkillStore;
   /** MCP 伺服器設定（07 §7） */
@@ -207,6 +203,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       nickname: cfg.nickname(profileId),
       persona: cfg.persona(profileId),
       assistantName: cfg.assistantName(profileId),
+      // 整理長對話（觀察記憶，UI-16）：關掉時才帶
+      ...(cfg.organizeOff(profileId) ? { organizeOff: true } : {}),
       folders: cfg.folders(profileId),
       // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
       mcpServers: cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)),
@@ -304,7 +302,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     // 任務執行（09 §19 決定 ②，不開放給畫面）：照 chat.send 的路送出，用任務所屬的個人檔案；新對話先建好（固定標題、任務），帶預先允許
     'tasks.startRun': async (arg) => {
       const o = arg as StartTaskRun;
-      const threadId = o.threadId ?? newThreadId();
+      const threadId = newThreadId();
       const req: AgentChatSendArgs = {
         ...agentArgs(o.profileId, threadId, o.text, o.skillId),
         ...(o.allow?.length ? { allow: o.allow } : {}),
@@ -549,22 +547,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       return file ? d.skills.readImport(file) : null;
     },
 
-    // ---- 電腦使用習慣（09 §16） ----
-    'activity.get': () => d.activity.info(),
-    'activity.set': (u) => {
-      const a = (u ?? {}) as { enabled?: unknown; time?: unknown; keywords?: unknown };
-      return d.activity.set({
-        ...(typeof a.enabled === 'boolean' ? { enabled: a.enabled } : {}),
-        ...(typeof a.time === 'string' ? { time: a.time } : {}),
-        ...(Array.isArray(a.keywords) ? { keywords: a.keywords.map(String) } : {}),
-      });
-    },
-    'activity.today': () => d.activity.today(),
-    'activity.remove': (a) => {
-      const x = (a ?? {}) as { app?: unknown; title?: unknown };
-      d.activity.remove(String(x.app ?? ''), String(x.title ?? ''));
-    },
-    'activity.pause': (on) => d.activity.pause(on === true),
     // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
     'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
     'memory.update': (text) => {
@@ -680,7 +662,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       // Agent：停止它的回答、刪它的對話、清空記憶（09 §8 決定 ③）；Main：刪附件、移除、切到剩下的第一個
       const r = (await host.request('profiles.purge', { resourceId: pid })) as { threadIds?: string[] };
       d.mcp.deleteAuthForProfile(pid); // 它在 MCP 伺服器的登入（09 §13）
-      d.activity.profileDeleted(pid); // 電腦使用習慣記到它的話就關掉、刪資料（09 §16 決定 ⑥）
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
       const wasCurrent = cfg.currentProfileId === pid;
       const skin = cfg.ballSkin();

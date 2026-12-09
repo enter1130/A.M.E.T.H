@@ -266,7 +266,7 @@ function cleanTrigger(t: TaskTrigger | undefined, now: number): TaskTrigger {
   }
 }
 
-/** 做什麼：只提醒（內容）或讓助理做事（指令，可以指定 Skill 和欄位） */
+/** 做什麼：只提醒（內容）或讓助理做事（指令，可以指定 Skill） */
 function cleanAction(a: TaskAction | undefined): TaskAction {
   if (a?.kind === 'remind') {
     const text = String(a.text ?? '').trim();

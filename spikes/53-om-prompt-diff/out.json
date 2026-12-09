@@ -1,0 +1,78 @@
+{
+  "off": [
+    [
+      {
+        "role": "system",
+        "content": "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「小明」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。"
+      },
+      {
+        "role": "system",
+        "content": "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+      },
+      {
+        "role": "user",
+        "content": "幫我看看怎麼整理影片"
+      },
+      {
+        "role": "assistant",
+        "content": "目前有 6 個 mp4，建議按月份分類：/Videos/2026/11",
+        "reasoning_content": "先列出資料夾。"
+      },
+      {
+        "role": "user",
+        "content": "方案2"
+      },
+      {
+        "role": "assistant",
+        "content": "好，請告訴我分類規則。",
+        "reasoning_content": "使用者選方案二。"
+      },
+      {
+        "role": "user",
+        "content": "（App 附上的資訊，不是使用者說的）現在時間：2026年12月9日 星期三 上午8:26（時區 Asia/Taipei）。"
+      },
+      {
+        "role": "user",
+        "content": "還是用方案一？"
+      }
+    ]
+  ],
+  "on": [
+    [
+      {
+        "role": "system",
+        "content": "你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\n請稱呼使用者「小明」（這是使用者，不是你）。\n目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。"
+      },
+      {
+        "role": "system",
+        "content": "你記得的事（這個使用者的長期記憶）：\n（還沒有）\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。"
+      },
+      {
+        "role": "user",
+        "content": "幫我看看怎麼整理影片"
+      },
+      {
+        "role": "assistant",
+        "content": "目前有 6 個 mp4，建議按月份分類：/Videos/2026/11",
+        "reasoning_content": "先列出資料夾。"
+      },
+      {
+        "role": "user",
+        "content": "方案2"
+      },
+      {
+        "role": "assistant",
+        "content": "好，請告訴我分類規則。",
+        "reasoning_content": "使用者選方案二。"
+      },
+      {
+        "role": "user",
+        "content": "（App 附上的資訊，不是使用者說的）現在時間：2026年12月9日 星期三 上午8:26（時區 Asia/Taipei）。"
+      },
+      {
+        "role": "user",
+        "content": "還是用方案一？"
+      }
+    ]
+  ]
+}

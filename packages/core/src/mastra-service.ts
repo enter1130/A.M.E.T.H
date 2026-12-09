@@ -1,4 +1,4 @@
-// Agent 的核心（第 2 階段）：用 Mastra 產生回答、管理對話紀錄、測試連線、提供者清單
+// Agent 的核心：用 Mastra 產生回答、管理對話紀錄、測試連線、提供者清單
 // 規格：docs/05（Agent Loop）、06（LLM）、03 §2.3（threads、providers）、04（事件）
 import path from 'node:path';
 import fs from 'node:fs';
@@ -39,10 +39,7 @@ import {
   type ThreadTask,
   type TaskCardInfo,
   DEFAULT_PERSONA,
-  HABITS_HEADING,
   isCutReason,
-  RECENT_HEADING,
-  writeSection,
 } from '@projecta/shared';
 import type { Resumer, Runner } from './chat-queue.js';
 import {
@@ -68,7 +65,7 @@ import {
   scannedNote,
   type FilesWorkspace,
 } from './workspace.js';
-import { Confirmations, type ConfirmPayload } from './approval.js';
+import { approvalCard, Confirmations } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
 import { RunningAnswers } from './running-answers.js';
@@ -124,25 +121,34 @@ const TITLE_INSTRUCTIONS =
   '根據使用者的第一則訊息，用繁體中文產生 4～12 個字的對話標題。只回標題本身，不要標點、引號或說明。';
 /** 模型產生的標題超過這個長度就當作失敗（gemma 有時把回答當成標題，2026-11-30），改用第一則提問的開頭 */
 export const TITLE_MAX = 30;
-/** 電腦使用習慣：當天摘要（09 §16；技術驗證 16：要寫出專案或主題名稱，太籠統沒用） */
-const ACTIVITY_DAY_INSTRUCTIONS =
-  '根據使用者今天的電腦使用統計，用繁體中文寫兩三句今天在做什麼：寫出專案、主題或文件的名稱，不寫人名和帳號。只回這段文字。';
-/** 電腦使用習慣：每週整理長期習慣 */
-const ACTIVITY_WEEK_INSTRUCTIONS =
-  '根據使用者最近幾天在做什麼，用繁體中文整理出最多 5 條長期的使用習慣（常用的工具、做事方式、主要的工作內容）。每條一行，用「- 」開頭，只回條列。';
 const STOPPED_MARK = '（已停止）';
 /** Mastra 按停止時代替工具存的結果開頭（spikes/12） */
 const ABORTED_PREFIX = 'Tool execution was aborted';
 const MODELS_LOOKUP_MS = 5_000;
 /**
  * 長對話退化的對策（2026-11-30，使用者回報 gemma 在 17 萬字的對話裡一直重複同一句）：都用 Mastra / AI SDK 原生的設定，不動伺服器
- * - 對話紀錄：Mastra 記憶的 messageHistory（指示＋紀錄＋這次的提問合計），超過就從最舊的開始不帶（紀錄不刪）；原本是預設的「最近 10 則」
- * - 輸出上限：重複時最多寫到這裡就停，不會一直佔用伺服器
- * - 重複懲罰：輕微，太高中文和程式碼會變怪
+ * - 對話紀錄：Mastra 記憶的 messageHistory（指示＋紀錄＋這次的提問合計），超過就從最舊的開始不帶（紀錄不刪）；原本是預設的「最近 10 則」。
+ *   只在「整理長對話」關掉時有用：打開時 Mastra 帶上所有還沒整理的訊息，不看這個數字（技術驗證 52）
+ * - 輸出上限：重複時最多寫到這裡就停，不會一直佔用伺服器（OUTPUT_MAX_TOKENS）
  */
 export const HISTORY_MAX_TOKENS = 80_000;
+
+/**
+ * 整理長對話：Mastra 原生的觀察記憶（技術驗證 52、UI-16，2026-12-09）。舊訊息累積到門檻時，模型把它們寫成重點筆記取代原文，
+ * 長對話最前面講過的事不會被丟掉；伺服器回「太長」時也會自動整理後重送。
+ * - 門檻用 Mastra 的預設值（訊息 30,000、筆記 40,000 token）：門檻只看這裡，每次請求帶的不會生效（技術驗證 52 E6）
+ * - 整理用的模型是 auto：App 裡實測都是使用者選的模型和 Key（技術驗證 52 第三輪；mastra-service.test 固定住這個行為）
+ * - failurePolicy 'continue'：整理失敗時照常回答（預設 'abort' 會讓回答直接結束、沒有錯誤，技術驗證 52 D7）
+ * - maxRetries 2：預設 8 次時，整理一直失敗要卡約 4 分鐘才放棄（技術驗證 52 E2）
+ * - continuationHints 關掉：不附「目前任務、建議回答」那兩段英文（指示只放必要的；第二輪 C 組關掉時一樣都會重新查）
+ * 個人檔案關掉時，每次請求帶 observationalMemory: false（Mastra 原生的覆寫，技術驗證 52 E7）
+ */
+const OBSERVATIONAL_MEMORY = {
+  observation: { failurePolicy: 'continue', maxRetries: 2, continuationHints: false },
+  reflection: { failurePolicy: 'continue', maxRetries: 2, continuationHints: false },
+} as const;
+/** 每次回答的輸出上限。重複懲罰（frequencyPenalty 0.2）2026-12-09 拿掉：gemma 會把重複出現的數字換成阿拉伯文、全形等別的數字，連檔名都寫錯（技術驗證 54：有 9/20、沒有 0/20） */
 export const OUTPUT_MAX_TOKENS = 16_384;
-export const FREQUENCY_PENALTY = 0.2;
 
 /**
  * 這次請求的對話紀錄預算（Mastra 記憶的 messageHistory.maxTokens，每次請求帶，Mastra 原生的覆寫）：
@@ -160,9 +166,6 @@ export interface ServiceOptions {
 }
 
 // ---- 附件（07 §4.6、§4.9）：回答開始時放進 /附件，也放進這則使用者訊息（技術驗證 37） ----
-
-/** 排進佇列的請求：附件只有清單，回答開始時才放進 /附件（chat.send 排進佇列就回） */
-export type QueuedChatArgs = AgentChatSendArgs;
 
 type UserPart = { type: 'text'; text: string } | { type: 'image'; image: Uint8Array; mediaType: string };
 const IMAGE_TYPES: Record<string, string> = {
@@ -312,6 +315,19 @@ export function stepFinishInfo(chunk: unknown): StepFinishInfo {
   return info;
 }
 
+/** 錯誤訊息裡要遮掉的值：API Key 和自訂 HTTP 標頭的值（標頭裡也可能放機密） */
+function secretsOf(llm: LlmConfig): (string | undefined)[] {
+  return [llm.apiKey, ...Object.values(llm.headers ?? {})];
+}
+
+/** 把 Mastra 的串流翻成事件（回答、測試連線共用）：遮掉機密；自訂網址的錯誤訊息會提到網址 */
+function translatorFor(llm: LlmConfig): Translator {
+  return new Translator({
+    secrets: secretsOf(llm),
+    ...(isCustomKind(llm.kind) ? { customUrl: llm.url ?? '' } : {}),
+  });
+}
+
 /**
  * 產生這次回答用的模型。錯誤在進到 Mastra 之前先清掉：
  * Mastra 會把原始錯誤（含提供者的回應內容，例如「Incorrect API key provided: <Key>」）存進資料庫，
@@ -319,7 +335,7 @@ export function stepFinishInfo(chunk: unknown): StepFinishInfo {
  * 伺服器的回應內容遮掉 Key、限制長度後保留：真正的原因（例如「內容超過 131072 個 token」）在這裡（2026-11-27）
  */
 export function createModel(llm: LlmConfig, onCall?: (t: ModelCallTiming) => void, startedAt = Date.now()) {
-  const secrets = [llm.apiKey, ...Object.values(llm.headers ?? {})];
+  const secrets = secretsOf(llm);
   let step = 0;
   let size = { promptChars: 0, tools: 0, toolChars: 0 };
   const clean = (e: unknown): unknown => {
@@ -456,7 +472,6 @@ function runInstructions(nickname: string, vision = true, assistantName = '', pe
   lines.push(
     vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。',
   );
-  // MCP 存的檔案在哪：不寫在這裡，由工具結果標出實際位置（技術驗證 29，取代技術驗證 27 的那一句）
   return lines.join('\n');
 }
 
@@ -544,7 +559,9 @@ export class MastraService {
         generateTitle: { emitEvent: true, instructions: TITLE_INSTRUCTIONS },
         // 長期記憶：每個個人檔案（resourceId）一份，所有對話共用；不用範本，就是一段中文條列
         workingMemory: { enabled: true, scope: 'resource', template: '' },
+        // 對話紀錄的上限：只在整理長對話關掉時有用（打開時 Mastra 不看這個數字，技術驗證 52）
         messageHistory: { maxTokens: HISTORY_MAX_TOKENS },
+        observationalMemory: OBSERVATIONAL_MEMORY,
       },
     });
     this.debugTools = !!o.debugTools;
@@ -570,21 +587,18 @@ export class MastraService {
   }
 
   /** 產生一次回答的第一段（交給 ChatQueue） */
-  readonly runner: Runner<QueuedChatArgs> = (ctx) => this.segment(ctx, null);
+  readonly runner: Runner<AgentChatSendArgs> = (ctx) => this.segment(ctx, null);
   /** 使用者回覆了確認：接回同一個回答（09 §21） */
-  readonly resumer: Resumer<QueuedChatArgs> = (ctx, r) => this.segment(ctx, r);
+  readonly resumer: Resumer<AgentChatSendArgs> = (ctx, r) => this.segment(ctx, r);
 
   /** 跑一段：第一段（resume 是 null）或接回。工具、模型、指示每次依 args 重建（App 重開後接回也一樣） */
   private async segment(
-    { runId, args, threadId, signal, out }: Parameters<Runner<QueuedChatArgs>>[0],
+    { runId, args, threadId, signal, out }: Parameters<Runner<AgentChatSendArgs>>[0],
     resume: { toolCallId: string; reply: Reply } | null,
   ): Promise<RunOutcome> {
     const startedAt = Date.now();
     const { llm } = args;
-    const t = new Translator({
-      secrets: [llm.apiKey, ...Object.values(llm.headers ?? {})],
-      ...(isCustomKind(llm.kind) ? { customUrl: llm.url ?? '' } : {}),
-    });
+    const t = translatorFor(llm);
     const providerOptions = reasoningOptions(llm);
     // 任務執行的新對話（09 §19）：先建好（固定標題、metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20）
     if (!resume && args.task && !(await this.memory.getThreadById({ threadId }))) {
@@ -711,7 +725,10 @@ export class MastraService {
       memory: {
         thread: threadId,
         resource: args.resourceId,
-        options: { messageHistory: { maxTokens: historyBudget(llm) } },
+        options: {
+          messageHistory: { maxTokens: historyBudget(llm) },
+          ...(args.organizeOff ? { observationalMemory: false } : {}),
+        },
       },
       instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona),
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
@@ -722,7 +739,7 @@ export class MastraService {
       abortSignal: signal,
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12；暫停時下一個也不會先跑，技術驗證 21 P5）
       toolCallConcurrency: 1,
-      modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS, frequencyPenalty: FREQUENCY_PENALTY },
+      modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS },
       ...(providerOptions ? { providerOptions } : {}),
     };
     // 記「正在回答」：這一段結束就拿掉；App 被關掉時留著，重開後標「App 關掉時還沒回答完」（技術驗證 49）
@@ -758,7 +775,7 @@ export class MastraService {
   private async drainSegment(
     runId: string,
     threadId: string,
-    args: QueuedChatArgs,
+    args: AgentChatSendArgs,
     /** 第一段：使用者那則（附件標記＋使用者的話）；接回：使用者的決定 */
     start: { input: Awaited<ReturnType<typeof buildUserInput>> } | { toolCallId: string; reply: Reply },
     options: Record<string, unknown>,
@@ -810,13 +827,19 @@ export class MastraService {
       )
         abortedCalls.add(String(c.payload.toolCallId));
       if (c.type === 'step-finish') this.onStepFinish?.(stepFinishInfo(chunk));
-      for (const body of t.push(chunk as never)) out(body);
+      for (const body of t.push(chunk as never)) {
+        if (body.type === 'organize') this.onOrganize?.(body.phase);
+        out(body);
+      }
     }
     // 按停止時：Mastra 不等工具結束就結束串流；等工具真的做完，再把真正做到哪裡送給畫面
     await Promise.allSettled([...inflight]);
     for (const id of abortedCalls)
       if (realResults.has(id)) out({ type: 'toolResult', toolCallId: id, result: realResults.get(id), isError: false });
-    const outcome = t.outcome();
+    let outcome = t.outcome();
+    // 整理之前的對話時按停止：Mastra 直接結束串流，不送 abort（技術驗證 52 E3），一樣算「已停止」
+    if ((options.abortSignal as AbortSignal | undefined)?.aborted && outcome.state === 'done')
+      outcome = { state: 'stopped', reason: 'stopped', ...(outcome.usage ? { usage: outcome.usage } : {}) };
     // 收尾出錯不影響已經完成的回答（只記錯誤種類）
     return this.afterRun(runId, threadId, args, outcome, since, realResults, abortedCalls, stepReasoning, hidden).catch(
       (err: unknown) => {
@@ -832,19 +855,13 @@ export class MastraService {
     return runs.flatMap((r) => {
       const call = r.toolCalls[0];
       if (!call?.toolCallId || !r.threadId || !r.resourceId) return [];
-      const p = (call.suspendPayload ?? {}) as Partial<ConfirmPayload>;
       return [
         {
           runId: r.runId,
           threadId: r.threadId,
           resourceId: r.resourceId,
           toolCallId: call.toolCallId,
-          toolName: String(p.toolName ?? call.toolName ?? ''),
-          args: p.args ?? call.args ?? {},
-          reason: String(p.reason ?? ''),
-          level: p.level ?? 'danger',
-          ...(p.login ? { login: p.login } : {}),
-          ...(p.input ? { input: p.input } : {}),
+          ...approvalCard(call.suspendPayload, call),
           suspendedAt: new Date(r.suspendedAt).toISOString(),
         },
       ];
@@ -861,6 +878,8 @@ export class MastraService {
   onModelCall?: (t: ModelCallTiming) => void;
   /** 每一步結束：結束原因、伺服器原始的原因、token 數（agent.log，不含內容；技術驗證 51） */
   onStepFinish?: (info: StepFinishInfo) => void;
+  /** 整理之前的對話開始、結束、失敗（agent.log；技術驗證 52） */
+  onOrganize?: (phase: 'start' | 'end' | 'failed') => void;
 
   /**
    * 收尾要的訊息：只讀 from 之後的（Mastra 原生的 dateRange，在資料庫篩選，技術驗證 41）。
@@ -922,7 +941,7 @@ export class MastraService {
     }
     // 這個回答的訊息（從第一段開始，含使用者那則）；這一段新增的回答用時間分出來
     const all = await this.messagesSince(threadId, args.resourceId, since.run);
-    const secrets = [args.llm.apiKey, ...Object.values(args.llm.headers ?? {})];
+    const secrets = secretsOf(args.llm);
     const mine = all.filter((m) => m.role === 'assistant' && new Date(m.createdAt).getTime() >= since.segment);
     const fixes = new Map<string, DbMessage['content']>();
     // 按停止時被 Mastra 記成「已中斷」的工具：換成工具真正的結果（例如「已搬 2 個，剩 2 個」）
@@ -1049,45 +1068,6 @@ export class MastraService {
     await this.memory.updateWorkingMemory({ threadId: '', resourceId, workingMemory: text.trim() });
   }
 
-  // ---- 電腦使用習慣（09 §16）：Main 保留正本、決定寫什麼；Agent 只呼叫模型、換掉記憶裡的兩段 ----
-
-  /**
-   * 呼叫模型一次（沒有工具、不存對話紀錄）：day＝當天在做什麼（兩三句），week＝長期習慣（最多 5 條）。
-   * 失敗丟出已分類的錯誤（04 §6 的訊息），Main 顯示在狀態列
-   */
-  async summarizeActivity(args: { llm: LlmConfig; kind: 'day' | 'week'; input: string }): Promise<string> {
-    const agent = new Agent({
-      id: 'activity',
-      name: 'activity',
-      instructions: args.kind === 'day' ? ACTIVITY_DAY_INSTRUCTIONS : ACTIVITY_WEEK_INSTRUCTIONS,
-      model: createModel(args.llm, this.onModelCall),
-    });
-    agent.__setLogger(noopLogger);
-    const providerOptions = reasoningOptions(args.llm);
-    try {
-      const r = await agent.generate(args.input, {
-        maxSteps: 1,
-        modelSettings: { maxOutputTokens: 1_024, frequencyPenalty: FREQUENCY_PENALTY },
-        abortSignal: AbortSignal.timeout(120_000),
-        ...(providerOptions ? { providerOptions } : {}),
-      });
-      const text = r.text.trim();
-      if (!text) throw new Error('模型沒有回覆內容');
-      return text;
-    } catch (err) {
-      const c = classifyError(err, { secrets: [args.llm.apiKey, ...Object.values(args.llm.headers ?? {})] });
-      throw new Error(c.message, { cause: err });
-    }
-  }
-
-  /** 換掉記憶裡「電腦使用習慣」「最近在做什麼」兩段（Main 給的正本）；其他內容不動 */
-  async writeActivityMemory(args: { resourceId: string; habits: string[]; recent: string[] }): Promise<void> {
-    let m = await this.getMemory(args.resourceId);
-    m = writeSection(m, HABITS_HEADING, args.habits);
-    m = writeSection(m, RECENT_HEADING, args.recent);
-    await this.updateMemory(args.resourceId, m);
-  }
-
   // ---- 對話紀錄（03 §2.3） ----
 
   private async owned(threadId: string, resourceId: string) {
@@ -1109,7 +1089,7 @@ export class MastraService {
         title: (m.titlePinned || (t.title ?? '').length <= TITLE_MAX ? t.title : '') || String(m.firstText ?? ''),
         createdAt: new Date(t.createdAt).toISOString(),
         updatedAt: new Date(t.updatedAt).toISOString(),
-        // 舊的開頭可能還有數學寫法（2026-11-26 之前存的），顯示時一起拿掉
+        // 2026-11-26 之前存的開頭可能還有數學寫法（之後存的時候已經拿掉了），顯示時再拿一次
         preview: withoutMath(String(m.preview ?? '')).trim(),
         ...(m.provider ? { provider: String(m.provider) } : {}),
         ...(m.model ? { model: String(m.model) } : {}),
@@ -1248,10 +1228,7 @@ export class MastraService {
       model: createModel({ ...llm, model: probeModel }),
     });
     agent.__setLogger(noopLogger);
-    const t = new Translator({
-      secrets: [llm.apiKey, ...Object.values(llm.headers ?? {})],
-      ...(isCustomKind(llm.kind) ? { customUrl: llm.url ?? '' } : {}),
-    });
+    const t = translatorFor(llm);
     let error: { category: string; message: string } | undefined;
     try {
       const s = await agent.stream('OK', {
@@ -1263,7 +1240,7 @@ export class MastraService {
         for (const e of t.push(c as never))
           if (e.type === 'error') error = { category: e.category, message: e.message };
     } catch (err) {
-      const c = classifyError(err, { secrets: [llm.apiKey] });
+      const c = classifyError(err, { secrets: secretsOf(llm) });
       error = { category: c.category, message: c.message };
     }
     const ms = Date.now() - t0;

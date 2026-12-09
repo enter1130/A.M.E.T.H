@@ -1,4 +1,4 @@
-// 錯誤分類（docs/04 §6）：把 Mastra / AI SDK 的錯誤整理成 9 類，並遮掉 Key
+// 錯誤分類（docs/04 §6）：把 Mastra / AI SDK 的錯誤整理成 10 類，並遮掉 Key
 // 技術驗證 spikes/10：錯誤是 error chunk（不丟例外），裡面有 stack、responseBody，不能直接轉給畫面
 import { ERROR_INFO, type ErrorCategory } from '@projecta/shared';
 import { redact } from '@projecta/shared/node';
@@ -63,8 +63,7 @@ export function classifyError(
     message = '目前的模型不支援工具，請在設定換一個模型';
   } else if (status === 404) category = 'modelConfig';
   else if (status === 413 || (status !== undefined && status >= 400 && status < 500 && TOO_LONG.test(why))) {
-    category = 'requestRejected';
-    message = '這個對話的內容超過模型能處理的長度';
+    category = 'contextTooLong';
   } else if ((status === 400 || status === 422) && NO_MODEL.test(why)) category = 'modelConfig';
   else if ((status === 400 || status === 422) && NO_IMAGE.test(why)) {
     category = 'requestRejected';

@@ -66,15 +66,22 @@ function answerTime(at: string | number): string {
   return d.toDateString() === new Date().toDateString() ? full.slice(-5) : full;
 }
 
-/** 錯誤：一行小字，只有圖示是紅色；可以重試的是「重試」，不能的是「前往設定」；「詳細資訊」展開 */
+/**
+ * 錯誤：一行小字，只有圖示是紅色；可以重試的是「重試」，不能的是「前往設定」；「詳細資訊」展開。
+ * 內容太長（2026-12-08）：重試一定再失敗，改成「在新對話重問」「設定上下文長度」
+ */
 function ErrorLine({
   e,
   onRetry,
+  onNewThread,
   onSettings,
+  onModelSettings,
 }: {
   e: NonNullable<AnswerNote['error']>;
   onRetry?: () => void;
+  onNewThread?: () => void;
   onSettings: () => void;
+  onModelSettings: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -87,7 +94,21 @@ function ErrorLine({
       <div className="r">
         <IcAlert />
         {e.message}。<span className="dot">·</span>
-        {e.retryable && onRetry ? (
+        {e.category === 'contextTooLong' ? (
+          <>
+            {onNewThread && (
+              <>
+                <button className="lnk2" onClick={onNewThread}>
+                  在新對話重問
+                </button>
+                <span className="dot">·</span>
+              </>
+            )}
+            <button className="lnk2" onClick={onModelSettings}>
+              設定上下文長度
+            </button>
+          </>
+        ) : e.retryable && onRetry ? (
           <button className="lnk2" onClick={onRetry}>
             重試
           </button>
@@ -182,7 +203,9 @@ function Answer(props: {
   maxSteps?: number;
   onContinue: () => void;
   onRetry?: () => void;
+  onNewThread?: () => void;
   onSettings: () => void;
+  onModelSettings: () => void;
   onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown) => void;
   /** 打 / 指定的 Skill：還沒呼叫 skill 工具前就顯示（10 §8） */
   skillIds?: string[];
@@ -190,6 +213,8 @@ function Answer(props: {
   priorTools?: readonly string[];
   /** 任務卡執行的回答：最上面一行「執行任務：名稱 ›」（09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo | undefined;
+  /** 整理之前的對話（UI-16）：正在整理，或整理花了幾秒 */
+  organize?: { live: boolean; sec?: number } | undefined;
   /** 回答完成的時間（存好的紀錄才有；出錯時放在錯誤那一行） */
   at?: string | undefined;
 }) {
@@ -284,6 +309,7 @@ function Answer(props: {
     <div className="ans">
       <TaskCardLine info={props.taskCard} />
       <SkillLine ids={skillIds} />
+      <OrganizeLine o={props.organize} />
       {parts.map((p, i) =>
         p.kind === 'reasoning' ? (
           <Think key={i} text={p.text} live={p.live} {...(p.sec ? { sec: p.sec } : {})} />
@@ -309,7 +335,9 @@ function Answer(props: {
         <ErrorLine
           e={props.error}
           {...(props.onRetry ? { onRetry: props.onRetry } : {})}
+          {...(props.onNewThread ? { onNewThread: props.onNewThread } : {})}
           onSettings={props.onSettings}
+          onModelSettings={props.onModelSettings}
         />
       )}
     </div>
@@ -368,6 +396,24 @@ function liveParts(r: LiveRun): ViewPart[] {
 }
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
+
+/** 整理之前的對話（UI-16）：整理時「正在整理之前的對話…」閃動，完成後留一行「整理過之前的對話 · N 秒」，不能展開 */
+function OrganizeLine({ o }: { o?: { live: boolean; sec?: number } | undefined }) {
+  if (!o) return null;
+  return (
+    <div className={'think plain' + (o.live ? ' live' : '')}>
+      <div className="th0">
+        <span>{o.live ? '正在整理之前的對話…' : `整理過之前的對話${o.sec ? ` · ${o.sec} 秒` : ''}`}</span>
+      </div>
+    </div>
+  );
+}
+
+/** 進行中的回答的「整理之前的對話」：正在整理，或已經整理完（失敗的不顯示） */
+function liveOrganize(r: LiveRun): { live: boolean; sec?: number } | undefined {
+  if (r.organizeFrom !== undefined && !r.finished) return { live: true };
+  return r.organizeMs !== undefined ? { live: false, sec: Math.max(1, Math.round(r.organizeMs / 1000)) } : undefined;
+}
 
 /** 回答最上面「執行任務：名稱 ›」（09 §19 決定 ⑤，跟「使用了 Skill」同一種）；點開看任務的指令 */
 function TaskCardLine({ info }: { info?: TaskCardInfo | undefined }) {
@@ -502,8 +548,9 @@ export function useChatBox(
   const busy = s.currentRuns.length > 0;
   // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
   // 缺 MCP 伺服器的 Skill 提示按「前往設定」：主視窗到 MCP 頁，小面板打開主視窗的設定頁（07 §5.9 ⑤）
-  const sp = useSkillPicker(() =>
-    opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'mcp' }),
+  const sp = useSkillPicker(
+    () => (opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'mcp' })),
+    () => setText(''),
   );
   const has = !!text.trim() || !!sp.chosen;
   const blocked = s.status !== 'running' || !s.llmReady;
@@ -548,7 +595,7 @@ export function useChatBox(
   useEffect(grow, [text]);
 
   /** 送出；送不出（例如附件太大）時，把附件放回附件球，不用重新選 */
-  const doSend = async (value: string, picked: Picked[] = [], skillId?: string, taskId?: string) => {
+  const doSend = async (value: string, picked: Picked[] = [], skillId?: string, taskId?: string, newThread = false) => {
     // 任務卡可以不寫補充（提問氣泡寫「執行「名稱」」，Main 組）
     if ((!value.trim() && !taskId) || blocked) return;
     setErr('');
@@ -559,6 +606,7 @@ export function useChatBox(
         picked.map((f) => f.path),
         skillId,
         taskId,
+        newThread,
       );
     } catch (e) {
       setErr((e as Error).message);
@@ -578,10 +626,13 @@ export function useChatBox(
     void doSend(v, picked, skillId, taskId);
   };
   /** 重試：同一則提問的附件一起再送（只有這次開著的 App 送出的才記得） */
-  const retry = (value: string) =>
+  const retry = (value: string, newThread = false) =>
     void doSend(
       value,
       s.lastPaths(s.current).map((p) => ({ path: p, name: '', size: 0 })),
+      undefined,
+      undefined,
+      newThread,
     );
 
   /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5）；拖到懸浮球上的是路徑 */
@@ -653,6 +704,8 @@ export function useChatBox(
       : s.setView({ page: 'settings', cat: s.providers.length ? 'model' : 'providers' });
   const goProviders = () =>
     opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'providers' });
+  /** 內容太長：到助理設定填上下文長度（06 §7） */
+  const goModel = () => (opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat: 'model' }));
 
   /** 這段對話（存好的訊息）用過的工具 */
   const storedTools = s.messages.flatMap((m) =>
@@ -724,14 +777,18 @@ export function useChatBox(
         {...(m.parts ? { parts: storedParts(m)! } : {})}
         {...(m.reasoning ? { reasoning: m.reasoning } : {})}
         timing={m.timing}
+        {...(m.timing?.organizeSec ? { organize: { live: false, sec: m.timing.organizeSec } } : {})}
         at={m.createdAt}
         stopped={!!m.stopped}
         {...(m.taskCard ? { taskCard: m.taskCard } : {})}
         {...(error ? { error } : {})}
         maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
         onContinue={() => void doSend('繼續')}
-        {...(isLast && !busy ? { onRetry: () => retry(lastUserText(i)) } : {})}
+        {...(isLast && !busy
+          ? { onRetry: () => retry(lastUserText(i)), onNewThread: () => retry(lastUserText(i), true) }
+          : {})}
         onSettings={goProviders}
+        onModelSettings={goModel}
       />
     );
   };
@@ -750,13 +807,19 @@ export function useChatBox(
       )}
       {/* 附件：回答開始時出現（排隊中的輪到它才出現） */}
       {(r.started || r.finished) && <AttachLine items={r.attachments} />}
-      {r.started && !r.answer && !r.reasoning && !r.toolSteps && !r.error && !r.finished && (
-        <div className="typing">
-          <i />
-          <i />
-          <i />
-        </div>
-      )}
+      {r.started &&
+        !r.answer &&
+        !r.reasoning &&
+        !r.toolSteps &&
+        !r.error &&
+        !r.finished &&
+        r.organizeFrom === undefined && (
+          <div className="typing">
+            <i />
+            <i />
+            <i />
+          </div>
+        )}
       {(r.started || r.finished) && (
         <Answer
           text={r.answer}
@@ -765,6 +828,7 @@ export function useChatBox(
           priorTools={storedTools}
           {...(r.taskCard ? { taskCard: r.taskCard } : {})}
           live={!r.finished}
+          organize={liveOrganize(r)}
           onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
@@ -772,6 +836,7 @@ export function useChatBox(
           maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
           onContinue={() => void doSend('繼續')}
           onSettings={goProviders}
+          onModelSettings={goModel}
         />
       )}
     </div>
@@ -876,7 +941,9 @@ export function useChatBox(
             <ErrorLine
               e={s.tailNote.error}
               onRetry={() => retry(s.tailNote?.userText || lastUserText(s.messages.length))}
+              onNewThread={() => retry(s.tailNote?.userText || lastUserText(s.messages.length), true)}
               onSettings={goProviders}
+              onModelSettings={goModel}
             />
           </>
         )}
@@ -967,7 +1034,7 @@ export function useChatBox(
         }}
         onPaste={onPaste}
         onKeyDown={(e) => {
-          if (sp.onKey(e, () => setText(''))) return;
+          if (sp.onKey(e)) return;
           // Enter 送出、Shift+Enter 換行；輸入法選字時按 Enter 不送出
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();

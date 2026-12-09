@@ -2,10 +2,6 @@
 // 第一次啟動自動建立「我的」；可以有多個個人檔案（10 §3）
 import path from 'node:path';
 import {
-  ACTIVITY_KEYWORD_LEN,
-  ACTIVITY_KEYWORDS_MAX,
-  ACTIVITY_TIMES,
-  type ActivitySettings,
   ACCENT_COLORS,
   CONTEXT_TOKENS_RANGE,
   isCustomKind,
@@ -102,7 +98,6 @@ export class ConfigStore {
       ...(s.ballPosition && Number.isFinite(s.ballPosition.x) && Number.isFinite(s.ballPosition.y)
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
-      ...(s.activity ? { activity: cleanActivity(s.activity) } : {}),
       // 解開的造型（09 §22，所有個人檔案共用）
       ...(() => {
         const u = [...new Set((Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []).filter(isSkinId))];
@@ -142,6 +137,11 @@ export class ConfigStore {
   /** 這個個人檔案的助理的名字（UI-10）；沒取是空字串 */
   assistantName(profileId: string): string {
     return this.profiles.profiles.find((x) => x.id === profileId)?.assistantName ?? '';
+  }
+
+  /** 這個個人檔案關掉了「整理長對話」（觀察記憶，UI-16） */
+  organizeOff(profileId: string): boolean {
+    return this.profiles.profiles.find((x) => x.id === profileId)?.organizeHistory === false;
   }
 
   /** 這個個人檔案的角色設定（UI-10）；沒改過是 undefined（Agent 用預設） */
@@ -203,6 +203,11 @@ export class ConfigStore {
       if (t.length > PERSONA_MAX) throw new UserError(`角色設定最多 ${PERSONA_MAX.toLocaleString()} 個字`);
       if (!t || t === DEFAULT_PERSONA) delete p.persona;
       else p.persona = t;
+    }
+    // 整理長對話（UI-16）：預設打開，只有關掉時留欄位
+    if (u.organizeHistory !== undefined) {
+      if (u.organizeHistory === false) p.organizeHistory = false;
+      else delete p.organizeHistory;
     }
     if (u.type !== undefined) p.type = checkType(u.type);
     if (u.color !== undefined) p.color = checkColor(u.color);
@@ -415,7 +420,7 @@ export class ConfigStore {
     return this.llm(p, m?.providerId === id ? m : { providerId: id, model: '', vision: false, reasoning: false });
   }
 
-  /** 對話（目前的個人檔案）或指定的個人檔案（電腦使用習慣整理，09 §16）用的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
+  /** 對話（目前的個人檔案）或指定的個人檔案（例如任務所屬的）用的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
   llmForChat(profileId?: string): LlmConfig {
     const prof = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
     if (!prof) throw new UserError('找不到這個個人檔案');
@@ -509,24 +514,6 @@ export class ConfigStore {
     writeJson(this.f.settings, this.settings);
   }
 
-  /** 電腦使用習慣的設定（09 §16）：打開、記到哪個個人檔案、整理時間、不記錄的關鍵字 */
-  setActivity(u: Partial<ActivitySettings>): ActivitySettings {
-    const cur = this.settings.activity ?? {
-      enabled: false,
-      profileId: this.currentProfileId,
-      time: '18:00',
-      keywords: [],
-    };
-    if (u.profileId !== undefined && !this.profiles.profiles.some((p) => p.id === u.profileId))
-      throw new UserError('找不到這個個人檔案');
-    if (u.time !== undefined && !(ACTIVITY_TIMES as readonly string[]).includes(u.time))
-      throw new UserError('時間不正確');
-    const next = cleanActivity({ ...cur, ...u });
-    this.settings.activity = next;
-    writeJson(this.f.settings, this.settings);
-    return { ...next, keywords: [...next.keywords] };
-  }
-
   setMaxSteps(n: number): void {
     if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1]) throw new UserError('超出範圍');
     this.settings.maxSteps = n;
@@ -552,23 +539,6 @@ function sanitizeHeaders(h: unknown): Record<string, string> {
     if (/^[A-Za-z0-9-]+$/.test(name) && typeof v === 'string' && v.trim()) out[name] = v.trim();
   }
   return out;
-}
-
-/** 設定檔裡的電腦使用習慣：型別、範圍不對的改成預設；關鍵字去重、去空白、限制數量和長度 */
-function cleanActivity(a: Partial<ActivitySettings>): ActivitySettings {
-  const keywords = [
-    ...new Set(
-      (Array.isArray(a.keywords) ? a.keywords : []).map((k) => String(k).trim().slice(0, ACTIVITY_KEYWORD_LEN)),
-    ),
-  ]
-    .filter(Boolean)
-    .slice(0, ACTIVITY_KEYWORDS_MAX);
-  return {
-    enabled: a.enabled === true,
-    profileId: typeof a.profileId === 'string' ? a.profileId : '',
-    time: (ACTIVITY_TIMES as readonly string[]).includes(String(a.time)) ? String(a.time) : '18:00',
-    keywords,
-  };
 }
 
 /** 造型 id（09 §22）：造型包裡的名字（小寫英文、數字、-），'ball' 是白球不記 */

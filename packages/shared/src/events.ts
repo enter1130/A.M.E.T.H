@@ -35,7 +35,7 @@ export const isCutReason = (r: unknown): r is CutReason => (CUT_REASONS as reado
 /** 狀態是「完成」的結束原因（回答有結束，只是可能不完整） */
 export const isDoneReason = (r: FinishReason): boolean => r === 'complete' || isCutReason(r);
 
-/** 錯誤分類（04 §6，共 9 種） */
+/** 錯誤分類（04 §6，共 10 種） */
 export type ErrorCategory =
   | 'llmNotConfigured' // 1. 未設定 LLM
   | 'apiKey' // 2. API Key 錯誤
@@ -45,7 +45,9 @@ export type ErrorCategory =
   | 'providerDown' // 6. 提供者服務異常
   | 'internal' // 7. App 內部錯誤
   | 'unknown' // 8. 其他
-  | 'requestRejected'; // 9. 伺服器拒絕這次請求（400 等：內容太長、不接受圖片…；2026-11-27 新增，原本都當成模型設定錯誤）
+  | 'requestRejected' // 9. 伺服器拒絕這次請求（400 等：不接受圖片…；2026-11-27 新增，原本都當成模型設定錯誤）
+  // 10. 對話內容超過模型能處理的長度（2026-12-08 從 9 分出來：同一個對話重試一定再失敗，改給「在新對話重問」「設定上下文長度」）
+  | 'contextTooLong';
 
 /** 每種錯誤的分類名稱（錯誤卡「詳細」裡的「分類：」）、給使用者看的訊息、能不能重試（04 §6） */
 export const ERROR_INFO: Readonly<Record<ErrorCategory, { label: string; message: string; retryable: boolean }>> = {
@@ -58,6 +60,7 @@ export const ERROR_INFO: Readonly<Record<ErrorCategory, { label: string; message
   internal: { label: 'App 內部錯誤', message: '發生內部錯誤', retryable: true },
   unknown: { label: '其他', message: '發生未知錯誤', retryable: true },
   requestRejected: { label: '伺服器拒絕請求', message: 'LLM 伺服器拒絕了這次請求', retryable: true },
+  contextTooLong: { label: '內容太長', message: '這個對話的內容超過模型能處理的長度', retryable: false },
 };
 
 /** 共同欄位（04 §3） */
@@ -78,7 +81,7 @@ export interface TokenUsage {
   totalTokens?: number;
 }
 
-/** 11 種事件（04 §5；第 12 種 2026-11-30 加；第 9 種「需要輸入」2026-12-08 拿掉，併進第 7 種） */
+/** 12 種事件（04 §5；第 12 種 2026-11-30 加；第 9 種「需要輸入」2026-12-08 拿掉，併進第 7 種；第 13 種 2026-12-09 加） */
 export type ChatEventBody =
   | { type: 'start'; provider: string; model: string } // 1. 開始
   | { type: 'state'; state: AgentState } // 2. 狀態改變
@@ -112,12 +115,12 @@ export type ChatEventBody =
   | {
       type: 'userResponded';
       toolCallId: string;
-      kind: 'approval';
       decision?: 'allow' | 'allowAlways' | 'deny';
     } // 8. 使用者已回覆
   | { type: 'error'; category: ErrorCategory; message: string; retryable: boolean; detail?: string } // 10. 錯誤
   | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
-  | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string }; // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
+  | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string } // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
+  | { type: 'organize'; phase: 'start' | 'end' | 'failed' }; // 13. 整理之前的對話（觀察記憶要停下來整理時；技術驗證 52、UI-16）
 
 /** 確認卡的種類（07 §3.2；login：技術驗證 40；input：技術驗證 45） */
 export type ApprovalLevel = 'confirm' | 'danger' | 'login' | 'input';

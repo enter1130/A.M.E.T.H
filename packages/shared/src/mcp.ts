@@ -26,7 +26,7 @@ export interface McpServerInput {
   url?: string;
   /** 本機程式是環境變數、網址是 HTTP 標頭（名稱 → 值） */
   secrets?: Record<string, string>;
-  /** 沒給：有機密是 key、沒有是 none（舊的呼叫方式照舊） */
+  /** 沒給（貼上設定匯入的、修改時沒改驗證方式）：有機密是 key；修改時照原本的；都沒有是 none */
   auth?: McpAuth;
   /** OAuth：預先註冊的用戶端 ID（不是機密；沒填就用動態註冊，09 §13） */
   oauthClientId?: string;

@@ -64,7 +64,7 @@ describe('一律允許', () => {
       decision: 'allow',
     });
     expect(out).toEqual([
-      { type: 'userResponded', toolCallId: 'c1', kind: 'approval', decision: 'allow' },
+      { type: 'userResponded', toolCallId: 'c1', decision: 'allow' },
       { type: 'state', state: 'usingTool' },
     ]);
     expect(await c.for('t')(ctxOf().ctx, danger)).toBeNull();
@@ -76,7 +76,7 @@ describe('一律允許', () => {
     await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'stopped' }).ctx, req());
     expect(out).toEqual([]);
     await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'deny' }).ctx, req());
-    expect(out).toEqual([{ type: 'userResponded', toolCallId: 'c1', kind: 'approval', decision: 'deny' }]);
+    expect(out).toEqual([{ type: 'userResponded', toolCallId: 'c1', decision: 'deny' }]);
   });
 });
 

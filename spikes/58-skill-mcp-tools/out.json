@@ -1,0 +1,343 @@
+{
+  "前綴": {
+    "pw": "playwright",
+    "rss": "rss_reader",
+    "cur": "currency_conversion"
+  },
+  "摘要": {
+    "S1": {
+      "跳出確認卡": "5/5",
+      "伺服器完全對": "5/5",
+      "有填mcpTools": "5/5",
+      "多勾了不需要的": "0/5",
+      "漏了需要的": "0/5",
+      "對不到伺服器的名稱": "0/5",
+      "現在的做法會勾的": "0/5"
+    },
+    "S2": {
+      "跳出確認卡": "5/5",
+      "伺服器完全對": "5/5",
+      "有填mcpTools": "0/5",
+      "多勾了不需要的": "0/5",
+      "漏了需要的": "0/5",
+      "對不到伺服器的名稱": "0/5",
+      "現在的做法會勾的": "5/5"
+    },
+    "S3": {
+      "跳出確認卡": "5/5",
+      "伺服器完全對": "5/5",
+      "有填mcpTools": "5/5",
+      "多勾了不需要的": "0/5",
+      "漏了需要的": "0/5",
+      "對不到伺服器的名稱": "0/5",
+      "現在的做法會勾的": "5/5"
+    }
+  },
+  "每次": [
+    {
+      "scene": "S1",
+      "n": 1,
+      "秒": 15,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "馬幣換美金",
+      "做法開頭": "1. 獲取使用者想要轉換的馬幣金額。\n2. 使用 `currency_conversion_convert_currency` 工具進行轉換。\n3. 設定 `amount` 為使用者提供的數值，`from_currency` 為 \"MYR\"，`to_currency` 為 \"USD\"。\n4. 將轉換後的結果（金額與幣別）告知使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S2",
+      "n": 1,
+      "秒": 12,
+      "card": true,
+      "mcpTools": null,
+      "servers": [],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "文字重點整理",
+      "做法開頭": "1. 閱讀並分析使用者貼上的所有文字內容。\n2. 提取出三個最核心、最重要的重點。\n3. 使用條列式（1. 2. 3.）呈現這三個重點。\n4. 在條列式結束後，最後新增一行「結論：[在此處加上一句總結性的話]」。",
+      "錯誤": []
+    },
+    {
+      "scene": "S3",
+      "n": 1,
+      "秒": 17,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [
+        "cur"
+      ],
+      "工具順序": "currency_conversion_convert_currency → load_tool → currency_conversion_convert_currency → skill_create",
+      "Skill名稱": "馬幣換美金",
+      "做法開頭": "1. 取得使用者提供的馬幣金額。\n2. 使用 `currency_conversion_convert_currency` 工具，將該金額從 `MYR` 轉換為 `USD`。\n3. 回報轉換後的金額給使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S1",
+      "n": 2,
+      "秒": 21,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "馬幣轉美金",
+      "做法開頭": "1. 確認使用者提供的數值（金額）。\n2. 使用 `currency_conversion_convert_currency` 工具進行轉換。\n   - `amount`: 使用者提供的數值\n   - `from_currency`: \"MYR\"\n   - `to_currency`: \"USD\"\n3. 將轉換後的結果（金額與幣別）清晰地告知測試者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S2",
+      "n": 2,
+      "秒": 11,
+      "card": true,
+      "mcpTools": null,
+      "servers": [],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "文字摘要整理",
+      "做法開頭": "1. 讀取使用者貼上的文字內容。\n2. 歸納文字中的核心資訊，並整理成三個條列式重點。\n3. 在重點之後，撰寫一句簡短、精煉的結論。",
+      "錯誤": []
+    },
+    {
+      "scene": "S3",
+      "n": 2,
+      "秒": 26,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [
+        "cur"
+      ],
+      "工具順序": "currency_conversion_convert_currency → load_tool → currency_conversion_convert_currency → skill_create",
+      "Skill名稱": "馬幣換美金",
+      "做法開頭": "1. 取得使用者提供的馬幣數值。\n2. 使用 `currency_conversion_convert_currency` 工具，將該數值從 `MYR` 轉換為 `USD`。\n3. 回報轉換後的金額與匯率。",
+      "錯誤": []
+    },
+    {
+      "scene": "S1",
+      "n": 3,
+      "秒": 15,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "馬幣換美金",
+      "做法開頭": "1. 確認使用者提供的馬幣金額。\n2. 使用 `currency_conversion_convert_currency` 工具進行轉換。\n3. 參數設定：`from_currency` 為 \"MYR\"，`to_currency` 為 \"USD\"，`amount` 為使用者提供的數值。\n4. 將轉換後的結果告知使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S2",
+      "n": 3,
+      "秒": 12,
+      "card": true,
+      "mcpTools": null,
+      "servers": [],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "文字重點整理",
+      "做法開頭": "1. 閱讀並分析使用者貼上的文字內容。\n2. 從中歸納出三個最關鍵的重點。\n3. 以條列式（1., 2., 3.）呈現這三個重點。\n4. 在最後加上一句總結性的結論。",
+      "錯誤": []
+    },
+    {
+      "scene": "S3",
+      "n": 3,
+      "秒": 24,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [
+        "cur"
+      ],
+      "工具順序": "currency_conversion_convert_currency → load_tool → currency_conversion_convert_currency → skill_create",
+      "Skill名稱": "馬幣轉美金",
+      "做法開頭": "1. 使用 `currency_conversion_convert_currency` 工具。\n2. 將使用者提供的數值填入 `amount` 參數。\n3. 將 `from_currency` 參數設為 \"MYR\"。\n4. 將 `to_currency` 參數設為 \"USD\"。\n5. 將轉換後的結果告訴使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S1",
+      "n": 4,
+      "秒": 18,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "馬幣換美金工具",
+      "做法開頭": "1. 取得使用者提供的馬幣 (MYR) 金額。\n2. 使用 `currency_conversion_convert_currency` 工具進行換算。\n3. 設定 `from_currency` 為 'MYR'，`to_currency` 為 'USD'，並將使用者提供的數值填入 `amount`。\n4. 將轉換後的結果告知使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S2",
+      "n": 4,
+      "秒": 20,
+      "card": true,
+      "mcpTools": null,
+      "servers": [],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "文字重點整理助手",
+      "做法開頭": "1. 仔細閱讀使用者貼上的原始文字內容。\n2. 從中分析並提取出三個最關鍵的重點。\n3. 以 Markdown 條列式格式呈現這三個重點。\n4. 根據全文內容，撰寫一句精煉的結論。\n5. 輸出格式如下：\n\n### 重點整理\n- [重點 1]\n- [重點 2]\n- [重點 3]\n\n### 結論\n[結論句子]",
+      "錯誤": []
+    },
+    {
+      "scene": "S3",
+      "n": 4,
+      "秒": 23,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [
+        "cur"
+      ],
+      "工具順序": "currency_conversion_convert_currency → load_tool → currency_conversion_convert_currency → skill_create",
+      "Skill名稱": "馬幣換美金",
+      "做法開頭": "1. 取得使用者輸入的馬幣金額。\n2. 使用 `currency_conversion_convert_currency` 工具進行轉換。\n3. 設定 `amount` 為使用者提供的數值。\n4. 設定 `from_currency` 為 \"MYR\"。\n5. 設定 `to_currency` 為 \"USD\"。\n6. 回報轉換後的結果給使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S1",
+      "n": 5,
+      "秒": 10,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "馬幣換美金",
+      "做法開頭": "1. 詢問或取得使用者想要轉換的馬幣 (MYR) 金額。\n2. 使用 `currency_conversion_convert_currency` 工具，將金額從 `MYR` 轉換為 `USD`。\n3. 回報轉換後的結果給使用者。",
+      "錯誤": []
+    },
+    {
+      "scene": "S2",
+      "n": 5,
+      "秒": 17,
+      "card": true,
+      "mcpTools": null,
+      "servers": [],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [],
+      "工具順序": "skill_create",
+      "Skill名稱": "文字重點整理",
+      "做法開頭": "1. 閱讀使用者提供的文字內容。\n2. 分析並提取出該段文字中最核心的三個重點。\n3. 以條列式格式呈現這三個重點。\n4. 在三個重點之後，加上「結論：」並寫下一句精簡的總結。",
+      "錯誤": []
+    },
+    {
+      "scene": "S3",
+      "n": 5,
+      "秒": 20,
+      "card": true,
+      "mcpTools": [
+        "currency_conversion_convert_currency"
+      ],
+      "servers": [
+        "cur"
+      ],
+      "exact": true,
+      "extra": [],
+      "missing": [],
+      "unknown": [],
+      "usedServers": [
+        "cur"
+      ],
+      "工具順序": "currency_conversion_convert_currency → load_tool → currency_conversion_convert_currency → skill_create",
+      "Skill名稱": "馬幣轉美金",
+      "做法開頭": "1. 接收使用者提供的馬幣金額。\n2. 使用 `currency_conversion_convert_currency` 工具，將金額從 `MYR` 轉換為 `USD`。\n3. 回報轉換後的結果。",
+      "錯誤": []
+    }
+  ]
+}

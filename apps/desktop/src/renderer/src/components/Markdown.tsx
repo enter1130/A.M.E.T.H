@@ -33,7 +33,7 @@ const LANG: Record<string, string> = {
   csv: 'CSV',
 };
 
-export function CopyButton({ text, label = '複製' }: { text: string; label?: string }) {
+export function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -45,7 +45,7 @@ export function CopyButton({ text, label = '複製' }: { text: string; label?: s
       }}
     >
       <IcCopy />
-      {done ? '已複製' : label}
+      {done ? '已複製' : '複製'}
     </button>
   );
 }

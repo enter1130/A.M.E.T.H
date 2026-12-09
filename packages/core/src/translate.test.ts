@@ -131,6 +131,24 @@ describe('Translator（真實 chunk 順序）', () => {
       'text',
     ]);
   });
+
+  it('整理之前的對話（觀察記憶）：開始、結束、失敗；還會重試的失敗和背景整理不顯示（技術驗證 52）', () => {
+    const t = new Translator({});
+    const out = [
+      { type: 'data-om-buffering-start', data: {} },
+      { type: 'data-om-observation-start', data: { operationType: 'observation' } },
+      { type: 'data-om-observation-failed', data: { retrying: true } },
+      { type: 'data-om-observation-end', data: { durationMs: 1200 } },
+      { type: 'data-om-observation-start', data: { operationType: 'reflection' } },
+      { type: 'data-om-observation-failed', data: {} },
+    ].flatMap((c) => t.push(c as unknown as Chunk));
+    expect(out).toEqual([
+      { type: 'organize', phase: 'start' },
+      { type: 'organize', phase: 'end' },
+      { type: 'organize', phase: 'start' },
+      { type: 'organize', phase: 'failed' },
+    ]);
+  });
 });
 
 describe('錯誤分類和遮掉 Key', () => {
@@ -147,7 +165,8 @@ describe('錯誤分類和遮掉 Key', () => {
   });
 
   // 2026-11-27：400 原本一律顯示「模型設定有誤」，真正的原因（伺服器的回應內容）也沒出現在詳細資訊
-  it('400 內容太長：說是內容太長、可以重試，詳細資訊有伺服器的原因', () => {
+  // 2026-12-08：分成自己一類、不能重試（同一個對話重試一定再失敗），畫面給「在新對話重問」「設定上下文長度」
+  it('400 內容太長：分類「內容太長」、不能重試，詳細資訊有伺服器的原因', () => {
     const c = classifyError({
       statusCode: 400,
       name: 'AI_APICallError',
@@ -156,9 +175,9 @@ describe('錯誤分類和遮掉 Key', () => {
         '{"error":"This model\'s maximum context length is 131072 tokens. However, you requested 300000 tokens."}',
     });
     expect(c).toMatchObject({
-      category: 'requestRejected',
+      category: 'contextTooLong',
       message: '這個對話的內容超過模型能處理的長度',
-      retryable: true,
+      retryable: false,
     });
     expect(c.detail).toContain('伺服器回應：');
     expect(c.detail).toContain('131072');

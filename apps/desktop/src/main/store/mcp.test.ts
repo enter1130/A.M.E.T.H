@@ -149,7 +149,7 @@ describe('MCP 伺服器的登入（OAuth，09 §13）', () => {
     await expect(mcp.saveAuth(a, 'work', {})).rejects.toThrow();
   });
 
-  it('沒給驗證方式（舊的呼叫）：照原本的；改名稱不會清掉登入資料', async () => {
+  it('沒給驗證方式（修改時沒改驗證方式）：照原本的；改名稱不會清掉登入資料', async () => {
     const { mcp } = await open();
     const id = await mcp.save({ ...oauthServer, oauthClientId: 'c' });
     await mcp.saveAuth(id, 'work', { tokens: 't' });

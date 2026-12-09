@@ -1,7 +1,5 @@
 import type { SkillDetail, SkillDraft, SkillSummary } from './skills.js';
-import type { ActivityInfo, ActivityItem } from './activity.js';
 // 畫面用的介面 window.<PRODUCT.apiName>（docs/03 §2）
-// 照 03 §2 逐步開放：第 1 階段 chat、app；第 2 階段加 threads、providers、profiles、一般設定
 import type { ChatEvent } from './events.js';
 import type {
   Appearance,
@@ -154,19 +152,6 @@ export interface AppApi {
     /** 匯入：打開系統的選檔視窗選 SKILL.md，讀成草稿給畫面確認；取消回傳 null */
     pickImport(): Promise<{ draft: SkillDraft; skipped: number; dropped: string[] } | null>;
   };
-  /** 電腦使用習慣（09 §16、UI-08）：設定頁「長期記憶」的開關和下一層 */
-  activity: {
-    get(): Promise<ActivityInfo>;
-    /** 打開時記到目前的個人檔案（在別的個人檔案打開就是改記到這裡）；關掉時刪掉統計 */
-    set(u: { enabled?: boolean; time?: string; keywords?: string[] }): Promise<ActivityInfo>;
-    /** 今天收集到的（程式、標題、秒數） */
-    today(): Promise<ActivityItem[]>;
-    /** 移除：今天不再記這個視窗、不送出 */
-    remove(app: string, title: string): Promise<void>;
-    /** 暫停 1 小時 / 恢復 */
-    pause(on: boolean): Promise<ActivityInfo>;
-    onChanged(handler: () => void): Unsubscribe;
-  };
   /** 懸浮球視窗專用（09 §10）：主視窗的頁面不能呼叫 */
   ball: {
     /** 按住球 / 放開（Main 判斷點穿用：按住時一直接收滑鼠，09 §20） */
@@ -308,11 +293,6 @@ export const RENDERER_FUNCTIONS = [
   'skills.delete',
   'skills.setEnabled',
   'skills.pickImport',
-  'activity.get',
-  'activity.set',
-  'activity.today',
-  'activity.remove',
-  'activity.pause',
   'tasks.list',
   'tasks.cancel',
   'tasks.save',
@@ -370,7 +350,6 @@ export const CHANNELS = {
   appearance: 'app:appearance',
   ballSkin: 'app:ballSkin',
   tasksChanged: 'tasks:changed',
-  activityChanged: 'activity:changed',
   navigate: 'app:navigate',
   ballView: 'ball:view',
   panelOpen: 'panel:open',

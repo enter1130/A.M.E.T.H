@@ -1,39 +1,19 @@
 // 工具步驟（10 §2、§6.3、UI-02）：一行灰色小字「執行了 N 個步驟 · X 秒 ›」，展開是時間軸
 // 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
 import { useEffect, useState } from 'react';
-import type { ApprovalInput, ApprovalLevel, ApprovalLogin, RemoteTaskStatus } from '@projecta/shared';
-import { api } from '../state';
+import type { ApprovalLogin } from '@projecta/shared';
+import { api, type LiveStep } from '../state';
 import { IcChev } from './icons';
 import { InputCard } from './InputCard';
 import { SkillDraftCard } from './SkillDraftCard';
 import { TaskDraftCard } from './TaskDraftCard';
+import { approvalItems, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
 /** 有自己的確認卡（內容可以改）的工具 */
 const OWN_CARD = ['skill_create', 'createTask'];
-import { approvalItems, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
-export interface StepView {
-  toolCallId: string;
-  toolName: string;
-  args: unknown;
-  state: 'run' | 'ok' | 'bad' | 'wait' | 'stop';
-  sec?: number;
-  result?: unknown;
-  /** 回答中的結果 Agent 已經截過：被截的文字原本幾個字（畫面「已截斷：共 N 字」） */
-  truncated?: { originalLength: number };
-  /** args：確認機制送來、要你確認的內容（工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣） */
-  approval?: {
-    reason: string;
-    args?: unknown;
-    level?: ApprovalLevel;
-    decided?: 'allow' | 'allowAlways' | 'deny';
-    login?: ApprovalLogin;
-    /** MCP 伺服器要你填的資料（技術驗證 45） */
-    input?: ApprovalInput;
-  };
-  /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間 */
-  remote?: { status: RemoteTaskStatus; since: number };
-}
+/** 畫面顯示的一步：跟進行中的一樣，只是時間換成花了幾秒（存好的紀錄沒有開始、結束時間） */
+export type StepView = Omit<LiveStep, 'from' | 'to'> & { sec?: number };
 
 /** 經過時間：「45 秒」「3 分 12 秒」 */
 const elapsed = (ms: number) => {

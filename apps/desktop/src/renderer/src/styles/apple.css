@@ -1,7 +1,7 @@
 /* ======================================================================
-   projectA 共用樣式：Apple 風（zh-apple-ui-web）
+   App 共用樣式（主視窗、懸浮球、小面板都載入）：Apple 風（zh-apple-ui-web）
    基礎 token 與元件照 UI-01-整體視覺風格.html（2026-11-25 已確認）；
-   後面「補充元件」是 UI-01 沒有、其他 mockup 需要的元件，同樣照 zh-apple-ui-web。
+   後面「補充元件」是 UI-01 沒有、App 其他畫面需要的元件，同樣照 zh-apple-ui-web。
    ====================================================================== */
 :root {
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -32,7 +32,6 @@
   --danger: #c4231b;
   --danger-soft: #ffebea;
   --ok: #248a3d;
-  --ok-bg: #e9f7ec;
   --group: rgba(120, 120, 128, 0.06);
   --sans:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang TC', 'Noto Sans TC',
@@ -70,7 +69,6 @@
   --danger: #ff8a82;
   --danger-soft: rgba(255, 69, 58, 0.18);
   --ok: #30d158;
-  --ok-bg: rgba(48, 209, 88, 0.16);
   --group: rgba(120, 120, 128, 0.12);
 }
 
@@ -288,14 +286,6 @@ button:focus-visible {
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
-}
-.chead .model {
-  margin-left: auto;
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--ink-2);
 }
 .msgs {
   flex: 1;
@@ -627,15 +617,9 @@ button:focus-visible {
 
 /* 設定頁（macOS 系統設定）：左邊分類（彩色圖示方塊）、右邊分組清單 */
 .settings {
-  display: none;
+  display: flex;
   flex: 1;
   min-height: 0;
-}
-.win.set .settings {
-  display: flex;
-}
-.win.set .body {
-  display: none;
 }
 .scat {
   width: 230px;
@@ -818,10 +802,7 @@ button:focus-visible {
   height: 13px;
   color: var(--ink-3);
 }
-.gr input[type='text'],
-.gr input[type='time'],
-.gr input[type='date'],
-.gr input[type='datetime-local'] {
+.gr input[type='text'] {
   height: 28px;
   border: 0;
   border-radius: 6px;
@@ -832,17 +813,8 @@ button:focus-visible {
   outline: 0;
   width: 180px;
 }
-.gr input[type='text']:focus,
-.gr input[type='time']:focus,
-.gr input[type='date']:focus,
-.gr input[type='datetime-local']:focus {
+.gr input[type='text']:focus {
   box-shadow: 0 0 0 3px var(--focus);
-}
-/* 時間、日期欄：寬度照內容 */
-.gr input[type='time'],
-.gr input[type='date'],
-.gr input[type='datetime-local'] {
-  width: auto;
 }
 .gr.link {
   color: var(--accent);
@@ -1397,8 +1369,7 @@ button:focus-visible {
   scrollbar-color: var(--fill-2) transparent;
 }
 
-/* ---------- 電腦使用習慣（09 §16、UI-08 第二版） ---------- */
-/* 確認視窗：開啟不是危險的事，主要按鈕用強調色（不是紅色） */
+/* 對話框的主要按鈕不是危險的事（例如「前往設定」）：用強調色（不是紅色） */
 .alert-bg .alert .row .ok {
   background: var(--accent-fill, var(--accent));
   color: #fff;
@@ -1406,93 +1377,6 @@ button:focus-visible {
 }
 .alert-bg .alert .row .ok:hover {
   background: var(--accent-hover);
-}
-/* 收集中（綠）/ 已暫停（橘）的小圓點 */
-.adot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #34c759;
-  margin-right: 6px;
-  vertical-align: 1px;
-}
-.adot.p {
-  background: #ff9f0a;
-}
-.achev {
-  display: inline-flex;
-  color: var(--ink-3);
-  transition: transform 0.2s var(--ease);
-}
-.achev.on {
-  transform: rotate(90deg);
-}
-.achev svg {
-  width: 13px;
-  height: 13px;
-}
-.gr.arow .amin {
-  flex: none;
-  font-size: 12px;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-/* 不記錄的字：標籤，最後一個「＋」點了就地輸入 */
-.kws {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 14px 10px;
-}
-.kw {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--fill);
-  color: var(--ink);
-  font: 12px var(--sans);
-}
-.kw.fix {
-  color: var(--ink-3);
-}
-.kw button {
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  cursor: pointer;
-  font-size: 13px;
-  padding: 0 0 0 2px;
-}
-.kw.add {
-  color: var(--ink-3);
-  cursor: pointer;
-  padding: 0 9px;
-}
-.kw.add:hover {
-  background: var(--fill-2);
-  color: var(--ink);
-}
-.kw.add svg {
-  width: 12px;
-  height: 12px;
-}
-.kw.add.on {
-  padding: 0 4px 0 10px;
-  box-shadow: 0 0 0 2px var(--focus);
-}
-.kw.add input {
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: 12px var(--sans);
-  outline: 0;
-  width: 110px;
-  height: 22px;
 }
 
 /* ---------- Skill（第二版，10 §8、UI-06） ---------- */
@@ -1649,6 +1533,177 @@ select optgroup legend {
 @media (prefers-reduced-motion: reduce) {
   select::picker(select),
   select::picker-icon {
+    transition: none;
+  }
+}
+
+/* ---------- 任務的時間、日期欄（2026-12-09，UI-17）：App 自己畫的面板（原生 popover＋anchor 定位），樣子跟下拉選單一樣 ---------- */
+.pkfld {
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--ink);
+  font: 13px var(--sans);
+  font-variant-numeric: tabular-nums;
+  padding: 0 8px 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+  flex: none;
+}
+.pkfld:hover {
+  background: var(--fill-2);
+}
+.pkfld.open {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.pkfld .ph {
+  color: var(--ink-3);
+}
+.pkfld svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+.pkpop {
+  position: absolute;
+  inset: auto;
+  margin: 4px 0 0;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  border: 0;
+  border-radius: 10px;
+  padding: 5px;
+  background: var(--menu-bg);
+  color: var(--ink);
+  box-shadow: var(--pop-shadow);
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    opacity 0.15s var(--ease),
+    translate 0.2s var(--ease),
+    overlay 0.2s allow-discrete,
+    display 0.2s allow-discrete;
+}
+.pkpop:popover-open {
+  opacity: 1;
+  translate: 0 0;
+}
+@starting-style {
+  .pkpop:popover-open {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+.pkpop button {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 13px var(--sans);
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  cursor: default;
+}
+.pkpop button:hover {
+  background: var(--fill);
+}
+.pkpop button.on,
+.pkpop button.on:hover {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+/* 時間：時、分兩欄 */
+.tp {
+  display: flex;
+  gap: 4px;
+}
+.tpcol {
+  width: 64px;
+}
+.tphd {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-align: center;
+  padding: 4px 0;
+}
+.tpls {
+  height: 196px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+}
+.tpls button {
+  flex: none;
+  height: 28px;
+}
+.tpsep {
+  width: 0.5px;
+  background: var(--line);
+  margin: 24px 0 2px;
+}
+/* 日期：月曆 */
+.cal {
+  width: 236px;
+  padding: 2px 4px 4px;
+}
+.calh {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 2px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.calh span {
+  flex: 1;
+}
+.calh button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+.calh button svg {
+  width: 14px;
+  height: 14px;
+}
+.calg {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.calw {
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: center;
+  line-height: 22px;
+}
+.calg button {
+  height: 30px;
+  font-size: 12.5px;
+}
+.calg button.out {
+  color: var(--ink-3);
+}
+.calg button.today {
+  color: var(--accent);
+  font-weight: 600;
+}
+.calg button:disabled {
+  color: var(--ink-3);
+  opacity: 0.45;
+}
+.calg button:disabled:hover {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pkpop {
     transition: none;
   }
 }

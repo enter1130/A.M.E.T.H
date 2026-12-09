@@ -8,6 +8,9 @@ export interface TimingState {
   startedAt?: number;
   thinkFrom?: number;
   thinkTo?: number;
+  /** 整理之前的對話（UI-16）：正在整理的開始時間、整理完成的合計毫秒（失敗的不算） */
+  organizeFrom?: number;
+  organizeMs?: number;
   steps: Record<string, { from: number; to?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
 
@@ -45,6 +48,13 @@ export class RunTiming {
         if (st && e.decision) st.decided = e.decision;
         break;
       }
+      case 'organize':
+        if (e.phase === 'start') s.organizeFrom ??= now;
+        else if (s.organizeFrom !== undefined) {
+          if (e.phase === 'end') s.organizeMs = (s.organizeMs ?? 0) + (now - s.organizeFrom);
+          delete s.organizeFrom;
+        }
+        break;
     }
   }
 
@@ -54,6 +64,7 @@ export class RunTiming {
     const out: AnswerTiming = {};
     if (s.thinkFrom) out.thinkSec = Math.max(1, Math.round(((s.thinkTo ?? now) - s.thinkFrom) / 1000));
     if (reason) out.reason = reason;
+    if (s.organizeMs !== undefined) out.organizeSec = Math.max(1, Math.round(s.organizeMs / 1000));
     const steps: NonNullable<AnswerTiming['steps']> = {};
     for (const [id, st] of Object.entries(s.steps))
       steps[id] = {

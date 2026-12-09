@@ -1,6 +1,5 @@
-import type { ActivitySettings } from './activity.js';
 import type { ApprovalInput, ApprovalLevel, ApprovalLogin, CutReason } from './events.js';
-// 第 2 階段：對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
+// 對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
 
 // ---- 對話紀錄（threads） ----
 
@@ -105,6 +104,8 @@ export interface AnswerTiming {
    * 一個字都沒寫「模型沒有寫出回答 · 繼續」（2026-12-08，技術驗證 51）
    */
   reason?: CutReason;
+  /** 回答前停下來整理之前的對話花的秒數（觀察記憶，UI-16）：「整理過之前的對話 · N 秒」 */
+  organizeSec?: number;
   /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止 */
   steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
@@ -261,6 +262,8 @@ export interface Profile extends ProfileSummary {
   assistantName?: string;
   /** 懸浮球的造型（09 §22，2026-12-03 起每個個人檔案一個）：沒有＝白球；解開過的造型所有個人檔案共用（AppSettings.unlockedSkins） */
   ballSkin?: BallSkin;
+  /** 整理長對話（觀察記憶，UI-16，2026-12-09）：預設打開；只有關掉時存 false */
+  organizeHistory?: false;
 }
 
 export interface ProfileInput {
@@ -278,6 +281,8 @@ export interface ProfileUpdate {
   persona?: string;
   /** 助理的名字：最多 20 字，空白＝沒取 */
   assistantName?: string;
+  /** 整理長對話（UI-16）：開或關 */
+  organizeHistory?: boolean;
   type?: ProfileType;
   color?: AccentColor;
 }
@@ -391,8 +396,6 @@ export interface AppSettings {
   ballHidden?: boolean;
   /** 懸浮球：拖過的位置（球中心，螢幕座標 DIP；09 §10 決定 ③） */
   ballPosition?: { x: number; y: number };
-  /** 電腦使用習慣（09 §16）：沒有＝從來沒打開過 */
-  activity?: ActivitySettings;
   /** 解開過的造型（09 §22，所有個人檔案共用）：設定頁的造型區只列這些 */
   unlockedSkins?: string[];
 }
@@ -448,6 +451,8 @@ export interface AgentChatSendArgs {
   persona?: string;
   /** 這個個人檔案的助理的名字（UI-10），空白＝沒取 */
   assistantName: string;
+  /** 這個個人檔案關掉了「整理長對話」（觀察記憶，UI-16）：這次請求不整理、不帶筆記 */
+  organizeOff?: boolean;
   /** 這個個人檔案授權的資料夾（07 §3.4，每次附上） */
   folders: string[];
   /** App 自己的資料夾（Agent 用它找這個對話的附件 attachments/<對話ID>；授權資料夾不能包含它，07 §3.3） */

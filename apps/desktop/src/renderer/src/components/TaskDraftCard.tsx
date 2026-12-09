@@ -22,12 +22,12 @@ export function TaskDraftCard(props: {
       <span className="k info">建立任務</span>
       <b>確認要建立的任務，可以直接改</b>
       {form.el}
-      <p>之後可以在設定的「任務」修改。</p>
+      {form.problem ? <p className="warnt">{form.problem}</p> : <p>之後可以在設定的「任務」修改。</p>}
       <div className="acts">
         <button className="btn" disabled={busy} onClick={() => props.onDone('deny')}>
           取消
         </button>
-        <button className="btn pri" disabled={busy} onClick={create}>
+        <button className="btn pri" disabled={busy || !!form.problem} onClick={create}>
           建立
         </button>
       </div>

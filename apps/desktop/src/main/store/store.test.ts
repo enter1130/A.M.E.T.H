@@ -288,19 +288,16 @@ describe('設定（profiles、providers、settings）', () => {
   });
 });
 
-describe('電腦使用習慣的設定（09 §16）', () => {
-  it('預設沒有；打開後記住；關鍵字去重、去空白；重開還在', async () => {
+describe('電腦使用習慣（2026-12-09 拿掉）', () => {
+  it('以前存的設定讀了不帶，下次存檔就不在檔案裡', async () => {
+    fs.writeFileSync(
+      path.join(dir, 'settings.json'),
+      JSON.stringify({ maxSteps: 20, activity: { enabled: true, profileId: 'p', time: '18:00', keywords: [] } }),
+    );
     const { cfg } = await open();
-    expect(cfg.getSettings().activity).toBeUndefined();
-    const pid = cfg.currentProfileId;
-    const a = cfg.setActivity({ enabled: true, profileId: pid, keywords: [' LINE ', 'LINE', '', '薪資'] });
-    expect(a).toEqual({ enabled: true, profileId: pid, time: '18:00', keywords: ['LINE', '薪資'] });
-    expect((await open()).cfg.getSettings().activity).toEqual(a);
-  });
-  it('不存在的個人檔案、不在選項裡的時間：拒絕', async () => {
-    const { cfg } = await open();
-    expect(() => cfg.setActivity({ profileId: 'nope' })).toThrow('找不到這個個人檔案');
-    expect(() => cfg.setActivity({ time: '03:00' })).toThrow('時間不正確');
+    expect(cfg.getSettings()).not.toHaveProperty('activity');
+    cfg.setMaxSteps(21);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'))).not.toHaveProperty('activity');
   });
 });
 

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：任務的時間、日期選單</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 80px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:20px;margin:0;flex:1}
+.seg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--ink);font:13px var(--sans);height:28px;padding:0 12px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600}
+.intro{color:var(--ink-3);font-size:12.5px;margin:0 0 18px;max-width:900px;line-height:1.7}
+.rec{display:inline-block;font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section{margin:0 0 40px}
+section>h2{font-size:16px;margin:0 0 4px}
+section>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 12px;max-width:860px;line-height:1.7}
+:root{--menu-bg:#FFFFFF}
+:root[data-theme="dark"]{--menu-bg:#2C2C2E}
+
+/* 任務表單（跟 App 的分組列一樣） */
+.cols{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.col{width:440px}
+.col h3{font-size:13px;margin:0 0 8px;color:var(--ink-2)}
+.form{border-radius:12px;background:var(--group);padding:0;position:relative}
+.form .gr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 14px;font-size:13px;position:relative}
+.form .gr+.gr{border-top:.5px solid var(--line-soft)}
+.segc{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px}
+.segc span{height:26px;padding:0 12px;border-radius:7px;display:flex;align-items:center;font-size:13px;color:var(--ink-2)}
+.segc span.on{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600;color:var(--ink)}
+
+/* 欄位：跟 App 的輸入框一樣（填色、圓角 6px、高 28px） */
+.fld{height:28px;border-radius:6px;background:var(--fill);display:inline-flex;align-items:center;gap:8px;padding:0 8px 0 10px;font:13px var(--sans);color:var(--ink);cursor:default;user-select:none;font-variant-numeric:tabular-nums;border:0}
+.fld:hover{background:var(--fill-2)}
+.fld.open,.fld:focus-visible{box-shadow:0 0 0 3px var(--focus);outline:0}
+.fld .ph{color:var(--ink-3)}
+.fld svg{width:14px;height:14px;color:var(--ink-3)}
+.anchor{position:relative;display:inline-flex;gap:6px}
+
+/* 彈出面板：跟 App 的選單、下拉選單（UI-15 A）一樣的底色、圓角、陰影、動畫 */
+.pk{position:absolute;top:34px;right:0;z-index:20;padding:5px;border-radius:10px;background:var(--menu-bg);box-shadow:var(--pop-shadow);
+  opacity:0;translate:0 -4px;pointer-events:none;transition:opacity .15s var(--ease),translate .2s var(--ease)}
+.pk.on{opacity:1;translate:0 0;pointer-events:auto}
+
+/* 時間：時、分兩欄 */
+.tp{display:flex;gap:4px}
+.tp .c{width:64px}
+.tp .hd{font-size:11px;font-weight:600;color:var(--ink-3);text-align:center;padding:4px 0 4px}
+.tp .ls{height:196px;overflow-y:auto;scrollbar-width:none;scroll-snap-type:y proximity}
+.tp .ls::-webkit-scrollbar{display:none}
+.tp .o{height:28px;display:flex;align-items:center;justify-content:center;border-radius:6px;font-size:13px;font-variant-numeric:tabular-nums;scroll-snap-align:center}
+.tp .o:hover{background:var(--fill)}
+.tp .o.sel{background:var(--accent);color:#fff;font-weight:600}
+.tp .sep{width:.5px;background:var(--line);margin:24px 0 2px}
+
+/* 日期：月曆 */
+.cal{width:236px;padding:2px 4px 4px}
+.cal .mh{display:flex;align-items:center;height:30px;padding:0 2px 0 6px;font-size:13px;font-weight:600}
+.cal .mh span{flex:1}
+.cal .mh button{width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);display:grid;place-items:center;cursor:pointer}
+.cal .mh button:hover{background:var(--fill)}
+.cal .mh button svg{width:14px;height:14px}
+.cal .g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal .w{font-size:11px;color:var(--ink-3);text-align:center;height:22px;line-height:22px}
+.cal .d{height:30px;display:grid;place-items:center;border-radius:6px;font-size:12.5px;font-variant-numeric:tabular-nums;cursor:pointer}
+.cal .d:hover{background:var(--fill)}
+.cal .d.out{color:var(--ink-3);opacity:.45}
+.cal .d.past{color:var(--ink-3);opacity:.45;cursor:default}
+.cal .d.past:hover{background:transparent}
+.cal .d.today{color:var(--accent);font-weight:600}
+.cal .d.sel{background:var(--accent);color:#fff;font-weight:600}
+
+/* 現在（原生）畫出來對照 */
+.native{width:236px;background:#3B3B3B;border:1px solid #777;display:flex;padding:4px;gap:4px;font:14px 'Microsoft JhengHei',sans-serif;color:#fff}
+:root[data-theme="light"] .native{background:#fff;color:#000;border-color:#999}
+.native div{flex:1;display:flex;flex-direction:column;gap:2px}
+.native span{height:30px;display:grid;place-items:center}
+.native span.s{background:#A8C7FA;color:#000;outline:2px solid #fff;font-weight:600}
+.note{font-size:12px;color:var(--ink-3);margin-top:10px;line-height:1.7;max-width:440px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>任務的時間、日期選單</h1>
+  <div class="seg"><button data-t="light">淺色</button><button data-t="dark" class="on">深色</button></div>
+</div>
+<p class="intro">設定頁的任務表單、對話中的「建立任務」確認卡共用同一個表單。現在點時間欄跳出的是 Chromium 內建的選單（CSS 改不了，還照系統語言顯示上午 / 下午），換成 App 自己畫的面板：底色、圓角、陰影、動畫跟 App 的選單和下拉選單（UI-15 A）一樣。下面的欄位都可以點。</p>
+
+<section>
+  <h2>1. 時間（重複的任務）<span class="rec">建議</span></h2>
+  <p class="d">欄位外觀不變（填色、圓角，右邊時鐘圖示）。點開是「時」「分」兩欄，24 小時制，分每 5 分鐘一格；選中的藍底白字，滑過灰底。打開時捲到選中的那一格。選完「時」「分」就填進欄位，點面板外面或按 Esc 關掉。沒填時欄位顯示「-- : --」。</p>
+  <div class="cols">
+    <div class="col">
+      <h3>新的</h3>
+      <div class="form">
+        <div class="gr"><span>重複</span><span class="segc"><span class="on">每天</span><span>工作日</span><span>每週</span><span>每月</span></span></div>
+        <div class="gr"><span>時間</span>
+          <span class="anchor">
+            <button class="fld" data-open="t1"><span class="v" data-v="t1">09:00</span><span data-i="clock"></span></button>
+            <div class="pk" id="t1"></div>
+          </span>
+        </div>
+        <div class="gr"><span>做什麼</span><span class="segc"><span>只提醒</span><span class="on">讓助理做事</span></span></div>
+      </div>
+      <p class="note">助理沒填時間時：</p>
+      <div class="form">
+        <div class="gr"><span>時間</span>
+          <span class="anchor">
+            <button class="fld" data-open="t2"><span class="v ph" data-v="t2">-- : --</span><span data-i="clock"></span></button>
+            <div class="pk" id="t2"></div>
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>現在（Chromium 內建，照截圖畫的）</h3>
+      <div class="native"><div><span class="s">下午</span><span>上午</span><span></span><span></span><span></span></div><div><span class="s">01</span><span>02</span><span>03</span><span>04</span><span>05</span></div><div><span class="s">23</span><span>24</span><span>25</span><span>26</span><span>27</span></div></div>
+      <p class="note">顏色、邊框、字型都跟 App 不一樣；照系統語言顯示上午 / 下午（App 其他地方都是 24 小時制）。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. 單次的任務：日期也換成 App 的月曆？</h2>
+  <p class="d">單次的任務現在是一個原生的「日期和時間」欄，點開也是 Chromium 的月曆。可以拆成兩個欄位：日期（App 的月曆面板）＋時間（上面同一個面板）。過去的日期不能選；今天的日期藍字。要不要做這個由你決定（不做的話，日期維持原生，時間用上面的面板）。</p>
+  <div class="cols">
+    <div class="col">
+      <h3>新的</h3>
+      <div class="form">
+        <div class="gr"><span>什麼時候</span><span class="segc"><span class="on">單次</span><span>重複</span><span>手動</span></span></div>
+        <div class="gr"><span>日期和時間</span>
+          <span class="anchor">
+            <button class="fld" data-open="d1"><span class="v" data-v="d1">2026/12/10（四）</span><span data-i="cal"></span></button>
+            <div class="pk" id="d1"></div>
+            <button class="fld" data-open="t3"><span class="v" data-v="t3">15:30</span><span data-i="clock"></span></button>
+            <div class="pk" id="t3"></div>
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+const I={
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  cal:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  l:'<path d="M15 6l-6 6 6 6"/>',r:'<path d="M9 6l6 6-6 6"/>',
+};
+const icon=(k)=>'<svg viewBox="0 0 24 24">'+I[k]+'</svg>';
+document.querySelectorAll('[data-i]').forEach(e=>{e.outerHTML=icon(e.dataset.i);});
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));});
+
+const pad=n=>String(n).padStart(2,'0');
+const W='日一二三四五六';
+const today=new Date(2026,11,9);
+const st={t1:'09:00',t2:'',t3:'15:30',d1:new Date(2026,11,10)};
+const show=(id)=>{const v=document.querySelector('[data-v="'+id+'"]');const x=st[id];
+  if(id[0]==='d'){v.textContent=x.getFullYear()+'/'+pad(x.getMonth()+1)+'/'+pad(x.getDate())+'（'+W[x.getDay()]+'）';}
+  else{v.textContent=x||'-- : --';v.classList.toggle('ph',!x);}};
+
+function timePanel(id){
+  const p=document.getElementById(id);
+  const [h,m]=(st[id]||':').split(':');
+  const col=(hd,items,cur,key)=>'<div class="c"><div class="hd">'+hd+'</div><div class="ls" data-k="'+key+'">'+items.map(x=>'<div class="o'+(x===cur?' sel':'')+'" data-x="'+x+'">'+x+'</div>').join('')+'</div></div>';
+  p.innerHTML='<div class="tp">'+col('時',Array.from({length:24},(_,i)=>pad(i)),h,'h')+'<div class="sep"></div>'+col('分',Array.from({length:12},(_,i)=>pad(i*5)),m,'m')+'</div>';
+  p.querySelectorAll('.ls').forEach(ls=>{
+    const s=ls.querySelector('.sel'); if(s) ls.scrollTop=s.offsetTop-ls.clientHeight/2+14;
+    ls.onclick=e=>{const o=e.target.closest('.o');if(!o)return;
+      ls.querySelectorAll('.o').forEach(x=>x.classList.toggle('sel',x===o));
+      const hh=p.querySelector('[data-k=h] .sel'),mm=p.querySelector('[data-k=m] .sel');
+      if(hh&&mm){st[id]=hh.dataset.x+':'+mm.dataset.x;show(id);}
+    };
+  });
+}
+function calPanel(id,month){
+  const p=document.getElementById(id);
+  const y=month.getFullYear(),mo=month.getMonth();
+  const first=new Date(y,mo,1),start=new Date(y,mo,1-first.getDay());
+  let cells='';
+  for(let i=0;i<42;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);
+    const cls=['d'];if(d.getMonth()!==mo)cls.push('out');if(d<today)cls.push('past');
+    if(+d===+today)cls.push('today');if(+d===+st[id])cls.push('sel');
+    cells+='<div class="'+cls.join(' ')+'" data-t="'+(+d)+'">'+d.getDate()+'</div>';}
+  p.innerHTML='<div class="cal"><div class="mh"><span>'+y+' 年 '+(mo+1)+' 月</span><button data-m="-1" aria-label="上個月">'+icon('l')+'</button><button data-m="1" aria-label="下個月">'+icon('r')+'</button></div><div class="g">'+[...W].map(w=>'<div class="w">'+w+'</div>').join('')+cells+'</div></div>';
+  p.querySelectorAll('[data-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();calPanel(id,new Date(y,mo+Number(b.dataset.m),1));});
+  p.querySelector('.g').onclick=e=>{const d=e.target.closest('.d');if(!d||d.classList.contains('past'))return;st[id]=new Date(Number(d.dataset.t));show(id);close();};
+}
+let openId=null;
+function close(){if(!openId)return;document.getElementById(openId).classList.remove('on');document.querySelector('[data-open="'+openId+'"]').classList.remove('open');openId=null;}
+document.querySelectorAll('[data-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();const id=b.dataset.open;const was=openId===id;close();if(was)return;
+  if(id[0]==='d')calPanel(id,new Date(st[id].getFullYear(),st[id].getMonth(),1));else timePanel(id);
+  openId=id;b.classList.add('open');document.getElementById(id).classList.add('on');});
+document.querySelectorAll('.pk').forEach(p=>p.onclick=e=>e.stopPropagation());
+document.addEventListener('click',close);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+['t1','t2','t3','d1'].forEach(show);
+</script>
+</body>
+</html>

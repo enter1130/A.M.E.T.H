@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Agent：在 Electron 的 utilityProcess 執行（第 1 階段是假 Agent；第 2 階段換成 Mastra）",
+  "description": "Agent：在 Electron 的 utilityProcess 執行（Mastra）",
   "exports": {
     "./agent-main": "./src/agent-main.ts"
   },

@@ -11,28 +11,6 @@ export interface FakeLlm {
 
 export const FAKE_REPLY = '你好，這是假模型的回答。';
 export const FAKE_TITLE = '測試標題';
-/** 訊息有 MARKDOWN 時的回答：用來看畫面上的 Markdown（表格、清單、程式碼） */
-export const FAKE_MARKDOWN =
-  '11 月共有 **6 份報價單**，總金額是 **NT$ 128,400**。\n\n#### 前 3 名客戶\n\n| 客戶 | 報價單 | 金額 |\n|---|---|---|\n| ○○科技 | 2 份 | NT$ 52,000 |\n| △△貿易 | 1 份 | NT$ 31,500 |\n| □□工業 | 2 份 | NT$ 24,900 |\n\n- 第一點：`SUMIF` 可以分組加總\n- 第二點：記得用絕對參照\n\n```excel\n=SUMIF(A:A, "○○科技", C:C)\n```\n';
-
-/** 數學和價格的顯示測試（10 §6.3）：中文粗體、箭頭、公式、各種價格 */
-export const FAKE_MATH =
-  String.raw`請到**設定頁面 $\rightarrow$ 模型 $\rightarrow$ 打開「看圖片」**功能。
-
-面積是 $x^2 + y^2 = r^2$，平均值：
-
-$$
-\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i
-$$
-
-價格：從 $100 到 $200，總共 $1,250.50；台幣 NT$ 128,400、美金 US$30。
-
-| 品項 | 金額 |
-|---|---|
-| 運費 | $60 |
-| 合計 | NT$ 1,000 |
-
-程式碼不動：` + '`echo $HOME`\n';
 
 /**
  * 依模型名稱和最後一則訊息決定回覆：
@@ -98,11 +76,20 @@ export async function startFakeLlm(
             (lastUser.content as { type?: string }[]).every((p) => p.type === 'text' || p.type === 'image_url')
           ? (lastUser.content as { type: string; text?: string }[]).map((p) => p.text ?? '').join('')
           : JSON.stringify(lastUser?.content ?? '');
+    // 觀察記憶整理之前的對話（技術驗證 52）：回它要的格式
+    const organizing = JSON.stringify(messages.filter((x) => x.role === 'system')).includes('memory consciousness');
+    const ORGANIZED = '<observations>\n* 🔴 使用者在測試很長的對話\n</observations>';
     if (!body.stream)
       return json(200, {
         id: 'x',
         object: 'chat.completion',
-        choices: [{ index: 0, message: { role: 'assistant', content: FAKE_TITLE }, finish_reason: 'stop' }],
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: organizing ? ORGANIZED : FAKE_TITLE },
+            finish_reason: 'stop',
+          },
+        ],
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
       });
 
@@ -112,6 +99,12 @@ export async function startFakeLlm(
         `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', model, choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`,
       );
     const usage = { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 };
+    if (organizing) {
+      send({ role: 'assistant', content: ORGANIZED });
+      send({}, 'stop', usage);
+      res.end('data: [DONE]\n\n');
+      return;
+    }
     // 訊息有「TOOLCALLS [{"name":…,"args":…}, …]」：每一步呼叫清單裡的下一個工具，都呼叫完再回文字（測試檔案工具用）
     const scripted = /TOOLCALLS (\[.*\])/s.exec(lastText);
     if (scripted && Array.isArray(body.tools)) {
@@ -168,13 +161,7 @@ export async function startFakeLlm(
       return;
     }
     const slow = lastText.includes('慢');
-    const text = slow
-      ? '這是一段很長的回答。'.repeat(60)
-      : lastText.includes('MATHTEST')
-        ? FAKE_MATH
-        : lastText.includes('MARKDOWN')
-          ? FAKE_MARKDOWN
-          : FAKE_REPLY;
+    const text = slow ? '這是一段很長的回答。'.repeat(60) : FAKE_REPLY;
     const parts = text.match(/.{1,4}/gsu) ?? [];
     send({ role: 'assistant', content: '' });
     // 訊息有 THINK：先送思考過程（OpenAI 相容的 reasoning_content）

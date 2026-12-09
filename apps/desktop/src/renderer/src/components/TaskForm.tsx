@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { TASK_PREALLOW, type SkillSummary, type TaskAction, type TaskDraft, type TaskTrigger } from '@projecta/shared';
 import { api } from '../state';
+import { DateField, DayField, TimeField } from './Pickers';
 
 type Mode = 'once' | 'repeat' | 'manual';
 type Rep = 'daily' | 'weekdays' | 'weekly' | 'monthly';
@@ -18,7 +19,13 @@ const WEEK: [number, string][] = [
   [0, '日'],
 ];
 const pad = (n: number) => String(n).padStart(2, '0');
-/** ISO → <input type="datetime-local"> 用的本地時間 */
+/** 單次：日期和時間分開選，合在一起放（「日期T時間」，沒選的那半邊是空的） */
+const dateOf = (at: string) => at.split('T')[0] ?? '';
+const timeOf = (at: string) => at.split('T')[1] ?? '';
+const joinAt = (d: string, t: string) => (d || t ? `${d}T${t}` : '');
+/** 日期和時間都選了 */
+const fullAt = (at: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at);
+/** ISO → 本地時間「YYYY-MM-DDTHH:mm」 */
 const toLocal = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -45,7 +52,12 @@ function Seg<T extends string>(p: { label: string; value: T; items: [T, string, 
   );
 }
 
-export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: () => TaskDraft } {
+export function useTaskForm(init: Partial<TaskDraft>): {
+  el: ReactNode;
+  draft: () => TaskDraft;
+  /** 還不能建立的原因（沒填時間、Skill 對不到啟用中的等）；可以建立是 null */
+  problem: string | null;
+} {
   const t0 = init.trigger ?? ({ kind: 'daily', time: '09:00' } as TaskTrigger);
   const a0 = init.action ?? ({ kind: 'remind', text: '' } as TaskAction);
   const [name, setName] = useState(String(init.name ?? ''));
@@ -61,20 +73,38 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
   const [notify, setNotify] = useState(init.notify !== false);
   const [allow, setAllow] = useState<string[]>(init.allow ?? []);
   const [skills, setSkills] = useState<SkillSummary[]>([]);
+  /** 啟用中的 Skill 讀到了沒（讀不到就不判斷 Skill 對不對） */
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     void api.skills.list().then(
-      (l) => setSkills(l.filter((x) => x.enabled)),
+      (l) => {
+        setSkills(l.filter((x) => x.enabled));
+        setLoaded(true);
+      },
       () => {},
     );
   }, []);
   // 手動的任務只能讓助理做事（任務卡，07 §5.9 ④）
   const kind: TaskAction['kind'] = mode === 'manual' ? 'run' : what;
   const sk = skills.find((x) => x.id === skill);
+  // 填的 Skill 對不到啟用中的（例如模型填了中文名稱，技術驗證 55）：確認卡擋住「建立」，請使用者重選
+  const skillMissing = loaded && kind === 'run' && !!skill && !sk;
+  // 確認卡擋住「建立」的原因（助理沒填時間等；存檔時 Main 也會擋，這裡先擋，不用存失敗再跳一次卡，2026-12-09）
+  const problem =
+    mode === 'once' && !fullAt(at)
+      ? '還沒填日期和時間。'
+      : mode === 'repeat' && !/^\d{1,2}:\d{2}$/.test(time)
+        ? '還沒填時間。'
+        : mode === 'repeat' && rep === 'weekly' && !days.length
+          ? '每週要選至少一天。'
+          : skillMissing
+            ? '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」。'
+            : null;
 
   const draft = (): TaskDraft => {
     const trigger: TaskTrigger =
       mode === 'once'
-        ? { kind: 'once', at: at ? new Date(at).toISOString() : '' }
+        ? { kind: 'once', at: fullAt(at) ? new Date(at).toISOString() : '' }
         : mode === 'manual'
           ? { kind: 'manual' }
           : rep === 'weekly'
@@ -120,10 +150,17 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
           />
         </div>
         {mode === 'once' && (
-          <div className="gr">
-            <span className="lbl">日期和時間</span>
-            <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} aria-label="日期和時間" />
-          </div>
+          // 日期、時間各一列，跟重複的「時間」同一個位置（2026-12-09 使用者決定）
+          <>
+            <div className="gr">
+              <span className="lbl">日期</span>
+              <DateField value={dateOf(at)} onChange={(d) => setAt(joinAt(d, timeOf(at)))} />
+            </div>
+            <div className="gr">
+              <span className="lbl">時間</span>
+              <TimeField value={timeOf(at)} onChange={(x) => setAt(joinAt(dateOf(at), x))} />
+            </div>
+          </>
         )}
         {mode === 'repeat' && (
           <>
@@ -171,23 +208,12 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
                 <span className="lbl">
                   日期<small>那個月沒有這一天時，在最後一天執行</small>
                 </span>
-                <select
-                  className="sm"
-                  value={day}
-                  onChange={(e) => setDay(Number(e.target.value))}
-                  aria-label="每月幾號"
-                >
-                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      {d} 號
-                    </option>
-                  ))}
-                </select>
+                <DayField value={day} onChange={setDay} />
               </div>
             )}
             <div className="gr">
               <span className="lbl">時間</span>
-              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="時間" />
+              <TimeField value={time} onChange={setTime} />
             </div>
           </>
         )}
@@ -239,7 +265,7 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
                     {x.name}
                   </option>
                 ))}
-                {skill && !sk && skills.length > 0 && <option value={skill}>（這個 Skill 沒有啟用）</option>}
+                {skillMissing && <option value={skill}>（這個 Skill 沒有啟用）</option>}
               </select>
             </div>
             <div className="gr col">
@@ -303,5 +329,5 @@ export function useTaskForm(init: Partial<TaskDraft>): { el: ReactNode; draft: (
       )}
     </div>
   );
-  return { el, draft };
+  return { el, draft, problem };
 }

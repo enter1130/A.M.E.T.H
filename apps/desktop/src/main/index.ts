@@ -54,9 +54,7 @@ import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
 import { TaskRunner } from './task-runner.js';
-import { ActivityControl } from './activity-control.js';
 import { SkillStore } from './store/skills.js';
-import { createForegroundReader } from './foreground.js';
 import { createTray, skinTrayOk, trayIcon } from './tray.js';
 import { loadSkins, skinsView, type SkinLoad } from './skins.js';
 import { Ball } from './ball.js';
@@ -127,8 +125,8 @@ const host = new AgentHost({
         // 目前的 Mastra 只在我們沒用到的情況送，官方的開關先關著，升級後也不會開始送（2026-12-07）
         MASTRA_TELEMETRY_DISABLED: '1',
         AGENT_DEBUG: DEV || SELFTEST ? '1' : '0',
-        // 測試用工具：自動測試時有；開發時可以用環境變數 PROJECTA_TEST_TOOLS=1 打開（畫面測試步數上限用）
-        AGENT_TEST_TOOLS: SELFTEST || (DEV && process.env.PROJECTA_TEST_TOOLS === '1') ? '1' : '0',
+        // 測試用工具：自動測試時有；開發時可以用環境變數 AMETH_TEST_TOOLS=1 打開（畫面測試步數上限用）
+        AGENT_TEST_TOOLS: SELFTEST || (DEV && process.env.AMETH_TEST_TOOLS === '1') ? '1' : '0',
       },
     });
     return child as unknown as AgentProcess;
@@ -301,7 +299,7 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'app.openLogsFolder': async () => {
     await shell.openPath(logsDir);
   },
-  // 懸浮球右鍵選單（03 §2.3）：打開主視窗並切到指定頁面
+  // 懸浮球的小面板（「前往設定」等）：打開主視窗並切到指定頁面（03 §2.3）
   'app.openMainWindow': (page) => {
     showMain();
     navigate(page === 'settings' ? { page: 'settings' } : { page: 'chat' });
@@ -563,36 +561,11 @@ app.whenReady().then(async () => {
   // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
   const skills = new SkillStore(path.join(userData, 'skills'));
 
-  // 電腦使用習慣（09 §16）：預設關閉；打開的話收集前景視窗、每天整理寫進記憶（只有 Windows）
-  const activity = new ActivityControl({
-    cfg,
-    log,
-    userData,
-    read: createForegroundReader(),
-    idleSec: () => powerMonitor.getSystemIdleTime(),
-    // 助理自己的視窗不記
-    ownPids: () => new Set(app.getAppMetrics().map((m) => m.pid)),
-    summarize: async (llm, kind, input) => (await host.request('activity.summarize', { llm, kind, input })) as string,
-    writeMemory: async (resourceId, habits, recent) => {
-      await host.request('activity.writeMemory', { resourceId, habits, recent });
-    },
-    onChange: () => broadcast(CHANNELS.activityChanged, null),
-  });
-  // Agent 運作後才開始（整理要呼叫 Agent）；睡眠醒來看看要不要補整理
-  let activityStarted = false;
-  host.on('status', (st) => {
-    if (st === 'running' && !activityStarted) {
-      activityStarted = true;
-      activity.start();
-    }
-  });
-  powerMonitor.on('resume', () => activity.resume());
   // 只做一次：Windows 關機時 session-end 先做了，之後如果還有 before-quit 不再做
   beforeQuit = () => {
     beforeQuit = () => {};
     scheduler.holdToMissed();
     runner.shutdown();
-    activity.stop();
   };
 
   handlers = createHandlers({
@@ -650,7 +623,6 @@ app.whenReady().then(async () => {
       return null;
     },
     openExternal: (url) => shell.openExternal(url),
-    activity,
     skills,
     onChatSent: (s, profileId) => {
       const r = liveRuns.get(s.runId) ?? { events: [] };
@@ -742,7 +714,7 @@ app.whenReady().then(async () => {
       const rid = String(a?.resourceId ?? '');
       if (!cfg.listProfiles().some((p) => p.id === rid)) throw new Error('找不到這個個人檔案');
       if (!a.draft || typeof a.draft !== 'object') throw new Error('Skill 的內容不正確');
-      // 欄位、參考檔沒給時由 SkillStore 補成空的（跟設定頁同一個 save）
+      // 參考檔沒給時由 SkillStore 補成空的（跟設定頁同一個 save）
       const id = skills.save(a.draft);
       cfg.setSkillEnabled(id, true, rid);
       // 設定頁開著的話要重新讀 Skill 清單（設定頁自己存的不用：它自己會重新讀）

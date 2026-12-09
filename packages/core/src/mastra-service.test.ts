@@ -131,15 +131,17 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect((await svc.getThread(a.threadId, 'me')).length).toBe(4);
   });
 
-  it('上下文長度（設定填的）：Mastra 照這次的預算從最舊的不帶；沒填用 80,000', async () => {
+  it('上下文長度（設定填的，整理長對話關掉時）：Mastra 照這次的預算從最舊的不帶；沒填用 80,000', async () => {
+    // 整理長對話打開時，還沒整理的訊息 Mastra 全部帶上（觀察記憶自己管長度，技術驗證 52），預算只在關掉時有用
     const { send } = makeQueue();
-    const a = await send('舊內容標記ZQ ' + '很長的舊內容。'.repeat(4_000));
+    const off = { organizeOff: true };
+    const a = await send('舊內容標記ZQ ' + '很長的舊內容。'.repeat(4_000), off);
     const lastBody = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages);
     // 預算 32,768 − 16,384：第一則（約 2.8 萬字）放不下，不帶
-    await send('第二句', { threadId: a.threadId, llm: cfg({ contextTokens: 32_768 }) });
+    await send('第二句', { threadId: a.threadId, llm: cfg({ contextTokens: 32_768 }), ...off });
     expect(lastBody()).not.toContain('舊內容標記ZQ');
     // 沒填：80,000，放得下
-    await send('第三句', { threadId: a.threadId });
+    await send('第三句', { threadId: a.threadId, ...off });
     expect(lastBody()).toContain('舊內容標記ZQ');
   });
 
@@ -296,12 +298,12 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(llm.requests.filter((x) => x.body.stream).at(-1)?.headers['x-team']).toBe('team-42');
   });
 
-  it('每次請求都帶輸出上限和輕微的重複懲罰（長對話退化，2026-11-30）', async () => {
+  it('每次請求都帶輸出上限；不帶重複懲罰（2026-12-09 拿掉，技術驗證 54）', async () => {
     const { send } = makeQueue();
     await send('你好');
     const body = llm.requests.filter((x) => x.body.stream).at(-1)?.body as Record<string, unknown>;
     expect(body.max_tokens).toBe(16_384);
-    expect(body.frequency_penalty).toBe(0.2);
+    expect(body.frequency_penalty).toBeUndefined();
   });
 
   it('第一輪就出錯（沒有標題）：清單暫用第一則提問', async () => {
@@ -947,44 +949,6 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
   });
 });
 
-describe('電腦使用習慣（09 §16）', () => {
-  it('當天摘要：呼叫模型一次，指示要求寫出專案名稱，統計放在使用者訊息；回傳模型的文字', async () => {
-    const before = llm.requests.length;
-    const text = await svc.summarizeActivity({
-      llm: cfg(),
-      kind: 'day',
-      input: '日期：2026-11-30\n各程式：Code 40 分',
-    });
-    expect(text.length).toBeGreaterThan(0);
-    const reqs = llm.requests.slice(before);
-    expect(reqs.length).toBe(1);
-    const body = JSON.stringify(reqs[0]!.body.messages);
-    expect(body).toContain('寫出專案、主題或文件的名稱');
-    expect(body).toContain('各程式：Code 40 分');
-    expect(reqs[0]!.body.tools).toBeUndefined();
-  });
-
-  it('模型出錯：丟出中文的錯誤訊息（Main 顯示在狀態列）', async () => {
-    await expect(svc.summarizeActivity({ llm: cfg({ model: 'err-500' }), kind: 'week', input: 'x' })).rejects.toThrow(
-      /[一-龥]/,
-    );
-  }, 30_000);
-
-  it('換掉記憶的兩段：使用者寫的內容不動，兩段照 Main 給的正本', async () => {
-    await svc.updateMemory('act-a', '- 住在新竹\n- 偏好簡短回答');
-    await svc.writeActivityMemory({ resourceId: 'act-a', habits: ['常用 VS Code'], recent: ['11/30：開發 projectA'] });
-    expect(await svc.getMemory('act-a')).toBe(
-      '- 住在新竹\n- 偏好簡短回答\n\n電腦使用習慣：\n- 常用 VS Code\n\n最近在做什麼：\n- 11/30：開發 projectA',
-    );
-    // 模型在對話中把兩段改掉了：照正本寫回來
-    await svc.updateMemory('act-a', '- 住在新竹\n- 偏好簡短回答\n- 新記的事');
-    await svc.writeActivityMemory({ resourceId: 'act-a', habits: ['常用 VS Code'], recent: ['11/30：開發 projectA'] });
-    const m = await svc.getMemory('act-a');
-    expect(m).toContain('- 新記的事');
-    expect(m).toContain('電腦使用習慣：\n- 常用 VS Code');
-  });
-});
-
 describe('Skill（第二版，09 §17）', () => {
   const skillDir = () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-'));
@@ -1073,7 +1037,13 @@ describe('Skill（第二版，09 §17）', () => {
     const draft = { name: '報價單計算', description: '要算報價單時使用', instructions: '1. 加總\n2. 加 5% 稅' };
     const saved: unknown[] = [];
     const oldBridge = svc.bridge;
-    svc.bridge = { request: async (fn: string, a: unknown) => void saved.push([fn, a]) } as never;
+    // Main 存好回傳 ID（index.ts skills.save）
+    svc.bridge = {
+      request: async (fn: string, a: unknown) => {
+        saved.push([fn, a]);
+        return 'skill-7f3a';
+      },
+    } as never;
     const answer = (d: 'allow' | 'deny') => {
       const t = setInterval(() => {
         const a = events.find((e) => e.type === 'approvalRequired' && e.toolName === 'skill_create');
@@ -1086,7 +1056,10 @@ describe('Skill（第二版，09 §17）', () => {
     expect(toolNames()).toContain('skill_create');
     const ask = r.ev.find((e) => e.type === 'approvalRequired');
     expect(ask).toMatchObject({ toolName: 'skill_create', args: draft, reason: '新增 Skill「報價單計算」' });
-    expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain('已存成 Skill');
+    // 結果帶 ID：模型之後建立任務才填得對（技術驗證 56）
+    expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain(
+      '已存成 Skill「報價單計算」（skill-7f3a）',
+    );
     expect(saved).toEqual([['skills.save', { draft, resourceId: 'me' }]]);
     events.length = 0;
     answer('deny');
@@ -1146,5 +1119,59 @@ describe('回答收尾只讀這個回答的訊息（技術驗證 41）', () => {
       ['assistant', FAKE_REPLY],
     ]);
     expect((await svc.listThreads('me')).find((x) => x.id === first.threadId)?.preview).toBe(FAKE_REPLY);
+  });
+});
+
+describe('整理長對話（觀察記憶，技術驗證 52、UI-16）', () => {
+  /** 一段很長的舊對話（直接寫進資料庫，超過觀察記憶的門檻 3 萬 token） */
+  const seedLong = async (threadId: string) => {
+    await svc.memory.createThread({ threadId, resourceId: 'me', title: '長對話' });
+    const t0 = Date.now() - 3600_000;
+    const msgs = Array.from({ length: 60 }, (_, i) => ({
+      id: `long-${threadId}-${i}`,
+      role: i % 2 ? 'assistant' : 'user',
+      createdAt: new Date(t0 + i * 1000),
+      threadId,
+      resourceId: 'me',
+      content: {
+        format: 2,
+        parts: [{ type: 'text', text: `第 ${i} 段：` + '這是測試用的長對話內容，用來超過整理的門檻。'.repeat(80) }],
+      },
+    }));
+    await svc.memory.saveMessages({ messages: msgs as never });
+  };
+  const organizerRequests = (from: number) =>
+    llm.requests.slice(from).filter((r) => JSON.stringify(r.body.messages ?? []).includes('memory consciousness'));
+
+  it('對話很長時先整理：送「整理之前的對話」開始、結束；整理用使用者選的模型和 Key；秒數記在回答裡', async () => {
+    const { send } = makeQueue();
+    const threadId = 'organize-on';
+    await seedLong(threadId);
+    const from = llm.requests.length;
+    const r = await send('前面講了什麼？', { threadId });
+    const org = r.ev.flatMap((e) => (e.type === 'organize' ? [e.phase] : []));
+    expect(org).toEqual(['start', 'end']);
+    expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    const reqs = organizerRequests(from);
+    expect(reqs.length).toBeGreaterThan(0);
+    // auto 用的是這次回答的模型和 Key（不是 Mastra 換的便宜型號、不是環境變數的 Key；Mastra 升級時這裡會發現）
+    for (const q of reqs) {
+      expect(q.body.model).toBe('fake-model');
+      expect(q.auth).toBe(`Bearer ${KEY}`);
+    }
+    const last = (await svc.getThread(threadId, 'me')).at(-1)!;
+    expect(last.timing?.organizeSec).toBeGreaterThanOrEqual(1);
+  });
+
+  it('個人檔案關掉時不整理、不送那一行', async () => {
+    const { send } = makeQueue();
+    const threadId = 'organize-off';
+    await seedLong(threadId);
+    const from = llm.requests.length;
+    const r = await send('前面講了什麼？', { threadId, organizeOff: true });
+    expect(r.ev.some((e) => e.type === 'organize')).toBe(false);
+    expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    expect(organizerRequests(from)).toEqual([]);
+    expect((await svc.getThread(threadId, 'me')).at(-1)!.timing?.organizeSec).toBeUndefined();
   });
 });

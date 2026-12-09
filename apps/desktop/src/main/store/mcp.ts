@@ -88,7 +88,7 @@ export class McpStore {
     const old = input.id ? this.servers.find((s) => s.id === input.id) : undefined;
     if (input.id && !old) throw new UserError('找不到這個伺服器');
     const id = old?.id ?? newId();
-    // 驗證方式：沒給就照舊（舊的呼叫：有機密是 key）；改成 oauth 或 none 時機密清掉，離開 oauth 時登入資料清掉
+    // 驗證方式：沒給（貼上設定匯入的、修改時沒改驗證方式）就看有沒有機密，有是 key，修改時照原本的；改成 oauth 或 none 時機密清掉，離開 oauth 時登入資料清掉
     const auth: McpAuth =
       input.auth ?? (input.secrets && Object.keys(input.secrets).length ? 'key' : old ? authOf(old) : 'none');
     if (auth !== 'key') input = { ...input, secrets: {} };

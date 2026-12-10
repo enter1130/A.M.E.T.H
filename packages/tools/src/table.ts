@@ -1,16 +1,21 @@
-// 計算（Code mode，技術驗證 62～64）：統計靠模型自己數會數錯（技術驗證 60、61）；多份檔案彙整、找檔案也要一個一個呼叫工具。
-// 用 Mastra 原生的 createCodeMode：模型寫一段 TypeScript，呼叫讀表、讀文件和 Workspace 的唯讀工具，在程式裡整理、計算，只回傳結果。
+// 計算（Code mode，技術驗證 62～64、67～71）：統計靠模型自己數會數錯（技術驗證 60、61）；多份檔案彙整、找檔案也要一個一個呼叫工具。
+// 用 Mastra 原生的 createCodeMode：模型寫一段 TypeScript，呼叫讀表、讀文件、讀文字檔和 Workspace 的列出、檔案資訊、搜尋，
+// 在程式裡整理、計算，只回傳結果。
 // 程式跑在 QuickJS（@mastra/quickjs，WebAssembly）：沒有檔案、網路、系統指令，只能呼叫這裡給的工具（App 不讓模型在電腦上執行指令）
 import fs from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
-import { createCodeMode, createCodeModeInstructions, createTool } from '@mastra/core/tools';
+import path from 'node:path';
+import { createCodeMode, createCodeModeInstructions, createTool, type CodeModeTransport } from '@mastra/core/tools';
 import { createWorkspaceTools, LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
 import { QuickJsCodeModeTransport } from '@mastra/quickjs';
+import { newQuickJSWASMModuleFromVariant, newVariant, RELEASE_SYNC } from 'quickjs-emscripten';
 import { z } from 'zod';
-import { ATTACHMENT_MAX_FILE_BYTES } from '@projecta/shared';
+import { ATTACHMENT_MAX_FILE_BYTES, attachmentKind } from '@projecta/shared';
 import { STOP_REASON } from './confirm.js';
 import { createFileTools, fileLocator, type TreeFilesystem } from './files.js';
+// WebAssembly 的型別（只有型別，執行時沒有這個檔）
+import type {} from './webassembly.js';
 
 /** 一個工作表：欄位（含各欄的統計）和每一列（欄位名稱 → 值） */
 export interface Sheet {
@@ -115,12 +120,37 @@ function readTableTool(env?: { locate(treePath: string): Promise<string>; signal
 }
 
 /**
- * 計算的程式可以呼叫的 Workspace 工具：唯讀的（技術驗證 64）。會改東西的（寫入、修改、建資料夾）和 App 的搬移、複製、刪除、
+ * readText 工具（只在計算的程式裡用，不直接給模型）：文字檔的全部內容（Mastra 原生的 filesystem.readFile）。
+ * Workspace 的讀檔工具是給模型分段讀的（加檔名、行號，照 maxOutputTokens 截斷、不會出錯），放在計算裡程式會悄悄少資料
+ * （技術驗證 65、67：試算表的文字檔只讀到前面一段，算錯），所以計算裡用這個、不放 Workspace 的讀檔（技術驗證 68）
+ */
+function readTextTool(env?: { fs: TreeFilesystem; signal: AbortSignal }) {
+  return createTool({
+    id: 'readText',
+    description:
+      '讀文字檔的全部內容（txt、md、csv、json、log 這類）。PDF、Office 檔用 readDocument，試算表用 readTable',
+    inputSchema: z.object({ path: z.string() }),
+    outputSchema: z.object({ text: z.string() }),
+    execute: async ({ path: p }) => {
+      if (!env) throw new Error('沒有檔案');
+      if (env.signal.aborted) throw new Error(STOP_REASON);
+      await fileLocator(env.fs)(p);
+      if (await env.fs.isDirectory(p)) throw new Error(`這是資料夾，不是檔案：${p}`);
+      // 文字類：跟附件同一份副檔名清單（shared 的 attachmentKind）
+      if (attachmentKind(path.basename(p)) !== 'text')
+        throw new Error(`不是文字檔：${p}（PDF、Office 檔用 readDocument，試算表用 readTable）`);
+      return { text: String(await env.fs.readFile(p, { encoding: 'utf-8' })) };
+    },
+  });
+}
+
+/**
+ * 計算的程式可以呼叫的 Workspace 工具：列出、檔案資訊、搜尋（技術驗證 64；讀檔換成 readText，技術驗證 68）。會改東西的（寫入、修改、建資料夾）和 App 的搬移、複製、刪除、
  * 提醒、MCP 不放：程式裡的呼叫沒有工具呼叫編號，確認卡、暫停後接回沒辦法做（Mastra 的 @mastra/connect 也把要確認的留在外面），
  * 模型在外面直接呼叫
  */
 const F = WORKSPACE_TOOLS.FILESYSTEM;
-export const CODE_WORKSPACE_TOOLS = [F.READ_FILE, F.LIST_FILES, F.FILE_STAT, F.GREP] as const;
+export const CODE_WORKSPACE_TOOLS = [F.LIST_FILES, F.FILE_STAT, F.GREP] as const;
 
 type AnyTool = ReturnType<typeof createTool>;
 /** 這次回答的 Workspace（掛載設定不同，泛型也不同；createWorkspaceTools 只看它有的 filesystem） */
@@ -168,7 +198,9 @@ const unavailable = (t: AnyTool) =>
 let instructions: Promise<string> | undefined;
 export function codeModeInstructions(): Promise<string> {
   instructions ??= toolShapes().then((s) =>
-    createCodeModeInstructions({ tools: { readTable: readTableTool(), readDocument: s.readDocument, ...s.workspace } }),
+    createCodeModeInstructions({
+      tools: { readTable: readTableTool(), readDocument: s.readDocument, readText: readTextTool(), ...s.workspace },
+    }),
   );
   return instructions;
 }
@@ -176,9 +208,33 @@ export function codeModeInstructions(): Promise<string> {
 /** 程式最多跑多久、用多少記憶體 */
 const CODE_TIMEOUT_MS = 60_000;
 const CODE_MEMORY_MB = 128;
+/** QuickJS 的 WebAssembly 記憶體：一開始就給這麼大、不會長大（64 KiB 一頁） */
+const CODE_WASM_PAGES = (256 * 1024 * 1024) / 65536;
 
 /**
- * 計算工具（execute_typescript，技術驗證 62～64）：程式可以呼叫讀表、讀文件和 Workspace 的唯讀工具，在程式裡整理、計算，只回傳結果。
+ * 跑程式的地方：每次執行各自一個 QuickJS 模組，記憶體固定大小，跑完就丟（技術驗證 71）。
+ * 預設的模組整個程序共用、記憶體不夠時會長大；quickjs-emscripten（到 0.32.0）在程式執行中長大會漏掉一個 context，
+ * 收尾時整個當掉（上游 issue #235、#269，修正的 PR #248 還沒合併）：讀幾 MB 的檔案、幾萬列的試算表、或多次小結果累積都會遇到。
+ * 固定大小就不會長大；用完時程式得到 out of memory 的錯誤，不當機。
+ * 用的是兩邊官方的選項：quickjs-emscripten 的 wasmMemory、QuickJsCodeModeTransport 的 module。
+ * 建立一次約 10 毫秒；沒在跑的時候不佔記憶體（模組丟掉後 V8 回收）。上游修好後這段可以拿掉，直接用 QuickJsCodeModeTransport
+ */
+const codeTransport: CodeModeTransport = {
+  requiresSandbox: false,
+  run: async (opts) => {
+    const wasmMemory = new WebAssembly.Memory({ initial: CODE_WASM_PAGES, maximum: CODE_WASM_PAGES });
+    const module = await newQuickJSWASMModuleFromVariant(newVariant(RELEASE_SYNC, { wasmMemory }));
+    return new QuickJsCodeModeTransport({
+      module,
+      memoryLimitMb: CODE_MEMORY_MB,
+      stripTypes: (code) => stripTypeScriptTypes(code),
+    }).run(opts);
+  },
+};
+
+/**
+ * 計算工具（execute_typescript，技術驗證 62～64、68）：程式可以呼叫讀表、讀文件、讀文字檔和 Workspace 的列出、檔案資訊、搜尋，
+ * 在程式裡整理、計算，只回傳結果。
  * Workspace 工具用 Mastra 原生的 createWorkspaceTools（這次回答的 Workspace；Code mode 執行時也會把它帶進去）；
  * 沒有 Workspace 時換成說「沒有可讀的」的同名工具。按停止時 Mastra 會中斷程式（工具的 abortSignal）。
  * 拿掉型別用 Node 內建的 stripTypeScriptTypes（QuickJS transport 的 stripTypes 選項）：預設的 ts-blank-space 會多帶一份
@@ -194,9 +250,10 @@ export async function createCodeTools(env: CodeToolEnv): Promise<Record<string, 
   const readTable = ws
     ? readTableTool({ locate: fileLocator(ws.filesystem), signal: env.signal })
     : unavailable(readTableTool());
+  const readText = ws ? readTextTool({ fs: ws.filesystem, signal: env.signal }) : unavailable(readTextTool());
   const { tool } = createCodeMode(
-    { tools: { readTable, readDocument, ...workspace }, timeout: CODE_TIMEOUT_MS },
-    new QuickJsCodeModeTransport({ memoryLimitMb: CODE_MEMORY_MB, stripTypes: (code) => stripTypeScriptTypes(code) }),
+    { tools: { readTable, readDocument, readText, ...workspace }, timeout: CODE_TIMEOUT_MS },
+    codeTransport,
   );
   return { [tool.id]: tool };
 }

@@ -1,0 +1,108 @@
+{
+  "每次": [
+    {
+      "組": "CUR",
+      "次": 1,
+      "第一題秒": 62,
+      "秒": 731,
+      "結束": "length",
+      "答對": false,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 0,
+      "用了讀表": false,
+      "第一步就用讀表": false,
+      "讀表前的步驟": -1
+    },
+    {
+      "組": "ORIG",
+      "次": 1,
+      "第一題秒": 65,
+      "秒": 213,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "用了讀表": true,
+      "第一步就用讀表": true,
+      "讀表前的步驟": 1
+    },
+    {
+      "組": "CUR",
+      "次": 2,
+      "第一題秒": 87,
+      "秒": 99,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "external_mastra_workspace_list_files",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 3,
+      "用了讀表": true,
+      "第一步就用讀表": true,
+      "讀表前的步驟": 4
+    },
+    {
+      "組": "ORIG",
+      "次": 2,
+      "第一題秒": 100,
+      "秒": 73,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "用了讀表": true,
+      "第一步就用讀表": true,
+      "讀表前的步驟": 2
+    },
+    {
+      "組": "CUR",
+      "次": 3,
+      "第一題秒": 84,
+      "秒": 374,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "用了讀表": false,
+      "第一步就用讀表": false,
+      "讀表前的步驟": -1
+    },
+    {
+      "組": "ORIG",
+      "次": 3,
+      "第一題秒": 50,
+      "秒": 264,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 0,
+      "用了讀表": false,
+      "第一步就用讀表": false,
+      "讀表前的步驟": -1
+    }
+  ]
+}

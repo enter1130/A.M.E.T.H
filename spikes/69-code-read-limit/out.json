@@ -1,0 +1,116 @@
+{
+  "3 不設上限": {
+    "5 MB": {
+      "毫秒": 55,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    }
+  },
+  "3b 邊界": {
+    "1.5 MB 只拿長度": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "1.5 MB 切行加總": {
+      "毫秒": 3,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "2 MB 只拿長度": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "2 MB 切行加總": {
+      "毫秒": 2,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "3 MB 只拿長度": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "3 MB 切行加總": {
+      "毫秒": 0,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "4 MB 只拿長度": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "4 MB 切行加總": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "5 MB 只拿長度": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "5 MB 切行加總": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "出錯之後再跑一次小的": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    }
+  },
+  "3c 回傳的東西": {
+    "回數字": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "回物件（含長度）": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "回物件（不含長度）": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "先留著全部的列再算": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "回數字（再一次）": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    }
+  },
+  "3d 連續跑": {
+    "1→5": [
+      "1 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "5 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes"
+    ],
+    "5→1→5": [
+      "5 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "1 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "5 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes"
+    ],
+    "1→2→3→4→5": [
+      "1 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "2 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "3 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "4 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "5 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes"
+    ],
+    "1→3": [
+      "1 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "3 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes"
+    ],
+    "1→2": [
+      "1 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "2 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes"
+    ],
+    "2→5": [
+      "2 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes",
+      "5 MB：{\"success\":false,\"logs\":[],\"error\":{\"mes"
+    ]
+  },
+  "4 工具自己丟錯": {
+    "沒接": {
+      "毫秒": 0,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    },
+    "接住": {
+      "毫秒": 1,
+      "結果": "{\"success\":false,\"logs\":[],\"error\":{\"message\":\"Code Mode bootstrap failed\"}}"
+    }
+  }
+}

@@ -56,7 +56,7 @@ describe('讀表', () => {
 });
 
 describe('計算（execute_typescript）', () => {
-  type Run = { success: boolean; result?: unknown; error?: { message: string } };
+  type Run = { success: boolean; result?: unknown; error?: { message: string; name?: string } };
   /** 一個資料夾掛成一棵樹（跟 App 的 Workspace 一樣是 mounts），加上同一棵樹的讀文件工具 */
   const tree = (mount: string, dir: string) => {
     const workspace = new Workspace({
@@ -89,18 +89,20 @@ describe('計算（execute_typescript）', () => {
     );
   };
 
-  it('說明是 Mastra 產生的：讀表、讀文件、Workspace 的唯讀工具；會改東西的不在裡面（技術驗證 64）', async () => {
+  it('說明是 Mastra 產生的：讀表、讀文件、讀文字檔、Workspace 的列出、檔案資訊、搜尋；會改東西的、Workspace 的讀檔不在裡面（技術驗證 64、68）', async () => {
     const s = await codeModeInstructions();
     expect(s).toContain('declare function external_readTable(input: { path: string })');
     expect(s).toContain('filled');
+    expect(s).toContain('declare function external_readText(input: { path: string })');
     for (const n of [
       'readDocument',
-      'mastra_workspace_read_file',
       'mastra_workspace_list_files',
       'mastra_workspace_file_stat',
       'mastra_workspace_grep',
     ])
       expect(s).toContain(`declare function external_${n}(`);
+    // Workspace 的讀檔是給模型分段讀的（會截斷），計算裡不放（技術驗證 68）
+    expect(s).not.toContain('external_mastra_workspace_read_file');
     for (const n of ['write_file', 'edit_file', 'mkdir', 'delete', 'moveFiles', 'copyFiles', 'deleteFiles'])
       expect(s).not.toContain(n);
     // 內容固定：每次都一樣（前綴快取）
@@ -134,12 +136,13 @@ describe('計算（execute_typescript）', () => {
          () => external_mastra_workspace_list_files({ path: '/' }),
          () => external_readDocument({ path: '/a.pdf' }),
          () => external_readTable({ path: '/a.xlsx' }),
+         () => external_readText({ path: '/a.txt' }),
        ])
          try { await f(); } catch (e) { out.push(String(e.message ?? e)); }
        return out;`,
     );
     const none = expect.stringContaining('沒有授權資料夾，也沒有附件');
-    expect(r).toMatchObject({ success: true, result: [none, none, none] });
+    expect(r).toMatchObject({ success: true, result: [none, none, none, none] });
   });
 
   it('程式讀表（樹裡的路徑）、在程式裡算，只回傳結果', async () => {
@@ -151,6 +154,71 @@ describe('計算（execute_typescript）', () => {
       tree('/附件', path.dirname(file)),
     );
     expect(r).toMatchObject({ success: true, result: { total: 3, closed: 2 } });
+  });
+
+  it('程式讀文字檔：拿到整份（超過 Workspace 讀檔一次回的量也是），沒有檔名、行號（技術驗證 68）', async () => {
+    const dir = tmp();
+    // 3,000 列、約 96 KB：Workspace 的讀檔只回前面一段
+    const lines = Array.from({ length: 3000 }, (_, i) => `SO-${String(i + 1).padStart(5, '0')},零件,${i + 1}`);
+    fs.writeFileSync(path.join(dir, '訂單.csv'), ['編號,類別,金額', ...lines].join('\n'));
+    const r = await run(
+      `const { text } = await external_readText({ path: '/訂單/訂單.csv' });
+       const rows = text.split('\\n');
+       let sum = 0;
+       for (const l of rows.slice(1)) sum += Number(l.split(',')[2]);
+       return { first: rows[0], rows: rows.length, sum };`,
+      tree('/訂單', dir),
+    );
+    expect(r).toMatchObject({ success: true, result: { first: '編號,類別,金額', rows: 3001, sum: (3000 * 3001) / 2 } });
+  });
+
+  it('讀文字檔：找不到、資料夾、不是文字檔都是失敗，原因只有樹裡的路徑', async () => {
+    const dir = tmp();
+    fs.mkdirSync(path.join(dir, '子資料夾'));
+    fs.writeFileSync(path.join(dir, '發票.pdf'), makePdf(['TOTAL: 1']));
+    const r = (await run(
+      `const out = [];
+       for (const p of ['/文件/沒有.txt', '/文件/子資料夾', '/文件/發票.pdf'])
+         try { await external_readText({ path: p }); } catch (e) { out.push(String(e.message ?? e)); }
+       return out;`,
+      tree('/文件', dir),
+    )) as { success: boolean; result: string[] };
+    expect(r.success).toBe(true);
+    expect(r.result[0]).toContain('找不到：/文件/沒有.txt');
+    expect(r.result[1]).toContain('這是資料夾，不是檔案：/文件/子資料夾');
+    expect(r.result[2]).toContain('不是文字檔：/文件/發票.pdf（PDF、Office 檔用 readDocument，試算表用 readTable）');
+    expect(r.result.join()).not.toContain(dir);
+  });
+
+  it('大的資料不會當掉：5 MB 的文字檔、多次讀了合併都算得完（預設會長大的記憶體兩種都當掉，技術驗證 71）', async () => {
+    const dir = tmp();
+    const line = 'SO-00001,零件,470\n';
+    const count = Math.ceil(5_000_000 / line.length);
+    fs.writeFileSync(path.join(dir, '大.csv'), line.repeat(count));
+    fs.writeFileSync(path.join(dir, '小.csv'), line.repeat(50_000));
+    const sum = `let sum = 0; for (const l of text.split('\\n')) if (l) sum += Number(l.split(',')[2]);`;
+    const big = await run(
+      `const { text } = await external_readText({ path: '/訂單/大.csv' }); ${sum} return sum;`,
+      tree('/訂單', dir),
+    );
+    expect(big).toMatchObject({ success: true, result: count * 470 });
+    // 每次約 900 KB，讀 10 次合併
+    const merged = await run(
+      `let text = ''; for (let i = 0; i < 10; i++) text += (await external_readText({ path: '/訂單/小.csv' })).text;
+       ${sum} return sum;`,
+      tree('/訂單', dir),
+    );
+    expect(merged).toMatchObject({ success: true, result: 500_000 * 470 });
+    // QuickJS 是直譯器：單獨跑約 1 秒，整批測試一起跑時會超過預設的 5 秒
+  }, 30_000);
+
+  it('記憶體用完：程式失敗、原因是 out of memory，不當掉；下一次照常跑（技術驗證 71）', async () => {
+    const r = (await run(
+      `const a = []; for (let i = 0; i < 600; i++) { const b = new Uint8Array(1e6); b.fill(1); a.push(b); } return a.length;`,
+    )) as { success: boolean; error?: { message?: string } };
+    expect(r.success).toBe(false);
+    expect(r.error?.message).toContain('out of memory');
+    expect(await run('return 1 + 1')).toMatchObject({ success: true, result: 2 });
   });
 
   it('程式碰不到檔案、網路、系統指令', async () => {

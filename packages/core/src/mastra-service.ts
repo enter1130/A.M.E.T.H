@@ -684,7 +684,7 @@ export class MastraService {
           track,
         })
       : {};
-    // 計算（Code mode，技術驗證 62～64）：一直都有（說明固定在指示裡）；程式可以呼叫讀表、讀文件和 Workspace 的唯讀工具，
+    // 計算（Code mode，技術驗證 62～64、68）：一直都有（說明固定在指示裡）；程式可以呼叫讀表、讀文件、讀文字檔和 Workspace 的列出、檔案資訊、搜尋，
     // 沒有 Workspace 時這些工具都說沒有可讀的
     const codeTools = await createCodeTools({
       signal,

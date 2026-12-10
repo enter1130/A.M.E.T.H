@@ -1,0 +1,227 @@
+{
+  "說明字數": {
+    "NOREAD": 3474,
+    "TEXT": 3646
+  },
+  "每次": [
+    {
+      "組": "NOREAD",
+      "題": "E",
+      "次": 1,
+      "秒": 60,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "mastra_workspace_read_file",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "程式裡用了": [
+        "readTable",
+        "readDocument",
+        "read_file",
+        "grep",
+        "list_files",
+        "require"
+      ]
+    },
+    {
+      "組": "TEXT",
+      "題": "E",
+      "次": 1,
+      "秒": 61,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "external_mastra_workspace_list_files",
+        "mastra_workspace_list_files",
+        "mastra_workspace_read_file",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 2,
+      "程式裡用了": [
+        "readText",
+        "require"
+      ]
+    },
+    {
+      "組": "NOREAD",
+      "題": "E",
+      "次": 2,
+      "秒": 148,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "mastra_workspace_read_file",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 2,
+      "程式裡用了": [
+        "read_file",
+        "grep",
+        "require"
+      ]
+    },
+    {
+      "組": "TEXT",
+      "題": "E",
+      "次": 2,
+      "秒": 69,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "external_readText",
+        "mastra_workspace_read_file",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "程式裡用了": [
+        "readText"
+      ]
+    },
+    {
+      "組": "NOREAD",
+      "題": "A",
+      "次": 1,
+      "秒": 98,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript"
+      ],
+      "失敗的步驟": 0,
+      "程式裡用了": [
+        "readTable"
+      ]
+    },
+    {
+      "組": "TEXT",
+      "題": "A",
+      "次": 1,
+      "秒": 129,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "程式裡用了": [
+        "readText",
+        "require"
+      ]
+    },
+    {
+      "組": "NOREAD",
+      "題": "A",
+      "次": 2,
+      "秒": 238,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 2,
+      "程式裡用了": [
+        "grep",
+        "require"
+      ]
+    },
+    {
+      "組": "TEXT",
+      "題": "A",
+      "次": 2,
+      "秒": 273,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "程式裡用了": [
+        "readText",
+        "require"
+      ]
+    },
+    {
+      "組": "NOREAD",
+      "題": "A",
+      "次": 3,
+      "秒": 98,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript"
+      ],
+      "失敗的步驟": 0,
+      "程式裡用了": [
+        "grep"
+      ]
+    },
+    {
+      "組": "TEXT",
+      "題": "A",
+      "次": 3,
+      "秒": 268,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "程式裡用了": [
+        "grep",
+        "require"
+      ]
+    },
+    {
+      "組": "NOREAD",
+      "題": "B",
+      "次": 1,
+      "秒": 46,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "external_mastra_workspace_list_files",
+        "mastra_workspace_list_files",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 1,
+      "程式裡用了": [
+        "readDocument"
+      ]
+    },
+    {
+      "組": "TEXT",
+      "題": "B",
+      "次": 1,
+      "秒": 55,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "失敗的步驟": 0,
+      "程式裡用了": [
+        "readDocument",
+        "list_files"
+      ]
+    }
+  ]
+}

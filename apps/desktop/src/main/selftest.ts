@@ -992,13 +992,15 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
   // 附件的原始檔（/附件 裡只有轉好的文字，2026-12-10）：讀文件用原始檔名讀得到；
   // 計算（Code mode，技術驗證 62）：程式在 QuickJS（WebAssembly）裡讀表、算，碰不到 require（打包後 WebAssembly 載得到）
   const xlsxFile = `/附件/${so.attachments?.[1]?.file}`;
-  // 程式也能呼叫讀文件、Workspace 的唯讀工具（技術驗證 64）
+  // 程式也能呼叫讀文件、讀文字檔（整份）、Workspace 的列出（技術驗證 64、68）
   const code =
     `const { sheets } = await external_readTable({ path: ${JSON.stringify(xlsxFile)} });` +
     `const doc = await external_readDocument({ path: ${JSON.stringify(xlsxFile)} });` +
     `const list = await external_mastra_workspace_list_files({ path: '/附件' });` +
+    `const txt = await external_readText({ path: ${JSON.stringify(`${xlsxFile}.txt`)} });` +
     `return { 小計: sheets[0].rows[0]['小計'], 欄: sheets[0].columns.length, require: typeof require,` +
-    ` 讀文件: doc.content.includes('真空幫浦'), 列出: list.includes('.xlsx.txt') };`;
+    ` 讀文件: doc.content.includes('真空幫浦'), 列出: list.includes('.xlsx.txt'),` +
+    ` 讀文字檔: txt.text.includes('| 真空幫浦 | 170000 |') };`;
   const calc = [
     { name: 'readDocument', args: { path: xlsxFile } },
     { name: 'execute_typescript', args: { code } },
@@ -1009,7 +1011,7 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
   const rc = evc.flatMap((e) => (e.type === 'toolResult' ? [e.result as Record<string, unknown>] : []));
   const calcOut = rc[1] as { success?: boolean; result?: Record<string, unknown>; error?: unknown } | undefined;
   check(
-    '3a-5. 讀文件讀得到附件的原始檔（找不到只說樹裡的路徑）；計算：程式讀表、讀文件、列出資料夾、算出結果，碰不到 require',
+    '3a-5. 讀文件讀得到附件的原始檔（找不到只說樹裡的路徑）；計算：程式讀表、讀文件、讀文字檔、列出資料夾、算出結果，碰不到 require',
     fin(evc) === 'complete' &&
       String(rc[0]?.content ?? '').includes('| 真空幫浦 | 170000 |') &&
       calcOut?.success === true &&
@@ -1018,6 +1020,7 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
       calcOut.result?.require === 'undefined' &&
       calcOut.result?.['讀文件'] === true &&
       calcOut.result?.['列出'] === true &&
+      calcOut.result?.['讀文字檔'] === true &&
       // 失敗的那一步，結果就是原因那句話（工具丟錯，Mastra 標準）
       String(rc[2]) === '找不到：/附件/沒有.xlsx',
     { 結束: fin(evc), 讀文件: String(rc[0]?.content ?? rc[0] ?? '').slice(0, 80), 計算: calcOut, 找不到: rc[2] },

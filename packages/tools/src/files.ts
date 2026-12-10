@@ -1,11 +1,11 @@
-// App 的檔案工具（docs/07 §3.1 第 8～11 項、09 §24）：Mastra Workspace 沒附的搬移、複製、刪除（進回收筒）、讀文件（PDF 轉文字）
+// App 的檔案工具（docs/07 §3.1 第 8～11 項、09 §24）：Mastra Workspace 沒附的搬移、複製、刪除（進回收筒）、讀文件（PDF、Office 檔轉文字）
 // 讀、寫、列出、搜尋用 Workspace 原生的工具；這裡也用同一個 Workspace 的 filesystem、同一棵樹的路徑（/下載/…），不是另一套檔案存取
-// 需確認、危險的先問使用者（confirm.ts，09 §21）；多個項目的工具每處理完一個就檢查停止，檔案不會停在搬到一半（05）
+// 需確認、危險的先問使用者（Mastra 原生的執行前確認，09 §21）；多個項目的工具每處理完一個就檢查停止，檔案不會停在搬到一半（05）
 import path from 'node:path';
 import { createTool } from '@mastra/core/tools';
 import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
-import { notAllowed, STOPPED, toolCallIdOf, type Confirm, type ToolLevel } from './confirm.js';
+import { toolCallIdOf, type Describe } from './confirm.js';
 import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
 
 /** Workspace 的 filesystem（mounts 組成的 CompositeFilesystem）：這裡用到的原生方法 */
@@ -20,20 +20,38 @@ export interface FileToolEnv {
   /** 這次回答的 Workspace 的 filesystem（09 §24） */
   fs: TreeFilesystem;
   signal: AbortSignal;
-  /** 需確認 / 危險：問使用者（要問時這次回答會暫停，見 confirm.ts） */
-  confirm: Confirm;
   /** 移到資源回收筒：請 Main 代做（03 §3.7 files.trash），給真實路徑，Main 自己再檢查 */
   trash(realPaths: string[]): Promise<void>;
   /** 執行中的工具（按停止時，回答要等它們真的結束） */
   track<T>(toolCallId: string, p: Promise<T>): Promise<T>;
 }
 
-const TOOL_LEVELS = {
-  moveFiles: 'confirm',
-  copyFiles: 'confirm',
-  deleteFiles: 'danger',
-  readDocument: 'safe',
-} as const satisfies Record<string, ToolLevel>;
+/**
+ * 樹裡的檔案 → 真實路徑（讀文件、讀表要自己開檔案；Mastra 原生的 exists、resolveAbsolutePath）。
+ * 找不到只說樹裡的路徑，不帶電腦上的真實路徑（2026-12-10：原本直接丟 ENOENT，模型看不懂、也露出真實路徑）
+ */
+export function fileLocator(fs: TreeFilesystem) {
+  return async (p: string): Promise<string> => {
+    if (await fs.exists(p).catch(() => false)) {
+      const real = fs.resolveAbsolutePath(p);
+      if (real) return real;
+    }
+    throw new Error(`找不到：${p}`);
+  };
+}
+
+/**
+ * 執行前要問的（07 §3.2）：搬移、複製是需確認，刪除是危險；讀文件不問。
+ * 問不問、確認卡都由 Mastra 原生的 requireToolApproval 處理（core 的 approval.ts），工具自己不問
+ */
+export const fileToolAsk: Describe = (toolName, args) => {
+  const a = (args ?? {}) as { items?: unknown[]; paths?: unknown[] };
+  const n = (list?: unknown[]) => (Array.isArray(list) ? list.length : 0);
+  if (toolName === 'moveFiles') return { level: 'confirm', reason: `搬移 ${n(a.items)} 個項目` };
+  if (toolName === 'copyFiles') return { level: 'confirm', reason: `複製 ${n(a.items)} 個項目` };
+  if (toolName === 'deleteFiles') return { level: 'danger', reason: `刪除 ${n(a.paths)} 個項目（移到資源回收筒）` };
+  return undefined;
+};
 
 class ToolFail extends Error {}
 const fail = (reason: string): never => {
@@ -42,7 +60,7 @@ const fail = (reason: string): never => {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * 多個項目的結果：一個都沒做成就是失敗（回 error：畫面那一步是紅色、模型不會當成做好了）；
+ * 多個項目的結果：一個都沒做成就是失敗（丟錯：畫面那一步是紅色、模型不會當成做好了）；
  * 部分成功回做好的和失敗的（2026-12-04 使用者實測：搬移全部失敗，畫面卻打勾）
  */
 function outcome<T>(done: T[], errors: string[]) {
@@ -52,25 +70,14 @@ function outcome<T>(done: T[], errors: string[]) {
 
 export function createFileTools(env: FileToolEnv) {
   const { fs } = env;
-  /** 包一層：檢查停止、問使用者、記下執行中、錯誤變成給 LLM 的結果（工具失敗不中斷回答，05） */
-  const run = async <T>(
-    name: keyof typeof TOOL_LEVELS,
-    ctx: unknown,
-    args: unknown,
-    reason: string,
-    body: () => Promise<T>,
-  ) => {
-    if (env.signal.aborted) return STOPPED;
-    const no = notAllowed(await env.confirm(ctx, { toolName: name, args, level: TOOL_LEVELS[name], reason }));
-    if (no) return no;
-    try {
-      return await env.track(toolCallIdOf(ctx), body());
-    } catch (e) {
-      return { error: message(e) };
-    }
-  };
+  /**
+   * 包一層：記下執行中（按停止時回答要等它真的結束）。失敗就丟錯（Mastra 標準：錯誤原因交給模型、那一步記成失敗，回答不中斷，05；
+   * 技術驗證 66）。執行前的確認、已經停止就不執行，都在 Mastra 那一層（core 的 approval.ts）
+   */
+  const run = <T>(ctx: unknown, body: () => Promise<T>) => env.track(toolCallIdOf(ctx), body());
   /** 樹裡的路徑 → 真實路徑（Mastra 原生的 resolveAbsolutePath；沒掛上去、跑出去的是 undefined） */
   const real = (p: string) => fs.resolveAbsolutePath(p) ?? fail(`不在授權資料夾裡：${p}`);
+  const locate = fileLocator(fs);
 
   const PathIn = z.string().describe('Workspace 裡的路徑，例如 /下載/報價單.pdf');
   const Items = z.object({ items: z.array(z.object({ from: PathIn, to: PathIn })).min(1) });
@@ -82,16 +89,14 @@ export function createFileTools(env: FileToolEnv) {
       id: 'moveFiles',
       description: `搬移或改名檔案、資料夾。to 可以是資料夾（搬進去）或新的路徑（改名）。不會覆蓋已經存在的。${CONFIRM_NOTE}`,
       inputSchema: Items,
-      execute: (input, ctx) =>
-        run('moveFiles', ctx, input, `搬移 ${input.items.length} 個項目`, () => eachItem(input.items, 'move')),
+      execute: (input, ctx) => run(ctx, () => eachItem(input.items, 'move')),
     }),
 
     copyFiles: createTool({
       id: 'copyFiles',
       description: `複製檔案、資料夾。to 可以是資料夾（複製進去）或新的路徑。不會覆蓋已經存在的。${CONFIRM_NOTE}`,
       inputSchema: Items,
-      execute: (input, ctx) =>
-        run('copyFiles', ctx, input, `複製 ${input.items.length} 個項目`, () => eachItem(input.items, 'copy')),
+      execute: (input, ctx) => run(ctx, () => eachItem(input.items, 'copy')),
     }),
 
     deleteFiles: createTool({
@@ -99,7 +104,7 @@ export function createFileTools(env: FileToolEnv) {
       description: `刪除檔案或資料夾：移到資源回收筒（macOS 是垃圾桶），不會永久刪除。${CONFIRM_NOTE}`,
       inputSchema: z.object({ paths: z.array(PathIn).min(1) }),
       execute: (input, ctx) =>
-        run('deleteFiles', ctx, input, `刪除 ${input.paths.length} 個項目（移到資源回收筒）`, async () => {
+        run(ctx, async () => {
           const done: string[] = [];
           const errors: string[] = [];
           for (const [i, p] of input.paths.entries()) {
@@ -129,7 +134,7 @@ export function createFileTools(env: FileToolEnv) {
     ...(fs.readOnly ? {} : writeTools),
     readDocument: createTool({
       id: 'readDocument',
-      description: `讀 PDF（read_file 讀不了 PDF）。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。文字檔請用 read_file。`,
+      description: `讀 PDF 和 Office 檔（docx、xlsx、pptx；read_file 讀不了）。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。文字檔請用 read_file。`,
       inputSchema: z.object({
         path: PathIn,
         page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),
@@ -141,12 +146,15 @@ export function createFileTools(env: FileToolEnv) {
           .describe('一頁太長、結果叫你接著讀同一頁時才用：從那一頁的第幾個字開始'),
       }),
       execute: (input, ctx) =>
-        run('readDocument', ctx, input, '讀文件', async () => {
-          const file = real(input.path);
+        run(ctx, async () => {
+          const file = await locate(input.path);
           const from = input.page ?? 1;
           const r = await readPages(file);
           if (!r.ok && r.scanned) return scanned(input.path, file, from);
-          if (!r.ok) return fail(r.reason === '不是 PDF' ? '讀文件只讀 PDF；文字檔請用 read_file' : r.reason);
+          if (!r.ok)
+            return fail(
+              r.reason === '不是 PDF 或 Office 檔' ? '讀文件只讀 PDF 和 Office 檔；文字檔請用 read_file' : r.reason,
+            );
           return textPages(input.path, r.pages, from, input.offset ?? 0);
         }),
       // 掃描檔的頁面圖片：照 Workspace read_file 讀圖片的原生格式（AI SDK 的 content：文字＋media），
@@ -166,12 +174,12 @@ export function createFileTools(env: FileToolEnv) {
   };
 
   /**
-   * 有文字的 PDF：從 from 頁的第 offset 字起，整頁為單位放到 DOCUMENT_CHARS_PER_CALL 字以內，後面的告訴模型從哪裡接著讀。
+   * 有文字的 PDF、Office 檔：從 from 頁的第 offset 字起，整頁為單位放到 DOCUMENT_CHARS_PER_CALL 字以內，後面的告訴模型從哪裡接著讀。
    * 一頁就超過的（很少見）切在上限，下次用 page＋offset 讀同一頁後面的：不然整個結果超過送給模型的上限會被截掉，
    * 連「從哪裡接著讀」也一起不見（2026-12-08 稽核發現）
    */
   function textPages(treePath: string, pages: string[], from: number, offset: number) {
-    if (from > pages.length) return fail(`這份 PDF 只有 ${pages.length} 頁`);
+    if (from > pages.length) return fail(`這份文件只有 ${pages.length} 頁`);
     if (offset && offset >= pages[from - 1]!.length) return fail(`第 ${from} 頁只有 ${pages[from - 1]!.length} 字`);
     const parts: string[] = [];
     let size = 0;

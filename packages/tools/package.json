@@ -14,8 +14,10 @@
     "@projecta/shared": "*"
   },
   "peerDependencies": {
-    "@mastra/core": "1.86.0",
+    "@mastra/core": "1.87.0",
+    "@mastra/quickjs": "0.2.0",
     "@napi-rs/canvas": "1.2.1",
+    "officeparser": "8.9.0",
     "unpdf": "2.2.2",
     "zod": "4.6.7"
   }

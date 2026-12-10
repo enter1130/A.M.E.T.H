@@ -1,14 +1,12 @@
 // 提醒和任務的工具（docs/07 §5.3、§5.4、09 §19、§21）：保存和計時在 Main，工具經 03 §3.7 向 Main 發請求
-// 建立提醒、查看是安全；取消要確認（避免取消錯的那一筆），確認卡顯示內容和時間；
+// 建立提醒、查看是安全；取消要確認（避免取消錯的那一筆；Mastra 原生的執行前確認），確認卡顯示內容和時間；
 // 建立任務每次都跳「建立任務」確認卡（可以改），使用者按「建立」後工具拿到改好的內容，經 Main 存（tasks.save）
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { draftFromArgs, type TaskDraft } from '@projecta/shared';
-import { notAllowed, STOPPED, type Confirm } from './confirm.js';
+import { askUser, type Describe } from './confirm.js';
 
 export interface TaskToolEnv {
-  signal: AbortSignal;
-  confirm: Confirm;
   /** 向 Main 發請求；Agent 附上個人檔案和對話 */
   request(
     fn: 'tasks.create' | 'tasks.list' | 'tasks.cancel' | 'tasks.save',
@@ -17,17 +15,39 @@ export interface TaskToolEnv {
 }
 
 type Pending = { id: string; time: string; text: string };
-const errText = (e: unknown) => String((e as Error)?.message ?? e);
+
+/** 等待中的那一筆提醒（沒有這一筆是 undefined；查不了就丟錯） */
+async function pendingOf(request: TaskToolEnv['request'], id: unknown): Promise<Pending | undefined> {
+  const list = await request('tasks.list', {});
+  return (Array.isArray(list) ? (list as Pending[]) : []).find((x) => x.id === id);
+}
+
+/**
+ * 執行前要問的（07 §3.2）：取消提醒是需確認，確認卡的標題要看得出是哪一筆（先查內容和時間）。
+ * 查不了（Main 還沒準備好）照樣問，只是標題沒有內容；沒有這一筆就不問（工具自己回「找不到」，不會取消任何東西）
+ */
+export function taskToolAsk(request: TaskToolEnv['request']): Describe {
+  return async (toolName, args) => {
+    if (toolName !== 'cancelReminder') return undefined;
+    const input = (args ?? {}) as { id?: unknown };
+    let t: Pending | undefined;
+    try {
+      t = await pendingOf(request, input.id);
+    } catch {
+      return { level: 'confirm', reason: '取消提醒' };
+    }
+    if (!t) return undefined;
+    return {
+      level: 'confirm',
+      reason: `取消提醒「${t.text}」（${t.time}）`,
+      args: { ...input, text: t.text, time: t.time },
+    };
+  };
+}
 
 export function createTaskTools(env: TaskToolEnv) {
-  const call = async (fn: Parameters<TaskToolEnv['request']>[0], args: Record<string, unknown>) => {
-    if (env.signal.aborted) return STOPPED;
-    try {
-      return await env.request(fn, args);
-    } catch (e) {
-      return { error: errText(e) };
-    }
-  };
+  // 失敗就丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
+  const call = env.request;
 
   return {
     createReminder: createTool({
@@ -64,19 +84,18 @@ export function createTaskTools(env: TaskToolEnv) {
         notify: z.boolean().optional().describe('做完要不要通知'),
       }),
       execute: async (input, ctx) => {
-        if (env.signal.aborted) return STOPPED;
         const draft = draftFromArgs(input);
-        const r = await env.confirm(ctx, {
+        const r = await askUser(ctx, {
           toolName: 'createTask',
           args: draft,
           level: 'danger',
           reason: `建立任務「${input.name}」`,
         });
-        const no = notAllowed(r, '使用者取消了，沒有建立任務');
-        if (no) return no;
-        const saved = (r?.content as TaskDraft | undefined) ?? draft;
-        const res = await call('tasks.save', { draft: saved });
-        if (res && typeof res === 'object' && 'error' in res) return res;
+        // 卡片跳了，這次回答暫停
+        if (!r) return undefined;
+        if (r.decision === 'deny') return '使用者取消了，沒有建立任務';
+        const saved = (r.content as TaskDraft | undefined) ?? draft;
+        await call('tasks.save', { draft: saved });
         return { ok: `已建立任務「${saved.name}」`, ...(saved.name !== draft.name ? { renamedFrom: draft.name } : {}) };
       },
     }),
@@ -85,20 +104,9 @@ export function createTaskTools(env: TaskToolEnv) {
       description:
         '取消一個等待中的提醒（ID 用 listReminders 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。',
       inputSchema: z.object({ id: z.string().describe('提醒的 ID') }),
-      execute: async (input, ctx) => {
-        if (env.signal.aborted) return STOPPED;
-        // 確認卡的標題要看得出是哪一筆：先查內容和時間
-        const list = await env.request('tasks.list', {}).catch(() => []);
-        const t = (Array.isArray(list) ? (list as Pending[]) : []).find((x) => x.id === input.id);
-        if (!t) return { error: '找不到這個提醒，可能已經提醒過或取消了；可以用 listReminders 查' };
-        const r = await env.confirm(ctx, {
-          toolName: 'cancelReminder',
-          args: { ...input, text: t.text, time: t.time },
-          level: 'confirm',
-          reason: `取消提醒「${t.text}」（${t.time}）`,
-        });
-        const no = notAllowed(r, '使用者拒絕了這個操作，沒有取消');
-        if (no) return no;
+      execute: async (input) => {
+        if (!(await pendingOf(env.request, input.id)))
+          throw new Error('找不到這個提醒，可能已經提醒過或取消了；可以用 listReminders 查');
         return call('tasks.cancel', { id: input.id });
       },
     }),

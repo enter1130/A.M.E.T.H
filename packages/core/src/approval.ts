@@ -1,41 +1,28 @@
-// 執行前的確認（docs/07 §3.2、04 §5、09 §21）：用 Mastra 原生的 suspend / resumeStream（取代 09 §7 決定 ③ 自己等 Promise 的做法）
-// 要不要問由這裡決定：安全不問；需確認的看這個對話按過「一律允許」、任務的預先允許；危險每次都問。
-// 要問就 suspend（Mastra 把狀態存進資料庫，App 重開也接得回來）；接回時 Mastra 再執行一次工具，這裡回使用者的回覆。
-// 同一個工具可能問兩次（先確認、執行時登入過期再要求驗證身分（技術驗證 40）、或 MCP 伺服器要你填資料（技術驗證 45））：
-// 接回時的回覆是哪一張卡的，看 Mastra 存的 suspendPayload
-import type { ApprovalInput, ApprovalLevel, ApprovalLogin, ChatEventBody } from '@projecta/shared';
-import type { Confirm, Decision, Reply } from '@projecta/tools';
+// 問使用者（docs/07 §3.2、04 §5、09 §21）：都用 Mastra 原生的機制（技術驗證 66）
+// 執行前的確認：Mastra 的 requireToolApproval（這裡的 gate 決定要不要問）＋ approveToolCall / declineToolCall。
+//   要不要問：安全不問；需確認的看這個對話按過「一律允許」、任務的預先允許；危險每次都問。
+//   等級和確認卡的標題從工具呼叫算出來（每種工具自己的 Describe），不另外存；App 重開後還原確認卡也是重新算
+// 工具執行中的卡（新增 Skill、建立任務、MCP 驗證身分、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
+import type { ApprovalInput, ApprovalLevel, ApprovalLogin } from '@projecta/shared';
+import { asReply, DENY_REASON, parkedCard, STOPPED_RESULT } from '@projecta/tools';
+import type { Ask, CardRequest, Describe } from '@projecta/tools';
 
-/** 暫停時存下來給確認卡的（Mastra 的 suspendPayload） */
-export interface ConfirmPayload {
+/** 確認卡要顯示的（事件「需要確認」、App 重開後找回來的暫停回答共用） */
+export interface ApprovalCard {
   toolName: string;
   args: unknown;
-  level: ApprovalLevel;
   reason: string;
-  /** level 是 login：要重新驗證身分的 MCP 伺服器 */
+  level: ApprovalLevel;
   login?: ApprovalLogin;
-  /** level 是 input：MCP 伺服器要填的資料 */
   input?: ApprovalInput;
-  /** 工具自己要的（ConfirmRequest.keep） */
-  keep?: unknown;
 }
 
 /**
- * 確認卡要顯示的（事件「需要確認」、App 重開後找回來的暫停回答共用）：從 Mastra 存的 suspendPayload 取，
- * 沒有的用 Mastra 工具呼叫本身的名稱和參數。沒寫等級的（不是我們的 suspend）當成危險：每次都問、沒有「一律允許」
+ * 工具執行中的卡：從 Mastra 存的 suspendPayload 取，沒有的用 Mastra 工具呼叫本身的名稱和參數。
+ * 沒寫等級的（不是我們的 suspend）當成危險：每次都問、沒有「一律允許」
  */
-export function approvalCard(
-  payload: unknown,
-  call: { toolName?: unknown; args?: unknown },
-): {
-  toolName: string;
-  args: unknown;
-  reason: string;
-  level: ApprovalLevel;
-  login?: ApprovalLogin;
-  input?: ApprovalInput;
-} {
-  const p = (payload ?? {}) as Partial<ConfirmPayload>;
+export function approvalCard(payload: unknown, call: { toolName?: unknown; args?: unknown }): ApprovalCard {
+  const p = (payload ?? {}) as Partial<CardRequest>;
   return {
     toolName: String(p.toolName ?? call.toolName ?? ''),
     args: p.args ?? call.args ?? {},
@@ -48,80 +35,64 @@ export function approvalCard(
   };
 }
 
-/** 卡的種類：執行前的確認（需確認、危險）、驗證身分、填資料。回覆只給同一種卡 */
-const cardOf = (level?: ApprovalLevel | 'safe') =>
-  level === 'login' || level === 'input' ? level : level ? 'tool' : undefined;
-/** 同一題：伺服器、說明、欄位都一樣 */
-const sameInput = (a?: ApprovalInput, b?: ApprovalInput) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+/** 執行前確認的卡：等級和標題從工具呼叫算出來；算不出來的（工具已經不在）當成危險 */
+export const askCard = (ask: Ask | undefined, call: { toolName?: unknown; args?: unknown }): ApprovalCard => ({
+  toolName: String(call.toolName ?? ''),
+  args: ask?.args ?? call.args ?? {},
+  reason: ask?.reason ?? '',
+  level: ask?.level ?? 'danger',
+});
 
-const DECISIONS: readonly Decision[] = ['allow', 'allowAlways', 'deny', 'stopped'];
-
-/** 接回時帶回來的（Mastra 的 resumeData）：不是我們的格式就不算回覆 */
-export function asReply(v: unknown): Reply | null {
-  const r = v as Reply | null;
-  return r && typeof r === 'object' && DECISIONS.includes(r.decision) ? r : null;
+/** 好幾種工具的 Describe 合成一個：照順序問，第一個認得的算 */
+export function describeWith(sources: readonly Describe[]): Describe {
+  return async (toolName, args) => {
+    for (const d of sources) {
+      const ask = await d(toolName, args);
+      if (ask) return ask;
+    }
+    return undefined;
+  };
 }
 
-type AgentCtx = {
-  agent?: { resumeData?: unknown; suspendPayload?: unknown; suspend?: (payload: unknown) => Promise<unknown> };
-};
+/**
+ * Mastra 的 beforeToolCall：這個工具呼叫不能執行時，回要交給模型的結果（全部的工具同一個地方，含 Workspace 的）。
+ * - 已經按了停止：同一步後面的工具 Mastra 還是會執行（技術驗證 66 之 11），在這裡擋。
+ * - 執行前確認的工具被「工具執行中的卡」接回、使用者按拒絕：這種工具不看回覆，Mastra 接回會直接執行（技術驗證 66 之 15）。
+ *   會遇到的是 2026-12-10 以前暫停的確認卡（那時候確認是工具裡的 suspend）。驗證身分、填資料的卡是工具自己處理回覆，不擋
+ */
+export function toolGuard(signal: AbortSignal, describe: Describe) {
+  return async (h: { toolName: string; input: unknown; context: unknown }) => {
+    if (signal.aborted) return { proceed: false as const, output: STOPPED_RESULT };
+    // hook 拿到的 context 是 Mastra 原本的：resumeData、suspendPayload 直接在上面（工具拿到的在 agent 裡）
+    const card = parkedCard({ agent: h.context });
+    if (!card || card.level === 'login' || card.level === 'input') return undefined;
+    const reply = asReply((h.context as { resumeData?: unknown } | undefined)?.resumeData);
+    if (reply?.decision !== 'deny' || !(await describe(h.toolName, h.input))) return undefined;
+    return { proceed: false as const, output: DENY_REASON };
+  };
+}
 
 export class Confirmations {
   /** 這個對話按過「一律允許」的工具（Agent 重新啟動就清掉，等於重新詢問） */
   private readonly always = new Map<string, Set<string>>();
 
   /**
-   * 這次回答的 confirm：對話、任務預先允許的工具（只對需確認等級有用，09 §19 決定 ③）。
-   * out：接回時送「使用者已回覆」（實際的決定：危險等級的「一律允許」是「允許」；停止不送，04 §7）
+   * Mastra 的 requireToolApproval（函式）：這個工具呼叫要不要先問。
+   * allow：任務預先允許的工具（只對需確認等級有用，09 §19 決定 ③）
    */
-  for(threadId: string, allow: readonly string[] = [], out: (body: ChatEventBody) => void = () => {}): Confirm {
-    return async (ctx, req) => {
-      if (req.level === 'safe') return { decision: 'allow' };
-      if (req.level === 'confirm' && (this.always.get(threadId)?.has(req.toolName) || allow.includes(req.toolName)))
-        return { decision: 'allow' };
-      const a = (ctx as AgentCtx)?.agent;
-      const resumed = asReply(a?.resumeData);
-      const parked = a?.suspendPayload as Partial<ConfirmPayload> | undefined;
-      // 暫停時沒有存卡的種類（不是我們的 suspend，或卡片資訊加上之前存的暫停）：當成執行前的確認
-      const parkedCard = resumed ? (cardOf(parked?.level) ?? 'tool') : undefined;
-      const card = cardOf(req.level);
-      // 接回的是「驗證身分」或「填資料」的卡：執行前的確認那時已經過了（不然不會執行到那裡），停止照停止
-      if (parkedCard && parkedCard !== 'tool' && card === 'tool')
-        return { decision: resumed!.decision === 'stopped' ? 'stopped' : 'allow' };
-      // 填資料：接回後伺服器問的是別題（例如問完第一題接著問第二題）→ 拒絕，不再跳卡（不然兩題會輪流問下去；
-      // 前一題的答案不存，技術驗證 45 之二）。停止照停止
-      if (parkedCard === 'input' && card === 'input' && !sameInput(parked?.input, req.input))
-        return { decision: resumed!.decision === 'stopped' ? 'stopped' : 'deny' };
-      // 回覆只給同一種卡（確認的回覆不能當成驗證身分的，反過來也一樣）
-      const reply = parkedCard === card ? resumed : null;
-      if (reply) {
-        // 危險等級不接受「一律允許」（當成只允許這一次）
-        const decision: Decision =
-          req.level !== 'confirm' && reply.decision === 'allowAlways' ? 'allow' : reply.decision;
-        if (decision === 'allowAlways') {
-          const set = this.always.get(threadId) ?? new Set<string>();
-          set.add(req.toolName);
-          this.always.set(threadId, set);
-        }
-        if (decision !== 'stopped') {
-          const toolCallId = String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
-          out({ type: 'userResponded', toolCallId, decision });
-          if (decision !== 'deny') out({ type: 'state', state: 'usingTool' });
-        }
-        return { ...reply, decision };
-      }
-      const payload: ConfirmPayload = {
-        toolName: req.toolName,
-        args: req.args,
-        level: req.level,
-        reason: req.reason,
-        ...(req.login ? { login: req.login } : {}),
-        ...(req.input ? { input: req.input } : {}),
-        ...(req.keep !== undefined ? { keep: req.keep } : {}),
-      };
-      await a?.suspend?.(payload);
-      return null;
+  gate(threadId: string, allow: readonly string[], describe: Describe) {
+    return async ({ toolName, args }: { toolName: string; args: unknown }): Promise<boolean> => {
+      const ask = await describe(toolName, args);
+      if (!ask) return false;
+      return !(ask.level === 'confirm' && (this.always.get(threadId)?.has(toolName) || allow.includes(toolName)));
     };
+  }
+
+  /** 按了「一律允許」：這個對話之後同一個工具不再問 */
+  remember(threadId: string, toolName: string): void {
+    const set = this.always.get(threadId) ?? new Set<string>();
+    set.add(toolName);
+    this.always.set(threadId, set);
   }
 
   /** 刪除對話時清掉那個對話的「一律允許」 */

@@ -15,6 +15,8 @@ export const TOOL_LABELS: Record<string, string> = {
   copyFiles: '複製',
   deleteFiles: '刪除',
   readDocument: '讀文件',
+  // 計算（Code mode，技術驗證 62）：模型寫的程式讀試算表、算數
+  execute_typescript: '計算',
   createReminder: '建立提醒',
   listReminders: '查看提醒和任務',
   cancelReminder: '取消提醒',
@@ -42,13 +44,13 @@ type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
 /**
  * Workspace 路徑顯示的名稱：最後一層。/附件 裡的是附件轉好的文字或圖片，換回使用者附的檔名
- * （拿掉複本的「時間-序號-」、PDF 讀出文字加的 .txt，07 §4.9）
+ * （拿掉複本的「時間-序號-」、PDF 和 Office 檔讀出文字加的 .txt，07 §4.9）
  */
 const fileName = (p: unknown) =>
   /^\/附件\//.test(String(p ?? ''))
     ? base(p)
         .replace(/^\d+-\d+-/, '')
-        .replace(/(\.pdf)\.txt$/i, '$1')
+        .replace(/(\.(?:pdf|docx|xlsx|pptx))\.txt$/i, '$1')
     : base(p);
 
 /** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
@@ -91,11 +93,14 @@ export function mcpServersUsed(toolNames: readonly string[]): { id: string; name
   return out;
 }
 
-/** 時間軸上那一步的一行說明 */
-export function stepDesc(name: string, args: unknown, result: unknown): string {
+/**
+ * 時間軸上那一步的一行說明。失敗的那一步（bad）直接顯示原因：工具丟錯時結果就是原因那句話
+ * （Mastra 標準，App 的工具和 Workspace 的都一樣，技術驗證 66）
+ */
+export function stepDesc(name: string, args: unknown, result: unknown, bad = false): string {
   const a = obj(args);
   const r = obj(result);
-  if (typeof r.error === 'string') return r.error;
+  if (bad && typeof result === 'string') return result.split('\n')[0]!.slice(0, 200);
   if (typeof r.note === 'string' && r.stopped) return r.note;
   const items = Array.isArray(a.items) ? (a.items as Obj[]) : [];
   /** 多個項目的工具：部分失敗時加上失敗幾個（全部失敗時是 error） */
@@ -159,7 +164,6 @@ export function stepResult(
   const r = obj(result);
   let text: string;
   if (name === 'readDocument' && typeof r.content === 'string') text = r.content;
-  else if (typeof r.error === 'string') text = r.error;
   else text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
   const total = Math.max(text.length, truncated?.originalLength ?? 0);
   if (total > RESULT_MAX)

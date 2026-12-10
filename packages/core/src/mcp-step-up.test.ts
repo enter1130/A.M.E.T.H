@@ -1,9 +1,9 @@
 // MCP 伺服器的登入過期、要重新驗證身分（技術驗證 40、UI-14）：真的 Mastra＋本機假的 OAuth＋MCP 伺服器
 // 伺服器不給 refresh token（像要求 passkey／MFA 的機密伺服器），Token 很快過期。不連外、不呼叫 LLM
-// 確認機制用假的：記下要求、回設定好的回覆（null = 暫停）；Mastra 接回時會從頭再執行一次工具，這裡也照做
+// Mastra 的 ctx 用假的：記下暫停時存的卡；接回時帶使用者的回覆和那張卡（Mastra 接回時會從頭再執行一次工具，這裡也照做）
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { McpServerConfig, McpStatus } from '@projecta/shared';
-import { PAUSED, type ConfirmRequest, type Reply } from '@projecta/tools';
+import type { CardRequest, Reply } from '@projecta/tools';
 import { McpManager, type McpToolEnv } from './mcp.js';
 import { startFakeOAuthMcp, type FakeOAuthMcp } from './testing/fake-oauth-mcp.js';
 
@@ -45,23 +45,24 @@ const server = (permission: 'allow' | 'ask' = 'allow'): McpServerConfig => ({
   oauth: { clientId: fake.clientId, profiles: { work: {} } },
 });
 
-/** 確認機制：每種等級回設定好的回覆；記下問過的 */
-function envOf(replies: Partial<Record<ConfirmRequest['level'], Reply | null>>) {
-  const asked: ConfirmRequest[] = [];
-  const env: McpToolEnv = {
-    signal: new AbortController().signal,
-    confirm: async (_ctx, req) => {
-      asked.push(req);
-      if (req.level === 'safe') return { decision: 'allow' };
-      return req.level in replies ? (replies[req.level] ?? null) : { decision: 'allow' };
-    },
-    track: (_id, p) => p,
-  };
-  return { env, asked };
-}
-const call = (env: McpToolEnv, tool: string) => {
+const env: McpToolEnv = { signal: new AbortController().signal, track: (_id, p) => p };
+/** 呼叫工具。login：接回「驗證身分」的卡時使用者的回覆（沒有＝第一次執行）；asked：這次暫停時存的卡 */
+const call = async (tool: string, login?: Reply) => {
+  const asked: CardRequest[] = [];
   const t = (mgr.toolsFor(['hr'], env, 'work') as Record<string, Exec>)[tool];
-  return t ? t.execute({}, { agent: { toolCallId: 'c1' } }) : Promise.resolve('沒有工具');
+  const r = t
+    ? await t.execute(
+        {},
+        {
+          agent: {
+            toolCallId: 'c1',
+            ...(login ? { resumeData: login, suspendPayload: { level: 'login' } } : {}),
+            suspend: async (p: CardRequest) => void asked.push(p),
+          },
+        },
+      )
+    : '沒有工具';
+  return { r, asked };
 };
 async function loginNow() {
   mgr.login('hr', 'work');
@@ -73,12 +74,14 @@ describe('MCP 登入過期 → 需要驗證身分', { timeout: 60_000 }, () => {
     mgr.configure([server()]);
     await until(() => last()?.state === 'needsLogin');
     await loginNow();
-    expect(textOf(await call(envOf({}).env, 'hr_whoami'))).toMatch(/@example\.com$/);
+    expect(textOf((await call('hr_whoami')).r)).toMatch(/@example\.com$/);
     await sleep(LIFE + 300);
     const before = opened.length;
-    const { env, asked } = envOf({ login: null });
-    expect(await call(env, 'hr_whoami')).toBe(PAUSED);
-    expect(asked.at(-1)).toMatchObject({
+    const { r, asked } = await call('hr_whoami');
+    // 卡片跳了，這次回答暫停（工具沒有結果）
+    expect(r).toBeUndefined();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({
       level: 'login',
       reason: 'HR 需要重新驗證身分',
       login: { serverId: 'hr', profileId: 'work', server: 'HR' },
@@ -93,38 +96,37 @@ describe('MCP 登入過期 → 需要驗證身分', { timeout: 60_000 }, () => {
   });
 
   it('取消：回「沒有驗證身分」，不執行', async () => {
-    const { env } = envOf({ login: { decision: 'deny' } });
-    expect(await call(env, 'hr_whoami')).toEqual({ error: '使用者沒有驗證身分，這一步沒有執行' });
+    const { r, asked } = await call('hr_whoami', { decision: 'deny' });
+    expect(r).toBe('使用者沒有驗證身分，這一步沒有執行');
+    expect(asked).toEqual([]);
   });
 
   it('登入後接回：再執行一次就成功，不再跳卡', async () => {
     await loginNow();
-    const { env, asked } = envOf({ login: { decision: 'allow' } });
-    expect(textOf(await call(env, 'hr_whoami'))).toMatch(/@example\.com$/);
-    expect(asked.filter((r) => r.level === 'login')).toEqual([]);
+    const { r, asked } = await call('hr_whoami', { decision: 'allow' });
+    expect(textOf(r)).toMatch(/@example\.com$/);
+    expect(asked).toEqual([]);
   });
 
   it('權限不夠（403 insufficient_scope，同一個伺服器的設計 1）：不跳卡，照一般錯誤回給模型', async () => {
-    const { env, asked } = envOf({ login: null });
-    const r = (await call(env, 'hr_admin')) as { error?: string };
-    expect(r.error).toMatch(/^執行失敗/);
-    expect(asked.filter((x) => x.level === 'login')).toEqual([]);
+    await expect(call('hr_admin')).rejects.toThrow(/^執行失敗/);
     await until(() => last()?.state === 'connected');
     expect(last()?.state).toBe('connected');
   });
 
-  it('「詢問」的工具：先確認、執行時過期再驗證身分（同一次呼叫兩張卡）', async () => {
+  it('「詢問」的工具：執行前先確認（Mastra 那一層問）、執行時過期再跳驗證身分的卡', async () => {
     mgr.configure([server('ask')]);
     await until(() => last()?.state === 'connected');
+    expect(mgr.ask('work')('hr_whoami', {})).toEqual({ level: 'confirm', reason: 'HR：whoami' });
     await sleep(LIFE + 300);
-    const { env, asked } = envOf({ login: null });
-    expect(await call(env, 'hr_whoami')).toBe(PAUSED);
-    expect(asked.map((r) => r.level)).toEqual(['confirm', 'login']);
+    const { r, asked } = await call('hr_whoami');
+    expect(r).toBeUndefined();
+    expect(asked.map((c) => c.level)).toEqual(['login']);
   });
 
   it('登出：不留舊的工具（不是過期）', async () => {
     await mgr.logout('hr', 'work');
     await until(() => last()?.state === 'needsLogin');
-    expect(Object.keys(mgr.toolsFor(['hr'], envOf({}).env, 'work'))).toEqual([]);
+    expect(Object.keys(mgr.toolsFor(['hr'], env, 'work'))).toEqual([]);
   });
 });

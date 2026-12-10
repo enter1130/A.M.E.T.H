@@ -273,3 +273,29 @@ it('畫面不放圖片本身：read_file 的圖片拿掉 data，讀文件的掃�
   expect(withoutImageData(plain)).toBe(plain);
   expect(withoutImageData('text')).toBe('text');
 });
+
+describe('執行前的確認（Mastra 原生，技術驗證 66）', () => {
+  it('要問使用者：狀態變成等待確認、送確認卡；這一段以「暫停」結束', () => {
+    const t = new Translator();
+    t.push({ type: 'tool-call', payload: { toolCallId: 'c1', toolName: 'moveFiles', args: {} } });
+    const card = { toolName: 'moveFiles', args: {}, reason: '搬移 1 個項目', level: 'confirm' as const };
+    expect(t.ask('c1', card)).toEqual([
+      { type: 'state', state: 'awaitingApproval' },
+      { type: 'approvalRequired', toolCallId: 'c1', ...card },
+    ]);
+    expect(t.outcome()).toEqual({ state: 'suspended', toolCallId: 'c1' });
+  });
+
+  it('使用者拒絕（tool-output-denied）：那一步是失敗，結果是給模型的原因；等確認時按停止的是「已停止」，不算失敗', () => {
+    const denied = new Translator();
+    denied.declineReason = '使用者拒絕了這個操作，沒有執行';
+    expect(denied.push({ type: 'tool-output-denied', payload: { toolCallId: 'c1' } })).toEqual([
+      { type: 'toolResult', toolCallId: 'c1', result: '使用者拒絕了這個操作，沒有執行', isError: true },
+    ]);
+    const stopped = new Translator();
+    stopped.declineReason = '使用者已停止';
+    expect(stopped.push({ type: 'tool-output-denied', payload: { toolCallId: 'c1' } })).toEqual([
+      { type: 'toolResult', toolCallId: 'c1', result: { stopped: true, note: '使用者已停止' }, isError: false },
+    ]);
+  });
+});

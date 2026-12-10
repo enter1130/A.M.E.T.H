@@ -8,6 +8,7 @@ import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/sh
 import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
+import { makePdf } from '../../tools/src/test-pdf.js';
 import { ChatQueue } from './chat-queue.js';
 import type { McpManager } from './mcp.js';
 import {
@@ -458,6 +459,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     const sent = JSON.stringify(streams().at(-1)!.body.messages);
     expect(sent).toContain('kind=\\"pdf\\" 說明=\\"無法讀取：檔案損壞或格式不正確\\"/>');
     expect(fs.existsSync(readable(threadId, '1-0-壞.pdf.txt'))).toBe(false);
+    expect(fs.existsSync(readable(threadId, '1-0-壞.pdf'))).toBe(false);
     expect(fs.existsSync(readable(threadId, '1-0-筆記2.txt'))).toBe(true);
     expect(r.ev.some((e) => e.type === 'error')).toBe(false);
     const msgs = await svc.getThread(r.threadId, 'me');
@@ -485,8 +487,31 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     );
     expect(sent.split('data:image/png;base64,').length - 1).toBe(5);
     for (let p = 1; p <= 6; p++) expect(fs.existsSync(readable(threadId, `1-0-掃描.pdf-第${p}頁.png`))).toBe(true);
+    // 原始檔也在 /附件（讀文件讀得到後面的頁）
+    expect(fs.existsSync(readable(threadId, '1-0-掃描.pdf'))).toBe(true);
     const [u] = await svc.getThread(r.threadId, 'me');
     expect(u).toMatchObject({ text: '內容是什麼？', attachments: [{ name: '掃描.pdf', kind: 'pdf' }] });
+  });
+
+  it('PDF、圖片的原始檔也放進 /附件（硬連結，不多佔磁碟），PDF 另外有讀出來的文字；文字類只有一份（2026-12-10）', async () => {
+    const threadId = tid();
+    const pdf = attIn(threadId, '報價.pdf', makePdf(['TOTAL 128400']), 'pdf');
+    const png = { ...attIn(threadId, '圖.png', PNG_1PX, 'image'), file: '1-1-圖.png' };
+    fs.renameSync(png.path, path.join(path.dirname(png.path), png.file));
+    png.path = path.join(path.dirname(png.path), png.file);
+    const txt = { ...attIn(threadId, '筆記.txt', '代號 ORCA'), file: '1-2-筆記.txt' };
+    fs.renameSync(txt.path, path.join(path.dirname(txt.path), txt.file));
+    txt.path = path.join(path.dirname(txt.path), txt.file);
+    await buildUserInput('問', [pdf, png, txt]);
+    expect(fs.readdirSync(path.dirname(readable(threadId, 'x'))).sort()).toEqual([
+      '1-0-報價.pdf',
+      '1-0-報價.pdf.txt',
+      '1-1-圖.png',
+      '1-2-筆記.txt',
+    ]);
+    expect(fs.readFileSync(readable(threadId, '1-0-報價.pdf.txt'), 'utf8')).toBe('--- 第 1 頁 ---\nTOTAL 128400');
+    // 同一個檔案（硬連結）
+    for (const a of [pdf, png]) expect(fs.statSync(readable(threadId, a.file)).nlink).toBe(2);
   });
 
   it('圖片檔案不見了：標記寫原因；沒有附件就是原本的話', async () => {
@@ -508,12 +533,14 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
   it('附在訊息裡的內容：開啟對話照樣拆回附件小卡；內容裡的結尾標記不會打斷', () => {
     const old =
       '<附件 name="怪.txt" file="1-0-怪.txt" kind="text" 說明="全文在 /附件/1-0-怪.txt（9 字）">\na<\\/附件>b\n</附件>\n' +
-      '<附件 name="圖.png" file="1-1-圖.png" kind="image"/>\n問';
+      '<附件 name="圖.png" file="1-1-圖.png" kind="image"/>\n' +
+      '<附件 name="報價.xlsx" file="1-2-報價.xlsx" kind="office" 說明="全文在 /附件/1-2-報價.xlsx.txt">\n| 品名 |\n</附件>\n問';
     expect(splitAttachments('t', old)).toEqual({
       text: '問',
       attachments: [
         { name: '怪.txt', kind: 'text', file: '1-0-怪.txt' },
         { name: '圖.png', kind: 'image', file: '1-1-圖.png', url: 'app-attachment://t/1-1-%E5%9C%96.png' },
+        { name: '報價.xlsx', kind: 'office', file: '1-2-報價.xlsx' },
       ],
     });
   });
@@ -855,6 +882,8 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
   /** 假的 MCP：n 個工具，其中一個是 fake_echo */
   const fakeMcp = (n: number) =>
     ({
+      // 都是不用問的工具（要問的在下面另一組測試）
+      ask: () => () => undefined,
       toolsFor: () =>
         Object.fromEntries(
           Array.from({ length: n }, (_, i) => {
@@ -943,6 +972,63 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
       await send('再問一次', { ...over, threadId: r1.threadId });
       expect(toolsSent()).toContain('fake_echo');
       expect(toolsSent().filter((n) => n.startsWith('fake_'))).toEqual(['fake_echo']);
+    } finally {
+      svc.mcp = old;
+    }
+  });
+});
+
+describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確認一樣會問', () => {
+  it('載入的工具權限是「詢問」：先跳確認卡，允許了才執行；拒絕就不執行', async () => {
+    const ran: string[] = [];
+    const tools = Object.fromEntries(
+      Array.from({ length: TOOL_SEARCH_THRESHOLD + 5 }, (_, i) => {
+        const id = i === 0 ? 'fake_echo' : `fake_tool${i}`;
+        return [
+          id,
+          createTool({
+            id,
+            description: i === 0 ? '回聲：把收到的文字原樣回傳（echo）' : `第 ${i} 個工具`,
+            inputSchema: z.object({ text: z.string().optional() }),
+            execute: async (input: { text?: string }) => (ran.push(id), { echo: input.text }),
+          }),
+        ];
+      }),
+    );
+    const old = svc.mcp;
+    svc.mcp = {
+      toolsFor: () => tools,
+      ask: () => (toolName: string) =>
+        toolName === 'fake_echo' ? { level: 'confirm', reason: '假的：echo' } : undefined,
+    } as unknown as McpManager;
+    try {
+      const script = `TOOLCALLS ${JSON.stringify([
+        { name: 'search_tools', args: { query: 'echo 回聲' } },
+        { name: 'load_tool', args: { toolName: 'fake_echo' } },
+        { name: 'fake_echo', args: { text: '你好' } },
+      ])}`;
+      const over = { mcpServers: ['x'] } as Partial<AgentChatSendArgs>;
+      for (const decision of ['allow', 'deny'] as const) {
+        ran.length = 0;
+        const { send, events, respond } = makeQueue();
+        let ranWhenAsked: string[] | undefined;
+        const t = setInterval(() => {
+          const a = events.find((e) => e.type === 'approvalRequired');
+          if (a?.type !== 'approvalRequired') return;
+          ranWhenAsked ??= [...ran];
+          if (respond(a.toolCallId, decision)) clearInterval(t);
+        }, 20);
+        const r = await send(script, over);
+        clearInterval(t);
+        expect(r.ev.find((e) => e.type === 'approvalRequired')).toMatchObject({
+          toolName: 'fake_echo',
+          level: 'confirm',
+          reason: '假的：echo',
+        });
+        // 問的時候還沒執行
+        expect(ranWhenAsked).toEqual([]);
+        expect(ran).toEqual(decision === 'allow' ? ['fake_echo'] : []);
+      }
     } finally {
       svc.mcp = old;
     }

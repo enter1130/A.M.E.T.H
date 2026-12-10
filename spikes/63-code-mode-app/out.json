@@ -1,0 +1,48 @@
+{
+  "正確答案": "96.77%",
+  "摘要": {
+    "答對": "2/3",
+    "平均秒": 182,
+    "第一題平均秒": 70
+  },
+  "每次": [
+    {
+      "n": 1,
+      "第一題秒": 70,
+      "第一題工具": [],
+      "秒": 70,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript"
+      ]
+    },
+    {
+      "n": 2,
+      "第一題秒": 62,
+      "第一題工具": [],
+      "秒": 389,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "mastra_workspace_read_file",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "execute_typescript",
+        "execute_typescript"
+      ]
+    },
+    {
+      "n": 3,
+      "第一題秒": 79,
+      "第一題工具": [],
+      "秒": 88,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript"
+      ]
+    }
+  ]
+}

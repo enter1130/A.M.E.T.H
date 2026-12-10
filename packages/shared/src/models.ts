@@ -37,7 +37,7 @@ export type ThreadPart =
 /** 附件（07 §4）：顯示用的資訊；圖片的 url 是只開放 attachments 資料夾的自訂協定 */
 export interface AttachmentInfo {
   name: string;
-  kind: 'image' | 'pdf' | 'text';
+  kind: 'image' | 'pdf' | 'office' | 'text';
   url?: string;
   /** App 保存的複本在附件資料夾裡的檔名（Agent 從對話紀錄讀出來） */
   file?: string;
@@ -49,6 +49,8 @@ export interface AttachmentInfo {
 export const ATTACHMENT_EXTS = {
   image: ['.png', '.jpg', '.jpeg', '.webp', '.gif'],
   pdf: ['.pdf'],
+  // Office 檔：轉成 Markdown 讀（技術驗證 59）；舊格式 .doc、.xls、.ppt 讀不了
+  office: ['.docx', '.xlsx', '.pptx'],
   text: ['.txt', '.md', '.csv', '.json', '.log'],
 } as const;
 export const ATTACHMENT_MAX_COUNT = 5;
@@ -66,7 +68,7 @@ export function attachmentKind(name: string): AttachmentInfo['kind'] | null {
 }
 /** 不支援的檔案的提示（畫面和 Main 同一句） */
 export const unsupportedAttachment = (name: string) =>
-  `不支援這種檔案：${name}（支援圖片、PDF、${ATTACHMENT_EXTS.text.map((e) => e.slice(1)).join('、')}）`;
+  `不支援這種檔案：${name}（支援圖片、PDF、${[...ATTACHMENT_EXTS.office, ...ATTACHMENT_EXTS.text].map((e) => e.slice(1)).join('、')}）`;
 
 export interface ThreadMessage {
   id: string;
@@ -416,7 +418,7 @@ export interface LlmConfig {
 }
 
 /**
- * 暫停中、等使用者確認的回答（09 §21：Mastra 的 suspend，存在資料庫裡，App 重開也找得到）。
+ * 暫停中、等使用者確認的回答（09 §21：Mastra 的執行前確認或 suspend，存在資料庫裡，App 重開也找得到）。
  * Agent 啟動時列出來交給 Main：Main 用它還原確認卡、任務的「等你確認 24 小時」從 suspendedAt 算
  */
 export interface SuspendedRun {

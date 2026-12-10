@@ -126,9 +126,8 @@ describe('answerOf：使用者的回覆 → 給伺服器的答案', () => {
       expect(answerOf({ decision: 'allow', content }, fields)).toEqual({ action: 'decline' });
   });
 
-  it('拒絕 → decline；停止 → cancel；一律允許當成允許', () => {
+  it('拒絕 → decline；一律允許當成允許', () => {
     expect(answerOf({ decision: 'deny' }, fields)).toEqual({ action: 'decline' });
-    expect(answerOf({ decision: 'stopped' }, fields)).toEqual({ action: 'cancel' });
     expect(answerOf({ decision: 'allowAlways', content: { choice: 'B', n: 1 } }, fields)).toEqual({
       action: 'accept',
       content: { choice: 'B', n: 1 },

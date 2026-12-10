@@ -1,0 +1,1993 @@
+{
+  "1 失敗（丟錯）": {
+    "串流": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "read",
+        "args": {
+          "path": "/沒有.pdf"
+        }
+      },
+      {
+        "type": "tool-error",
+        "toolName": "read",
+        "error": "找不到：/沒有.pdf",
+        "args": {
+          "path": "/沒有.pdf"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "給模型": [
+      {
+        "role": "tool",
+        "tool_call_id": "call_1_0",
+        "content": "找不到：/沒有.pdf"
+      }
+    ],
+    "存下來": [
+      {
+        "state": "output-error",
+        "errorText": "找不到：/沒有.pdf",
+        "toolCallId": "call_1_0",
+        "toolName": "read",
+        "args": {
+          "path": "/沒有.pdf"
+        }
+      }
+    ]
+  },
+  "2 執行前確認": {
+    "拒絕": {
+      "問了哪些": [
+        "read",
+        "move"
+      ],
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "read",
+          "args": {
+            "path": "/a.txt"
+          }
+        },
+        {
+          "type": "tool-result",
+          "toolName": "read",
+          "result": {
+            "content": "ok"
+          },
+          "args": {
+            "path": "/a.txt"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "move",
+          "args": {
+            "to": "/b"
+          }
+        },
+        {
+          "type": "tool-call-approval",
+          "toolName": "move",
+          "args": {
+            "to": "/b"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+        }
+      ],
+      "拒絕後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "move",
+          "args": {
+            "to": "/b"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+          "kind": "approval"
+        },
+        {
+          "type": "tool-output-denied",
+          "toolName": "move",
+          "args": {
+            "to": "/b"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_3_0",
+          "content": "{\"content\":\"ok\"}"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_4_0",
+          "content": "使用者拒絕了這個操作，沒有執行"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "content": "ok"
+          },
+          "toolCallId": "call_3_0",
+          "toolName": "read",
+          "args": {
+            "path": "/a.txt"
+          }
+        },
+        {
+          "state": "output-denied",
+          "toolCallId": "call_4_0",
+          "toolName": "move",
+          "args": {
+            "to": "/b"
+          },
+          "approval": {
+            "id": "call_4_0",
+            "approved": false,
+            "reason": "使用者拒絕了這個操作，沒有執行"
+          }
+        }
+      ]
+    },
+    "允許": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "move",
+          "args": {
+            "to": "/c"
+          }
+        },
+        {
+          "type": "tool-call-approval",
+          "toolName": "move",
+          "args": {
+            "to": "/c"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+        }
+      ],
+      "允許後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "move",
+          "args": {
+            "to": "/c"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+          "kind": "approval"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "move",
+          "result": {
+            "moved": "/c"
+          },
+          "args": {
+            "to": "/c"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "moved": "/c"
+          },
+          "toolCallId": "call_6_0",
+          "toolName": "move",
+          "args": {
+            "to": "/c"
+          },
+          "approval": {
+            "id": "call_6_0",
+            "approved": true
+          }
+        }
+      ]
+    }
+  },
+  "3 重開後找回來": {
+    "第一段": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "move",
+        "args": {
+          "to": "/d"
+        }
+      },
+      {
+        "type": "tool-call-approval",
+        "toolName": "move",
+        "args": {
+          "to": "/d"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+      }
+    ],
+    "找到的": [
+      {
+        "toolCalls": [
+          {
+            "toolCallId": "call_8_0",
+            "toolName": "move",
+            "args": {
+              "to": "/d"
+            },
+            "requiresApproval": true
+          }
+        ]
+      }
+    ],
+    "允許後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "move",
+        "args": {
+          "to": "/d"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "move",
+        "result": {
+          "moved": "/d"
+        },
+        "args": {
+          "to": "/d"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "存下來": [
+      {
+        "state": "result",
+        "result": {
+          "moved": "/d"
+        },
+        "toolCallId": "call_8_0",
+        "toolName": "move",
+        "args": {
+          "to": "/d"
+        },
+        "approval": {
+          "id": "call_8_0",
+          "approved": true
+        }
+      }
+    ]
+  },
+  "4 執行中暫停": {
+    "第一段": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "ask",
+        "args": {
+          "q": "要寄給誰？"
+        }
+      },
+      {
+        "type": "tool-call-suspended",
+        "toolName": "ask",
+        "args": {
+          "q": "要寄給誰？"
+        },
+        "suspendPayload": {
+          "question": "要寄給誰？"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}"
+      }
+    ],
+    "接回後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "ask",
+        "args": {
+          "q": "要寄給誰？"
+        },
+        "suspendPayload": {
+          "question": "要寄給誰？"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}",
+        "kind": "suspension"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "ask",
+        "result": {
+          "answer": "小明"
+        },
+        "args": {
+          "q": "要寄給誰？"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "給模型": [
+      {
+        "role": "tool",
+        "tool_call_id": "call_10_0",
+        "content": "{\"answer\":\"小明\"}"
+      }
+    ],
+    "存下來": [
+      {
+        "state": "result",
+        "result": {
+          "answer": "小明"
+        },
+        "toolCallId": "call_10_0",
+        "toolName": "ask",
+        "args": {
+          "q": "要寄給誰？"
+        }
+      }
+    ]
+  },
+  "5 停止": {
+    "串流": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "slow",
+        "args": {}
+      },
+      {
+        "type": "tool-result",
+        "toolName": "slow",
+        "result": "Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying.",
+        "args": {}
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "存下來": [
+      {
+        "state": "result",
+        "result": "Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying.",
+        "toolCallId": "call_12_0",
+        "toolName": "slow",
+        "args": {}
+      }
+    ],
+    "下一句送給模型的": [
+      {
+        "role": "system",
+        "content": "x"
+      },
+      {
+        "role": "user",
+        "content": "TOOLCALLS [{\"name\":\"slow\",\"args\":{}}]"
+      },
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_12_0",
+            "type": "function",
+            "function": {
+              "name": "slow",
+              "arguments": "{}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_12_0",
+        "content": "Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying."
+      },
+      {
+        "role": "user",
+        "content": "下一句"
+      }
+    ]
+  },
+  "10 suspend 的卡": {
+    "停止": {
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "ask",
+          "args": {
+            "q": "要寄給誰？"
+          },
+          "suspendPayload": {
+            "question": "要寄給誰？"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}",
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "ask",
+          "result": {
+            "answer": "（已停止）"
+          },
+          "args": {
+            "q": "要寄給誰？"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "又呼叫模型幾次": 0,
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "answer": "（已停止）"
+          },
+          "toolCallId": "call_14_0",
+          "toolName": "ask",
+          "args": {
+            "q": "要寄給誰？"
+          }
+        }
+      ],
+      "之後還在等的": []
+    },
+    "取消": {
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "ask",
+          "args": {
+            "q": "存成 Skill？"
+          },
+          "suspendPayload": {
+            "question": "存成 Skill？"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}",
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "ask",
+          "result": {
+            "answer": "使用者取消了，沒有存成 Skill"
+          },
+          "args": {
+            "q": "存成 Skill？"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_15_0",
+          "content": "{\"answer\":\"使用者取消了，沒有存成 Skill\"}"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "answer": "使用者取消了，沒有存成 Skill"
+          },
+          "toolCallId": "call_15_0",
+          "toolName": "ask",
+          "args": {
+            "q": "存成 Skill？"
+          }
+        }
+      ]
+    }
+  },
+  "6 Workspace 工具": {
+    "函式拿到的": [
+      {
+        "toolName": "mastra_workspace_list_files",
+        "args": {
+          "path": "/Docs"
+        }
+      },
+      {
+        "toolName": "mastra_workspace_write_file",
+        "args": {
+          "path": "/Docs/a.txt",
+          "content": "hi"
+        }
+      }
+    ],
+    "第一段": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "mastra_workspace_list_files",
+        "args": {
+          "path": "/Docs"
+        }
+      },
+      {
+        "type": "tool-result",
+        "toolName": "mastra_workspace_list_files",
+        "result": ".\n\n0 directories, 0 files",
+        "args": {
+          "path": "/Docs"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "mastra_workspace_write_file",
+        "args": {
+          "path": "/Docs/a.txt",
+          "content": "hi"
+        }
+      },
+      {
+        "type": "tool-call-approval",
+        "toolName": "mastra_workspace_write_file",
+        "args": {
+          "path": "/Docs/a.txt",
+          "content": "hi"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+      }
+    ],
+    "允許後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "mastra_workspace_write_file",
+        "args": {
+          "path": "/Docs/a.txt",
+          "content": "hi"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "mastra_workspace_write_file",
+        "result": "Wrote 2 bytes to /Docs/a.txt (resolved to <暫存資料夾>\\Docs\\a.txt)",
+        "args": {
+          "path": "/Docs/a.txt",
+          "content": "hi"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "真的寫了": true,
+    "存下來": [
+      {
+        "state": "result",
+        "result": ".\n\n0 directories, 0 files",
+        "toolCallId": "call_17_0",
+        "toolName": "mastra_workspace_list_files",
+        "args": {
+          "path": "/Docs"
+        }
+      },
+      {
+        "state": "result",
+        "result": "Wrote 2 bytes to /Docs/a.txt (resolved to <暫存資料夾>\\Docs\\a.txt)",
+        "toolCallId": "call_18_0",
+        "toolName": "mastra_workspace_write_file",
+        "args": {
+          "path": "/Docs/a.txt",
+          "content": "hi"
+        },
+        "approval": {
+          "id": "call_18_0",
+          "approved": true
+        }
+      }
+    ]
+  },
+  "7 等確認時按停止": {
+    "a拒絕帶停止": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "move",
+          "args": {
+            "to": "/e"
+          }
+        },
+        {
+          "type": "tool-call-approval",
+          "toolName": "move",
+          "args": {
+            "to": "/e"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+        }
+      ],
+      "拒絕後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "move",
+          "args": {
+            "to": "/e"
+          },
+          "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+          "kind": "approval"
+        },
+        {
+          "type": "tool-output-denied",
+          "toolName": "move",
+          "args": {
+            "to": "/e"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "又呼叫模型幾次": 0,
+      "存下來": [
+        {
+          "state": "output-denied",
+          "toolCallId": "call_20_0",
+          "toolName": "move",
+          "args": {
+            "to": "/e"
+          },
+          "approval": {
+            "id": "call_20_0",
+            "approved": false,
+            "reason": "使用者已停止"
+          }
+        }
+      ]
+    },
+    "b放著不回": {
+      "再問一句": [
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "送給模型的": [
+        {
+          "role": "system",
+          "content": "x"
+        },
+        {
+          "role": "user",
+          "content": "TOOLCALLS [{\"name\":\"move\",\"args\":{\"to\":\"/f\"}}]"
+        },
+        {
+          "role": "user",
+          "content": "不用了，換個話題"
+        }
+      ],
+      "之後還在等的": [
+        [
+          {
+            "toolCallId": "call_21_0",
+            "toolName": "move",
+            "args": {
+              "to": "/f"
+            },
+            "requiresApproval": true
+          }
+        ]
+      ],
+      "存下來": [
+        {
+          "state": "call",
+          "toolCallId": "call_21_0",
+          "toolName": "move",
+          "args": {
+            "to": "/f"
+          }
+        }
+      ]
+    }
+  },
+  "8 同一步兩個": {
+    "第一段": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "move",
+        "args": {
+          "to": "/g"
+        }
+      },
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "move",
+        "args": {
+          "to": "/h"
+        }
+      },
+      {
+        "type": "tool-call-approval",
+        "toolName": "move",
+        "args": {
+          "to": "/g"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+      }
+    ],
+    "等著的": [
+      [
+        {
+          "toolCallId": "call_23_0",
+          "toolName": "move",
+          "args": {
+            "to": "/g"
+          },
+          "requiresApproval": true
+        }
+      ]
+    ],
+    "允許第一個後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "move",
+        "args": {
+          "to": "/g"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-call-approval",
+        "toolName": "move",
+        "args": {
+          "to": "/h"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+      }
+    ],
+    "拒絕第二個後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "move",
+        "args": {
+          "to": "/h"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "move",
+        "result": {
+          "moved": "/g"
+        },
+        "args": {
+          "to": "/g"
+        }
+      },
+      {
+        "type": "tool-output-denied",
+        "toolName": "move",
+        "args": {
+          "to": "/h"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "存下來": [
+      {
+        "state": "result",
+        "result": {
+          "moved": "/g"
+        },
+        "toolCallId": "call_23_0",
+        "toolName": "move",
+        "args": {
+          "to": "/g"
+        },
+        "approval": {
+          "id": "call_23_0",
+          "approved": true
+        }
+      },
+      {
+        "state": "output-denied",
+        "toolCallId": "call_23_1",
+        "toolName": "move",
+        "args": {
+          "to": "/h"
+        },
+        "approval": {
+          "id": "call_23_1",
+          "approved": false,
+          "reason": "不要"
+        }
+      }
+    ]
+  },
+  "9 停止後做到一半的結果": {
+    "串流": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "partial",
+        "args": {}
+      },
+      {
+        "type": "tool-result",
+        "toolName": "partial",
+        "result": "Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying.",
+        "args": {}
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "剛結束時存下來": [
+      {
+        "state": "result",
+        "result": "Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying.",
+        "toolCallId": "call_25_0",
+        "toolName": "partial",
+        "args": {}
+      }
+    ],
+    "等工具做完後存下來": [
+      {
+        "state": "result",
+        "result": "Tool execution was aborted while running. The tool may still be running and its effects are unknown. Check its status before retrying.",
+        "toolCallId": "call_25_0",
+        "toolName": "partial",
+        "args": {}
+      }
+    ]
+  },
+  "11 還沒執行就按停止": {
+    "同一步_搬移": {
+      "串流": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "stopper",
+          "args": {}
+        },
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "move",
+          "args": {
+            "to": "/x"
+          }
+        },
+        {
+          "type": "tool-result",
+          "toolName": "stopper",
+          "result": {
+            "ok": true
+          },
+          "args": {}
+        },
+        {
+          "type": "tool-result",
+          "toolName": "move",
+          "result": {
+            "moved": "/x"
+          },
+          "args": {
+            "to": "/x"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "搬移有沒有執行": [
+        "/x（開始執行時已停止：true）"
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "ok": true
+          },
+          "toolCallId": "call_26_0",
+          "toolName": "stopper",
+          "args": {}
+        },
+        {
+          "state": "result",
+          "result": {
+            "moved": "/x"
+          },
+          "toolCallId": "call_26_1",
+          "toolName": "move",
+          "args": {
+            "to": "/x"
+          }
+        }
+      ]
+    },
+    "下一步_搬移": {
+      "串流": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "stopper",
+          "args": {}
+        },
+        {
+          "type": "tool-result",
+          "toolName": "stopper",
+          "result": {
+            "ok": true
+          },
+          "args": {}
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "搬移有沒有執行": [],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "ok": true
+          },
+          "toolCallId": "call_27_0",
+          "toolName": "stopper",
+          "args": {}
+        }
+      ]
+    },
+    "同一步_寫入": {
+      "串流": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "stopper",
+          "args": {}
+        },
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "mastra_workspace_write_file",
+          "args": {
+            "path": "/Docs/a.txt",
+            "content": "hi"
+          }
+        },
+        {
+          "type": "tool-result",
+          "toolName": "stopper",
+          "result": {
+            "ok": true
+          },
+          "args": {}
+        },
+        {
+          "type": "tool-result",
+          "toolName": "mastra_workspace_write_file",
+          "result": "Wrote 2 bytes to /Docs/a.txt (resolved to <暫存資料夾>\\Docs11\\a.txt)",
+          "args": {
+            "path": "/Docs/a.txt",
+            "content": "hi"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "搬移有沒有執行": [],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "ok": true
+          },
+          "toolCallId": "call_28_0",
+          "toolName": "stopper",
+          "args": {}
+        },
+        {
+          "state": "result",
+          "result": "Wrote 2 bytes to /Docs/a.txt (resolved to <暫存資料夾>\\Docs11\\a.txt)",
+          "toolCallId": "call_28_1",
+          "toolName": "mastra_workspace_write_file",
+          "args": {
+            "path": "/Docs/a.txt",
+            "content": "hi"
+          }
+        }
+      ],
+      "檔案寫了沒": true
+    }
+  },
+  "12 先確認、執行中又要問": {
+    "確認函式被問了幾次": [
+      "gated",
+      "gated",
+      "gated"
+    ],
+    "工具執行了幾次": [
+      "gated（resumeData：null）",
+      "gated（resumeData：{\"answer\":\"登入好了\"}）"
+    ],
+    "第一段": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "gated",
+        "args": {}
+      },
+      {
+        "type": "tool-call-approval",
+        "toolName": "gated",
+        "args": {},
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+      }
+    ],
+    "等確認時找到的": [
+      [
+        {
+          "toolCallId": "call_29_0",
+          "toolName": "gated",
+          "args": {},
+          "requiresApproval": true
+        }
+      ]
+    ],
+    "允許後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "gated",
+        "args": {},
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-call-suspended",
+        "toolName": "gated",
+        "args": {},
+        "suspendPayload": {
+          "card": "login"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}"
+      }
+    ],
+    "等登入時找到的": [
+      [
+        {
+          "toolCallId": "call_29_0",
+          "toolName": "gated",
+          "requiresApproval": false,
+          "suspendPayload": {
+            "card": "login"
+          }
+        }
+      ]
+    ],
+    "接回後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "gated",
+        "args": {},
+        "suspendPayload": {
+          "card": "login"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"string\"}},\"required\":[\"answer\"],\"additionalProperties\":false}",
+        "kind": "suspension"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "gated",
+        "result": {
+          "answer": "登入好了"
+        },
+        "args": {}
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "最後還在等的": [],
+    "存下來": [
+      {
+        "state": "result",
+        "result": {
+          "answer": "登入好了"
+        },
+        "toolCallId": "call_29_0",
+        "toolName": "gated",
+        "args": {}
+      }
+    ]
+  },
+  "13 判斷函式＋重開": {
+    "找到的": [
+      [
+        {
+          "toolCallId": "call_31_0",
+          "toolName": "move",
+          "args": {
+            "to": "/r"
+          },
+          "requiresApproval": true
+        }
+      ]
+    ],
+    "允許後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "move",
+        "args": {
+          "to": "/r"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "move",
+        "result": {
+          "moved": "/r"
+        },
+        "args": {
+          "to": "/r"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "允許後函式又被問": [
+      "move"
+    ],
+    "執行了": [
+      "/r（開始執行時已停止：false）"
+    ],
+    "存下來": [
+      {
+        "state": "result",
+        "result": {
+          "moved": "/r"
+        },
+        "toolCallId": "call_31_0",
+        "toolName": "move",
+        "args": {
+          "to": "/r"
+        },
+        "approval": {
+          "id": "call_31_0",
+          "approved": true
+        }
+      }
+    ]
+  },
+  "14 同一步的一律允許": {
+    "函式被問": [
+      "move（名單裡有：false）",
+      "move（名單裡有：true）",
+      "move（名單裡有：true）",
+      "move（名單裡有：true）"
+    ],
+    "第一段": [
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "move",
+        "args": {
+          "to": "/m1"
+        }
+      },
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "move",
+        "args": {
+          "to": "/m2"
+        }
+      },
+      {
+        "type": "tool-call-approval",
+        "toolName": "move",
+        "args": {
+          "to": "/m1"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}"
+      }
+    ],
+    "允許第一個後": [
+      {
+        "type": "tool-call-resumed",
+        "toolName": "move",
+        "args": {
+          "to": "/m1"
+        },
+        "resumeSchema": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"approved\":{\"type\":\"boolean\",\"description\":\"Controls if the tool call is approved or not, should be true when approved and false when declined\"},\"reason\":{\"description\":\"Optional explanation for the decision, surfaced to the model when the tool call is declined\",\"type\":\"string\"}},\"required\":[\"approved\"],\"additionalProperties\":false}",
+        "kind": "approval"
+      },
+      {
+        "type": "tool-result",
+        "toolName": "move",
+        "result": {
+          "moved": "/m1"
+        },
+        "args": {
+          "to": "/m1"
+        }
+      },
+      {
+        "type": "tool-result",
+        "toolName": "move",
+        "result": {
+          "moved": "/m2"
+        },
+        "args": {
+          "to": "/m2"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "tool-call-input-streaming-end"
+      },
+      {
+        "type": "tool-call",
+        "toolName": "move",
+        "args": {
+          "to": "/m3"
+        }
+      },
+      {
+        "type": "tool-result",
+        "toolName": "move",
+        "result": {
+          "moved": "/m3"
+        },
+        "args": {
+          "to": "/m3"
+        }
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "step-finish"
+      },
+      {
+        "type": "finish"
+      }
+    ],
+    "再允許後": "不用再回覆",
+    "存下來": [
+      {
+        "state": "result",
+        "result": {
+          "moved": "/m1"
+        },
+        "toolCallId": "call_33_0",
+        "toolName": "move",
+        "args": {
+          "to": "/m1"
+        },
+        "approval": {
+          "id": "call_33_0",
+          "approved": true
+        }
+      },
+      {
+        "state": "result",
+        "result": {
+          "moved": "/m2"
+        },
+        "toolCallId": "call_33_1",
+        "toolName": "move",
+        "args": {
+          "to": "/m2"
+        }
+      },
+      {
+        "state": "result",
+        "result": {
+          "moved": "/m3"
+        },
+        "toolCallId": "call_34_0",
+        "toolName": "move",
+        "args": {
+          "to": "/m3"
+        }
+      }
+    ]
+  },
+  "15 舊版留下的暫停": {
+    "a 按拒絕（resumeStream）": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15a"
+          }
+        },
+        {
+          "type": "tool-call-suspended",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15a"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          }
+        }
+      ],
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15a"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          },
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "legacy",
+          "result": {
+            "moved": "/t15a"
+          },
+          "args": {
+            "to": "/t15a"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "工具執行了": [
+        "legacy 執行了 /t15a（resumeData：{\"decision\":\"deny\"}）"
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_36_0",
+          "content": "{\"moved\":\"/t15a\"}"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "moved": "/t15a"
+          },
+          "toolCallId": "call_36_0",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15a"
+          }
+        }
+      ]
+    },
+    "b 按允許（resumeStream）": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15b"
+          }
+        },
+        {
+          "type": "tool-call-suspended",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15b"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          }
+        }
+      ],
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15b"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          },
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "legacy",
+          "result": {
+            "moved": "/t15b"
+          },
+          "args": {
+            "to": "/t15b"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "工具執行了": [
+        "legacy 執行了 /t15b（resumeData：{\"decision\":\"allow\"}）"
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_38_0",
+          "content": "{\"moved\":\"/t15b\"}"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "moved": "/t15b"
+          },
+          "toolCallId": "call_38_0",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15b"
+          }
+        }
+      ]
+    },
+    "c 按拒絕（declineToolCall）": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15c"
+          }
+        },
+        {
+          "type": "tool-call-suspended",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15c"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          }
+        }
+      ],
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15c"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          },
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "legacy",
+          "result": {
+            "moved": "/t15c"
+          },
+          "args": {
+            "to": "/t15c"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "工具執行了": [
+        "legacy 執行了 /t15c（resumeData：{\"approved\":false,\"reason\":\"使用者拒絕\"}）"
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_40_0",
+          "content": "{\"moved\":\"/t15c\"}"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "moved": "/t15c"
+          },
+          "toolCallId": "call_40_0",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15c"
+          }
+        }
+      ]
+    },
+    "d 按拒絕（resumeStream＋App 的 beforeToolCall）": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15d"
+          }
+        },
+        {
+          "type": "tool-call-suspended",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15d"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          }
+        }
+      ],
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15d"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          },
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "legacy",
+          "result": "使用者拒絕了這個操作，沒有執行",
+          "args": {
+            "to": "/t15d"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "工具執行了": [],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_42_0",
+          "content": "使用者拒絕了這個操作，沒有執行"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": "使用者拒絕了這個操作，沒有執行",
+          "toolCallId": "call_42_0",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15d"
+          }
+        }
+      ]
+    },
+    "e 按允許（resumeStream＋App 的 beforeToolCall）": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15e"
+          }
+        },
+        {
+          "type": "tool-call-suspended",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15e"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          }
+        }
+      ],
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15e"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          },
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "legacy",
+          "result": {
+            "moved": "/t15e"
+          },
+          "args": {
+            "to": "/t15e"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "工具執行了": [
+        "legacy 執行了 /t15e（resumeData：{\"decision\":\"allow\"}）"
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_44_0",
+          "content": "{\"moved\":\"/t15e\"}"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "moved": "/t15e"
+          },
+          "toolCallId": "call_44_0",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15e"
+          }
+        }
+      ]
+    },
+    "f hook 拿到的": {
+      "第一段": [
+        {
+          "type": "tool-call-input-streaming-end"
+        },
+        {
+          "type": "tool-call",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15f"
+          }
+        },
+        {
+          "type": "tool-call-suspended",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15f"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          }
+        }
+      ],
+      "接回後": [
+        {
+          "type": "tool-call-resumed",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15f"
+          },
+          "suspendPayload": {
+            "toolName": "legacy",
+            "level": "confirm",
+            "reason": "搬移"
+          },
+          "kind": "suspension"
+        },
+        {
+          "type": "tool-result",
+          "toolName": "legacy",
+          "result": {
+            "moved": "/t15f"
+          },
+          "args": {
+            "to": "/t15f"
+          }
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "step-finish"
+        },
+        {
+          "type": "finish"
+        }
+      ],
+      "工具執行了": [
+        "legacy 執行了 /t15f（resumeData：{\"decision\":\"deny\"}）"
+      ],
+      "給模型": [
+        {
+          "role": "tool",
+          "tool_call_id": "call_46_0",
+          "content": "{\"moved\":\"/t15f\"}"
+        }
+      ],
+      "存下來": [
+        {
+          "state": "result",
+          "result": {
+            "moved": "/t15f"
+          },
+          "toolCallId": "call_46_0",
+          "toolName": "legacy",
+          "args": {
+            "to": "/t15f"
+          }
+        }
+      ]
+    },
+    "hook看到": [
+      {
+        "hook": [
+          "toolName",
+          "input",
+          "context",
+          "metadata"
+        ],
+        "context": [
+          "abortSignal",
+          "toolCallId",
+          "messages",
+          "getMessages",
+          "outputWriter",
+          "tracingContext",
+          "workspace",
+          "requestContext",
+          "actor",
+          "mcp",
+          "flushMessages",
+          "suspend",
+          "resumeData",
+          "suspendPayload"
+        ],
+        "agent": [],
+        "resumeData": {
+          "decision": "deny"
+        },
+        "agentResumeData": null,
+        "suspendPayload": {
+          "toolName": "legacy",
+          "level": "confirm",
+          "reason": "搬移"
+        }
+      }
+    ],
+    "函式被問": [
+      "legacy",
+      "legacy",
+      "legacy",
+      "legacy",
+      "legacy",
+      "legacy"
+    ]
+  }
+}

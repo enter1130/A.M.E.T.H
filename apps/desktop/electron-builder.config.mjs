@@ -28,7 +28,7 @@ writeFileSync(
 );
 
 // Visual C++ 執行階段（09 §11，2026-12-07 Sandbox 實測）：libsql 的原生檔要 vcruntime140.dll，
-// Electron 沒附、全新的 Windows 也沒有，少了 Agent 一啟動就結束。照微軟的 app-local 部署放在 Ameth.exe 旁邊。
+// Electron 沒附、全新的 Windows 也沒有，少了 Agent 一啟動就結束。照微軟的 app-local 部署放在 Ameth.exe 旁邊和 libsql 的原生檔旁邊（見下面 extraFiles）。
 // 打包時從這台電腦的系統資料夾複製（微軟簽章的檔案），不放進版本控制
 const vcruntimeDir = new URL('./out/vcruntime/', import.meta.url);
 if (process.platform === 'win32') {
@@ -43,7 +43,21 @@ export default {
   appId: product.appId,
   productName: product.name,
   directories: { output: 'release' },
-  files: ['out/**', 'package.json', '!out/uninstall.nsh', '!out/vcruntime/**'],
+  files: [
+    'out/**',
+    'package.json',
+    '!out/uninstall.nsh',
+    '!out/vcruntime/**',
+    // officeparser（Office 檔轉文字，技術驗證 59）用不到的：OCR（tesseract.js，App 不開 ocr，用到才載入）和瀏覽器版的打包檔，約 80 MB
+    '!**/node_modules/tesseract.js/**',
+    '!**/node_modules/tesseract.js-core/**',
+    '!**/node_modules/officeparser/dist/*browser*',
+    // 計算（Code mode，@mastra/quickjs，技術驗證 62）：只用 release-sync 版的 QuickJS；其他版的 wasm 用到才載入（約 9 MB）。
+    // 拿掉型別用 Node 內建的（packages/tools 的 table.ts），預設的 ts-blank-space 和它帶的 TypeScript 用不到（約 23 MB）
+    '!**/node_modules/@jitl/quickjs-wasmfile-debug-*/dist/*.wasm',
+    '!**/node_modules/@jitl/quickjs-wasmfile-release-asyncify/dist/*.wasm',
+    '!**/node_modules/ts-blank-space/**',
+  ],
   asar: true,
   // 原生檔要放在 asar 外面才載得進來：
   // libsql 照技術驗證 #8；koffi（全螢幕偵測）的原生檔不在 koffi 套件裡，在選用套件 @koromix/koffi-<平台> 裡（2026-11-27 查到）
@@ -60,7 +74,16 @@ export default {
   win: {
     target: ['nsis'],
     icon: 'resources/icon.ico',
-    extraFiles: [{ from: 'out/vcruntime', to: '.', filter: ['vcruntime140.dll'] }],
+    // 2026-12-09 Sandbox 實測 0.1.1：只放在 Ameth.exe 旁邊，Agent 載 libsql 的原生檔時找不到（The specified module could not be found；
+    // 0.1.0 沒有這個問題，之間 libsql 沒換版本、Electron 45.5 → 45.6，原因沒查到底）；也放在原生檔旁邊（Windows 載入原生檔時會先找它自己的資料夾），Sandbox 的 --selftest 全過
+    extraFiles: [
+      { from: 'out/vcruntime', to: '.', filter: ['vcruntime140.dll'] },
+      {
+        from: 'out/vcruntime',
+        to: 'resources/app.asar.unpacked/node_modules/@libsql/win32-x64-msvc',
+        filter: ['vcruntime140.dll'],
+      },
+    ],
   },
   nsis: {
     // 檔名不放空格：GitHub Release 上傳時會把空格換成點（Ameth.Setup.0.1.0.exe）

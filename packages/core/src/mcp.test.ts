@@ -24,17 +24,9 @@ const until = async (f: () => boolean, ms = 20_000) => {
   for (let t = 0; t < ms && !f(); t += 50) await new Promise((r) => setTimeout(r, 50));
 };
 const connected = (id = 'mcp-1') => until(() => statuses.some((s) => s.serverId === id && s.state !== 'connecting'));
-const env = (decision: 'allow' | 'deny' = 'allow') => {
-  const asked: string[] = [];
-  const e: McpToolEnv = {
-    signal: new AbortController().signal,
-    confirm: async (_ctx, a) => {
-      if (a.level !== 'safe') asked.push(a.toolName);
-      return { decision: a.level === 'safe' ? 'allow' : decision };
-    },
-    track: (_id, p) => p,
-  };
-  return { e, asked };
+const env = () => {
+  const e: McpToolEnv = { signal: new AbortController().signal, track: (_id, p) => p };
+  return { e };
 };
 type Exec = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
 const ctx = { agent: { toolCallId: 'c1' } };
@@ -64,17 +56,31 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     mgr = new McpManager((s) => statuses.push(s));
     mgr.configure([server({ permissions: { add: 'allow', echo: 'ask' } })]);
     await connected();
-    const { e, asked } = env('allow');
+    const { e } = env();
     const tools = mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>;
     const echo = await tools.fake_echo!.execute({ text: '你好' }, ctx);
     const add = await tools.fake_add!.execute({ a: 2, b: 3 }, ctx);
-    expect(asked).toEqual(['fake_echo']);
     expect(JSON.stringify(echo)).toContain('echo: 你好');
     expect(JSON.stringify(add)).toContain('5');
-    // 拒絕：使用者按拒絕時不執行
-    const denied = env('deny');
-    const r = await (mgr.toolsFor(['mcp-1'], denied.e) as Record<string, Exec>).fake_echo!.execute({ text: 'x' }, ctx);
-    expect(r).toEqual({ error: '使用者拒絕了這個操作，沒有執行' });
+    // 執行前要不要問（Mastra 那一層問，approval.ts）：詢問的是需確認，確認卡的標題是「伺服器：工具」；允許的、不是 MCP 的不問
+    const ask = mgr.ask();
+    expect(ask('fake_echo', { text: '你好' })).toEqual({ level: 'confirm', reason: 'Fake：echo' });
+    expect(ask('fake_add', { a: 2, b: 3 })).toBeUndefined();
+    expect(ask('moveFiles', {})).toBeUndefined();
+    // 只看設定，不用等連線；一個前綴是另一個的開頭時，符合的都看，有一個要問就問（不能漏問）
+    const m2 = new McpManager(() => {});
+    m2.configure([
+      server({ id: 'a', name: 'Currency', permissions: { '*': 'allow' } }),
+      server({ id: 'b', name: 'Currency Conversion', permissions: { '*': 'ask' } }),
+    ]);
+    const prefixes = m2.statuses().map((st) => st.prefix);
+    expect(prefixes).toEqual(['currency', 'currency_conversion']);
+    expect(m2.ask()('currency_conversion_convert', {})).toEqual({
+      level: 'confirm',
+      reason: 'Currency Conversion：convert',
+    });
+    expect(m2.ask()('currency_rates', {})).toBeUndefined();
+    await m2.closeAll();
     // 權限「拒絕」：不交給模型；只改權限不用重新連線
     mgr.configure([server({ permissions: { add: 'deny' } })]);
     expect(Object.keys(mgr.toolsFor(['mcp-1'], e))).toEqual(['fake_echo', 'fake_slow']);
@@ -127,9 +133,11 @@ describe('MCP 的工作資料夾和錯誤（技術驗證 27）', { timeout: 30_0
     const cwd = (await tools.fake_cwd!.execute({}, ctx)) as { content: { text: string }[] };
     const real = (p: string) => fs.realpathSync.native(p);
     expect(real(cwd.content[0]!.text)).toBe(real(path.join(workDir, 'fake')));
-    const r = (await tools.fake_fail!.execute({}, ctx)) as { error?: string; isError?: boolean; content?: unknown };
-    expect(r.error).toContain('### Error');
-    expect(r.error).toContain('找不到檔案 ./a.png');
+    // 失敗就丟錯（Mastra 標準，技術驗證 66）
+    const e = (await tools.fake_fail!.execute({}, ctx).catch((x: unknown) => x)) as Error;
+    expect(e).toBeInstanceOf(Error);
+    expect(e.message).toContain('### Error');
+    expect(e.message).toContain('找不到檔案 ./a.png');
   });
 
   it('工具存了檔案：結果後面標出對話裡的實際位置（含點開頭的）；沒存檔案的不標（技術驗證 29）', async () => {
@@ -161,12 +169,12 @@ describe('MCP 工具執行中按停止（05）', { timeout: 30_000 }, () => {
     mgr.configure([server({ permissions: { slow: 'allow' } })]);
     await connected();
     const ac = new AbortController();
-    const e: McpToolEnv = { signal: ac.signal, confirm: async () => ({ decision: 'allow' }), track: (_id, p) => p };
+    const e: McpToolEnv = { signal: ac.signal, track: (_id, p) => p };
     const slow = (mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>).fake_slow!;
     const t0 = Date.now();
     const p = slow.execute({}, ctx);
     setTimeout(() => ac.abort(), 300);
-    const r = await p;
+    const r = await p.catch((x: unknown) => String(x));
     expect(Date.now() - t0).toBeLessThan(2500);
     expect(JSON.stringify(r)).not.toContain('"done"');
   });

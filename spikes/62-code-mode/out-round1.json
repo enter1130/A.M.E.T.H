@@ -1,0 +1,55 @@
+{
+  "正確答案": "96.77%",
+  "說明字數": 1044,
+  "摘要": {
+    "答對": "0/2",
+    "平均秒": 328,
+    "第一題平均秒": 99
+  },
+  "每次": [
+    {
+      "n": 1,
+      "第一題秒": 74,
+      "第一題工具": [],
+      "秒": 486,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript",
+        "mastra_workspace_list_files",
+        "mastra_workspace_list_files",
+        "mastra_workspace_grep",
+        "execute_typescript",
+        "mastra_workspace_grep",
+        "mastra_workspace_file_stat",
+        "mastra_workspace_read_file",
+        "readDocument",
+        "mastra_workspace_read_file",
+        "mastra_workspace_read_file",
+        "execute_typescript",
+        "mastra_workspace_list_files",
+        "mastra_workspace_read_file",
+        "mastra_workspace_grep"
+      ],
+      "用了CodeMode": true
+    },
+    {
+      "n": 2,
+      "第一題秒": 123,
+      "第一題工具": [
+        "execute_typescript",
+        "mastra_workspace_read_file",
+        "mastra_workspace_read_file"
+      ],
+      "秒": 170,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep"
+      ],
+      "用了CodeMode": true
+    }
+  ]
+}

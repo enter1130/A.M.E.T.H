@@ -223,10 +223,6 @@ const resumeLogin = (serverId: string, profileId: string) => {
   }
 };
 host.on('status', (s) => {
-  if (s === 'running')
-    void restoreSuspended().catch((e: unknown) => log.error('找暫停中的回答時出錯', { name: (e as Error)?.name }));
-});
-host.on('status', (s) => {
   if (s !== 'running') activeRuns.clear();
 });
 host.on('status', (s) => broadcast(CHANNELS.agentStatus, s));
@@ -244,9 +240,22 @@ host.on('mcpStatus', (s: McpStatus) => {
   if (s.state === 'connected' && !s.loggingIn && s.profileId) resumeLogin(s.serverId, s.profileId);
   if (s.state === 'error') log.warn('MCP 伺服器連線失敗'); // 不記名稱和原因（可能含路徑）
 });
+/** Main 準備好了：MCP 設定讀得到、Agent 的請求（查提醒…）能處理（app ready 後設定） */
+let mainReady = false;
+/**
+ * Agent 開始運作、Main 也準備好了：先送 MCP 設定，再找回暫停中的回答。
+ * 順序不能反：執行前確認的卡（等級、標題）是 Agent 從 MCP 設定、向 Main 查提醒算出來的（09 §21），
+ * 還沒有設定時算出來的卡沒有標題
+ */
+const syncAgent = () => {
+  if (!mainReady || host.status !== 'running') return;
+  void configureMcp()
+    .catch((e: unknown) => log.error('MCP 設定送不出去', { name: (e as Error)?.name }))
+    .then(() => restoreSuspended())
+    .catch((e: unknown) => log.error('找暫停中的回答時出錯', { name: (e as Error)?.name }));
+};
 host.on('status', (s) => {
-  if (s === 'running')
-    void configureMcp().catch((e: unknown) => log.error('MCP 設定送不出去', { name: (e as Error)?.name }));
+  if (s === 'running') syncAgent();
   else mcpStatuses.clear();
 });
 
@@ -482,12 +491,11 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = cfg.getSettings().appearance;
   const mcp = new McpStore(userData, secrets);
   configureMcp = async () => {
-    if (host.status !== 'running') return; // Agent 啟動後會再送一次
+    if (host.status !== 'running') return; // Agent 啟動後會再送一次（syncAgent）
     const ids = [...cfg.mcpEnabledAnywhere()].filter((id) => mcp.has(id));
     for (const k of mcpStatuses.keys()) if (!ids.includes(k.split('|')[0]!)) mcpStatuses.delete(k);
     await host.request('mcp.configure', { servers: mcp.configs(ids, (id) => cfg.mcpProfilesFor(id)) });
   };
-  if (host.status === 'running') void configureMcp().catch(() => {});
 
   // ---- 任務（07 §5）：保存、計時、通知 ----
   const tasks = new TaskStore(userData);
@@ -759,6 +767,9 @@ app.whenReady().then(async () => {
     log.info('移到資源回收筒', { count: paths.length });
     return { trashed: paths.length };
   };
+  // MCP 設定、Agent 的請求都準備好了：Agent 已經在運作的話，現在送 MCP 設定、找回暫停中的回答
+  mainReady = true;
+  syncAgent();
   // 不用 Electron 預設的選單列（File、Edit…）；macOS 留著系統需要的應用程式選單
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 

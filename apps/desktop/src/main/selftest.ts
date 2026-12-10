@@ -822,7 +822,8 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
   );
   check(
     '3a-3. 拒絕：不執行，告訴 LLM 使用者拒絕',
-    !fs.existsSync(path.join(ws, '不該出現')) && String(results(r4.ev)[0]?.error ?? '').includes('拒絕'),
+    // 拒絕的那一步是失敗，結果就是給模型的原因（Mastra 原生的拒絕，技術驗證 66）
+    !fs.existsSync(path.join(ws, '不該出現')) && texts(r4.ev)[0] === '使用者拒絕了這個操作，沒有執行',
   );
 
   // 一律允許：同一個對話不再問；換對話重新問
@@ -886,7 +887,7 @@ async function phase3a(ctx: Ctx, t: Tools, check: Check) {
 
 /**
  * 3a：附件（07 §4）。檔案放在系統暫存資料夾裡自己的一個資料夾；LLM 是本機的假伺服器
- * 檢查：文字和 PDF 讀好交給 LLM、圖片要打開「看圖片」、上限、掃描檔畫成圖片照常送出、縮圖網址只開放附件資料夾、刪對話一起刪
+ * 檢查：文字、PDF、Office 檔讀好交給 LLM、圖片要打開「看圖片」、上限、掃描檔畫成圖片照常送出、縮圖網址只開放附件資料夾、刪對話一起刪
  */
 async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-attach-')));
@@ -948,6 +949,78 @@ async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Return
         (a) => !!a.path && path.dirname(a.path) === attDir(s1.threadId) && fs.existsSync(a.path),
       ),
     { 結束: fin(ev1), 附件: msgs1[0]?.attachments?.map((a) => a.name), 提問: msgs1[0]?.text },
+  );
+
+  // Office 檔（docx、xlsx、pptx）：Agent 程序裡用 officeparser 轉成 Markdown（技術驗證 59），跟 PDF 同一條路；
+  // 測試檔用 officeparser 從 Markdown 產生（--- 分成兩張投影片、兩個工作表）
+  const { convert } = await import('officeparser');
+  const md = f('來源.md', '# 報價單\n\n| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n\n---\n\n交期 45 天\n');
+  const office = await Promise.all(
+    (['docx', 'xlsx', 'pptx'] as const).map(async (ext) =>
+      f(`報價單.${ext}`, Buffer.from((await convert(md, ext)).value as unknown as Uint8Array)),
+    ),
+  );
+  const so = await send('交期幾天？', office);
+  const evo = await t.untilFinish(so.runId);
+  const sento = lastReq();
+  const readableO = path.join(attDir(so.threadId), 'fulltext');
+  // /附件 裡：原始檔＋讀出來的文字（.txt），09 §26
+  const namesO = fs.existsSync(readableO) ? fs.readdirSync(readableO) : [];
+  const textsO = namesO.filter((n) => n.endsWith('.txt')).map((n) => fs.readFileSync(path.join(readableO, n), 'utf8'));
+  const msgsO = await t.call<{ role: string; text: string; attachments?: { name: string }[] }[]>(
+    `threads.get(${JSON.stringify(so.threadId)})`,
+  );
+  check(
+    '3a-5. Office 檔（docx、xlsx、pptx）轉成 Markdown 跟原始檔一起放進 /附件，也交給 LLM；開啟舊對話看得到附件、看不到內容',
+    fin(evo) === 'complete' &&
+      sento.split('| 真空幫浦 | 170000 |').length === 4 &&
+      sento.includes('## 工作表：') &&
+      sento.split('交期 45 天').length >= 4 &&
+      textsO.length === 3 &&
+      ['.docx', '.xlsx', '.pptx'].every((ext) => namesO.some((n) => n.endsWith(ext))) &&
+      textsO.every((x) => x.includes('| 真空幫浦 | 170000 |')) &&
+      msgsO[0]?.text === '交期幾天？' &&
+      JSON.stringify(msgsO[0]?.attachments?.map((a) => a.name)) === '["報價單.docx","報價單.xlsx","報價單.pptx"]',
+    {
+      結束: fin(evo),
+      轉出的檔: textsO.length,
+      附件: msgsO[0]?.attachments?.map((a) => a.name),
+      提問: msgsO[0]?.text?.slice(0, 80),
+    },
+  );
+
+  // 附件的原始檔（/附件 裡只有轉好的文字，2026-12-10）：讀文件用原始檔名讀得到；
+  // 計算（Code mode，技術驗證 62）：程式在 QuickJS（WebAssembly）裡讀表、算，碰不到 require（打包後 WebAssembly 載得到）
+  const xlsxFile = `/附件/${so.attachments?.[1]?.file}`;
+  // 程式也能呼叫讀文件、Workspace 的唯讀工具（技術驗證 64）
+  const code =
+    `const { sheets } = await external_readTable({ path: ${JSON.stringify(xlsxFile)} });` +
+    `const doc = await external_readDocument({ path: ${JSON.stringify(xlsxFile)} });` +
+    `const list = await external_mastra_workspace_list_files({ path: '/附件' });` +
+    `return { 小計: sheets[0].rows[0]['小計'], 欄: sheets[0].columns.length, require: typeof require,` +
+    ` 讀文件: doc.content.includes('真空幫浦'), 列出: list.includes('.xlsx.txt') };`;
+  const calc = [
+    { name: 'readDocument', args: { path: xlsxFile } },
+    { name: 'execute_typescript', args: { code } },
+    { name: 'readDocument', args: { path: '/附件/沒有.xlsx' } },
+  ];
+  const sc = await send(`TOOLCALLS ${JSON.stringify(calc)}`, [], so.threadId);
+  const evc = await t.untilFinish(sc.runId);
+  const rc = evc.flatMap((e) => (e.type === 'toolResult' ? [e.result as Record<string, unknown>] : []));
+  const calcOut = rc[1] as { success?: boolean; result?: Record<string, unknown>; error?: unknown } | undefined;
+  check(
+    '3a-5. 讀文件讀得到附件的原始檔（找不到只說樹裡的路徑）；計算：程式讀表、讀文件、列出資料夾、算出結果，碰不到 require',
+    fin(evc) === 'complete' &&
+      String(rc[0]?.content ?? '').includes('| 真空幫浦 | 170000 |') &&
+      calcOut?.success === true &&
+      calcOut.result?.['小計'] === '170000' &&
+      calcOut.result?.['欄'] === 2 &&
+      calcOut.result?.require === 'undefined' &&
+      calcOut.result?.['讀文件'] === true &&
+      calcOut.result?.['列出'] === true &&
+      // 失敗的那一步，結果就是原因那句話（工具丟錯，Mastra 標準）
+      String(rc[2]) === '找不到：/附件/沒有.xlsx',
+    { 結束: fin(evc), 讀文件: String(rc[0]?.content ?? rc[0] ?? '').slice(0, 80), 計算: calcOut, 找不到: rc[2] },
   );
 
   // 圖片：模型沒打開「看圖片」→ 擋下、不建立對話；打開後放進這則訊息（image_url），原檔也在 /附件，
@@ -1657,7 +1730,8 @@ async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   const list2 = await t.call<Row[]>('tasks.list()');
   check(
     '5-2. 時間已經過了、內容空白：擋下，看得懂的原因交回模型',
-    /已經過了/.test(String(res2[0]?.error)) && /不能空白/.test(String(res2[1]?.error)) && list2.length === 0,
+    // 失敗的那一步，結果就是原因那句話（工具丟錯，Mastra 標準）
+    /已經過了/.test(String(res2[0])) && /不能空白/.test(String(res2[1])) && list2.length === 0,
     res2,
   );
 
@@ -1823,7 +1897,7 @@ async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
         if (!c) return null;
         return {
           kind: c.querySelector('[aria-label="重複"] button.on')?.textContent,
-          time: c.querySelector('input[type="time"]')?.value,
+          time: c.querySelector('.pkfld[aria-label="時間"]')?.textContent?.trim(),
           days: [...c.querySelectorAll('.days button.on')].map((b) => b.textContent),
           what: c.querySelector('[aria-label="做什麼"] button.on')?.textContent,
           text: c.querySelector('textarea')?.value,

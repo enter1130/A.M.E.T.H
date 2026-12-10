@@ -43,12 +43,20 @@ import {
 } from '@projecta/shared';
 import type { Resumer, Runner } from './chat-queue.js';
 import {
+  codeModeInstructions,
+  createCodeTools,
   createFileTools,
   createSkillTools,
   createTaskTools,
+  DENY_REASON,
+  fileToolAsk,
   readFullText,
   renderPdfPages,
   SCANNED_PAGES_SHOWN,
+  STOP_REASON,
+  STOPPED_RESULT,
+  taskToolAsk,
+  type Describe,
   type ReadResult,
   type Reply,
   type TreeFilesystem,
@@ -63,9 +71,10 @@ import {
   READABLE_DIR,
   readableName,
   scannedNote,
+  workspaceToolAsk,
   type FilesWorkspace,
 } from './workspace.js';
-import { approvalCard, Confirmations } from './approval.js';
+import { approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
 import { classifyError, maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapeToolResults } from './tool-output.js';
 import { RunningAnswers } from './running-answers.js';
@@ -178,12 +187,12 @@ const IMAGE_TYPES: Record<string, string> = {
 const attr = (v: string) => v.replace(/"/g, '＂');
 /** 存在對話紀錄裡的附件標記：開啟舊對話時從這裡還原附件小卡（getThread）；>內容</附件> 是附在訊息裡的文件內容 */
 const ATTACHMENT_BLOCK =
-  /^<附件 name="([^"]*)" file="([^"]*)" kind="(image|pdf|text)"(?: 說明="[^"]*")?(?:\/>|>[\s\S]*?<\/附件>)\n*/;
+  /^<附件 name="([^"]*)" file="([^"]*)" kind="(image|pdf|office|text)"(?: 說明="[^"]*")?(?:\/>|>[\s\S]*?<\/附件>)\n*/;
 
 /**
  * 一個附件放進 /附件，回傳它在使用者訊息裡的樣子（07 §4.6、§4.9）：
  * - 圖片：標記＋圖片本身
- * - PDF、文字類：標記裡附讀檔工具一次讀得到的量（Mastra 的 truncateOutput，跟 read_file 同一個上限），全文在 /附件
+ * - PDF、Office 檔、文字類：標記裡附讀檔工具一次讀得到的量（Mastra 的 truncateOutput，跟 read_file 同一個上限），全文在 /附件
  * - 掃描版 PDF（沒有文字）：每頁畫成圖片放進 /附件，標記＋前幾頁的圖片（技術驗證 39）
  * - 讀不到的：不放，標記的說明寫原因，回答照常進行
  */
@@ -194,10 +203,19 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
   ];
   const dir = path.join(path.dirname(a.path), READABLE_DIR);
   const name = readableName(a.file);
+  /**
+   * 原始檔也放進 /附件（圖片、PDF、Office 檔；跟授權資料夾一樣，原始檔和文字都在樹裡，讀文件、讀表直接用樹裡的路徑）。
+   * 用硬連結，不多佔磁碟；檔案系統不支援時複製
+   */
+  const placeOriginal = async () => {
+    await fs.promises.mkdir(dir, { recursive: true });
+    const dest = path.join(dir, a.file);
+    await fs.promises.rm(dest, { force: true });
+    await fs.promises.link(a.path, dest).catch(() => fs.promises.copyFile(a.path, dest));
+  };
   if (a.kind === 'image') {
     if (!fs.existsSync(a.path)) return unreadable('檔案不見了');
-    await fs.promises.mkdir(dir, { recursive: true });
-    await fs.promises.copyFile(a.path, path.join(dir, name));
+    await placeOriginal();
     return [
       { type: 'text', text: `${head}${attr(imageNote(name))}"/>\n` },
       {
@@ -207,12 +225,12 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
       },
     ];
   }
-  // 壞掉的 PDF 會直接丟錯（pdf.js 的訊息是英文），換成看得懂的原因
+  // 壞掉的 PDF、Office 檔會直接丟錯（英文訊息），換成看得懂的原因
   const r: ReadResult = await readFullText(a.path).catch(() => ({ ok: false, reason: '檔案損壞或格式不正確' }));
   if (!r.ok && r.scanned) {
     const pages = (await renderPdfPages(a.path).catch(() => undefined))?.images;
     if (!pages?.length) return unreadable('這份 PDF 沒有文字，轉成圖片也失敗');
-    await fs.promises.mkdir(dir, { recursive: true });
+    await placeOriginal();
     for (const [i, png] of pages.entries()) await fs.promises.writeFile(path.join(dir, pageName(a.file, i + 1)), png);
     return [
       { type: 'text', text: `${head}${attr(scannedNote(a.file, pages.length))}"/>\n` },
@@ -222,7 +240,9 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
     ];
   }
   if (!r.ok) return unreadable(r.reason);
-  await fs.promises.mkdir(dir, { recursive: true });
+  // 文字類：/附件 裡的就是原始內容（同一個檔名）；PDF、Office 檔：原始檔＋讀出來的文字（.txt）
+  if (a.kind === 'text') await fs.promises.mkdir(dir, { recursive: true });
+  else await placeOriginal();
   await fs.promises.writeFile(path.join(dir, name), r.text);
   const shown = await truncateOutput(r.text, 0, READ_MAX_TOKENS, 'end');
   const note = documentNote(r.text.length, r.pages, name, shown !== r.text);
@@ -462,7 +482,13 @@ export function reasoningOptions(llm: LlmConfig): ProviderOptions | undefined {
  * 授權資料夾由 Workspace 原生的掛載清單提供（09 §24）；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
  * 每次都會變的（現在時間、這次的 Skill、任務卡）放在 runContext：指示在送給模型的最前面，一變伺服器的前綴快取就整段用不上（spikes/23）
  */
-function runInstructions(nickname: string, vision = true, assistantName = '', persona?: string): string {
+function runInstructions(
+  nickname: string,
+  vision: boolean,
+  assistantName: string,
+  persona: string | undefined,
+  codeInstructions: string,
+): string {
   // 角色設定（個人檔案可以改，UI-10；沒改過是預設）放最前面，接著 App 加的。
   // 合成一段：Mastra 的 instructions 給好幾段會變成好幾則 system 訊息，gemma 的樣板只把第一則放進系統區（spikes/13）
   const lines: string[] = [persona?.trim() || DEFAULT_PERSONA];
@@ -472,6 +498,8 @@ function runInstructions(nickname: string, vision = true, assistantName = '', pe
   lines.push(
     vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。',
   );
+  // 計算（Code mode，技術驗證 62～64）：Mastra 產生的用法和 external_* 的型別，內容固定
+  lines.push('', codeInstructions);
   return lines.join('\n');
 }
 
@@ -513,6 +541,8 @@ type DbPart = {
     args?: unknown;
     result?: unknown;
     errorText?: string;
+    /** 執行前的確認（Mastra 原生）：使用者拒絕時 state 是 output-denied，原因在這裡 */
+    approval?: { approved?: boolean; reason?: string };
   };
   text?: string;
   reasoning?: string;
@@ -616,8 +646,6 @@ export class MastraService {
       timing.see(body);
       out(body);
     };
-    // 確認：這次回答的工具都走同一個；任務執行時帶著預先允許的工具（09 §19 決定 ③）
-    const confirm = this.confirmations.for(threadId, args.allow ?? [], send);
     // 記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
@@ -633,17 +661,8 @@ export class MastraService {
       );
       return tracked;
     };
-    // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套確認、同一套「等工具真的結束」
-    const mcpTools =
-      this.mcp?.toolsFor(
-        args.mcpServers ?? [],
-        {
-          signal,
-          confirm,
-          track,
-        },
-        args.resourceId,
-      ) ?? {};
+    // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套「等工具真的結束」
+    const mcpTools = this.mcp?.toolsFor(args.mcpServers ?? [], { signal, track }, args.resourceId) ?? {};
     // 這次的附件放進 /附件（第一段才放；接回時已經在了）：要在建 Workspace 之前，/附件 才掛得上
     const start = resume ?? { input: await buildUserInput(args.text, args.attachments) };
     // 本機檔案和附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；
@@ -652,15 +671,12 @@ export class MastraService {
       folders: args.folders ?? [],
       attachmentDir: path.join(args.appDataDir, 'attachments', threadId),
       ...(Object.keys(mcpTools).length && this.mcp?.workDir ? { mcpDir: this.mcp.workDir } : {}),
-      signal,
-      confirm,
     });
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = workspace
       ? createFileTools({
           fs: workspace.filesystem as TreeFilesystem,
           signal,
-          confirm,
           trash: async (paths) => {
             if (!this.bridge) throw new Error('無法使用資源回收筒');
             await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
@@ -668,10 +684,15 @@ export class MastraService {
           track,
         })
       : {};
+    // 計算（Code mode，技術驗證 62～64）：一直都有（說明固定在指示裡）；程式可以呼叫讀表、讀文件和 Workspace 的唯讀工具，
+    // 沒有 Workspace 時這些工具都說沒有可讀的
+    const codeTools = await createCodeTools({
+      signal,
+      ...(workspace ? { workspace } : {}),
+      ...('readDocument' in fileTools ? { readDocument: fileTools.readDocument } : {}),
+    });
     // 提醒（07 §5.3）：保存和計時在 Main；附上送出訊息的個人檔案和對話
     const taskTools = createTaskTools({
-      signal,
-      confirm,
       request: async (fn, a) => {
         if (!this.bridge) throw new Error('目前無法使用提醒');
         return this.bridge.request(fn, { ...a, resourceId: args.resourceId, threadId });
@@ -679,8 +700,6 @@ export class MastraService {
     });
     // 從對話存成 Skill（09 §17 步驟 6）：一直都有；按「儲存」後用改好的內容經 Main 存，在這次回答的個人檔案啟用（09 §21 決定 ③）
     const skillTools = createSkillTools({
-      signal,
-      confirm,
       request: async (fn, a) => {
         if (!this.bridge) throw new Error('目前無法存成 Skill');
         return this.bridge.request(fn, { ...a, resourceId: args.resourceId });
@@ -691,6 +710,7 @@ export class MastraService {
     const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;
     const tools = {
       ...fileTools,
+      ...codeTools,
       ...taskTools,
       ...skillTools,
       ...(searchMcp ? {} : mcpTools),
@@ -703,6 +723,8 @@ export class MastraService {
     });
     const requestContext = new RequestContext();
     requestContext.set(RUN_ID, runId);
+    // 執行前要不要問、確認卡的等級和標題：全部的工具同一張表（07 §3.2）
+    const describe = this.askFor(args.resourceId, threadId);
     const options = {
       // 回答 ID 就是 Mastra 的 runId：暫停後用它找回來、接回（技術驗證 21 A）
       runId,
@@ -730,13 +752,23 @@ export class MastraService {
           ...(args.organizeOff ? { observationalMemory: false } : {}),
         },
       },
-      instructions: runInstructions(args.nickname, llm.vision, args.assistantName, args.persona),
+      instructions: runInstructions(
+        args.nickname,
+        llm.vision,
+        args.assistantName,
+        args.persona,
+        await codeModeInstructions(),
+      ),
       // 這次才有的（現在時間、Skill、任務卡）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
       context: [{ role: 'user' as const, content: runContext(new Date(), args.skill, args.taskCard) }],
       maxSteps: args.maxSteps,
       // 每一步做完就存（Mastra 原生，技術驗證 49）：App 被關掉時，提問和做完的步驟不會不見
       savePerStep: true,
       abortSignal: signal,
+      // 執行前的確認：Mastra 原生的（技術驗證 66）。要問的工具先停下來等使用者，允許才執行
+      requireToolApproval: this.confirmations.gate(threadId, args.allow ?? [], describe),
+      // 不能執行的工具呼叫在這裡擋（已經按了停止、舊版留下的確認卡按拒絕），全部的工具（含 Workspace 的）同一個地方
+      hooks: { beforeToolCall: toolGuard(signal, describe) },
       // 工具一個一個執行：避免建資料夾和搬檔搶先後、同時出現兩張確認卡（spikes/12；暫停時下一個也不會先跑，技術驗證 21 P5）
       toolCallConcurrency: 1,
       modelSettings: { maxOutputTokens: OUTPUT_MAX_TOKENS },
@@ -755,7 +787,20 @@ export class MastraService {
     });
     let outcome: RunOutcome | undefined;
     try {
-      outcome = await this.drainSegment(runId, threadId, args, start, options, t, since, send, inflight, realResults);
+      const open = () => this.openStream(runId, threadId, args, start, options, t, describe, send);
+      outcome = await this.drainSegment(
+        runId,
+        threadId,
+        args,
+        open,
+        options,
+        t,
+        describe,
+        since,
+        send,
+        inflight,
+        realResults,
+      );
       return outcome;
     } finally {
       this.running.end(runId);
@@ -771,8 +816,12 @@ export class MastraService {
     const saved = (thread?.metadata?.pendingTiming as Record<string, TimingState> | undefined)?.[runId];
     return saved?.steps ? saved : undefined;
   }
-  /** 跑這一段的串流、收尾（停止時等工具真的做完、存好的訊息修正）；回傳這一段怎麼結束 */
-  private async drainSegment(
+  /**
+   * 這一段的串流：第一段是送出使用者那則；接回看暫停在哪一種（Mastra 的 listSuspendedRuns）：
+   * 執行前的確認 → approveToolCall / declineToolCall（拒絕的原因交給模型；等的時候按停止也是拒絕，原因是「使用者已停止」）；
+   * 工具執行中的卡（suspend）→ resumeStream 把回覆交給工具
+   */
+  private async openStream(
     runId: string,
     threadId: string,
     args: AgentChatSendArgs,
@@ -780,15 +829,67 @@ export class MastraService {
     start: { input: Awaited<ReturnType<typeof buildUserInput>> } | { toolCallId: string; reply: Reply },
     options: Record<string, unknown>,
     t: Translator,
+    describe: Describe,
+    out: (body: ChatEventBody) => void,
+  ) {
+    if (!('reply' in start)) return this.assistant.stream(start.input, options as never);
+    const { toolCallId, reply } = start;
+    const { runs } = await this.assistant.listSuspendedRuns({ threadId, resourceId: args.resourceId });
+    const call = runs.find((r) => r.runId === runId)?.toolCalls.find((c) => c.toolCallId === toolCallId);
+    const toolName = String(call?.toolName ?? '');
+    // 只有需確認等級的執行前確認接受「一律允許」；危險等級、工具執行中的卡當成只允許這一次
+    const level = call?.requiresApproval ? (await describe(toolName, call.args))?.level : undefined;
+    const decision = reply.decision === 'allowAlways' && level !== 'confirm' ? 'allow' : reply.decision;
+    if (decision === 'allowAlways') this.confirmations.remember(threadId, toolName);
+    // 「使用者已回覆」：實際的決定；停止不送（04 §7）
+    if (decision !== 'stopped') {
+      out({ type: 'userResponded', toolCallId, decision });
+      if (decision !== 'deny') out({ type: 'state', state: 'usingTool' });
+    }
+    // 工具執行中的卡：把回覆交給工具（Mastra 再執行一次工具）。等的時候按了停止：工具不會再執行（beforeToolCall 擋下來），
+    // MCP 伺服器上等答案的遠端工作在這裡取消
+    if (!call?.requiresApproval) {
+      if (decision === 'stopped') this.mcp?.cancelParked(call?.suspendPayload, args.resourceId);
+      return this.assistant.resumeStream({ ...reply, decision }, { ...options, toolCallId } as never);
+    }
+    if (decision === 'allow' || decision === 'allowAlways')
+      return this.assistant.approveToolCall({ ...options, runId, toolCallId } as never);
+    t.declineReason = decision === 'stopped' ? STOP_REASON : DENY_REASON;
+    return this.assistant.declineToolCall({ ...options, runId, toolCallId, reason: t.declineReason } as never);
+  }
+
+  /**
+   * 執行前要不要問、確認卡的等級和標題：全部的工具同一個地方（07 §3.2），從工具名稱＋參數算出來，不另外存
+   * （App 重開後還原確認卡也用這個）。檔案、Workspace 的寫入、取消提醒、權限是「詢問」的 MCP 工具；其他的不問
+   */
+  private askFor(resourceId: string, threadId: string): Describe {
+    const request = async (fn: string, a: Record<string, unknown>) => {
+      if (!this.bridge) throw new Error('目前無法使用提醒');
+      return this.bridge.request(fn, { ...a, resourceId, threadId });
+    };
+    return describeWith([
+      fileToolAsk,
+      workspaceToolAsk,
+      taskToolAsk(request),
+      ...(this.mcp ? [this.mcp.ask(resourceId)] : []),
+    ]);
+  }
+
+  /** 跑這一段的串流、收尾（停止時等工具真的做完、存好的訊息修正）；回傳這一段怎麼結束 */
+  private async drainSegment(
+    runId: string,
+    threadId: string,
+    args: AgentChatSendArgs,
+    open: () => Promise<{ fullStream: AsyncIterable<unknown> }>,
+    options: Record<string, unknown>,
+    t: Translator,
+    describe: Describe,
     since: Since,
     out: (body: ChatEventBody) => void,
     inflight: Set<Promise<unknown>>,
     realResults: Map<string, unknown>,
   ): Promise<RunOutcome> {
-    const stream =
-      'reply' in start
-        ? await this.assistant.resumeStream(start.reply, { ...options, toolCallId: start.toolCallId } as never)
-        : await this.assistant.stream(start.input, options as never);
+    const stream = await open();
     const abortedCalls = new Set<string>();
     // 這一步已經收到的思考（按停止時，Mastra 不會存只有思考、還沒有文字的回答）
     let stepReasoning = '';
@@ -827,6 +928,12 @@ export class MastraService {
       )
         abortedCalls.add(String(c.payload.toolCallId));
       if (c.type === 'step-finish') this.onStepFinish?.(stepFinishInfo(chunk));
+      // 執行前要問使用者：卡片的等級、標題從工具呼叫算出來
+      if (c.type === 'tool-call-approval') {
+        const call = { toolName: c.payload?.toolName, args: c.payload?.args };
+        const ask = await describe(String(call.toolName ?? ''), call.args);
+        for (const body of t.ask(String(c.payload?.toolCallId ?? ''), askCard(ask, call))) out(body);
+      }
       for (const body of t.push(chunk as never)) {
         if (body.type === 'organize') this.onOrganize?.(body.phase);
         out(body);
@@ -849,23 +956,43 @@ export class MastraService {
     );
   }
 
-  /** 暫停中、等使用者確認的回答（資料庫裡的；App 重開、Agent 重新啟動後用這個找回來，09 §21 決定 ④） */
-  async suspendedRuns(): Promise<SuspendedRun[]> {
+  /** 資料庫裡暫停中的回答（Mastra 的 listSuspendedRuns）：停在哪一個工具呼叫 */
+  private async parked() {
     const { runs } = await this.assistant.listSuspendedRuns();
     return runs.flatMap((r) => {
       const call = r.toolCalls[0];
       if (!call?.toolCallId || !r.threadId || !r.resourceId) return [];
-      return [
-        {
-          runId: r.runId,
-          threadId: r.threadId,
-          resourceId: r.resourceId,
-          toolCallId: call.toolCallId,
-          ...approvalCard(call.suspendPayload, call),
-          suspendedAt: new Date(r.suspendedAt).toISOString(),
-        },
-      ];
+      const ids = { runId: r.runId, threadId: r.threadId, resourceId: r.resourceId, toolCallId: call.toolCallId };
+      return [{ ...ids, call, suspendedAt: new Date(r.suspendedAt).toISOString() }];
     });
+  }
+
+  /**
+   * 暫停中的回答是哪些（只有 ID）：Agent 啟動時放回佇列用（09 §21 決定 ④）。
+   * 不算確認卡：那時 MCP 設定還沒送來、Main 也還不能回答請求
+   */
+  async parkedRuns(): Promise<Pick<SuspendedRun, 'runId' | 'threadId' | 'resourceId' | 'toolCallId'>[]> {
+    return (await this.parked()).map(({ runId, threadId, resourceId, toolCallId }) => ({
+      runId,
+      threadId,
+      resourceId,
+      toolCallId,
+    }));
+  }
+
+  /**
+   * 暫停中、等使用者確認的回答，含確認卡要的內容（Main 用它還原確認卡，09 §21 決定 ④）。
+   * 執行前的確認：卡片從工具呼叫算（要 MCP 設定、Main 查提醒）；工具執行中的卡：暫停時存的（suspendPayload）
+   */
+  async suspendedRuns(): Promise<SuspendedRun[]> {
+    return Promise.all(
+      (await this.parked()).map(async ({ call, ...r }): Promise<SuspendedRun> => {
+        const card = call.requiresApproval
+          ? askCard(await this.askFor(r.resourceId, r.threadId)(String(call.toolName ?? ''), call.args), call)
+          : approvalCard(call.suspendPayload, call);
+        return { ...r, ...card };
+      }),
+    );
   }
   /** MCP 伺服器的連線（agent-main 設定） */
   mcp?: McpManager;
@@ -1143,8 +1270,18 @@ export class MastraService {
               const ti = p.toolInvocation;
               // 工具失敗（找不到工具、丟出錯誤）Mastra 存成 output-error＋errorText，跟串流時的 tool-error 一樣算失敗
               const failed = ti.state === 'output-error';
-              const result = failed ? (ti.errorText ?? ti.result) : withoutImageData(ti.result);
-              const isError = failed || (!!result && typeof result === 'object' && 'error' in (result as object));
+              // 使用者拒絕（Mastra 存成 output-denied＋原因）：那一步是失敗，原因就是給模型的那句；
+              // 等確認時按停止的是「已停止」（跟回答當下送給畫面的一樣，translate.ts）
+              const denied = ti.state === 'output-denied' ? (ti.approval?.reason ?? '') : null;
+              const result =
+                denied !== null
+                  ? denied === STOP_REASON
+                    ? STOPPED_RESULT
+                    : denied
+                  : failed
+                    ? (ti.errorText ?? ti.result)
+                    : withoutImageData(ti.result);
+              const isError = failed || (denied !== null && denied !== STOP_REASON);
               ordered.push({
                 type: 'tool',
                 toolCallId: String(ti.toolCallId ?? ''),
@@ -1157,14 +1294,13 @@ export class MastraService {
           }
           // Mastra 沒存的工具放回原本的位置：前一個工具後面；沒有前一個時，看它之前有沒有文字
           for (const h of hiddenTools) {
-            const isError = !!h.result && typeof h.result === 'object' && 'error' in (h.result as object);
             const part: ThreadPart = {
               type: 'tool',
               toolCallId: h.toolCallId,
               toolName: h.toolName,
               args: h.args,
               ...(h.result !== undefined ? { result: h.result } : {}),
-              isError,
+              isError: false,
             };
             const prev = h.after ? ordered.findIndex((x) => x.type === 'tool' && x.toolCallId === h.after) : -1;
             const firstText = ordered.findIndex((x) => x.type === 'text');

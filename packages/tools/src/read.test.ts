@@ -32,9 +32,53 @@ describe('讀出全文（07 §4.9）', () => {
       reason: expect.stringContaining('沒有文字'),
       scanned: true,
     });
-    const docx = path.join(d, 'c.docx');
-    fs.writeFileSync(docx, 'x');
-    expect(await readFullText(docx)).toMatchObject({ ok: false });
+    const doc = path.join(d, 'c.doc');
+    fs.writeFileSync(doc, 'x');
+    expect(await readFullText(doc)).toMatchObject({ ok: false, reason: expect.stringContaining('只能讀') });
+    const broken = path.join(d, 'c.docx');
+    fs.writeFileSync(broken, 'x');
+    expect(await readFullText(broken)).toEqual({ ok: false, reason: '檔案損壞、有密碼或格式不正確' });
+  });
+
+  describe('Office 檔轉成 Markdown（技術驗證 59）', () => {
+    // 測試檔用 officeparser 從 Markdown 產生（--- 分成兩張投影片、兩個工作表）
+    const make = async (ext: 'docx' | 'xlsx' | 'pptx') => {
+      const d = tmp();
+      const md = path.join(d, 'src.md');
+      fs.writeFileSync(md, '# 報價單\n\n| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n\n---\n\n交期 45 天\n');
+      const { convert } = await import('officeparser');
+      const f = path.join(d, `報價單.${ext}`);
+      fs.writeFileSync(f, Buffer.from((await convert(md, ext)).value as unknown as Uint8Array));
+      return f;
+    };
+
+    it('docx：整份一頁，表格是 Markdown 表格，開頭沒有作者等資料', async () => {
+      const r = await readFullText(await make('docx'));
+      expect(r).toMatchObject({ ok: true, pages: 1 });
+      const text = (r as { text: string }).text;
+      expect(text.startsWith('--- 第 1 頁 ---\n# 報價單')).toBe(true);
+      expect(text).toContain('| 真空幫浦 | 170000 |');
+      expect(text).toContain('交期 45 天');
+    });
+
+    it('xlsx：一個工作表一頁，前面標工作表名稱', async () => {
+      const r = await readFullText(await make('xlsx'));
+      expect(r).toMatchObject({ ok: true, pages: 2 });
+      const text = (r as { text: string }).text;
+      expect(text).toMatch(/--- 第 1 頁 ---\n## 工作表：.+\n\n\| 品名 \| 小計 \|/);
+      expect(text).toContain('| 真空幫浦 | 170000 |');
+      expect(text).toMatch(/--- 第 2 頁 ---\n## 工作表：/);
+    });
+
+    it('pptx：一張投影片一頁，第一張沒有被當成開頭的資料拿掉', async () => {
+      const r = await readFullText(await make('pptx'));
+      expect(r).toMatchObject({ ok: true, pages: 2 });
+      const text = (r as { text: string }).text;
+      expect(text).toMatch(/^--- 第 1 頁 ---\n.*報價單/);
+      expect(text).toContain('| 真空幫浦 | 170000 |');
+      expect(text).toMatch(/--- 第 2 頁 ---\n[\s\S]*交期 45 天/);
+      expect(text).not.toMatch(/author|created:/);
+    });
   });
 
   it('掃描版 PDF 每頁畫成 PNG（pdf.js 畫在 @napi-rs/canvas，2 倍：612 寬的頁面畫成 1224 寬，技術驗證 39）', async () => {

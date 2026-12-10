@@ -226,7 +226,7 @@ export function BallApp() {
   // 拖著的時候瀏覽器只給 MIME、不給檔名，所以這裡照 ATTACHMENT_EXTS 對應的 MIME 先猜；放開時再用檔名（attachmentKind）確定。
   // 系統不認得的副檔名（例如 .log、.md 在某些電腦）MIME 是空的，先當成支援，放開時再判斷
   const SUPPORTED_MIME =
-    /^(image\/(png|jpeg|webp|gif)|application\/pdf|application\/json|application\/vnd\.ms-excel|text\/(plain|markdown|csv|x-log))$/;
+    /^(image\/(png|jpeg|webp|gif)|application\/pdf|application\/json|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|text\/(plain|markdown|csv|x-log))$/;
   const looksUnsupported = (dt: DataTransfer) =>
     [...dt.items].some((i) => i.kind === 'file' && i.type && !SUPPORTED_MIME.test(i.type));
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

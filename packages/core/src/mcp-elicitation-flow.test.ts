@@ -173,6 +173,39 @@ describe('MCP 伺服器要你填資料：新版協定（input_required）', { ti
     expect(fake.sent.slice(sent0)).toEqual(['two@example.com']);
   });
 
+  it('「詢問」的工具等確認時 Agent 重新啟動：MCP 設定一送來就算得出確認卡（不用等連線）；允許後接著做', async () => {
+    const data = path.join(root, 'ask-restart');
+    const s1 = setup(mgr, data);
+    const sent0 = fake.sent.length;
+    const r = s1.q.send(s1.args({ text: call('ask_send_message', { to: 'three@example.com' }) }));
+    expect(await until(() => s1.asks(r.runId).length === 1)).toBe(true);
+    const card = { toolName: 'ask_send_message', level: 'confirm', reason: 'Ask：send_message' };
+    expect(s1.asks(r.runId)[0]).toMatchObject({ ...card, args: { to: 'three@example.com' } });
+    await sleep(300);
+    const lastSeq = s1.of(r.runId).at(-1)!.seq;
+    // 重新啟動：新的 McpManager，設定還沒送來。Agent 啟動時只要知道是哪些回答（放回佇列），不算確認卡
+    let up = false;
+    const m2 = new McpManager((st) => st.state === 'connected' && (up = true));
+    managers.push(m2);
+    const s2 = setup(m2, data);
+    const parked = await s2.svc.parkedRuns();
+    expect(parked).toEqual([
+      { runId: r.runId, threadId: r.threadId, resourceId: 'me', toolCallId: expect.any(String) },
+    ]);
+    // Main 送來設定（連線還在連）：確認卡的等級、標題算得出來
+    m2.configure([{ id: 'ask', name: 'Ask', type: 'url', url: fake.url, permissions: { '*': 'ask' } }]);
+    expect(await s2.svc.suspendedRuns()).toMatchObject([{ ...parked[0], ...card, args: { to: 'three@example.com' } }]);
+    expect(await until(() => up)).toBe(true);
+    s2.q.adopt(parked[0]!);
+    expect(s2.q.respond(r.runId, { decision: 'allow' }, s2.args({ threadId: r.threadId }), lastSeq)).toBe(true);
+    expect(await until(() => s2.asks(r.runId).length === 1)).toBe(true);
+    expect(s2.asks(r.runId)[0]).toMatchObject({ level: 'input' });
+    expect(fake.sent.length).toBe(sent0);
+    expect(s2.q.respond(r.runId, { decision: 'allow', content: ALLOW }, s2.args({ threadId: r.threadId }))).toBe(true);
+    expect(await s2.finished(r.runId)).toBe(true);
+    expect(fake.sent.slice(sent0)).toEqual(['three@example.com']);
+  });
+
   it('伺服器接著問第二題：不再跳卡（拒絕），只問使用者一次、沒寄出', async () => {
     const s = setup();
     const sent0 = fake.sent.length;
@@ -281,6 +314,21 @@ describe('MCP 伺服器要你填資料：遠端工作（Tasks）', { timeout: 12
     const file = countFile();
     const m = await manager([tasksServer(file)]);
     const s = setup(m);
+    // 記下向伺服器取消的遠端工作（Mastra MCPClient 原生的 tasks.cancel）
+    type Tasks = { cancel(server: string, taskId: string): Promise<unknown> };
+    const conns = (m as unknown as { conns: Map<string, { client?: { tasks: Tasks } }> }).conns;
+    const client = [...conns.values()][0]!.client!;
+    const tasks = client.tasks;
+    const cancelled: string[] = [];
+    // tasks 每次讀都是新的物件：換成固定的一個，才記得到
+    Object.defineProperty(client, 'tasks', {
+      get: () => ({
+        cancel: (server: string, taskId: string) => (
+          cancelled.push(`${server}:${typeof taskId}`),
+          tasks.cancel(server, taskId)
+        ),
+      }),
+    });
     const r = s.q.send(s.args({ text: call('jobs_approve_job', { n: 9 }), mcpServers: ['jobs'] }));
     expect(await until(() => s.asks(r.runId).length === 1)).toBe(true);
     expect(s.q.stop(r.runId, s.args({ threadId: r.threadId }))).toBe(true);
@@ -288,6 +336,8 @@ describe('MCP 伺服器要你填資料：遠端工作（Tasks）', { timeout: 12
     expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
     await sleep(300);
     expect(lines(file)).toEqual(['start']);
+    // 伺服器上等答案的工作也取消了（不然它一直等）
+    expect(cancelled).toEqual(['jobs:string']);
   });
 
   it('Agent 重新啟動（伺服器程式也重開、工作不在了）：回答後回清楚的錯誤，不會多開一個工作', async () => {
@@ -324,7 +374,6 @@ describe('伺服器的工具清單變了（tools/list_changed）', { timeout: 60
     expect(m.listTools('old2').map((t) => t.name)).not.toContain('extra');
     const env = {
       signal: new AbortController().signal,
-      confirm: async () => ({ decision: 'allow' as const }),
       track: <T>(_: string, p: Promise<T>) => p,
     };
     const tools = m.toolsFor(['old2'], env) as Record<

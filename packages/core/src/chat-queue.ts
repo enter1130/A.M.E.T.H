@@ -1,6 +1,6 @@
 // 回答的佇列和事件規則（docs/04 §7、§8）：每個對話各自排隊；開頭、結尾、流水號由這裡統一處理
 // 真正產生回答的是 Runner（MastraService），這裡只管規則，不管回答怎麼產生
-// 等使用者確認（09 §21）：這一段串流暫停（Mastra suspend），回答還沒結束——不送「結束」、同一個對話後面的照樣排隊；
+// 等使用者確認（09 §21）：這一段串流暫停（Mastra 原生的執行前確認，或工具執行中的 suspend），回答還沒結束——不送「結束」、同一個對話後面的照樣排隊；
 // 使用者回覆後用同一個回答 ID、接著的流水號繼續（Resumer）。App 重開後找回來的暫停回答用 adopt 放回來
 import type { ChatEvent, ChatEventBody, ChatSendResult } from '@projecta/shared';
 import type { Reply } from '@projecta/tools';
@@ -108,8 +108,8 @@ export class ChatQueue<A extends { threadId?: string }> {
     const toolCallId = run.parked;
     run.parked = null;
     run.ac = new AbortController();
-    // 等的時候按停止：接回時就是已經停止（技術驗證 21 D：工具收到停止、暫停的狀態清掉）。
-    // 「使用者已回覆」由接回後的確認送（實際的決定，approval.ts），停止不送（04 §7）
+    // 等的時候按停止：接回時就是已經停止（暫停的狀態清掉、工具不執行；技術驗證 21 D、66）。
+    // 「使用者已回覆」由接回的那一段送（實際的決定，MastraService.openStream），停止不送（04 §7）
     if (reply.decision === 'stopped') run.ac.abort();
     this.drive(run, (ctx) => this.o.resumer(ctx, { toolCallId, reply }));
     return true;

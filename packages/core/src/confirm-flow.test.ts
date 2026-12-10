@@ -71,6 +71,18 @@ function setup(dataDir: string, docs: string) {
   return { svc, q, events, args, until, of, label };
 }
 
+/**
+ * 最後一次送給模型的訊息裡的工具呼叫：全部的、沒有結果的（沒有結果的工具呼叫，真的伺服器會回 400）。
+ * 拒絕、等確認時按停止之後，同一個對話再問一句時檢查
+ */
+const toolCallsSent = () => {
+  type Msg = { role: string; tool_calls?: { id: string }[]; tool_call_id?: string };
+  const msgs = llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as Msg[];
+  const answered = new Set(msgs.filter((m) => m.role === 'tool').map((m) => m.tool_call_id));
+  const all = msgs.flatMap((m) => m.tool_calls ?? []).map((c) => c.id);
+  return { all, orphans: all.filter((id) => !answered.has(id)), text: JSON.stringify(msgs) };
+};
+
 /** 建資料夾：Workspace 原生的 mkdir（09 §24），路徑是樹裡的（授權資料夾掛在 /資料夾名稱） */
 const MKDIR = 'mastra_workspace_mkdir';
 const mkdirCall = (docs: string, name: string) =>
@@ -153,6 +165,14 @@ describe('暫停等確認、接回（09 §21）', () => {
     const step = Object.values(answer?.timing?.steps ?? {})[0];
     expect(step).toMatchObject({ sec: expect.any(Number) });
     expect(step?.decided).toBeUndefined();
+    // 同一個對話再問一句：之前被停止的那個工具呼叫有結果（「使用者已停止」），模型收得下
+    const r2 = s.q.send(s.args({ text: '你好', threadId: r.threadId }));
+    expect(await s.until(() => s.of(r2.runId).some((e) => e.type === 'finish'))).toBe(true);
+    expect(s.of(r2.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    const sent = toolCallsSent();
+    expect(sent.all).toHaveLength(1);
+    expect(sent.orphans).toEqual([]);
+    expect(sent.text).toContain('使用者已停止');
   });
 
   it('Agent 重新啟動：找得到暫停中的回答（含確認卡要的內容），放回佇列；回覆後接著完成，流水號接著算；暫停中資料庫沒有金鑰', async () => {
@@ -206,6 +226,231 @@ describe('暫停等確認、接回（09 §21）', () => {
     expect(step).toMatchObject({ decided: 'allow' });
     expect(step!.sec!).toBeGreaterThanOrEqual(0.3);
     expect(await pendingOf(s2.svc, r.threadId)).toEqual([]);
+  });
+});
+
+describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗證 66）', () => {
+  const calls = (list: unknown[]) => `TOOLCALLS ${JSON.stringify(list)}`;
+  const mkdir = (docs: string, name: string) => ({ name: MKDIR, args: { path: `/${path.basename(docs)}/${name}` } });
+  const asks = (s: ReturnType<typeof setup>, runId: string) =>
+    s.of(runId).filter((e) => e.type === 'approvalRequired') as Extract<ChatEvent, { type: 'approvalRequired' }>[];
+  const results = (s: ReturnType<typeof setup>, runId: string) =>
+    s.of(runId).filter((e) => e.type === 'toolResult') as Extract<ChatEvent, { type: 'toolResult' }>[];
+  const finished = (s: ReturnType<typeof setup>, runId: string) =>
+    s.until(() => s.of(runId).some((e) => e.type === 'finish'));
+  const make = (name: string) => {
+    const docs = path.join(root, `${name}-docs`);
+    fs.mkdirSync(docs, { recursive: true });
+    return { docs, s: setup(path.join(root, name), docs) };
+  };
+
+  it('拒絕：沒有執行；那一步是失敗、原因交給模型，回答接著完成；重開對話看到的一樣', async () => {
+    const { docs, s } = make('deny');
+    fs.writeFileSync(path.join(docs, 'a.txt'), 'a');
+    const r = s.q.send(
+      s.args({
+        text: calls([{ name: 'moveFiles', args: { items: [{ from: '/deny-docs/a.txt', to: '/deny-docs/b.txt' }] } }]),
+      }),
+    );
+    await s.until(() => asks(s, r.runId).length === 1);
+    expect(asks(s, r.runId)[0]).toMatchObject({ toolName: 'moveFiles', level: 'confirm', reason: '搬移 1 個項目' });
+    s.q.respond(r.runId, { decision: 'deny' });
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    const reason = '使用者拒絕了這個操作，沒有執行';
+    expect(s.of(r.runId).slice(6).map(s.label).slice(0, 2)).toEqual(['userResponded', 'toolResult']);
+    expect(results(s, r.runId)).toMatchObject([{ result: reason, isError: true }]);
+    expect(fs.existsSync(path.join(docs, 'a.txt'))).toBe(true);
+    // 模型收到原因（Mastra 把拒絕的原因當成那個工具的結果）
+    expect(JSON.stringify(llm.requests.at(-1)!.body.messages)).toContain(reason);
+    const answer = (await s.svc.getThread(r.threadId, 'me')).find((m) => m.role === 'assistant')!;
+    expect(answer.parts?.find((p) => p.type === 'tool')).toMatchObject({ result: reason, isError: true });
+    expect(Object.values(answer.timing?.steps ?? {})[0]).toMatchObject({ decided: 'deny' });
+    expect(await s.svc.suspendedRuns()).toEqual([]);
+    // 同一個對話再問一句：被拒絕的那個工具呼叫有結果（拒絕的原因），模型收得下
+    const r2 = s.q.send(s.args({ text: '你好', threadId: r.threadId }));
+    expect(await finished(s, r2.runId)).toBe(true);
+    expect(s.of(r2.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    const sent = toolCallsSent();
+    expect(sent.all).toHaveLength(1);
+    expect(sent.orphans).toEqual([]);
+    expect(sent.text).toContain(reason);
+  });
+
+  it('一律允許：同一個對話之後同一個工具不問（同一步後面的也是），別的對話照問', async () => {
+    const { docs, s } = make('always');
+    // 同一步建兩個資料夾：第一個按「一律允許」，第二個不再問
+    const r = s.q.send(s.args({ text: calls([{ parallel: [mkdir(docs, '一'), mkdir(docs, '二')] }]) }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    s.q.respond(r.runId, { decision: 'allowAlways' });
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(asks(s, r.runId)).toHaveLength(1);
+    expect(s.of(r.runId).find((e) => e.type === 'userResponded')).toMatchObject({ decision: 'allowAlways' });
+    expect(fs.existsSync(path.join(docs, '一')) && fs.existsSync(path.join(docs, '二'))).toBe(true);
+    // 同一個對話再建一個：不問
+    const r2 = s.q.send(s.args({ text: calls([mkdir(docs, '三')]), threadId: r.threadId }));
+    expect(await finished(s, r2.runId)).toBe(true);
+    expect(asks(s, r2.runId)).toEqual([]);
+    expect(fs.existsSync(path.join(docs, '三'))).toBe(true);
+    // 別的對話：照問
+    const r3 = s.q.send(s.args({ text: calls([mkdir(docs, '四')]) }));
+    await s.until(() => asks(s, r3.runId).length === 1);
+    s.q.stop(r3.runId);
+    expect(await finished(s, r3.runId)).toBe(true);
+  });
+
+  it('危險等級（刪除）不接受「一律允許」：當成只允許這一次，下次照問', async () => {
+    const { docs, s } = make('danger');
+    const trashed: unknown[] = [];
+    s.svc.bridge = { request: async (_fn: string, a: unknown) => void trashed.push(a) } as never;
+    for (const f of ['a.txt', 'b.txt']) fs.writeFileSync(path.join(docs, f), f);
+    const del = (f: string) => calls([{ name: 'deleteFiles', args: { paths: [`/danger-docs/${f}`] } }]);
+    const r = s.q.send(s.args({ text: del('a.txt') }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    expect(asks(s, r.runId)[0]).toMatchObject({ level: 'danger', reason: '刪除 1 個項目（移到資源回收筒）' });
+    s.q.respond(r.runId, { decision: 'allowAlways' });
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(s.of(r.runId).find((e) => e.type === 'userResponded')).toMatchObject({ decision: 'allow' });
+    expect(trashed).toHaveLength(1);
+    const r2 = s.q.send(s.args({ text: del('b.txt'), threadId: r.threadId }));
+    await s.until(() => asks(s, r2.runId).length === 1);
+    expect(asks(s, r2.runId)).toHaveLength(1);
+    s.q.stop(r2.runId);
+    expect(await finished(s, r2.runId)).toBe(true);
+    expect(trashed).toHaveLength(1);
+  });
+
+  it('任務預先允許的工具（09 §19 決定 ③）：需確認等級不問；不在裡面的照問', async () => {
+    const { docs, s } = make('allow');
+    fs.writeFileSync(path.join(docs, 'a.txt'), 'a');
+    const move = { name: 'moveFiles', args: { items: [{ from: '/allow-docs/a.txt', to: '/allow-docs/新的/a.txt' }] } };
+    const r = s.q.send(s.args({ text: calls([mkdir(docs, '新的'), move]), allow: [MKDIR] }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    // 建資料夾沒有問、已經做了；搬移照問
+    expect(asks(s, r.runId)[0]).toMatchObject({ toolName: 'moveFiles' });
+    expect(fs.existsSync(path.join(docs, '新的'))).toBe(true);
+    s.q.respond(r.runId, { decision: 'allow' });
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(fs.existsSync(path.join(docs, '新的', 'a.txt'))).toBe(true);
+  });
+
+  it('同一步兩個要問的工具：一張一張問，允許的那個馬上執行；第二張按停止，第二個沒有執行，資料庫不留暫停的狀態', async () => {
+    const { docs, s } = make('two');
+    const r = s.q.send(s.args({ text: calls([{ parallel: [mkdir(docs, '一'), mkdir(docs, '二')] }]) }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    const first = asks(s, r.runId)[0]!;
+    expect(first.args).toMatchObject({ path: '/two-docs/一' });
+    s.q.respond(r.runId, { decision: 'allow' });
+    await s.until(() => asks(s, r.runId).length === 2);
+    const second = asks(s, r.runId)[1]!;
+    expect(second.args).toMatchObject({ path: '/two-docs/二' });
+    expect(second.toolCallId).not.toBe(first.toolCallId);
+    // 第一個允許後已經做了（工具一個一個執行，不用等第二張的決定）；它的結果 Mastra 等這一步的工具都有結果才一起送
+    expect(fs.existsSync(path.join(docs, '一'))).toBe(true);
+    expect(results(s, r.runId)).toEqual([]);
+    // 暫停在第二張：佇列、App 重開後找回來的都是第二張
+    expect(s.q.parkedRuns()).toEqual([{ runId: r.runId, threadId: r.threadId, toolCallId: second.toolCallId }]);
+    expect(await s.svc.suspendedRuns()).toMatchObject([{ toolCallId: second.toolCallId, reason: '建立資料夾「二」' }]);
+    s.q.stop(r.runId);
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
+    expect(fs.existsSync(path.join(docs, '二'))).toBe(false);
+    // 第一個是真正的結果（做了），第二個是「使用者已停止」；重開對話看到的一樣
+    expect(results(s, r.runId)).toMatchObject([
+      { toolCallId: first.toolCallId, isError: false },
+      { toolCallId: second.toolCallId, result: { stopped: true, note: '使用者已停止' }, isError: false },
+    ]);
+    expect(results(s, r.runId)[0]!.result).not.toMatchObject({ stopped: true });
+    const answer = (await s.svc.getThread(r.threadId, 'me')).find((m) => m.role === 'assistant')!;
+    expect(answer.parts?.filter((p) => p.type === 'tool').at(-1)).toMatchObject({
+      result: { stopped: true, note: '使用者已停止' },
+      isError: false,
+    });
+    expect(answer.timing?.steps?.[first.toolCallId]).toMatchObject({ decided: 'allow' });
+    expect(answer.timing?.steps?.[second.toolCallId]).toMatchObject({ stopped: true });
+    expect(await s.svc.suspendedRuns()).toEqual([]);
+  });
+
+  it('執行中按停止：同一步後面的工具不執行（結果是「使用者已停止」）', async () => {
+    const { docs, s } = make('hook');
+    fs.writeFileSync(path.join(docs, 'a.txt'), 'a');
+    let runId = '';
+    // 刪除做到一半（Main 移到資源回收筒時）使用者按停止
+    s.svc.bridge = { request: async () => void s.q.stop(runId) } as never;
+    const del = { name: 'deleteFiles', args: { paths: ['/hook-docs/a.txt'] } };
+    const r = s.q.send(s.args({ text: calls([{ parallel: [del, mkdir(docs, '不要建')] }]), allow: [MKDIR] }));
+    runId = r.runId;
+    await s.until(() => asks(s, r.runId).length === 1);
+    s.q.respond(r.runId, { decision: 'allow' });
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
+    expect(fs.existsSync(path.join(docs, '不要建'))).toBe(false);
+  });
+
+  it('取消提醒：確認卡看得出是哪一筆；Agent 重新啟動後還原的卡一樣（Main 查不了時照樣問，只是沒有內容）；允許後取消', async () => {
+    const { s } = make('remind');
+    const data = path.join(root, 'remind');
+    const pending = [{ id: 'r1', time: '12/11 15:00', text: '開會' }];
+    const requests: string[] = [];
+    const bridge = {
+      request: async (fn: string) => (requests.push(fn), fn === 'tasks.list' ? pending : { ok: '已取消' }),
+    } as never;
+    s.svc.bridge = bridge;
+    const r = s.q.send(s.args({ text: calls([{ name: 'cancelReminder', args: { id: 'r1' } }]) }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    const card = {
+      toolName: 'cancelReminder',
+      level: 'confirm',
+      reason: '取消提醒「開會」（12/11 15:00）',
+      args: { id: 'r1', text: '開會', time: '12/11 15:00' },
+    };
+    expect(asks(s, r.runId)[0]).toMatchObject(card);
+    expect(requests).not.toContain('tasks.cancel');
+    await new Promise((x) => setTimeout(x, 300));
+    const lastSeq = s.of(r.runId).at(-1)!.seq;
+    // 重新啟動：Main 還不能回答請求時，卡片照樣是需確認，只是沒有內容；能回答了就跟原本的一樣
+    const s2 = setup(data, path.join(root, 'remind-docs'));
+    expect(await s2.svc.suspendedRuns()).toMatchObject([{ runId: r.runId, level: 'confirm', reason: '取消提醒' }]);
+    s2.svc.bridge = bridge;
+    const found = await s2.svc.suspendedRuns();
+    expect(found).toMatchObject([{ runId: r.runId, ...card }]);
+    s2.q.adopt(found[0]!);
+    s2.q.respond(r.runId, { decision: 'allow' }, s2.args({ threadId: r.threadId }), lastSeq);
+    expect(await finished(s2, r.runId)).toBe(true);
+    expect(requests.at(-1)).toBe('tasks.cancel');
+    expect(results(s2, r.runId)).toMatchObject([{ result: { ok: '已取消' }, isError: false }]);
+  });
+
+  it('工具執行中的卡（建立任務）：等的時候按停止，工具不再執行、沒有存，資料庫不留暫停的狀態；按取消是一般的結果', async () => {
+    const { s } = make('card');
+    const saved: unknown[] = [];
+    s.svc.bridge = { request: async (fn: string, a: unknown) => void saved.push([fn, a]) } as never;
+    const task = { name: '週報', schedule: 'weekly', time: '16:00', weekdays: [5], action: 'run', text: '整理週報' };
+    const text = calls([{ name: 'createTask', args: task }]);
+    const r = s.q.send(s.args({ text }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    expect(asks(s, r.runId)[0]).toMatchObject({ toolName: 'createTask', level: 'danger', reason: '建立任務「週報」' });
+    expect(await s.svc.suspendedRuns()).toMatchObject([{ toolName: 'createTask', level: 'danger' }]);
+    s.q.stop(r.runId);
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
+    expect(s.of(r.runId).some((e) => e.type === 'userResponded')).toBe(false);
+    expect(saved).toEqual([]);
+    expect(await s.svc.suspendedRuns()).toEqual([]);
+    // 按取消：工具回一般的結果（不是失敗），模型接著回答
+    const r2 = s.q.send(s.args({ text }));
+    await s.until(() => asks(s, r2.runId).length === 1);
+    s.q.respond(r2.runId, { decision: 'deny' });
+    expect(await finished(s, r2.runId)).toBe(true);
+    expect(results(s, r2.runId)).toMatchObject([{ result: '使用者取消了，沒有建立任務', isError: false }]);
+    expect(s.of(r2.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    expect(saved).toEqual([]);
+    // 按建立：用卡片上改好的內容存
+    const r3 = s.q.send(s.args({ text }));
+    await s.until(() => asks(s, r3.runId).length === 1);
+    s.q.respond(r3.runId, { decision: 'allow', content: { name: '改過的週報' } });
+    expect(await finished(s, r3.runId)).toBe(true);
+    expect(saved).toMatchObject([['tasks.save', { draft: { name: '改過的週報' } }]]);
   });
 });
 

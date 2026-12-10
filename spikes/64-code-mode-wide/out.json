@@ -1,0 +1,181 @@
+{
+  "說明字數": {
+    "WIDE": 4099
+  },
+  "摘要": {
+    "WIDE": {
+      "答對": "7/7",
+      "用了計算": 7,
+      "平均秒": 84
+    },
+    "CUR": {
+      "答對": "3/3",
+      "用了計算": 3,
+      "平均秒": 94
+    }
+  },
+  "每次": [
+    {
+      "組": "WIDE",
+      "題": "B",
+      "n": 1,
+      "秒": 34,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 3
+    },
+    {
+      "組": "WIDE",
+      "題": "B",
+      "n": 2,
+      "秒": 71,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 4
+    },
+    {
+      "組": "WIDE",
+      "題": "C",
+      "n": 1,
+      "秒": 70,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 4
+    },
+    {
+      "組": "WIDE",
+      "題": "C",
+      "n": 2,
+      "秒": 73,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 2
+    },
+    {
+      "組": "WIDE",
+      "題": "D",
+      "n": 1,
+      "秒": 37,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 2
+    },
+    {
+      "組": "WIDE",
+      "題": "D",
+      "n": 2,
+      "秒": 88,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 1
+    },
+    {
+      "組": "WIDE",
+      "題": "A",
+      "n": 1,
+      "秒": 213,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 1
+    },
+    {
+      "組": "CUR",
+      "題": "B",
+      "n": 1,
+      "秒": 112,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "mastra_workspace_list_files",
+        "execute_typescript",
+        "execute_typescript",
+        "readDocument",
+        "readDocument",
+        "readDocument",
+        "readDocument",
+        "readDocument",
+        "readDocument",
+        "readDocument",
+        "readDocument",
+        "readDocument"
+      ],
+      "用了計算": true,
+      "計算成功次數": 2
+    },
+    {
+      "組": "CUR",
+      "題": "C",
+      "n": 1,
+      "秒": 153,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "mastra_workspace_list_files",
+        "execute_typescript",
+        "mastra_workspace_file_stat",
+        "mastra_workspace_file_stat",
+        "mastra_workspace_file_stat",
+        "mastra_workspace_file_stat",
+        "mastra_workspace_file_stat",
+        "mastra_workspace_file_stat"
+      ],
+      "用了計算": true,
+      "計算成功次數": 3
+    },
+    {
+      "組": "CUR",
+      "題": "D",
+      "n": 1,
+      "秒": 18,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript"
+      ],
+      "用了計算": true,
+      "計算成功次數": 1
+    }
+  ]
+}

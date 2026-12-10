@@ -4,11 +4,9 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { SkillDraft } from '@projecta/shared';
-import { notAllowed, STOPPED, type Confirm } from './confirm.js';
+import { askUser } from './confirm.js';
 
 export interface SkillToolEnv {
-  signal: AbortSignal;
-  confirm: Confirm;
   /** 向 Main 發請求（skills.save，回傳存好的 ID）；Agent 附上個人檔案 */
   request(fn: 'skills.save', args: Record<string, unknown>): Promise<unknown>;
 }
@@ -28,27 +26,23 @@ export function createSkillTools(env: SkillToolEnv) {
         mcpTools: z.array(z.string()).optional().describe('做法要用到的 MCP 工具（照你看到的工具名稱）；不用就不填'),
       }),
       execute: async (input, ctx) => {
-        if (env.signal.aborted) return STOPPED;
-        const r = await env.confirm(ctx, {
+        const r = await askUser(ctx, {
           toolName: 'skill_create',
           args: input,
           level: 'danger',
           reason: `新增 Skill「${input.name}」`,
         });
-        const no = notAllowed(r, '使用者取消了，沒有存成 Skill');
-        if (no) return no;
+        // 卡片跳了，這次回答暫停
+        if (!r) return undefined;
+        if (r.decision === 'deny') return '使用者取消了，沒有存成 Skill';
         // 沒有卡片改好的內容時存原本的草稿（工具名稱只給卡片用，不存）
-        const saved = (r?.content as SkillDraft | undefined) ?? {
+        const saved = (r.content as SkillDraft | undefined) ?? {
           name: input.name,
           description: input.description,
           instructions: input.instructions,
         };
-        let id: unknown;
-        try {
-          id = await env.request('skills.save', { draft: saved });
-        } catch (e) {
-          return { error: String((e as Error)?.message ?? e) };
-        }
+        // 存不了就丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
+        const id = await env.request('skills.save', { draft: saved });
         // 帶上 ID：Mastra 的 Skill 清單只給模型 ID，沒有中文名稱；只看過中文名稱時建立任務會把名稱填進 skill（技術驗證 55、56）
         const ref = typeof id === 'string' && id ? `「${saved.name}」（${id}）` : `「${saved.name}」`;
         return { ok: `已存成 Skill${ref}，在目前的個人檔案啟用了` };

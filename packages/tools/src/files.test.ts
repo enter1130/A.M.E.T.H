@@ -4,8 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Decision } from './confirm.js';
-import { createFileTools, type FileToolEnv, type TreeFilesystem } from './files.js';
+import { createFileTools, fileToolAsk, type FileToolEnv, type TreeFilesystem } from './files.js';
 import { DOCUMENT_CHARS_PER_CALL } from './read.js';
 import { blankPdf, makePdf } from './test-pdf.js';
 
@@ -14,20 +13,12 @@ let docs: string;
 let work: string;
 let att: string;
 let tree: TreeFilesystem;
-let asked: { toolName: string; level: string; reason: string }[];
-/** 假的使用者回覆；null＝這次回答暫停了（等確認） */
-let decision: Decision | null;
 let trashed: string[];
 let ac: AbortController;
 
 const env = (over: Partial<FileToolEnv> = {}): FileToolEnv => ({
   fs: tree,
   signal: ac.signal,
-  confirm: async (_ctx, a) => {
-    if (a.level === 'safe') return { decision: 'allow' };
-    asked.push({ toolName: a.toolName, level: a.level, reason: a.reason });
-    return decision ? { decision } : null;
-  },
   trash: async (p) => {
     for (const x of p) {
       trashed.push(x);
@@ -65,18 +56,17 @@ beforeEach(() => {
       '/Work': new LocalFilesystem({ basePath: work, instructions: '' }),
     },
   }).filesystem as unknown as TreeFilesystem;
-  asked = [];
-  decision = 'allow';
   trashed = [];
   ac = new AbortController();
 });
 
 describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
-  it('搬移：先問（需確認），允許後搬進資料夾', async () => {
+  it('搬移：搬進資料夾；執行前要問（需確認，由 Mastra 那一層問）', async () => {
     fs.mkdirSync(path.join(docs, '發票'));
     const items = [1, 2].map((i) => ({ from: `/Docs/下載/發票${i}.pdf`, to: '/Docs/發票' }));
     const r = await call(createFileTools(env()), 'moveFiles', { items });
-    expect(asked).toEqual([{ toolName: 'moveFiles', level: 'confirm', reason: '搬移 2 個項目' }]);
+    expect(fileToolAsk('moveFiles', { items })).toEqual({ level: 'confirm', reason: '搬移 2 個項目' });
+    expect(fileToolAsk('copyFiles', { items })).toEqual({ level: 'confirm', reason: '複製 2 個項目' });
     expect(r.done).toEqual([
       { from: '/Docs/下載/發票1.pdf', to: '/Docs/發票/發票1.pdf' },
       { from: '/Docs/下載/發票2.pdf', to: '/Docs/發票/發票2.pdf' },
@@ -93,15 +83,6 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
     const c = await call(t, 'copyFiles', { items: [{ from: '/Docs/下載', to: '/Docs/備份' }] });
     expect(c.errors).toEqual([]);
     expect(fs.readdirSync(path.join(docs, '備份'))).toHaveLength(4);
-  });
-
-  it('拒絕：不執行，告訴 LLM 使用者拒絕；暫停（等確認）時不執行', async () => {
-    decision = 'deny';
-    const items = [{ from: '/Docs/下載/發票1.pdf', to: '/Work' }];
-    expect(String((await call(createFileTools(env()), 'moveFiles', { items })).error)).toContain('拒絕');
-    decision = null;
-    expect(await call(createFileTools(env()), 'moveFiles', { items })).toMatchObject({ paused: true });
-    expect(fs.existsSync(path.join(work, '發票1.pdf'))).toBe(false);
   });
 
   it('搬到一半按停止：做完目前這個就停，回報做到哪裡', async () => {
@@ -129,18 +110,19 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
   it('不覆蓋已經存在的檔案；唯讀的 /附件 不能搬出來改', async () => {
     fs.writeFileSync(path.join(work, '發票1.pdf'), 'old');
     const t = createFileTools(env());
-    const r = await call(t, 'moveFiles', { items: [{ from: '/Docs/下載/發票1.pdf', to: '/Work' }] });
-    expect(String(r.error)).toContain('已經存在');
+    await expect(call(t, 'moveFiles', { items: [{ from: '/Docs/下載/發票1.pdf', to: '/Work' }] })).rejects.toThrow(
+      '已經存在',
+    );
     expect(fs.readFileSync(path.join(work, '發票1.pdf'), 'utf8')).toBe('old');
-    const ro = await call(t, 'moveFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] });
-    expect(ro.error).toBeDefined();
+    await expect(call(t, 'moveFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] })).rejects.toThrow();
     expect(fs.existsSync(path.join(att, '規章.txt'))).toBe(true);
   });
 
-  it('全部失敗是錯誤（畫面那一步是紅色）：例如 MCP 回的相對路徑（2026-12-04 使用者實測）', async () => {
+  it('全部失敗就丟錯（畫面那一步是紅色）：例如 MCP 回的相對路徑（2026-12-04 使用者實測）', async () => {
     const items = [{ from: 'temp_screenshot.png', to: '/Docs/下載' }];
-    const r = await call(createFileTools(env()), 'moveFiles', { items });
-    expect(r).toEqual({ error: 'temp_screenshot.png：找不到：temp_screenshot.png' });
+    await expect(call(createFileTools(env()), 'moveFiles', { items })).rejects.toThrow(
+      'temp_screenshot.png：找不到：temp_screenshot.png',
+    );
   });
 
   it('部分成功：回做好的和失敗的', async () => {
@@ -156,10 +138,12 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
 
 describe('刪除（進資源回收筒）', () => {
   it('危險等級、交給 Main 移到資源回收筒（真實路徑）；沒掛上去的、唯讀的、找不到的不刪', async () => {
-    const r = await call(createFileTools(env()), 'deleteFiles', {
-      paths: ['/Docs/下載/發票1.pdf', '/Outside/x.txt', '/附件/規章.txt', '/Docs/沒有.txt'],
+    const paths = ['/Docs/下載/發票1.pdf', '/Outside/x.txt', '/附件/規章.txt', '/Docs/沒有.txt'];
+    const r = await call(createFileTools(env()), 'deleteFiles', { paths });
+    expect(fileToolAsk('deleteFiles', { paths })).toEqual({
+      level: 'danger',
+      reason: '刪除 4 個項目（移到資源回收筒）',
     });
-    expect(asked[0]).toMatchObject({ level: 'danger', reason: '刪除 4 個項目（移到資源回收筒）' });
     expect(trashed).toEqual([path.join(docs, '下載', '發票1.pdf')]);
     expect(r.done).toEqual(['/Docs/下載/發票1.pdf']);
     expect(r.errors).toHaveLength(3);
@@ -173,9 +157,10 @@ describe('讀文件', () => {
     const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/報價.pdf' });
     expect(r).toMatchObject({ pages: 1, content: '--- 第 1 頁 ---\nTOTAL 128400' });
     expect(r.next).toBeUndefined();
-    expect(asked).toEqual([]);
-    const t = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' });
-    expect(t.error).toBe('讀文件只讀 PDF；文字檔請用 read_file');
+    expect(fileToolAsk('readDocument', { path: '/Docs/下載/報價.pdf' })).toBeUndefined();
+    await expect(call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' })).rejects.toThrow(
+      '讀文件只讀 PDF 和 Office 檔；文字檔請用 read_file',
+    );
   });
 
   it('很長的 PDF 不截斷：整頁為單位分段，告訴模型下一次從第幾頁讀，讀得到最後一頁（2026-12-08）', async () => {
@@ -244,9 +229,26 @@ describe('讀文件', () => {
     const r2 = await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 6 });
     expect(r2.content).toBe('掃描檔，沒有文字，第 6～7 頁轉成圖片（共 7 頁）');
     expect(r2.images).toHaveLength(2);
-    expect((await call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 9 })).error).toBe(
+    await expect(call(tools, 'readDocument', { path: '/Docs/下載/掃描.pdf', page: 9 })).rejects.toThrow(
       '這份 PDF 只有 7 頁',
     );
+  });
+
+  it('附件的原始檔在 /附件 裡（跟授權資料夾一樣，2026-12-10）：用樹裡的路徑讀', async () => {
+    fs.writeFileSync(path.join(att, '報價.pdf'), makePdf(['TOTAL 128400']));
+    expect(await call(createFileTools(env()), 'readDocument', { path: '/附件/報價.pdf' })).toMatchObject({
+      path: '/附件/報價.pdf',
+      content: '--- 第 1 頁 ---\nTOTAL 128400',
+    });
+  });
+
+  it('找不到就丟錯：只說樹裡的路徑，不帶電腦上的真實路徑（2026-12-10 原本丟 ENOENT＋真實路徑）', async () => {
+    const tools = createFileTools(env());
+    for (const p of ['/附件/沒有.xlsx', '/Docs/下載/沒有.pdf', '/不存在/a.pdf']) {
+      const e = (await call(tools, 'readDocument', { path: p }).catch((x: unknown) => x)) as Error;
+      expect(e).toBeInstanceOf(Error);
+      expect(e.message).toBe(`找不到：${p}`);
+    }
   });
 });
 

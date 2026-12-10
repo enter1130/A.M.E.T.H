@@ -30,15 +30,17 @@
     "vite": "^8.3.8"
   },
   "dependencies": {
-    "@mastra/core": "1.86.0",
+    "@mastra/core": "1.87.0",
     "@mastra/libsql": "1.32.0",
     "@mastra/mcp": "2.11.0",
     "@mastra/memory": "1.41.3",
+    "@mastra/quickjs": "0.2.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@napi-rs/canvas": "1.2.1",
     "ai": "5.0.293",
     "katex": "0.19.1",
     "koffi": "3.3.8",
+    "officeparser": "8.9.0",
     "rehype-katex": "7.0.1",
     "remark-cjk-friendly": "2.3.4",
     "remark-math": "6.0.0",

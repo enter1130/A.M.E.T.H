@@ -1,0 +1,62 @@
+{
+  "每次": [
+    {
+      "題": "A",
+      "秒": 426,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "計算成功": 8,
+      "確認卡": 0,
+      "次": 1
+    },
+    {
+      "題": "A",
+      "秒": 49,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "execute_typescript"
+      ],
+      "計算成功": 1,
+      "確認卡": 0,
+      "次": 2
+    },
+    {
+      "題": "B",
+      "秒": 129,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "external_mastra_workspace_list_files",
+        "mastra_workspace_list_files",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "計算成功": 4,
+      "確認卡": 0
+    },
+    {
+      "題": "C",
+      "秒": 12,
+      "結束": "complete",
+      "答對": true,
+      "工具": [
+        "mastra_workspace_mkdir"
+      ],
+      "計算成功": 0,
+      "確認卡": 1
+    }
+  ]
+}

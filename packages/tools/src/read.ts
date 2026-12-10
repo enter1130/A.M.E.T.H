@@ -44,7 +44,8 @@ export const kindOf = (file: string) => attachmentKind(path.basename(file));
 /** 讀之前的檢查（種類、大小，大小上限跟附件同一個）：通過回傳 null */
 async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
   const kind = kindOf(file);
-  if (kind !== 'text' && kind !== 'pdf') return { ok: false, reason: '只能讀文字類（txt、md、csv、json、log）和 PDF' };
+  if (kind !== 'text' && kind !== 'pdf' && kind !== 'office')
+    return { ok: false, reason: '只能讀文字類（txt、md、csv、json、log）、PDF 和 Office 檔（docx、xlsx、pptx）' };
   const st = await fs.promises.stat(file);
   const max = ATTACHMENT_MAX_FILE_BYTES / 1024 / 1024;
   if (st.size > ATTACHMENT_MAX_FILE_BYTES)
@@ -66,14 +67,45 @@ const openPdf = async (file: string, extra: Record<string, unknown> = {}) => {
     ...(url ? { cMapUrl: url, cMapPacked: true, useWorkerFetch: false, BinaryDataFactory: LocalBinaryData } : {}),
   } as never);
 };
-/** PDF 每頁的文字（拿掉前後空白）；整份沒有文字是掃描檔（呼叫的地方改成每頁畫成圖片：renderPdfPages） */
+/**
+ * 分頁的文件（PDF、Office 檔）每頁的文字（拿掉前後空白）；PDF 整份沒有文字是掃描檔（呼叫的地方改成每頁畫成圖片：renderPdfPages）
+ */
 export async function readPages(
   file: string,
 ): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned?: true }> {
   const bad = await precheck(file);
   if (bad) return bad;
-  if (kindOf(file) !== 'pdf') return { ok: false, reason: '不是 PDF' };
+  const kind = kindOf(file);
+  if (kind === 'office') return officePages(file);
+  if (kind !== 'pdf') return { ok: false, reason: '不是 PDF 或 Office 檔' };
   return pdfPages(file);
+}
+
+/**
+ * Office 檔轉成 Markdown（技術驗證 59，officeparser）：表格保留成 Markdown 表格、簡報含講者備註。
+ * 頁的分法：簡報一張投影片一頁、試算表一個工作表一頁（前面標工作表名稱：輸出不印，從 AST 的 sheetName 補）、Word 整份一頁。
+ * AST 的 metadata 清掉再轉：不然 Markdown 開頭會有作者、建立時間（模型用不到）。不做 OCR（圖片裡的字讀不到），用到才載入
+ */
+async function officePages(file: string): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string }> {
+  const { parseOffice } = await import('officeparser');
+  // 壞掉、有密碼的檔案會丟錯（英文訊息），換成看得懂的原因
+  const ast = await parseOffice(file, { extractAttachments: false, ocr: false }).catch(() => null);
+  if (!ast) return { ok: false, reason: '檔案損壞、有密碼或格式不正確' };
+  ast.metadata = {} as typeof ast.metadata;
+  const all = ast.content;
+  const units = all.some((n) => n.type === 'slide' || n.type === 'sheet') ? all.map((n) => [n]) : [all];
+  const pages: string[] = [];
+  for (const unit of units) {
+    ast.content = unit;
+    // 每張投影片、每個工作表前面的分隔線（---）拿掉：頁碼標記已經分開了
+    const md = String((await ast.to('md')).value)
+      .replace(/^---[ \t]*\r?\n/, '')
+      .trim();
+    const sheet = (unit[0]?.metadata as { sheetName?: string } | undefined)?.sheetName;
+    pages.push(unit[0]?.type === 'sheet' && sheet ? `## 工作表：${sheet}\n\n${md}` : md);
+  }
+  if (!pages.some(Boolean)) return { ok: false, reason: '這個檔案裡沒有文字' };
+  return { ok: true, pages };
 }
 
 async function pdfPages(
@@ -89,13 +121,13 @@ async function pdfPages(
 export const markPage = (n: number, text: string) => `--- 第 ${n} 頁 ---\n${text}`;
 
 /**
- * 讀出全文、不截斷（附件放進 /附件 讓模型自己讀，07 §4.9）：PDF 每頁前面標「--- 第 N 頁 ---」
+ * 讀出全文、不截斷（附件放進 /附件 讓模型自己讀，07 §4.9）：PDF、Office 檔每頁前面標「--- 第 N 頁 ---」
  */
 export async function readFullText(file: string): Promise<ReadResult> {
   const bad = await precheck(file);
   if (bad) return bad;
   if (kindOf(file) === 'text') return { ok: true, text: await readPlain(file) };
-  const r = await pdfPages(file);
+  const r = await readPages(file);
   if (!r.ok) return r;
   return { ok: true, pages: r.pages.length, text: r.pages.map((t, i) => markPage(i + 1, t)).join('\n\n') };
 }

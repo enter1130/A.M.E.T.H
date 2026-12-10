@@ -1,164 +1,122 @@
-// 執行前的確認（09 §21）：要不要問、一律允許、預先允許；要問就暫停（Mastra suspend），接回時回使用者的回覆
+// 執行前的確認（09 §21）：要不要問（Mastra 的 requireToolApproval）、一律允許、預先允許；確認卡的內容
 import { describe, expect, it } from 'vitest';
-import type { ConfirmRequest } from '@projecta/tools';
-import { asReply, Confirmations } from './approval.js';
+import type { Describe } from '@projecta/tools';
+import { approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
 
-/** 假的 Mastra 工具 ctx：記下暫停的內容；resumeData 是接回時的回覆 */
-const ctxOf = (resumeData?: unknown) => {
-  const suspended: unknown[] = [];
-  return {
-    ctx: { agent: { toolCallId: 'c1', resumeData, suspend: async (p: unknown) => void suspended.push(p) } },
-    suspended,
-  };
+/** 搬移是需確認、刪除是危險，其他不問 */
+const describeTool: Describe = (toolName) =>
+  toolName === 'moveFiles'
+    ? { level: 'confirm', reason: '搬移' }
+    : toolName === 'deleteFiles'
+      ? { level: 'danger', reason: '刪除' }
+      : undefined;
+const gate = (c: Confirmations, threadId = 't', allow: string[] = []) => {
+  const g = c.gate(threadId, allow, describeTool);
+  return (toolName: string) => g({ toolName, args: {} });
 };
-const req = (over: Partial<ConfirmRequest> = {}): ConfirmRequest => ({
-  toolName: 'moveFiles',
-  args: { n: 1 },
-  level: 'confirm',
-  reason: '搬移',
-  ...over,
-});
 
 describe('要不要問', () => {
-  it('安全等級：不問，直接允許', async () => {
-    const { ctx, suspended } = ctxOf();
-    expect(await new Confirmations().for('t')(ctx, req({ level: 'safe' }))).toEqual({ decision: 'allow' });
-    expect(suspended).toEqual([]);
+  it('安全（沒有說明）不問；需確認、危險要問', async () => {
+    const ask = gate(new Confirmations());
+    expect(await ask('readDocument')).toBe(false);
+    expect(await ask('moveFiles')).toBe(true);
+    expect(await ask('deleteFiles')).toBe(true);
   });
 
-  it('要問：暫停（存下確認卡要的內容），回 null', async () => {
-    const { ctx, suspended } = ctxOf();
-    expect(await new Confirmations().for('t')(ctx, req())).toBeNull();
-    expect(suspended).toEqual([{ toolName: 'moveFiles', args: { n: 1 }, level: 'confirm', reason: '搬移' }]);
-  });
-
-  it('接回：回使用者的回覆（含改好的內容），不再暫停', async () => {
-    const { ctx, suspended } = ctxOf({ decision: 'allow', content: { name: '改過' } });
-    expect(await new Confirmations().for('t')(ctx, req())).toEqual({ decision: 'allow', content: { name: '改過' } });
-    expect(suspended).toEqual([]);
-  });
-
-  it('接回的資料不是我們的格式：不算回覆，照樣暫停', async () => {
-    expect(asReply({ approved: true })).toBeNull();
-    const { ctx, suspended } = ctxOf({ approved: true });
-    expect(await new Confirmations().for('t')(ctx, req())).toBeNull();
-    expect(suspended).toHaveLength(1);
-  });
-});
-
-describe('一律允許', () => {
-  it('需確認等級按「一律允許」：這個對話之後不問，別的對話照問；刪除對話就忘掉', async () => {
+  it('需確認等級按過「一律允許」：這個對話之後不問，別的對話照問；刪除對話就忘掉', async () => {
     const c = new Confirmations();
-    expect(await c.for('t')(ctxOf({ decision: 'allowAlways' }).ctx, req())).toEqual({ decision: 'allowAlways' });
-    expect(await c.for('t')(ctxOf().ctx, req())).toEqual({ decision: 'allow' });
-    expect(await c.for('other')(ctxOf().ctx, req())).toBeNull();
+    c.remember('t', 'moveFiles');
+    expect(await gate(c)('moveFiles')).toBe(false);
+    expect(await gate(c, 'other')('moveFiles')).toBe(true);
     c.forgetThread('t');
-    expect(await c.for('t')(ctxOf().ctx, req())).toBeNull();
+    expect(await gate(c)('moveFiles')).toBe(true);
   });
 
-  it('危險等級不接受「一律允許」：當成只允許這一次，下次照問；「使用者已回覆」送實際的決定（允許）', async () => {
+  it('危險等級每次都問：就算記了「一律允許」、在任務的預先允許裡', async () => {
     const c = new Confirmations();
-    const danger = req({ toolName: 'deleteFiles', level: 'danger' });
-    const out: unknown[] = [];
-    expect(await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'allowAlways' }).ctx, danger)).toEqual({
-      decision: 'allow',
+    c.remember('t', 'deleteFiles');
+    expect(await gate(c, 't', ['deleteFiles'])('deleteFiles')).toBe(true);
+  });
+
+  it('預先允許（任務執行，09 §19 決定 ③）：需確認等級、在裡面的不問；不在裡面的照問', async () => {
+    const c = new Confirmations();
+    expect(await gate(c, 't', ['moveFiles'])('moveFiles')).toBe(false);
+    expect(await gate(c, 't', ['mastra_workspace_write_file'])('moveFiles')).toBe(true);
+  });
+});
+
+describe('確認卡的內容', () => {
+  it('好幾種工具的說明：照順序，第一個認得的算', async () => {
+    const d = describeWith([() => undefined, describeTool, () => ({ level: 'danger', reason: '不會到這裡' })]);
+    expect(await d('moveFiles', {})).toEqual({ level: 'confirm', reason: '搬移' });
+    expect(await describeWith([describeTool])('readDocument', {})).toBeUndefined();
+  });
+
+  it('執行前的確認：等級、標題從工具呼叫算；要顯示的參數另外給的用那個；算不出來的當成危險', () => {
+    const call = { toolName: 'cancelReminder', args: { id: 'r1' } };
+    expect(askCard({ level: 'confirm', reason: '取消提醒「開會」' }, call)).toEqual({
+      toolName: 'cancelReminder',
+      args: { id: 'r1' },
+      reason: '取消提醒「開會」',
+      level: 'confirm',
     });
-    expect(out).toEqual([
-      { type: 'userResponded', toolCallId: 'c1', decision: 'allow' },
-      { type: 'state', state: 'usingTool' },
-    ]);
-    expect(await c.for('t')(ctxOf().ctx, danger)).toBeNull();
+    expect(askCard({ level: 'confirm', reason: 'x', args: { id: 'r1', text: '開會' } }, call).args).toEqual({
+      id: 'r1',
+      text: '開會',
+    });
+    expect(askCard(undefined, call)).toEqual({ ...call, reason: '', level: 'danger' });
   });
 
-  it('接回時按的是停止：不送「使用者已回覆」（04 §7）；拒絕只送「使用者已回覆」', async () => {
-    const out: unknown[] = [];
-    const c = new Confirmations();
-    await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'stopped' }).ctx, req());
-    expect(out).toEqual([]);
-    await c.for('t', [], (b) => out.push(b))(ctxOf({ decision: 'deny' }).ctx, req());
-    expect(out).toEqual([{ type: 'userResponded', toolCallId: 'c1', decision: 'deny' }]);
+  it('工具執行中的卡：從暫停時存的內容取（驗證身分、填資料的也帶著）；沒寫等級的當成危險', () => {
+    const login = { serverId: 'hr', profileId: 'work', server: 'HR' };
+    expect(
+      approvalCard(
+        { toolName: 'hr_salary', args: { n: 1 }, level: 'login', reason: 'HR 需要重新驗證身分', login, keep: { x: 1 } },
+        { toolName: 'hr_salary' },
+      ),
+    ).toEqual({ toolName: 'hr_salary', args: { n: 1 }, level: 'login', reason: 'HR 需要重新驗證身分', login });
+    expect(approvalCard(undefined, { toolName: 'x', args: { a: 1 } })).toEqual({
+      toolName: 'x',
+      args: { a: 1 },
+      reason: '',
+      level: 'danger',
+    });
   });
 });
 
-describe('預先允許（任務執行，09 §19 決定 ③）', () => {
-  it('需確認等級、在預先允許裡：不問，直接允許', async () => {
-    expect(await new Confirmations().for('t', ['moveFiles'])(ctxOf().ctx, req())).toEqual({ decision: 'allow' });
+describe('不能執行的工具呼叫（Mastra 的 beforeToolCall）', () => {
+  const describeMove: Describe = (name) => (name === 'moveFiles' ? { level: 'confirm', reason: '搬移' } : undefined);
+  // hook 拿到的 context：接回時 resumeData、suspendPayload 直接在上面（技術驗證 66 之 15）
+  const resumed = (decision: string, card: unknown) => ({ resumeData: { decision }, suspendPayload: card });
+  const call = (signal: AbortSignal, toolName: string, context: unknown) =>
+    toolGuard(signal, describeMove)({ toolName, input: {}, context });
+  const live = new AbortController().signal;
+
+  it('已經按了停止：不執行，結果是「使用者已停止」', async () => {
+    const ac = new AbortController();
+    ac.abort();
+    expect(await call(ac.signal, 'readFiles', {})).toEqual({
+      proceed: false,
+      output: { stopped: true, note: '使用者已停止' },
+    });
   });
 
-  it('不在預先允許裡：照樣暫停等回覆', async () => {
-    expect(await new Confirmations().for('t', ['mastra_workspace_write_file'])(ctxOf().ctx, req())).toBeNull();
+  it('一般的工具呼叫、允許過的：照常執行', async () => {
+    expect(await call(live, 'moveFiles', {})).toBeUndefined();
+    expect(await call(live, 'moveFiles', resumed('allow', { level: 'confirm' }))).toBeUndefined();
   });
 
-  it('危險等級（例如刪除）：就算在預先允許裡也要問', async () => {
-    const danger = req({ toolName: 'deleteFiles', level: 'danger' });
-    expect(await new Confirmations().for('t', ['deleteFiles'])(ctxOf().ctx, danger)).toBeNull();
-  });
-});
-
-describe('需要驗證身分（MCP 登入過期，技術驗證 40、UI-14）', () => {
-  /** 接回時 Mastra 給的：回覆＋暫停時存的內容 */
-  const resumed = (decision: string, parkedLevel: string) => ({
-    agent: {
-      toolCallId: 'c1',
-      resumeData: { decision },
-      suspendPayload: { level: parkedLevel },
-      suspend: async () => {
-        throw new Error('不該再暫停');
-      },
-    },
-  });
-  const login = req({
-    toolName: 'hr_salary',
-    level: 'login',
-    reason: 'HR 需要重新驗證身分',
-    login: { serverId: 'hr', profileId: 'work', server: 'HR' },
+  it('舊版留下的確認卡（工具裡的 suspend）按拒絕：執行前確認的工具不執行，原因交給模型', async () => {
+    const denied = { proceed: false, output: '使用者拒絕了這個操作，沒有執行' };
+    expect(await call(live, 'moveFiles', resumed('deny', { level: 'confirm' }))).toEqual(denied);
+    // 舊的危險等級（刪除）存的也是 danger，沒寫等級的一樣
+    expect(await call(live, 'moveFiles', resumed('deny', { level: 'danger' }))).toEqual(denied);
+    expect(await call(live, 'moveFiles', resumed('deny', {}))).toEqual(denied);
   });
 
-  it('要驗證身分：暫停，存下要登入的伺服器', async () => {
-    const { ctx, suspended } = ctxOf();
-    expect(await new Confirmations().for('t')(ctx, login)).toBeNull();
-    expect(suspended).toEqual([
-      {
-        toolName: 'hr_salary',
-        args: { n: 1 },
-        level: 'login',
-        reason: 'HR 需要重新驗證身分',
-        login: { serverId: 'hr', profileId: 'work', server: 'HR' },
-      },
-    ]);
-  });
-
-  it('「詢問」的工具接回「驗證身分」的卡：執行前的確認直接過（那時已經允許了），回覆給驗證身分那一張', async () => {
-    const c = new Confirmations().for('t');
-    const ask = req({ toolName: 'hr_salary', level: 'confirm' });
-    expect(await c(resumed('allow', 'login'), ask)).toEqual({ decision: 'allow' });
-    expect(await c(resumed('allow', 'login'), login)).toEqual({ decision: 'allow' });
-    // 取消：確認那一關還是過（工具接著跑到驗證身分那裡才回「沒有驗證身分」）
-    expect(await c(resumed('deny', 'login'), ask)).toEqual({ decision: 'allow' });
-    expect(await c(resumed('deny', 'login'), login)).toEqual({ decision: 'deny' });
-    // 停止照停止
-    expect(await c(resumed('stopped', 'login'), ask)).toEqual({ decision: 'stopped' });
-  });
-
-  it('接回的是確認卡：回覆不能當成驗證身分的（執行時才發現過期 → 照樣暫停跳卡）', async () => {
-    const suspended: unknown[] = [];
-    const ctx = {
-      agent: {
-        toolCallId: 'c1',
-        resumeData: { decision: 'allow' },
-        suspendPayload: { level: 'confirm' },
-        suspend: async (p: unknown) => void suspended.push(p),
-      },
-    };
-    const c = new Confirmations().for('t');
-    expect(await c(ctx, req({ toolName: 'hr_salary' }))).toEqual({ decision: 'allow' });
-    expect(await c(ctx, login)).toBeNull();
-    expect(suspended).toHaveLength(1);
-  });
-
-  it('驗證身分不接受「一律允許」', async () => {
-    const c = new Confirmations();
-    expect(await c.for('t')(resumed('allowAlways', 'login'), login)).toEqual({ decision: 'allow' });
-    expect(await c.for('t')(ctxOf().ctx, req({ toolName: 'hr_salary' }))).toBeNull();
+  it('工具自己處理回覆的卡按取消：照常執行（新增 Skill、建立任務；驗證身分、填資料）', async () => {
+    expect(await call(live, 'createTask', resumed('deny', { level: 'danger' }))).toBeUndefined();
+    expect(await call(live, 'moveFiles', resumed('deny', { level: 'login' }))).toBeUndefined();
+    expect(await call(live, 'moveFiles', resumed('deny', { level: 'input' }))).toBeUndefined();
   });
 });

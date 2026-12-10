@@ -96,11 +96,11 @@ function valueOf(f: InputField, v: unknown): string | number | boolean | undefin
 }
 
 /**
- * 使用者的回覆 → 給伺服器的答案：允許＝接受（只送表單裡的欄位，照型別轉）；拒絕＝decline；停止＝cancel。
+ * 使用者的回覆 → 給伺服器的答案：允許＝接受（只送表單裡的欄位，照型別轉）；拒絕＝decline。
+ * （等的時候按停止：工具不會再執行，走不到這裡；等答案的遠端工作由 McpManager.cancelParked 取消）
  * 填的不合（必填的沒填、型別或範圍不對）當成拒絕，不送一半的資料
  */
 export function answerOf(reply: Reply, fields: InputField[]): ElicitAnswer {
-  if (reply.decision === 'stopped') return { action: 'cancel' };
   if (reply.decision === 'deny') return { action: 'decline' };
   const given = (reply.content ?? {}) as Record<string, unknown>;
   const content: Record<string, string | number | boolean> = {};

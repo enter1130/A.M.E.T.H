@@ -326,15 +326,10 @@ export function useAppState() {
         case 'toolResult': {
           const st = step(e.toolCallId);
           if (st) {
-            const res = e.result as { error?: unknown; stopped?: boolean } | null;
+            const res = e.result as { stopped?: boolean } | null;
             st.result = e.result;
             st.to = now;
-            st.state =
-              res && typeof res === 'object' && res.stopped
-                ? 'stop'
-                : e.isError || (res && typeof res === 'object' && 'error' in res)
-                  ? 'bad'
-                  : 'ok';
+            st.state = res && typeof res === 'object' && res.stopped ? 'stop' : e.isError ? 'bad' : 'ok';
             if (st.approval?.decided === 'deny') st.state = 'bad';
             if (e.truncated) st.truncated = e.truncated;
           }

@@ -1,0 +1,65 @@
+{
+  "正確答案": "96.77%",
+  "摘要": {
+    "ROWS": {
+      "答對": "0/2",
+      "平均秒": 924,
+      "平均工具次數": 8
+    },
+    "CUR": {
+      "答對": "0/1",
+      "平均秒": 600,
+      "平均工具次數": 3
+    }
+  },
+  "每次": [
+    {
+      "group": "ROWS",
+      "n": 1,
+      "第一題秒": 49,
+      "秒": 488,
+      "結束": "length",
+      "答對": false,
+      "工具": [
+        "mastra_workspace_grep"
+      ]
+    },
+    {
+      "group": "ROWS",
+      "n": 2,
+      "第一題秒": 54,
+      "秒": 1359,
+      "結束": "length",
+      "答對": false,
+      "工具": [
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "mastra_workspace_read_file",
+        "mastra_workspace_read_file",
+        "mastra_workspace_grep",
+        "mastra_workspace_grep",
+        "mastra_workspace_read_file",
+        "mastra_workspace_read_file",
+        "mastra_workspace_read_file",
+        "mastra_workspace_read_file"
+      ]
+    },
+    {
+      "group": "CUR",
+      "n": 1,
+      "第一題秒": 54,
+      "秒": 600,
+      "結束": "complete",
+      "答對": false,
+      "工具": [
+        "mastra_workspace_grep",
+        "mastra_workspace_read_file",
+        "mastra_workspace_grep"
+      ]
+    }
+  ]
+}

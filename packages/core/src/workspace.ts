@@ -1,18 +1,19 @@
 // 本機檔案和附件：一個 Mastra Workspace（07 §3、§4.9、09 §24、技術驗證 26、33）
 // 用原生的 mounts 把這個個人檔案的授權資料夾、這段對話的附件掛成一棵樹，模型只看到一套工具：
-//   /附件         attachments/<對話ID>/fulltext/（唯讀）：附件轉好的文字和圖片，不分大小、種類（07 §4.9）；
+//   /附件         attachments/<對話ID>/fulltext/（唯讀）：附件的原始檔（圖片、PDF、Office 檔、文字類），PDF、Office 檔另外有
+//                 讀出來的文字（.txt），不分大小、種類（07 §4.9）：跟授權資料夾一樣，讀檔、搜尋、讀文件、讀表都用樹裡的路徑；
 //                 附的那一則訊息裡也有（圖片、文件前面一段，技術驗證 37），之後要再看、看後面的從這裡讀
 //   /下載、/文件… 授權資料夾（各掛一支 LocalFilesystem）
 //   /MCP輸出      本機 MCP 程式的工作資料夾 tmp/mcp/（MCP 存的檔案，例如截圖；可寫，搬得走）
 // Workspace 自己在系統指示加掛載清單（原生的），模型靠它知道有哪些資料夾
-// 確認：Workspace 原生的 beforeToolCall hook 呼叫同一個 confirm（09 §21 的暫停 / 接回）
+// 確認：寫入、修改、建資料夾先問，跟其他工具同一套 Mastra 原生的執行前確認（approval.ts，09 §21）
 import fs from 'node:fs';
 import path from 'node:path';
 import { LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
-import { kindOf, notAllowed, SCANNED_PAGES_SHOWN, STOPPED, type Confirm, type ToolLevel } from '@projecta/tools';
+import { kindOf, SCANNED_PAGES_SHOWN, type Describe } from '@projecta/tools';
 
 /**
- * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：PDF、文字類是轉好的文字，圖片是原檔。
+ * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：原始檔（硬連結），PDF、Office 檔另外有讀出來的文字。
  * 名稱沿用 fulltext（2026-12-07 以前大附件的全文已經在這裡）
  */
 export const READABLE_DIR = 'fulltext';
@@ -23,7 +24,7 @@ export const MCP_MOUNT = '/MCP輸出';
 /** 授權資料夾不能用的名稱 */
 const RESERVED = [ATTACHMENTS_MOUNT, MCP_MOUNT];
 
-/** /附件 裡的檔名：文字類、圖片照原本的複本檔名；PDF 後面加 .txt（內容是讀出來的文字，read_file 才會當成文字讀） */
+/** /附件 裡給模型讀的文字的檔名：文字類、圖片就是原始檔；PDF、Office 檔後面加 .txt（內容是讀出來的文字，read_file 才會當成文字讀） */
 export const readableName = (file: string) => {
   const kind = kindOf(file);
   return kind === 'text' || kind === 'image' ? file : `${file}.txt`;
@@ -75,9 +76,14 @@ export function folderMounts(folders: readonly string[]): Record<string, string>
 }
 
 const F = WORKSPACE_TOOLS.FILESYSTEM;
-/** 會改東西的 Workspace 工具要先問（07 §3.2；寫入照 Mastra 原生的：需確認、會覆寫，09 §24 ⑪） */
-const LEVELS: Record<string, ToolLevel> = { [F.WRITE_FILE]: 'confirm', [F.EDIT_FILE]: 'confirm', [F.MKDIR]: 'confirm' };
+/** 會改東西的 Workspace 工具要先問（07 §3.2；寫入照 Mastra 原生的：需確認、會覆寫，09 §24 ⑪）：確認卡的標題 */
 const REASONS: Record<string, string> = { [F.WRITE_FILE]: '寫入', [F.EDIT_FILE]: '修改', [F.MKDIR]: '建立資料夾' };
+export const workspaceToolAsk: Describe = (toolName, args) => {
+  const verb = REASONS[toolName];
+  if (!verb) return undefined;
+  const p = String((args as { path?: unknown } | null)?.path ?? '');
+  return { level: 'confirm', reason: `${verb}「${path.posix.basename(p) || p}」` };
+};
 
 export interface WorkspaceArgs {
   /** 這個個人檔案的授權資料夾 */
@@ -86,8 +92,6 @@ export interface WorkspaceArgs {
   attachmentDir: string;
   /** 本機 MCP 程式的工作資料夾（這次有 MCP 工具時才給）：裡面有東西就掛成 /MCP輸出（可寫，搬得走，技術驗證 27） */
   mcpDir?: string;
-  signal: AbortSignal;
-  confirm: Confirm;
 }
 
 /** 資料夾存在而且裡面有東西 */
@@ -134,22 +138,6 @@ export function buildWorkspace(a: WorkspaceArgs) {
       // 圖片用 read_file 原生的媒體交給模型（之前附的、授權資料夾裡的圖片；送出前 tool-output.ts 搬到使用者訊息，技術驗證 34）；
       // PDF 不當成媒體（gemma 收不了 PDF，技術驗證 31），用 App 的 readDocument；每段 10,000 tokens（09 §24 ⑧）
       [F.READ_FILE]: { mediaTypes: ['image/*'], maxOutputTokens: READ_MAX_TOKENS } as never,
-      hooks: {
-        beforeToolCall: async ({ toolName, workspaceToolName, input, context }) => {
-          if (a.signal.aborted) return { proceed: false, output: STOPPED };
-          const level = LEVELS[workspaceToolName];
-          if (!level) return undefined;
-          const p = String((input as { path?: unknown })?.path ?? '');
-          const r = await a.confirm(context, {
-            toolName,
-            args: input,
-            level,
-            reason: `${REASONS[workspaceToolName]}「${path.posix.basename(p) || p}」`,
-          });
-          const no = notAllowed(r);
-          return no ? { proceed: false, output: no } : undefined;
-        },
-      },
     },
   });
 }

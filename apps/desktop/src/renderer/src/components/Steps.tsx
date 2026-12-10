@@ -116,7 +116,9 @@ function Step({
       <div className="row" onClick={() => res && setShowRes(!showRes)}>
         <span className="nm">{toolLabel(s.toolName)}</span>
         {toolSource(s.toolName) && <span className="src">{toolSource(s.toolName)}</span>}
-        <span className="ds">{stepDesc(s.toolName, s.args, decided === 'deny' ? undefined : s.result)}</span>
+        <span className="ds">
+          {stepDesc(s.toolName, s.args, decided === 'deny' ? undefined : s.result, s.state === 'bad')}
+        </span>
         {s.sec !== undefined && <span className="tm">{s.sec.toFixed(1)} 秒</span>}
       </div>
       {res && (

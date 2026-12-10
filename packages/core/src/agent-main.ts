@@ -74,7 +74,7 @@ const stopArgs = (threadId: string, resourceId: string): AgentChatSendArgs => ({
 const stopArgsOf = (runId: string, threadId: string) => stopArgs(threadId, parkedResource.get(runId) ?? '');
 
 /** App 重開、Agent 重新啟動後：把暫停中的回答放回佇列（09 §21 決定 ④）；處理請求前先做完 */
-const ready = svc.suspendedRuns().then(
+const ready = svc.parkedRuns().then(
   (runs) => {
     for (const r of runs) {
       parkedResource.set(r.runId, r.resourceId);

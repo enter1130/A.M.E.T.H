@@ -1,18 +1,32 @@
-// 執行前的確認（docs/07 §3.2、04 §5、09 §21）：所有會問使用者的工具都呼叫同一個 confirm
-// - 不用問（安全、這個對話按過「一律允許」、任務預先允許）：直接放行
-// - 要問：用 Mastra 原生的 suspend 暫停這次回答（狀態存進資料庫，App 重開也接得回來，技術驗證 21），confirm 回 null，工具直接結束這次執行
-// - 接回時 Mastra 會再執行一次工具，這次 confirm 回使用者的回覆（可以改內容的卡片，改好的內容在 content）
-// 工具在 confirm 之前不能做有副作用的事：暫停時會執行兩次
+// 問使用者（docs/07 §3.2、04 §5、09 §21）：都用 Mastra 原生的機制（技術驗證 66），兩種：
+// - 執行前的確認（搬移、刪除、寫入、MCP 工具…）：工具自己不問。每個工具說明自己要不要問、確認卡的標題（Describe），
+//   core 用 Mastra 的 requireToolApproval 在執行前停下來，允許才執行（approveToolCall / declineToolCall）
+// - 工具執行中的卡（askUser）：要把使用者改好、填好的內容帶回工具的（新增 Skill、建立任務、MCP 驗證身分、MCP 要你填資料），
+//   用 Mastra 的 suspend 暫停這次回答（狀態存進資料庫，App 重開也接得回來，技術驗證 21），接回時 Mastra 再執行一次工具
+//   → 工具在 askUser 之前不能做有副作用的事
+// 按了停止之後不會再執行工具（core 在 Mastra 的 beforeToolCall 擋），工具不用自己檢查「開始前已經停止」
 import type { ApprovalInput, ApprovalLogin } from '@projecta/shared';
 
 /** 三種等級：安全（不問）、需確認（可以「一律允許」，只在這個對話有效）、危險（每次都問，不接受「一律允許」） */
 export type ToolLevel = 'safe' | 'confirm' | 'danger';
-/**
- * 問使用者的種類：等級（執行前確認），或 login：MCP 伺服器的登入過期，要重新驗證身分才能執行（技術驗證 40、UI-14），
- * 或 input：MCP 伺服器執行工具時要你填資料（技術驗證 45）。
- * login、input 每次都問、不接受「一律允許」，任務的預先允許也不算
- */
-export type ConfirmLevel = ToolLevel | 'login' | 'input';
+
+/** 執行前要問使用者的工具：確認卡的等級和標題（不用問的沒有） */
+export interface Ask {
+  level: Exclude<ToolLevel, 'safe'>;
+  /** 確認卡的標題，例如「搬移 4 個項目」 */
+  reason: string;
+  /** 確認卡要顯示的參數跟工具呼叫的不一樣時（例如取消提醒：加上那筆提醒的內容和時間） */
+  args?: unknown;
+}
+/** 這個工具呼叫要不要先問（工具名稱＋參數 → 等級和標題）；不是自己的工具、不用問的回 undefined */
+export type Describe = (toolName: string, args: unknown) => Ask | undefined | Promise<Ask | undefined>;
+
+/** 按了停止、還沒開始做的工具：給模型和畫面的結果（跟做到一半被停止的同一種：stopped＋note） */
+export const STOPPED_RESULT = { stopped: true, note: '使用者已停止' } as const;
+/** 等確認時按停止：拒絕的原因（Mastra 的 declineToolCall） */
+export const STOP_REASON = '使用者已停止';
+/** 使用者按了拒絕：給模型的原因 */
+export const DENY_REASON = '使用者拒絕了這個操作，沒有執行';
 
 /** 使用者的回覆；stopped：等的時候按了停止 */
 export type Decision = 'allow' | 'allowAlways' | 'deny' | 'stopped';
@@ -23,11 +37,19 @@ export interface Reply {
   content?: unknown;
 }
 
-export interface ConfirmRequest {
+/**
+ * 工具執行中的卡的種類：danger（可以改內容的卡：新增 Skill、建立任務）、
+ * login（MCP 伺服器的登入過期，要重新驗證身分才能執行，技術驗證 40、UI-14）、input（MCP 伺服器執行工具時要你填資料，技術驗證 45）。
+ * 都是每次都問、沒有「一律允許」
+ */
+export type CardLevel = 'danger' | 'login' | 'input';
+
+/** 工具執行中的卡：暫停時存下來給畫面的（Mastra 的 suspendPayload） */
+export interface CardRequest {
   toolName: string;
   args: unknown;
-  level: ConfirmLevel;
-  /** 確認卡的標題，例如「搬移 4 個項目」 */
+  level: CardLevel;
+  /** 卡的標題 */
   reason: string;
   /** 要重新驗證身分的 MCP 伺服器（login 才有） */
   login?: ApprovalLogin;
@@ -37,27 +59,51 @@ export interface ConfirmRequest {
   keep?: unknown;
 }
 
-/** 問使用者。回 null：這次回答暫停了，工具直接 return PAUSED */
-export type Confirm = (ctx: unknown, req: ConfirmRequest) => Promise<Reply | null>;
+const DECISIONS: readonly Decision[] = ['allow', 'allowAlways', 'deny', 'stopped'];
 
-/** 暫停時工具回傳的（只是讓這次執行結束，Mastra 不會交給模型）。工具不用宣告 suspendSchema / resumeSchema（技術驗證 21） */
-export const PAUSED = { paused: true } as const;
-/** 按了停止（執行前已經停止、或等確認時按停止）：給模型的結果 */
-export const STOPPED = { error: '使用者已停止' } as const;
+/** 接回時帶回來的（Mastra 的 resumeData）：不是我們的格式就不算回覆 */
+export function asReply(v: unknown): Reply | null {
+  const r = v as Reply | null;
+  return r && typeof r === 'object' && DECISIONS.includes(r.decision) ? r : null;
+}
+
+type AgentCtx = {
+  agent?: {
+    toolCallId?: string;
+    resumeData?: unknown;
+    suspendPayload?: unknown;
+    suspend?: (payload: unknown) => Promise<unknown>;
+  };
+};
+
+/** 接回時：上一次暫停存的卡（Mastra 的 suspendPayload）；不是接回就沒有 */
+export function parkedCard(ctx: unknown): Partial<CardRequest> | undefined {
+  const a = (ctx as AgentCtx)?.agent;
+  return asReply(a?.resumeData) ? ((a?.suspendPayload ?? {}) as Partial<CardRequest>) : undefined;
+}
+
+/** 同一題：伺服器、說明、欄位都一樣 */
+const sameInput = (a?: ApprovalInput, b?: ApprovalInput) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * 確認的結果 → 不能執行時要回的（暫停、已停止、拒絕）；可以執行回 null。所有會問的工具都用這一個（MCP、Workspace、檔案、任務、Skill）
- * @param denied 拒絕時給模型的話
+ * 工具執行中問使用者（Mastra 原生的 suspend / resumeData）。
+ * 回 null：這次回答暫停了（卡片已經跳了），工具直接 return，Mastra 不會把這次的回傳交給模型；
+ * 接回時 Mastra 再執行一次工具，這次回使用者的回覆（allow 或 deny；改好、填好的內容在 content）。
+ * 同一個工具可能先後問不同的卡（驗證身分後伺服器又要你填資料）：回覆只給同一種卡，別種的再跳一張
  */
-export function notAllowed(
-  r: Reply | null,
-  denied = '使用者拒絕了這個操作，沒有執行',
-): typeof PAUSED | { error: string } | null {
-  if (!r) return PAUSED;
-  if (r.decision === 'stopped') return STOPPED;
-  if (r.decision === 'deny') return { error: denied };
+export async function askUser(ctx: unknown, req: CardRequest): Promise<Reply | null> {
+  const a = (ctx as AgentCtx)?.agent;
+  const reply = asReply(a?.resumeData);
+  const parked = parkedCard(ctx);
+  // 暫停時沒有存卡的種類的：當成可以改內容的卡
+  if (reply && parked && (parked.level ?? 'danger') === req.level) {
+    // 填資料：接回後伺服器問的是別題（例如問完第一題接著問第二題）→ 拒絕，不再跳卡（不然兩題會輪流問下去；
+    // 前一題的答案不存，技術驗證 45 之二）
+    if (req.level === 'input' && !sameInput(parked.input, req.input)) return { decision: 'deny' };
+    return reply;
+  }
+  await a?.suspend?.(req);
   return null;
 }
 
-export const toolCallIdOf = (ctx: unknown) =>
-  String((ctx as { agent?: { toolCallId?: string } })?.agent?.toolCallId ?? '');
+export const toolCallIdOf = (ctx: unknown) => String((ctx as AgentCtx)?.agent?.toolCallId ?? '');

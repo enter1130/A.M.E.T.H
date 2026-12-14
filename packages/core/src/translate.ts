@@ -1,46 +1,56 @@
 // 事件翻譯（docs/04）：Mastra 的 chunk → 我們自己的事件
 // 開頭（開始、思考中）和結尾（狀態改變、結束）由 ChatQueue 負責；這裡只翻中間的內容，最後回報結束原因
 // chunk 的順序依技術驗證 spikes/10-mastra-chunks/結果.md
-import type { AgentState, ChatEventBody, FinishReason, RemoteTaskStatus, TokenUsage } from '@projecta/shared';
+import {
+  mcpContent,
+  type AgentState,
+  type ChatEventBody,
+  type FinishReason,
+  type RemoteTaskStatus,
+  type TokenUsage,
+} from '@projecta/shared';
 import { STOP_REASON, STOPPED_RESULT } from '@projecta/tools';
 import { approvalCard } from './approval.js';
 import { classifyError } from './errors.js';
 
-/** 工具結果超過 5,000 字就截斷（04 §7 規則 6） */
-export const TOOL_RESULT_MAX = 5_000;
-
 /**
- * 給畫面的工具結果：每個超過 5,000 字的文字欄位只留前面，結構不動（2026-12-08：原本整個轉成字串再切，
- * 畫面認不出 stopped、error 這些欄位，被停止的步驟打勾；讀文件點開看到的是一段 JSON 開頭）。
- * longest：被截的文字裡最長的那段原本幾個字（畫面「共 N 字」）
- */
-export function trimForScreen(result: unknown): { result: unknown; longest: number } {
-  let longest = 0;
-  const walk = (v: unknown): unknown => {
-    if (typeof v === 'string') {
-      if (v.length <= TOOL_RESULT_MAX) return v;
-      longest = Math.max(longest, v.length);
-      return v.slice(0, TOOL_RESULT_MAX);
-    }
-    if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
-    return v;
-  };
-  return { result: walk(result), longest };
-}
-
-/**
- * 畫面不用圖片本身（base64，一張就幾十萬字）：Workspace read_file 讀的圖片拿掉 data，讀文件工具的掃描頁換成張數。
+ * 畫面不用圖片本身（base64，一張就幾十萬字）：Workspace read_file 讀的圖片、MCP 工具結果裡的圖片拿掉 data，
+ * 讀文件工具的掃描頁換成張數。MCP 的圖片畫面另外從附件資料夾顯示（UI-20，getThread 存成檔案）。
  * 只影響畫面；送給模型的是 Mastra 存的原始結果（tool-output.ts）
  */
-export function withoutImageData(result: unknown): unknown {
+function withoutImageData(result: unknown): unknown {
   if (!result || typeof result !== 'object') return result;
   const r = result as Record<string, unknown>;
   if (r.__workspaceMedia === true) {
     const { data: _d, ...rest } = r;
     return rest;
   }
+  const items = mcpContent(r);
+  if (items?.some((i) => i.type === 'image'))
+    return {
+      ...r,
+      content: items.map((i) => {
+        if (i.type !== 'image') return i;
+        const { data: _d, ...rest } = i;
+        return rest;
+      }),
+    };
   return Array.isArray(r.images) ? { ...r, images: `${r.images.length} 張圖片` } : result;
+}
+
+/** 工具的結果是哪一種：做完（結果）、失敗（錯誤那句話）、使用者拒絕或按停止（原因） */
+type ToolOutcome = { ok: unknown } | { error: string } | { declined: string };
+
+/**
+ * 工具結果給畫面的樣子（回答中、重開對話、停止後補送都用這一個）：做完的拿掉圖片本身；失敗的是錯誤那句話；
+ * 拒絕的是失敗、結果是給模型的原因；等確認時按停止的是「已停止」，不算失敗
+ */
+export function toolResultForScreen(o: ToolOutcome): { result: unknown; isError: boolean } {
+  if ('ok' in o) return { result: withoutImageData(o.ok), isError: false };
+  if ('error' in o) return { result: o.error, isError: true };
+  return o.declined === STOP_REASON
+    ? { result: STOPPED_RESULT, isError: false }
+    : { result: o.declined, isError: true };
 }
 
 /**
@@ -122,30 +132,24 @@ export class Translator {
       }
       case 'tool-result':
       case 'tool-error': {
-        const isError = chunk.type === 'tool-error' || p.isError === true;
-        const { result, longest } = trimForScreen(
-          isError
-            ? String((p.error as { message?: string })?.message ?? p.error ?? p.result)
-            : withoutImageData(p.result),
-        );
-        const truncated = longest ? { originalLength: longest } : undefined;
+        const failed = chunk.type === 'tool-error' || p.isError === true;
         out.push({
           type: 'toolResult',
           toolCallId: String(p.toolCallId),
-          result,
-          isError,
-          ...(truncated ? { truncated } : {}),
+          ...toolResultForScreen(
+            failed
+              ? { error: String((p.error as { message?: string })?.message ?? p.error ?? p.result) }
+              : { ok: p.result },
+          ),
         });
         break;
       }
       // 使用者拒絕了（Mastra 的 declineToolCall）：那一步是失敗，原因就是給模型的那句；等確認時按停止的是「已停止」
       case 'tool-output-denied': {
-        const reason = this.declineReason ?? '';
         out.push({
           type: 'toolResult',
           toolCallId: String(p.toolCallId),
-          result: reason === STOP_REASON ? STOPPED_RESULT : reason,
-          isError: reason !== STOP_REASON,
+          ...toolResultForScreen({ declined: this.declineReason ?? '' }),
         });
         break;
       }
@@ -172,7 +176,7 @@ export class Translator {
         this.aborted = true;
         break;
       // 整理之前的對話（觀察記憶，技術驗證 52、UI-16）：要停下來整理時 Mastra 送開始、結束或失敗（反思也是這三種）。
-      // 失敗但還會再試（retrying）不算結束；背景先整理（buffering-*）不用等，不送給畫面
+      // 失敗但還會再試（retrying）不算結束。App 只用停下來整理（背景先整理關掉了，技術驗證 76）
       case 'data-om-observation-start':
         out.push({ type: 'organize', phase: 'start' });
         break;

@@ -1,0 +1,33 @@
+{
+  "狀態": "off",
+  "工具": [
+    "generate_mermaid_diagram"
+  ],
+  "事件": [
+    "start",
+    "state",
+    "state",
+    "toolCall",
+    "toolResult:{\"content\":[{\"type\":\"image\",\"mimeType\":\"image/png\"}]}",
+    "state",
+    "text",
+    "text",
+    "text",
+    "state",
+    "finish"
+  ],
+  "最後的請求": [
+    [
+      "assistant",
+      "null"
+    ],
+    [
+      "tool",
+      "\"（這個工具附了 1 張圖片，放在下一則訊息）\""
+    ],
+    [
+      "user",
+      "[{\"type\":\"text\",\"text\":\"（上一個工具回傳的圖片）\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGwAAACuCAIAAABcJH8lAAAHuElEQVR4nOydTWhTWRSAT6UgrYoww9DYaTCEmdiCC9HEwSjzitD3XJRAtqkayCqB0kVxFQJFCG81dFEKySqQTbaB0sUkBTEuKpgIAyNUimbaqYbUhSL+BEHt3Jc0aX7ey1jeqfeGnI9gm/cj+vWcc89"
+    ]
+  ]
+}

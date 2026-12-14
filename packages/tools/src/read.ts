@@ -38,26 +38,25 @@ class LocalBinaryData {
   }
 }
 
-/** 檔案種類：跟附件同一份副檔名清單（shared 的 attachmentKind） */
-export const kindOf = (file: string) => attachmentKind(path.basename(file));
-
-/** 讀之前的檢查（種類、大小，大小上限跟附件同一個）：通過回傳 null */
-async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
-  const kind = kindOf(file);
-  if (kind !== 'text' && kind !== 'pdf' && kind !== 'office')
-    return { ok: false, reason: '只能讀文字類（txt、md、csv、json、log）、PDF 和 Office 檔（docx、xlsx、pptx）' };
-  const st = await fs.promises.stat(file);
-  const max = ATTACHMENT_MAX_FILE_BYTES / 1024 / 1024;
-  if (st.size > ATTACHMENT_MAX_FILE_BYTES)
-    return { ok: false, reason: `檔案太大（${(st.size / 1024 / 1024).toFixed(1)} MB），最多 ${max} MB` };
-  return null;
+/** 檔案太大（上限跟附件同一個；讀文件、讀表都用）：回傳原因，沒超過是 null */
+export async function tooBig(file: string): Promise<string | null> {
+  const { size } = await fs.promises.stat(file);
+  if (size <= ATTACHMENT_MAX_FILE_BYTES) return null;
+  return `檔案太大（${(size / 1024 / 1024).toFixed(1)} MB），最多 ${ATTACHMENT_MAX_FILE_BYTES / 1024 / 1024} MB`;
 }
 
-/** 文字類：拿掉 UTF-8 BOM（Excel 存的 CSV 常有） */
-const readPlain = async (file: string) => {
-  const raw = await fs.promises.readFile(file, 'utf8');
-  return raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-};
+/** 讀之前的檢查（種類、大小）：通過回傳 null */
+async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
+  const kind = attachmentKind(file);
+  if (kind !== 'text' && kind !== 'pdf' && kind !== 'office')
+    return { ok: false, reason: '只能讀文字類（txt、md、csv、json、log）、PDF 和 Office 檔（docx、xlsx、pptx）' };
+  const big = await tooBig(file);
+  return big ? { ok: false, reason: big } : null;
+}
+
+/** 文字類的內容拿掉 UTF-8 BOM（Excel 存的 CSV 常有，不拿掉第一個欄位名稱前面會多一個看不見的字）：附件、計算的 readText 都用 */
+export const stripBom = (raw: string) => (raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
+const readPlain = async (file: string) => stripBom(await fs.promises.readFile(file, 'utf8'));
 
 /** extra：pdf.js 其他的參數（畫頁面時給 CanvasFactory） */
 const openPdf = async (file: string, extra: Record<string, unknown> = {}) => {
@@ -75,9 +74,9 @@ export async function readPages(
 ): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned?: true }> {
   const bad = await precheck(file);
   if (bad) return bad;
-  const kind = kindOf(file);
+  const kind = attachmentKind(file);
   if (kind === 'office') return officePages(file);
-  if (kind !== 'pdf') return { ok: false, reason: '不是 PDF 或 Office 檔' };
+  if (kind !== 'pdf') return { ok: false, reason: '這是文字檔，讀文件只讀 PDF 和 Office 檔' };
   return pdfPages(file);
 }
 
@@ -126,7 +125,7 @@ export const markPage = (n: number, text: string) => `--- 第 ${n} 頁 ---\n${te
 export async function readFullText(file: string): Promise<ReadResult> {
   const bad = await precheck(file);
   if (bad) return bad;
-  if (kindOf(file) === 'text') return { ok: true, text: await readPlain(file) };
+  if (attachmentKind(file) === 'text') return { ok: true, text: await readPlain(file) };
   const r = await readPages(file);
   if (!r.ok) return r;
   return { ok: true, pages: r.pages.length, text: r.pages.map((t, i) => markPage(i + 1, t)).join('\n\n') };

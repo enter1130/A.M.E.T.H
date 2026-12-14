@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import type { AttachmentInfo } from '@projecta/shared';
 
-export interface RunningAnswer {
+interface RunningAnswer {
   runId: string;
   threadId: string;
   resourceId: string;

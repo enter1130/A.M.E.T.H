@@ -15,7 +15,7 @@ import { createTool } from '@mastra/core/tools';
 import { afterAll, describe, it } from 'vitest';
 import { z } from 'zod';
 import { DEFAULT_PERSONA, type LlmConfig } from '@projecta/shared';
-import { createModel, reasoningOptions } from '../../packages/core/src/mastra-service.js';
+import { createModel, reasoningOptions } from '../../packages/core/src/model.js';
 
 const OUT = 'spikes/42-tool-catalog-first-call/out.json';
 const RUNS = 5;

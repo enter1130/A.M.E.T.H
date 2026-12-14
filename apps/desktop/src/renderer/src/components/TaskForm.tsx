@@ -1,24 +1,23 @@
 // 任務的表單（09 §19、10 §8、UI-06 任務編輯）：設定頁的新增 / 編輯、對話中的「建立任務」確認卡共用；版面是 Apple 設定頁的分組列
 // 什麼時候：單次 / 重複 / 手動（重複再分每天 / 工作日 / 每週 / 每月）；做什麼：只提醒 / 讓助理做事（手動只能讓助理做事）；
 // 讓助理做事：指令、使用 Skill（Skill 要的資料寫在補充說明裡；欄位 2026-12-08 拿掉，技術驗證 47）、不用問就可以做的操作、做完通知
-import { useEffect, useState, type ReactNode } from 'react';
-import { TASK_PREALLOW, type SkillSummary, type TaskAction, type TaskDraft, type TaskTrigger } from '@projecta/shared';
-import { api } from '../state';
+import { useState, type ReactNode } from 'react';
+import {
+  pad2,
+  TASK_PREALLOW,
+  WEEK_NAMES,
+  WEEK_ORDER,
+  ymd,
+  type TaskAction,
+  type TaskDraft,
+  type TaskTrigger,
+} from '@projecta/shared';
 import { DateField, DayField, TimeField } from './Pickers';
+import { Seg, Switch } from './controls';
+import { useSkills } from './useSkills';
 
 type Mode = 'once' | 'repeat' | 'manual';
 type Rep = 'daily' | 'weekdays' | 'weekly' | 'monthly';
-/** 星期一排在最前面 */
-const WEEK: [number, string][] = [
-  [1, '一'],
-  [2, '二'],
-  [3, '三'],
-  [4, '四'],
-  [5, '五'],
-  [6, '六'],
-  [0, '日'],
-];
-const pad = (n: number) => String(n).padStart(2, '0');
 /** 單次：日期和時間分開選，合在一起放（「日期T時間」，沒選的那半邊是空的） */
 const dateOf = (at: string) => at.split('T')[0] ?? '';
 const timeOf = (at: string) => at.split('T')[1] ?? '';
@@ -29,61 +28,64 @@ const fullAt = (at: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at);
 const toLocal = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${ymd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 };
 
-/** 分段控制（Apple 風格，跟設定頁其他地方同一種） */
-function Seg<T extends string>(p: { label: string; value: T; items: [T, string, boolean?][]; onPick: (v: T) => void }) {
-  return (
-    <div className="seg" role="group" aria-label={p.label}>
-      {p.items.map(([k, l, off]) => (
-        <button
-          key={k}
-          type="button"
-          disabled={off}
-          className={p.value === k ? 'on' : ''}
-          aria-pressed={p.value === k}
-          onClick={() => p.onPick(k)}
-        >
-          {l}
-        </button>
-      ))}
-    </div>
-  );
+/** 任務內容 → 表單各欄的值（初始值；修改時也用來算「原本」的值） */
+function fieldsOf(init: Partial<TaskDraft>) {
+  const t0 = init.trigger ?? ({ kind: 'daily', time: '09:00' } as TaskTrigger);
+  const a0 = init.action ?? ({ kind: 'remind', text: '' } as TaskAction);
+  return {
+    name: String(init.name ?? ''),
+    mode: (t0.kind === 'once' ? 'once' : t0.kind === 'manual' ? 'manual' : 'repeat') as Mode,
+    rep: (t0.kind === 'once' || t0.kind === 'manual' ? 'daily' : t0.kind) as Rep,
+    at: t0.kind === 'once' ? toLocal(t0.at) : '',
+    time: 'time' in t0 ? t0.time : '09:00',
+    days: t0.kind === 'weekly' ? t0.days : [1],
+    day: t0.kind === 'monthly' ? t0.day : 1,
+    what: a0.kind,
+    text: a0.kind === 'remind' ? a0.text : a0.prompt,
+    skill: a0.kind === 'run' ? (a0.skill?.id ?? '') : '',
+    notify: init.notify !== false,
+    allow: init.allow ?? [],
+  };
 }
+const MODE_L: Record<Mode, string> = { once: '單次', repeat: '重複', manual: '手動' };
+const REP_L: Record<Rep, string> = { daily: '每天', weekdays: '工作日', weekly: '每週', monthly: '每月' };
+const KIND_L: Record<TaskAction['kind'], string> = { remind: '只提醒', run: '讓助理做事' };
+/** 「原本」後面的值：太長的文字截短 */
+const short = (s: string) => (s.length > 12 ? `${s.slice(0, 12)}…` : s || '空白');
 
-export function useTaskForm(init: Partial<TaskDraft>): {
+/**
+ * before：對話中「修改任務」卡（09 §29、UI-06「修改任務」）傳原本的任務內容；
+ * 跟原本不一樣的欄位標藍框，旁邊小字「原本 X」
+ */
+export function useTaskForm(
+  init: Partial<TaskDraft>,
+  before?: Partial<TaskDraft>,
+): {
   el: ReactNode;
   draft: () => TaskDraft;
   /** 還不能建立的原因（沒填時間、Skill 對不到啟用中的等）；可以建立是 null */
   problem: string | null;
 } {
-  const t0 = init.trigger ?? ({ kind: 'daily', time: '09:00' } as TaskTrigger);
-  const a0 = init.action ?? ({ kind: 'remind', text: '' } as TaskAction);
-  const [name, setName] = useState(String(init.name ?? ''));
-  const [mode, setMode] = useState<Mode>(t0.kind === 'once' ? 'once' : t0.kind === 'manual' ? 'manual' : 'repeat');
-  const [rep, setRep] = useState<Rep>(t0.kind === 'once' || t0.kind === 'manual' ? 'daily' : t0.kind);
-  const [at, setAt] = useState(t0.kind === 'once' ? toLocal(t0.at) : '');
-  const [time, setTime] = useState('time' in t0 ? t0.time : '09:00');
-  const [days, setDays] = useState<number[]>(t0.kind === 'weekly' ? t0.days : [1]);
-  const [day, setDay] = useState(t0.kind === 'monthly' ? t0.day : 1);
-  const [what, setWhat] = useState<TaskAction['kind']>(a0.kind);
-  const [text, setText] = useState(a0.kind === 'remind' ? a0.text : a0.prompt);
-  const [skill, setSkill] = useState(a0.kind === 'run' ? (a0.skill?.id ?? '') : '');
-  const [notify, setNotify] = useState(init.notify !== false);
-  const [allow, setAllow] = useState<string[]>(init.allow ?? []);
-  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  const f0 = fieldsOf(init);
+  const [name, setName] = useState(f0.name);
+  const [mode, setMode] = useState<Mode>(f0.mode);
+  const [rep, setRep] = useState<Rep>(f0.rep);
+  const [at, setAt] = useState(f0.at);
+  const [time, setTime] = useState(f0.time);
+  const [days, setDays] = useState<number[]>(f0.days);
+  const [day, setDay] = useState(f0.day);
+  const [what, setWhat] = useState<TaskAction['kind']>(f0.what);
+  const [text, setText] = useState(f0.text);
+  const [skill, setSkill] = useState(f0.skill);
+  const [notify, setNotify] = useState(f0.notify);
+  const [allow, setAllow] = useState<string[]>(f0.allow);
+  const all = useSkills().list;
+  const skills = all?.filter((x) => x.enabled) ?? [];
   /** 啟用中的 Skill 讀到了沒（讀不到就不判斷 Skill 對不對） */
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    void api.skills.list().then(
-      (l) => {
-        setSkills(l.filter((x) => x.enabled));
-        setLoaded(true);
-      },
-      () => {},
-    );
-  }, []);
+  const loaded = !!all;
   // 手動的任務只能讓助理做事（任務卡，07 §5.9 ④）
   const kind: TaskAction['kind'] = mode === 'manual' ? 'run' : what;
   const sk = skills.find((x) => x.id === skill);
@@ -119,12 +121,38 @@ export function useTaskForm(init: Partial<TaskDraft>): {
     return { name, trigger, action, ...(kind === 'run' ? { notify, allow } : {}) };
   };
 
+  // 修改任務：跟原本不一樣的列加 chg（控制項藍框），「原本 X」放在控制項前面
+  const b = before ? fieldsOf(before) : null;
+  const bKind: TaskAction['kind'] | undefined = b ? (b.mode === 'manual' ? 'run' : b.what) : undefined;
+  const dayNames = (ds: number[]) =>
+    WEEK_ORDER.filter((d) => ds.includes(d))
+      .map((d) => WEEK_NAMES[d])
+      .join('、');
+  const skillName = (id: string) => (id ? (all?.find((x) => x.id === id)?.name ?? id) : '不使用');
+  const was = (changed: boolean, old: string) =>
+    changed ? { cls: 'gr chg', note: <span className="was">原本 {old}</span> } : { cls: 'gr', note: null };
+  const c = {
+    name: was(!!b && b.name !== name, short(b?.name ?? '')),
+    mode: was(!!b && b.mode !== mode, b ? MODE_L[b.mode] : ''),
+    rep: was(!!b && b.mode === 'repeat' && b.rep !== rep, b ? REP_L[b.rep] : ''),
+    date: was(!!b && b.mode === 'once' && dateOf(b.at) !== dateOf(at), b ? dateOf(b.at) : ''),
+    otime: was(!!b && b.mode === 'once' && timeOf(b.at) !== timeOf(at), b ? timeOf(b.at) : ''),
+    days: was(!!b && b.rep === 'weekly' && dayNames(b.days) !== dayNames(days), b ? dayNames(b.days) : ''),
+    day: was(!!b && b.rep === 'monthly' && b.day !== day, b ? `${b.day} 日` : ''),
+    time: was(!!b && b.mode === 'repeat' && b.time !== time, b?.time ?? ''),
+    kind: was(!!b && bKind !== kind, bKind ? KIND_L[bKind] : ''),
+    text: was(!!b && bKind === kind && b.text !== text, short(b?.text ?? '')),
+    skill: was(!!b && bKind === 'run' && b.skill !== skill, skillName(b?.skill ?? '')),
+    notify: was(!!b && bKind === 'run' && b.notify !== notify, b?.notify ? '開' : '關'),
+  };
+
   // 版面照 UI-06（Apple 設定頁的分組列）：一組一張圓角卡，每一列左邊標題、右邊控制項；開關用 switch
   const el = (
     <div className="tkform">
       <div className="group">
-        <div className="gr">
+        <div className={c.name.cls}>
           <span className="lbl">名稱</span>
+          {c.name.note}
           <input
             type="text"
             className="wide"
@@ -136,8 +164,9 @@ export function useTaskForm(init: Partial<TaskDraft>): {
         </div>
       </div>
       <div className="group">
-        <div className="gr">
+        <div className={c.mode.cls}>
           <span className="lbl">什麼時候</span>
+          {c.mode.note}
           <Seg
             label="什麼時候"
             value={mode}
@@ -152,20 +181,23 @@ export function useTaskForm(init: Partial<TaskDraft>): {
         {mode === 'once' && (
           // 日期、時間各一列，跟重複的「時間」同一個位置（2026-12-09 使用者決定）
           <>
-            <div className="gr">
+            <div className={c.date.cls}>
               <span className="lbl">日期</span>
+              {c.date.note}
               <DateField value={dateOf(at)} onChange={(d) => setAt(joinAt(d, timeOf(at)))} />
             </div>
-            <div className="gr">
+            <div className={c.otime.cls}>
               <span className="lbl">時間</span>
+              {c.otime.note}
               <TimeField value={timeOf(at)} onChange={(x) => setAt(joinAt(dateOf(at), x))} />
             </div>
           </>
         )}
         {mode === 'repeat' && (
           <>
-            <div className="gr">
+            <div className={c.rep.cls}>
               <span className="lbl">重複</span>
+              {c.rep.note}
               <Seg
                 label="重複"
                 value={rep}
@@ -179,12 +211,13 @@ export function useTaskForm(init: Partial<TaskDraft>): {
               />
             </div>
             {rep === 'weekly' && (
-              <div className="gr">
+              <div className={c.days.cls}>
                 <span className="lbl">
                   星期<small>可以多選</small>
                 </span>
+                {c.days.note}
                 <div className="days" role="group" aria-label="星期幾">
-                  {WEEK.map(([d, l]) => (
+                  {WEEK_ORDER.map((d) => (
                     <button
                       key={d}
                       type="button"
@@ -197,22 +230,24 @@ export function useTaskForm(init: Partial<TaskDraft>): {
                         )
                       }
                     >
-                      {l}
+                      {WEEK_NAMES[d]}
                     </button>
                   ))}
                 </div>
               </div>
             )}
             {rep === 'monthly' && (
-              <div className="gr">
+              <div className={c.day.cls}>
                 <span className="lbl">
                   日期<small>那個月沒有這一天時，在最後一天執行</small>
                 </span>
+                {c.day.note}
                 <DayField value={day} onChange={setDay} />
               </div>
             )}
-            <div className="gr">
+            <div className={c.time.cls}>
               <span className="lbl">時間</span>
+              {c.time.note}
               <TimeField value={time} onChange={setTime} />
             </div>
           </>
@@ -224,8 +259,9 @@ export function useTaskForm(init: Partial<TaskDraft>): {
         )}
       </div>
       <div className="group">
-        <div className="gr">
+        <div className={c.kind.cls}>
           <span className="lbl">做什麼</span>
+          {c.kind.note}
           <Seg
             label="做什麼"
             value={kind}
@@ -241,8 +277,9 @@ export function useTaskForm(init: Partial<TaskDraft>): {
           />
         </div>
         {kind === 'remind' ? (
-          <div className="gr">
+          <div className={c.text.cls}>
             <span className="lbl">提醒內容</span>
+            {c.text.note}
             <input
               type="text"
               className="wide"
@@ -254,10 +291,11 @@ export function useTaskForm(init: Partial<TaskDraft>): {
         ) : (
           <>
             {/* 先選「怎麼做」（Skill）再寫「這次要做什麼」，跟對話裡打 / 選 Skill 再補充同一個順序；選了 Skill 指令就是選填的補充 */}
-            <div className="gr">
+            <div className={c.skill.cls}>
               <span className="lbl">
                 使用 Skill<small>選填；指定了就一定照它的做法</small>
               </span>
+              {c.skill.note}
               <select className="sm" value={skill} onChange={(e) => setSkill(e.target.value)} aria-label="使用 Skill">
                 <option value="">不使用</option>
                 {skills.map((x) => (
@@ -268,8 +306,11 @@ export function useTaskForm(init: Partial<TaskDraft>): {
                 {skillMissing && <option value={skill}>（這個 Skill 沒有啟用）</option>}
               </select>
             </div>
-            <div className="gr col">
-              <span>{skill ? '補充說明（選填）' : '指令'}</span>
+            <div className={`${c.text.cls} col`}>
+              <span>
+                {skill ? '補充說明（選填）' : '指令'}
+                {c.text.note}
+              </span>
               <textarea
                 className="sm"
                 value={text}
@@ -312,17 +353,12 @@ export function useTaskForm(init: Partial<TaskDraft>): {
             </div>
           </div>
           <div className="group">
-            <div className="gr">
+            <div className={c.notify.cls}>
               <span className="lbl">
                 做完通知<small>失敗時一律通知</small>
               </span>
-              <button
-                type="button"
-                className={'switch' + (notify ? ' on' : '')}
-                aria-label="做完通知"
-                aria-pressed={notify}
-                onClick={() => setNotify(!notify)}
-              />
+              {c.notify.note}
+              <Switch on={notify} label="做完通知" onChange={setNotify} />
             </div>
           </div>
         </>

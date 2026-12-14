@@ -12,8 +12,9 @@ import {
   type ProviderInfo,
 } from '@projecta/shared';
 import { api, type AppState, type SettingsCat } from '../state';
+import { useErr } from './useErr';
+import { chooseModel, saveProvider } from '../providers';
 import {
-  IcBack,
   IcBulb,
   IcChev,
   IcContext,
@@ -23,7 +24,6 @@ import {
   IcImage,
   IcMcp,
   IcSkill,
-  IcMemory,
   IcModel,
   IcOrganize,
   IcProviders,
@@ -31,12 +31,14 @@ import {
 } from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
-import { SkillsPage } from './Skills';
+import { Count, SkillsPage } from './Skills';
 import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
 import { modelLabel, modelsFor } from './Onboarding';
-import { colorOf, GeneralPage, ProfilePage } from './Profiles';
+import { GeneralPage, ProfilePage } from './Profiles';
+import { Avatar, PageHead, SHARED, Switch, useSaved } from './controls';
 import { TasksPage } from './Tasks';
+import { Confirm, DangerRow } from './Alert';
 
 const DESC = {
   profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
@@ -45,28 +47,27 @@ const DESC = {
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
   providers: 'API Key 和連線，所有個人檔案共用。',
-  general: '所有個人檔案共用。',
+  general: SHARED,
 };
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const hasSkins = useHasBallSkins();
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
-  const go = (cat: SettingsCat, edit?: string | 'new') =>
+  /** 一次新增好幾個 MCP 伺服器後，清單要捲到的那一列 */
+  const [mcpFocus, setMcpFocus] = useState<string>();
+  const go = (cat: SettingsCat, edit?: string | 'new') => {
+    setMcpFocus(undefined);
     s.setView({ page: 'settings', cat, ...(edit ? { edit } : {}) });
-  const back = (
-    <button className="back" onClick={() => s.setView({ page: 'chat' })}>
-      <IcBack />
-      對話
-    </button>
-  );
+  };
+  const toChat = () => s.setView({ page: 'chat' });
+  /** 分類頁的標題：返回對話 */
+  const head = (title: string, hint: string) => <PageHead back="對話" onBack={toChat} title={title} hint={hint} />;
 
   return (
     <div className="settings">
       <nav className="scat">
         <button className={'item acct' + (v.cat === 'profile' ? ' on' : '')} onClick={() => go('profile')}>
-          <span className="av" style={{ background: colorOf(s.profile?.color).fill }}>
-            {(s.profile?.name ?? '我').slice(0, 1)}
-          </span>
+          <Avatar name={s.profile?.name} color={s.profile?.color} />
           <span className="who">
             <b>{s.profile?.name}</b>
             <small>個人檔案</small>
@@ -89,7 +90,7 @@ export function Settings({ s }: { s: AppState }) {
           Skill
         </button>
         <button className={'item' + (v.cat === 'memory' ? ' on' : '')} onClick={() => go('memory')}>
-          <IcMemory />
+          <IcBulb />
           長期記憶
         </button>
         <button className={'item' + (v.cat === 'tasks' ? ' on' : '')} onClick={() => go('tasks')}>
@@ -113,27 +114,21 @@ export function Settings({ s }: { s: AppState }) {
       <div className="scon">
         {v.cat === 'profile' && (
           <>
-            {back}
-            <h3>個人檔案</h3>
-            <p className="hint">{DESC.profile}</p>
+            {head('個人檔案', DESC.profile)}
             <ProfilePage s={s} fresh={v.edit === 'new'} />
           </>
         )}
-        {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} back={back} />}
+        {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} onBack={toChat} />}
         {v.cat === 'general' && (
           <>
-            {back}
-            <h3>一般</h3>
-            <p className="hint">{DESC.general}</p>
+            {head('一般', DESC.general)}
             <GeneralPage s={s} />
           </>
         )}
         {v.cat === 'model' && (
           <>
-            {back}
-            <h3>助理設定</h3>
             {/* 解開過造型才提「長什麼樣子」：沒解開的看不出有這個功能（09 §22） */}
-            <p className="hint">{DESC.model + (hasSkins ? '、長什麼樣子。' : '。')}</p>
+            {head('助理設定', DESC.model + (hasSkins ? '、長什麼樣子。' : '。'))}
             <div className="ghd">模型</div>
             <ModelPage s={s} catalog={catalog} onAdd={() => go('providers', 'new')} />
             <div className="ghd">角色</div>
@@ -143,38 +138,41 @@ export function Settings({ s }: { s: AppState }) {
         )}
         {v.cat === 'folders' && (
           <>
-            {back}
-            <h3>授權資料夾</h3>
-            <p className="hint">{DESC.folders}</p>
+            {head('授權資料夾', DESC.folders)}
             <FolderList key={s.profile?.id} />
           </>
         )}
-        {v.cat === 'skills' && <SkillsPage key={s.profile?.id} s={s} back={back} />}
+        {v.cat === 'skills' && <SkillsPage key={s.profile?.id} s={s} onBack={toChat} />}
         {v.cat === 'mcp' && !v.edit && (
           <>
-            {back}
-            <h3>MCP 伺服器</h3>
-            <p className="hint">{DESC.mcp}</p>
-            <McpList s={s} onOpen={(id) => go('mcp', id)} />
+            {head('MCP 伺服器', DESC.mcp)}
+            <McpList s={s} onOpen={(id) => go('mcp', id)} {...(mcpFocus ? { focus: mcpFocus } : {})} />
           </>
         )}
-        {v.cat === 'mcp' && v.edit === 'new' && <McpAdd s={s} onBack={() => go('mcp')} />}
+        {v.cat === 'mcp' && v.edit === 'new' && (
+          <McpAdd
+            s={s}
+            onBack={() => go('mcp')}
+            onAdded={(ids) => {
+              // 新增一個：打開它的頁面；好幾個：回清單、捲到第一個新的（UI-18）
+              if (ids.length === 1) return go('mcp', ids[0]);
+              go('mcp');
+              setMcpFocus(ids[0]); // go() 會清掉，所以放在後面
+            }}
+          />
+        )}
         {v.cat === 'mcp' && v.edit && v.edit !== 'new' && (
           <McpEditor key={v.edit} s={s} id={v.edit} onBack={() => go('mcp')} />
         )}
         {v.cat === 'memory' && (
           <>
-            {back}
-            <h3>長期記憶</h3>
-            <p className="hint">{DESC.memory}</p>
+            {head('長期記憶', DESC.memory)}
             <MemoryPage s={s} />
           </>
         )}
         {v.cat === 'providers' && !v.edit && (
           <>
-            {back}
-            <h3>LLM 提供者</h3>
-            <p className="hint">{DESC.providers}</p>
+            {head('LLM 提供者', DESC.providers)}
             <div className="group">
               {s.providers.map((p) => (
                 <div key={p.id} className="gr row" onClick={() => go('providers', p.id)}>
@@ -225,16 +223,10 @@ function OrganizeRow({ s }: { s: AppState }) {
             : '關掉時，對話太長只帶最近的部分，最前面的會被略過'}
         </small>
       </span>
-      <button
-        className={'switch' + (on ? ' on' : '')}
-        aria-label="整理長對話"
-        aria-pressed={on}
-        onClick={() =>
-          void api.profiles
-            .update({ id: p.id, organizeHistory: !on })
-            .then(s.refreshConfig)
-            .catch(() => {})
-        }
+      <Switch
+        on={on}
+        label="整理長對話"
+        onChange={(v) => void api.profiles.update({ id: p.id, organizeHistory: v }).catch(() => {})}
       />
     </div>
   );
@@ -265,15 +257,11 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
 
   const choose = async (providerId: string, model: string) => {
     const pv = s.providers.find((p) => p.id === providerId);
-    const c = capOf(pv, model);
-    // 換模型：兩個開關重設成新模型的預設值（看圖片支援就開，深度思考關）
-    await api.providers.setModel({ providerId, model, vision: c?.vision === 'yes', reasoning: false });
-    await s.refreshConfig();
+    await chooseModel(providerId, model, capOf(pv, model));
   };
   const toggle = async (k: 'vision' | 'reasoning') => {
     if (!cur) return;
     await api.providers.setModel({ ...cur, [k]: !cur[k] });
-    await s.refreshConfig();
   };
   const row = (k: 'vision' | 'reasoning', name: string, sup: string, Icon: () => React.ReactElement) => {
     const on = !!cur?.[k] && sup !== 'no';
@@ -288,13 +276,7 @@ function ModelPage({ s, catalog, onAdd }: { s: AppState; catalog: CatalogProvide
             <small>判斷不出來，確定支援再打開</small>
           ) : null}
         </span>
-        <button
-          className={'switch' + (on ? ' on' : '') + (sup === 'no' ? ' dis' : '')}
-          disabled={sup === 'no' || !cur}
-          aria-label={name}
-          aria-pressed={on}
-          onClick={() => void toggle(k)}
-        />
+        <Switch on={on} label={name} disabled={sup === 'no' || !cur} onChange={() => void toggle(k)} />
       </div>
     );
   };
@@ -374,8 +356,8 @@ function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: Rea
   const cur = s.profile?.model ?? null;
   const fmt = (n?: number) => (n ? n.toLocaleString('en-US') : '');
   const [text, setText] = useState(fmt(cur?.contextTokens ?? server));
-  const [err, setErr] = useState('');
-  const [ok, setOk] = useState(false);
+  const { err, setErr, run } = useErr();
+  const [ok, setOk] = useSaved();
   const [lo, hi] = CONTEXT_TOKENS_RANGE;
   const save = async () => {
     if (!cur) return;
@@ -389,15 +371,8 @@ function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: Rea
     const want = !t || n === server ? undefined : n;
     setText(fmt(want ?? server));
     if (want === cur.contextTokens) return;
-    try {
-      const { contextTokens: _old, ...rest } = cur;
-      await api.providers.setModel(want ? { ...rest, contextTokens: want } : rest);
-      await s.refreshConfig();
-      setErr('');
-      setOk(true);
-    } catch (e) {
-      setErr((e as Error).message);
-    }
+    const { contextTokens: _old, ...rest } = cur;
+    if (await run(() => api.providers.setModel(want ? { ...rest, contextTokens: want } : rest))) setOk(true);
   };
   const mine = cur?.contextTokens;
   // 整理長對話打開時 Mastra 不照這個數字刪舊的（技術驗證 52），只在關掉時有用
@@ -429,7 +404,7 @@ function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: Rea
           </span>
           <input
             type="text"
-            className="ctx"
+            className="ctxlen"
             inputMode="numeric"
             aria-label="上下文長度"
             placeholder="未設定"
@@ -460,26 +435,16 @@ function RoleGroup({ s }: { s: AppState }) {
   const savedName = p?.assistantName ?? '';
   const [text, setText] = useState(savedPersona);
   const [name, setName] = useState(savedName);
-  const [ok, setOk] = useState(false);
-  const [err, setErr] = useState('');
+  const [ok, setOk] = useSaved();
+  const { err, setErr, run } = useErr();
   useEffect(() => {
     setText(savedPersona);
     setName(savedName);
     setErr('');
   }, [p?.id, savedPersona, savedName]);
-  useEffect(() => {
-    if (!ok) return;
-    const t = setTimeout(() => setOk(false), 1600);
-    return () => clearTimeout(t);
-  }, [ok]);
   if (!p) return null;
-  const update = (u: { persona?: string; assistantName?: string }) => {
-    setErr('');
-    api.profiles
-      .update({ id: p.id, ...u })
-      .then(s.refreshConfig)
-      .then(() => setOk(true))
-      .catch((e: unknown) => setErr(String((e as Error)?.message ?? e)));
+  const update = async (u: { persona?: string; assistantName?: string }) => {
+    if (await run(() => api.profiles.update({ id: p.id, ...u }))) setOk(true);
   };
   const savePersona = (v: string) => {
     const t = v.trim() || DEFAULT_PERSONA;
@@ -518,7 +483,7 @@ function RoleGroup({ s }: { s: AppState }) {
             onChange={(e) => setText(e.target.value)}
             onBlur={() => savePersona(text)}
           />
-          <div className={'cnt' + (PERSONA_MAX - n <= 200 ? ' near' : '')}>
+          <Count n={n} max={PERSONA_MAX}>
             {/* 還原預設：文字區左下角的紅字（沒有框），改過才出現（2026-12-03 使用者決定） */}
             {savedPersona !== DEFAULT_PERSONA && (
               <button className="reset" onClick={() => savePersona(DEFAULT_PERSONA)}>
@@ -526,10 +491,7 @@ function RoleGroup({ s }: { s: AppState }) {
               </button>
             )}
             {err ? <span className="err">{err}</span> : ok ? <span className="okt">已儲存</span> : null}
-            <span>
-              {n.toLocaleString()} / {PERSONA_MAX.toLocaleString()}
-            </span>
-          </div>
+          </Count>
         </div>
       </div>
     </>
@@ -556,7 +518,7 @@ function ProviderEditor({
   const [key, setKey] = useState('');
   const [keyEdit, setKeyEdit] = useState(!p?.hasKey);
   const [test, setTest] = useState<{ st: '' | 'run' | 'ok' | 'bad'; msg?: string; ms?: number }>({ st: '' });
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   const [askDel, setAskDel] = useState(false);
   /** 新增時按「測試連線」就先存起來（才測得了）；之後的儲存都改這一筆，不會重複新增 */
   const [savedId, setSavedId] = useState<string | null>(isNew ? null : id);
@@ -567,26 +529,24 @@ function ProviderEditor({
   /** 改現有的：改了就存（10 §4.2）；新增：按「新增」才存 */
   const save = async (over: Partial<{ kind: string; name: string; url: string }> = {}) => {
     const k = over.kind ?? kind;
-    const input = {
-      kind: k,
-      name: (over.name ?? name).trim() || nameOf(k),
-      ...(isCustomKind(k) ? { url: (over.url ?? url).trim() || (k === 'ollama' ? OLLAMA_DEFAULT_URL : '') } : {}),
-    };
-    setErr('');
-    try {
-      const newId = await api.providers.save({ ...(savedId ? { id: savedId } : {}), ...input });
+    /** 存好的 ID（失敗是 null） */
+    const out: { id: string | null } = { id: null };
+    await run(async () => {
+      const newId = await saveProvider({
+        id: savedId,
+        kind: k,
+        name: (over.name ?? name).trim() || nameOf(k),
+        url: over.url ?? url,
+        key,
+      });
       setSavedId(newId);
       if (key.trim()) {
-        await api.providers.setApiKey(newId, key.trim());
         setKey('');
         setKeyEdit(false);
       }
-      await s.refreshConfig();
-      return newId;
-    } catch (e) {
-      setErr((e as Error).message);
-      return null;
-    }
+      out.id = newId;
+    });
+    return out.id;
   };
   const runTest = async () => {
     setTest({ st: 'run' });
@@ -594,7 +554,6 @@ function ProviderEditor({
     if (!pid) return setTest({ st: '' });
     const r = await api.providers.test(pid).catch((e: Error) => ({ ok: false, ms: 0, message: e.message }));
     setTest(r.ok ? { st: 'ok', ms: r.ms } : { st: 'bad', msg: r.message ?? '連線失敗' });
-    await s.refreshConfig();
   };
 
   const sub =
@@ -612,12 +571,7 @@ function ProviderEditor({
 
   return (
     <>
-      <button className="back" onClick={onBack}>
-        <IcBack />
-        LLM 提供者
-      </button>
-      <h3>{isNew ? '新增提供者' : p?.name}</h3>
-      <p className="hint">所有個人檔案共用。</p>
+      <PageHead back="LLM 提供者" onBack={onBack} title={isNew ? '新增提供者' : p?.name} hint={SHARED} />
       <div className="group">
         <div className="gr">
           <span className="lbl">提供者</span>
@@ -716,7 +670,6 @@ function ProviderEditor({
               // 測試連線時已經先存了：按取消就把那一筆刪掉
               if (savedId) {
                 await api.providers.delete(savedId).catch(() => {});
-                await s.refreshConfig();
               }
               onBack();
             }}
@@ -735,41 +688,23 @@ function ProviderEditor({
         </div>
       ) : (
         <div className="group">
-          {inUse ? (
-            <div className="gr danger off">
-              <span className="lbl">
-                刪除這個提供者…<small>「{s.profile?.name}」正在使用，先換成別的模型</small>
-              </span>
-            </div>
-          ) : (
-            <div className="gr danger" onClick={() => setAskDel(true)}>
-              刪除這個提供者…
-            </div>
-          )}
+          <DangerRow
+            label="刪除這個提供者…"
+            off={inUse && `「${s.profile?.name}」正在使用，先換成別的模型`}
+            onClick={() => setAskDel(true)}
+          />
         </div>
       )}
-      <div className={'alert-bg' + (askDel ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskDel(false)}>
-        <div className="alert" role="alertdialog">
-          <b>刪除「{p?.name}」？</b>
-          <p>API Key 也會一起刪除，無法復原。</p>
-          <div className="row">
-            <button autoFocus onClick={() => setAskDel(false)}>
-              取消
-            </button>
-            <button
-              className="del"
-              onClick={async () => {
-                await api.providers.delete(id);
-                setAskDel(false);
-                await s.refreshConfig();
-                onBack();
-              }}
-            >
-              刪除
-            </button>
-          </div>
-        </div>
-      </div>
+      <Confirm
+        open={askDel}
+        onClose={() => setAskDel(false)}
+        title={`刪除「${p?.name}」？`}
+        text="API Key 也會一起刪除，無法復原。"
+        onConfirm={async () => {
+          await api.providers.delete(id);
+          onBack();
+        }}
+      />
     </>
   );
 }

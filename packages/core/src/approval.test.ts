@@ -53,16 +53,16 @@ describe('確認卡的內容', () => {
   });
 
   it('執行前的確認：等級、標題從工具呼叫算；要顯示的參數另外給的用那個；算不出來的當成危險', () => {
-    const call = { toolName: 'cancelReminder', args: { id: 'r1' } };
-    expect(askCard({ level: 'confirm', reason: '取消提醒「開會」' }, call)).toEqual({
-      toolName: 'cancelReminder',
+    const call = { toolName: 'deleteTask', args: { id: 'r1' } };
+    expect(askCard({ level: 'danger', reason: '刪除提醒「開會」' }, call)).toEqual({
+      toolName: 'deleteTask',
       args: { id: 'r1' },
-      reason: '取消提醒「開會」',
-      level: 'confirm',
+      reason: '刪除提醒「開會」',
+      level: 'danger',
     });
-    expect(askCard({ level: 'confirm', reason: 'x', args: { id: 'r1', text: '開會' } }, call).args).toEqual({
+    expect(askCard({ level: 'danger', reason: 'x', args: { id: 'r1', name: '開會' } }, call).args).toEqual({
       id: 'r1',
-      text: '開會',
+      name: '開會',
     });
     expect(askCard(undefined, call)).toEqual({ ...call, reason: '', level: 'danger' });
   });
@@ -84,39 +84,14 @@ describe('確認卡的內容', () => {
   });
 });
 
-describe('不能執行的工具呼叫（Mastra 的 beforeToolCall）', () => {
-  const describeMove: Describe = (name) => (name === 'moveFiles' ? { level: 'confirm', reason: '搬移' } : undefined);
-  // hook 拿到的 context：接回時 resumeData、suspendPayload 直接在上面（技術驗證 66 之 15）
-  const resumed = (decision: string, card: unknown) => ({ resumeData: { decision }, suspendPayload: card });
-  const call = (signal: AbortSignal, toolName: string, context: unknown) =>
-    toolGuard(signal, describeMove)({ toolName, input: {}, context });
-  const live = new AbortController().signal;
-
-  it('已經按了停止：不執行，結果是「使用者已停止」', async () => {
+describe('按了停止之後的工具呼叫（Mastra 的 beforeToolCall）', () => {
+  it('已經按了停止：不執行，結果是「使用者已停止」', () => {
     const ac = new AbortController();
     ac.abort();
-    expect(await call(ac.signal, 'readFiles', {})).toEqual({
-      proceed: false,
-      output: { stopped: true, note: '使用者已停止' },
-    });
+    expect(toolGuard(ac.signal)()).toEqual({ proceed: false, output: { stopped: true, note: '使用者已停止' } });
   });
 
-  it('一般的工具呼叫、允許過的：照常執行', async () => {
-    expect(await call(live, 'moveFiles', {})).toBeUndefined();
-    expect(await call(live, 'moveFiles', resumed('allow', { level: 'confirm' }))).toBeUndefined();
-  });
-
-  it('舊版留下的確認卡（工具裡的 suspend）按拒絕：執行前確認的工具不執行，原因交給模型', async () => {
-    const denied = { proceed: false, output: '使用者拒絕了這個操作，沒有執行' };
-    expect(await call(live, 'moveFiles', resumed('deny', { level: 'confirm' }))).toEqual(denied);
-    // 舊的危險等級（刪除）存的也是 danger，沒寫等級的一樣
-    expect(await call(live, 'moveFiles', resumed('deny', { level: 'danger' }))).toEqual(denied);
-    expect(await call(live, 'moveFiles', resumed('deny', {}))).toEqual(denied);
-  });
-
-  it('工具自己處理回覆的卡按取消：照常執行（新增 Skill、建立任務；驗證身分、填資料）', async () => {
-    expect(await call(live, 'createTask', resumed('deny', { level: 'danger' }))).toBeUndefined();
-    expect(await call(live, 'moveFiles', resumed('deny', { level: 'login' }))).toBeUndefined();
-    expect(await call(live, 'moveFiles', resumed('deny', { level: 'input' }))).toBeUndefined();
+  it('還沒停止：照常執行', () => {
+    expect(toolGuard(new AbortController().signal)()).toBeUndefined();
   });
 });

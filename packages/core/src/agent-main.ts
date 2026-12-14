@@ -1,12 +1,13 @@
 // Agent 的進入點：在 Electron 的 utilityProcess 裡執行（Main 用 utilityProcess.fork 啟動）
 // 用 process.parentPort 跟 Main 收發訊息（docs/03 §3.1）；用 Mastra 產生回答
-import type { AgentChatSendArgs, IpcMessage, LlmConfig, McpServerConfig } from '@projecta/shared';
+import type { AgentChatSendArgs, Base64Image, IpcMessage, LlmConfig, McpServerConfig } from '@projecta/shared';
 import type { Decision } from '@projecta/tools';
 import { HEARTBEAT_FN } from '@projecta/shared';
 import { createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import { createMainBridge } from './main-bridge.js';
 import { MastraService } from './mastra-service.js';
+import { catalog, testProvider } from './providers.js';
 import { McpManager } from './mcp.js';
 import { createRouter, NO_REPLY, type Handler } from './router.js';
 
@@ -30,6 +31,8 @@ svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }), {
 });
 // 本機 MCP 程式的工作資料夾（Mastra 原生的 cwd；沒給時沿用 App 的資料夾，MCP 存的檔案會跑進 App 裡，技術驗證 27）
 if (process.env.AGENT_MCP_DIR) svc.mcp.workDir = process.env.AGENT_MCP_DIR;
+// MCP 工具回傳的圖片超過上限：請 Main 縮小（Electron 的 nativeImage 只有 Main 能用，技術驗證 80）
+svc.mcp.shrinkImage = (data) => bridge.request('images.shrink', { data }) as Promise<Base64Image | null>;
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
 // 每次呼叫模型的計時和大小（只有數字，不含內容，08 §3；2026-11-30 查「送出到開始思考很慢」）
 svc.onModelCall = (t) => log.info('呼叫模型', { ...t });
@@ -151,8 +154,8 @@ const handlers: Record<string, Handler> = {
     const a = args as WithResource;
     return svc.renameThread(need(a?.threadId, 'threadId'), need(a?.resourceId, 'resourceId'), String(a?.title ?? ''));
   },
-  'providers.test': (args) => svc.testProvider((args as { llm: LlmConfig }).llm),
-  'providers.catalog': () => svc.catalog(),
+  'providers.test': (args) => testProvider((args as { llm: LlmConfig }).llm),
+  'providers.catalog': () => catalog(),
   // MCP（07 §7.3、03 §3.8）：Main 給所有個人檔案有啟用的伺服器；連線在背景做，狀態用事件通知
   'mcp.configure': (args) => {
     const servers = (args as { servers?: McpServerConfig[] })?.servers;

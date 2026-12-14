@@ -1,0 +1,8 @@
+{
+  "name": "spike-80",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jimp": "^1.7.0"
+  }
+}

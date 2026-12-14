@@ -6,7 +6,7 @@ import type { ChatEvent, ChatEventBody, ChatSendResult } from '@projecta/shared'
 import type { Reply } from '@projecta/tools';
 import type { RunOutcome } from './translate.js';
 
-export interface RunContext<A> {
+interface RunContext<A> {
   runId: string;
   threadId: string;
   args: A;
@@ -20,7 +20,7 @@ export type Runner<A> = (ctx: RunContext<A>) => Promise<RunOutcome>;
 /** 接回暫停的回答（使用者回覆了）：同一個回答 ID，接著送事件 */
 export type Resumer<A> = (ctx: RunContext<A>, r: { toolCallId: string; reply: Reply }) => Promise<RunOutcome>;
 
-export interface ChatQueueOptions<A> {
+interface ChatQueueOptions<A> {
   runner: Runner<A>;
   resumer: Resumer<A>;
   /** 「開始」事件裡的提供者和模型名稱 */
@@ -31,7 +31,7 @@ export interface ChatQueueOptions<A> {
 }
 
 /** 暫停中、等使用者確認的回答 */
-export interface ParkedRun {
+interface ParkedRun {
   runId: string;
   threadId: string;
   toolCallId: string;

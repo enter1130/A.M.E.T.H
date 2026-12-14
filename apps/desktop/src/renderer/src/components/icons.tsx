@@ -68,7 +68,6 @@ export const IcGeneral = () => (
     <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />
   </S>
 );
-/** 懸浮球造型（白球：圓＋兩個長圓眼睛） */
 export const IcSend = () => (
   <S w={2.2}>
     <path d="M12 19V5M5 12l7-7 7 7" />
@@ -78,6 +77,51 @@ export const IcStop = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" />
   </svg>
+);
+/** 往下的箭頭（側欄的個人檔案選單） */
+export const IcChevDown = () => (
+  <S w={2.4} className="chev">
+    <path d="M7 10l5 5 5-5" />
+  </S>
+);
+/** 提醒 */
+export const IcBell = () => (
+  <S>
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
+  </S>
+);
+/** 手動的任務（任務卡）：▶ */
+export const IcPlay = () => (
+  <S>
+    <path d="M8 5.5v13l10-6.5z" />
+  </S>
+);
+/** 工具步驟的狀態：圓圈＋符號（顏色由步驟給） */
+const Step = ({ children }: { children: ReactNode }) => (
+  <S w={1.8}>
+    <circle cx="12" cy="12" r="9" />
+    {children}
+  </S>
+);
+export const IcStepOk = () => (
+  <Step>
+    <path d="M8 12.5l2.7 2.7L16 9.8" />
+  </Step>
+);
+export const IcStepBad = () => (
+  <Step>
+    <path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" />
+  </Step>
+);
+export const IcStepWait = () => (
+  <Step>
+    <path d="M12 7.5v5.5M12 16.3v.2" />
+  </Step>
+);
+export const IcStepStop = () => (
+  <Step>
+    <rect x="9" y="9" width="6" height="6" rx="1" />
+  </Step>
 );
 export const IcDown = () => (
   <S w={2.2}>
@@ -123,8 +167,9 @@ export const IcTrash = () => (
     <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
   </S>
 );
-export const IcCheck = () => (
-  <S w={2.6} className="ck">
+/** 打勾；hidden：佔位但不顯示（選單裡沒選的那幾項） */
+export const IcCheck = ({ hidden }: { hidden?: boolean }) => (
+  <S w={2.6} className={hidden ? 'ck no' : 'ck'}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </S>
 );
@@ -166,6 +211,7 @@ export const IcImage = () => (
     <path d="M20 16l-5-5-8 8" />
   </S>
 );
+/** 燈泡：深度思考、長期記憶（UI-03） */
 export const IcBulb = () => (
   <S>
     <path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5" />
@@ -183,6 +229,7 @@ export const IcOrganize = () => (
     <path d="M4 5h16M4 9h16M12 12v8M8.5 16.5 12 20l3.5-3.5" />
   </S>
 );
+/** 檔案：附件、存好的檔案、Skill 的參考檔 */
 export const IcFile = () => (
   <S>
     <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />
@@ -200,19 +247,6 @@ export const IcSkill = () => (
   <S w={1.8}>
     <path d="M10 6c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7z" />
     <path d="M18 3c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3z" />
-  </S>
-);
-/** 參考檔 */
-export const IcDoc = () => (
-  <S>
-    <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z" />
-    <path d="M14 3v5h5" />
-  </S>
-);
-/** 長期記憶（UI-03） */
-export const IcMemory = () => (
-  <S>
-    <path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5" />
   </S>
 );
 export const IcFolder = () => (

@@ -17,7 +17,8 @@ import { createClient } from '@libsql/client';
 import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { ChatQueue } from '../../packages/core/src/chat-queue.js';
-import { createModel, MastraService } from '../../packages/core/src/mastra-service.js';
+import { createModel } from '../../packages/core/src/model.js';
+import { MastraService } from '../../packages/core/src/mastra-service.js';
 import { Translator } from '../../packages/core/src/translate.js';
 
 const om = vi.hoisted(() => ({ cfg: undefined as unknown, perRequest: undefined as unknown }));

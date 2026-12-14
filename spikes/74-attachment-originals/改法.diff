@@ -1,0 +1,29 @@
+diff --git a/packages/core/src/mastra-service.ts b/packages/core/src/mastra-service.ts
+index 931f415..c28e0ac 100644
+--- a/packages/core/src/mastra-service.ts
++++ b/packages/core/src/mastra-service.ts
+@@ -63,6 +63,7 @@ import {
+ } from '@projecta/tools';
+ import { truncateOutput } from '@mastra/core/workspace';
+ import {
++  ATTACHMENTS_MOUNT,
+   buildWorkspace,
+   documentNote,
+   imageNote,
+@@ -243,9 +244,14 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
+   // 文字類：/附件 裡的就是原始內容（同一個檔名）；PDF、Office 檔：原始檔＋讀出來的文字（.txt）
+   if (a.kind === 'text') await fs.promises.mkdir(dir, { recursive: true });
+   else await placeOriginal();
+-  await fs.promises.writeFile(path.join(dir, name), r.text);
++  // 技術驗證 74（量測用，量完還原）：只放原始檔
++  const originalsOnly = process.env.SPIKE74 === '原始檔' && a.kind !== 'text';
++  if (!originalsOnly) await fs.promises.writeFile(path.join(dir, name), r.text);
+   const shown = await truncateOutput(r.text, 0, READ_MAX_TOKENS, 'end');
+-  const note = documentNote(r.text.length, r.pages, name, shown !== r.text);
++  const note = originalsOnly
++    ? `原檔在 ${ATTACHMENTS_MOUNT}/${a.file}（${r.text.length.toLocaleString('en-US')} 字${r.pages ? `、${r.pages} 頁` : ''}）` +
++      (shown !== r.text ? '，這裡只附前面一段，後面的用讀文件讀' : '')
++    : documentNote(r.text.length, r.pages, name, shown !== r.text);
+   // 內容裡如果剛好有結尾標記，換掉，避免把附件和使用者的話混在一起
+   return [{ type: 'text', text: `${head}${attr(note)}">\n${shown.replace(/<\/附件>/g, '<\\/附件>')}\n</附件>\n` }];
+ }

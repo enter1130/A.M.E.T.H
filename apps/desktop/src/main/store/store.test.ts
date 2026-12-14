@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PERSONA } from '@projecta/shared';
 import { ConfigStore } from './config.js';
+import { takeBrokenFiles } from './json-file.js';
 import { SecretStore, type Crypto } from './secrets.js';
 
 /** 假的 safeStorage：用「金鑰」做 XOR；金鑰換掉就解不開 */
@@ -36,6 +37,60 @@ const open = async () => {
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
   crypto = new FakeCrypto();
+  takeBrokenFiles();
+});
+
+describe('設定改了就通知（畫面重讀設定的唯一來源）', () => {
+  it('每次存檔都通知；同一輪改好幾個檔只通知一次', async () => {
+    const { cfg } = await open();
+    await Promise.resolve();
+    const changed = vi.fn();
+    cfg.onChanged = changed;
+    cfg.setAppearance('dark');
+    cfg.setMaxSteps(30);
+    cfg.createProfile({ name: '工作', type: 'work', color: 'green' });
+    expect(changed).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(changed).toHaveBeenCalledTimes(1);
+    cfg.setMaxSteps(40);
+    await Promise.resolve();
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('設定檔讀不出來（2026-12-11，08 §2）', () => {
+  it('原檔改名留著、內容不變，用預設值開啟；之後存檔不會蓋掉它', async () => {
+    const a = await open();
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
+    await a.cfg.setApiKey(id, 'sk-ant-1');
+    expect(takeBrokenFiles()).toEqual([]);
+    // 兩個檔案壞掉（例如同步軟體寫壞）
+    const bad = { 'profiles.json': '{"currentId": "p1", "profi', 'secrets.bin': '\u0000\u0001garbage' };
+    for (const [f, text] of Object.entries(bad)) fs.writeFileSync(path.join(dir, f), text);
+
+    const b = await open();
+    const broken = takeBrokenFiles();
+    expect(broken.map((x) => path.basename(x.file)).sort()).toEqual(['profiles.json', 'secrets.bin']);
+    for (const x of broken) {
+      expect(path.basename(x.kept)).toMatch(/^(profiles|secrets)\.壞掉-\d{8}-\d{6}\.(json|bin)$/);
+      expect(fs.readFileSync(x.kept, 'utf8')).toBe(bad[path.basename(x.file) as keyof typeof bad]);
+    }
+    // 用預設值開啟：第一次啟動的「我的」；Key 讀不到
+    expect(b.cfg.listProfiles().map((p) => p.name)).toEqual(['我的']);
+    expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: false });
+    // 之後存檔寫的是新檔，留著的不動
+    await b.cfg.setApiKey(id, 'sk-ant-2');
+    for (const x of broken)
+      expect(fs.readFileSync(x.kept, 'utf8')).toBe(bad[path.basename(x.file) as keyof typeof bad]);
+    expect(takeBrokenFiles()).toEqual([]);
+  });
+
+  it('檔案不存在：照舊用預設值，不算讀不出來', async () => {
+    const a = await open();
+    expect(a.cfg.listProfiles().map((p) => p.name)).toEqual(['我的']);
+    expect(takeBrokenFiles()).toEqual([]);
+    expect(fs.readdirSync(dir).some((f) => f.includes('壞掉'))).toBe(false);
+  });
 });
 
 describe('機密（secrets.bin）', () => {
@@ -285,19 +340,6 @@ describe('設定（profiles、providers、settings）', () => {
     expect(a.setBallSkin('ball')).toBe('ball');
     expect(a.currentProfile()).not.toHaveProperty('ballSkin');
     expect(() => a.setBallSkin('Nope!')).toThrow();
-  });
-});
-
-describe('電腦使用習慣（2026-12-09 拿掉）', () => {
-  it('以前存的設定讀了不帶，下次存檔就不在檔案裡', async () => {
-    fs.writeFileSync(
-      path.join(dir, 'settings.json'),
-      JSON.stringify({ maxSteps: 20, activity: { enabled: true, profileId: 'p', time: '18:00', keywords: [] } }),
-    );
-    const { cfg } = await open();
-    expect(cfg.getSettings()).not.toHaveProperty('activity');
-    cfg.setMaxSteps(21);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'))).not.toHaveProperty('activity');
   });
 });
 

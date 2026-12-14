@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { createFileTools, type TreeFilesystem } from './files.js';
 import { codeModeInstructions, createCodeTools, readTable } from './table.js';
-import { makePdf } from './test-pdf.js';
+import { makePdf } from '@projecta/shared/node';
 
 const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'table-')));
 
@@ -76,7 +76,7 @@ describe('計算（execute_typescript）', () => {
     more: { workspace?: object; readDocument?: unknown } = {},
     signal = new AbortController().signal,
   ) => {
-    const tools = await createCodeTools({ signal, ...more });
+    const tools = createCodeTools(more);
     const t = tools.execute_typescript as unknown as { execute: (i: unknown, c: unknown) => Promise<Run> };
     // 跟 Agent 一樣：工具的 context 帶著這次回答的 Workspace
     return t.execute(
@@ -89,33 +89,27 @@ describe('計算（execute_typescript）', () => {
     );
   };
 
-  it('說明是 Mastra 產生的：讀表、讀文件、讀文字檔、Workspace 的列出、檔案資訊、搜尋；會改東西的、Workspace 的讀檔不在裡面（技術驗證 64、68）', async () => {
-    const s = await codeModeInstructions();
+  it('說明是 Mastra 產生的：只有讀表、讀文件、讀文字檔；找檔案、Workspace 的讀檔、會改東西的不在裡面（技術驗證 68、73）', async () => {
+    const s = codeModeInstructions();
     expect(s).toContain('declare function external_readTable(input: { path: string })');
     expect(s).toContain('filled');
     expect(s).toContain('declare function external_readText(input: { path: string })');
-    for (const n of [
-      'readDocument',
-      'mastra_workspace_list_files',
-      'mastra_workspace_file_stat',
-      'mastra_workspace_grep',
-    ])
-      expect(s).toContain(`declare function external_${n}(`);
-    // Workspace 的讀檔是給模型分段讀的（會截斷），計算裡不放（技術驗證 68）
-    expect(s).not.toContain('external_mastra_workspace_read_file');
+    expect(s).toContain('declare function external_readDocument(');
+    expect(s.match(/declare function external_/g)).toHaveLength(3);
+    // 找檔案（列出、搜尋、檔案資訊）在外面做（技術驗證 73）；讀檔是給模型分段讀的（會截斷，技術驗證 68）
+    for (const n of ['list_files', 'grep', 'file_stat', 'read_file'])
+      expect(s).not.toContain(`external_mastra_workspace_${n}`);
     for (const n of ['write_file', 'edit_file', 'mkdir', 'delete', 'moveFiles', 'copyFiles', 'deleteFiles'])
       expect(s).not.toContain(n);
     // 內容固定：每次都一樣（前綴快取）
-    expect(await codeModeInstructions()).toBe(s);
+    expect(codeModeInstructions()).toBe(s);
   });
 
-  it('多份檔案彙整：程式列出資料夾、讀每一份 PDF、加總（技術驗證 64）', async () => {
+  it('多份檔案彙整：程式讀每一份 PDF（路徑是在外面找到的）、加總（技術驗證 64、73）', async () => {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'code-ws-')));
     [1200, 345, 6000].forEach((a, i) => fs.writeFileSync(path.join(dir, `INV-${i + 1}.pdf`), makePdf([`TOTAL: ${a}`])));
-    fs.writeFileSync(path.join(dir, '說明.txt'), '發票');
     const r = await run(
-      `const list: string = await external_mastra_workspace_list_files({ path: '/發票' });
-       const files = list.split('\\n').map((l) => l.trim()).filter((l) => l.endsWith('.pdf'));
+      `const files = ['INV-1.pdf', 'INV-2.pdf', 'INV-3.pdf'];
        let total = 0;
        for (const f of files) {
          const d = await external_readDocument({ path: '/發票/' + f });
@@ -129,11 +123,10 @@ describe('計算（execute_typescript）', () => {
     expect(r).toMatchObject({ success: true, result: { files: 3, total: 7545, missing: '找不到：/發票/沒有.pdf' } });
   });
 
-  it('沒有授權資料夾也沒有附件：讀表、讀文件、Workspace 的工具還在（說明不變），呼叫時說沒有可讀的', async () => {
+  it('沒有授權資料夾也沒有附件：讀表、讀文件、讀文字檔還在（說明不變），呼叫時說沒有可讀的', async () => {
     const r = await run(
       `const out = [];
        for (const f of [
-         () => external_mastra_workspace_list_files({ path: '/' }),
          () => external_readDocument({ path: '/a.pdf' }),
          () => external_readTable({ path: '/a.xlsx' }),
          () => external_readText({ path: '/a.txt' }),
@@ -142,7 +135,7 @@ describe('計算（execute_typescript）', () => {
        return out;`,
     );
     const none = expect.stringContaining('沒有授權資料夾，也沒有附件');
-    expect(r).toMatchObject({ success: true, result: [none, none, none, none] });
+    expect(r).toMatchObject({ success: true, result: [none, none, none] });
   });
 
   it('程式讀表（樹裡的路徑）、在程式裡算，只回傳結果', async () => {
@@ -156,11 +149,11 @@ describe('計算（execute_typescript）', () => {
     expect(r).toMatchObject({ success: true, result: { total: 3, closed: 2 } });
   });
 
-  it('程式讀文字檔：拿到整份（超過 Workspace 讀檔一次回的量也是），沒有檔名、行號（技術驗證 68）', async () => {
+  it('程式讀文字檔：拿到整份（超過 Workspace 讀檔一次回的量也是），沒有檔名、行號（技術驗證 68）；拿掉 BOM', async () => {
     const dir = tmp();
-    // 3,000 列、約 96 KB：Workspace 的讀檔只回前面一段
+    // 3,000 列、約 96 KB：Workspace 的讀檔只回前面一段。開頭有 BOM（Excel 存的 CSV）：第一個欄位名稱不能多一個看不見的字
     const lines = Array.from({ length: 3000 }, (_, i) => `SO-${String(i + 1).padStart(5, '0')},零件,${i + 1}`);
-    fs.writeFileSync(path.join(dir, '訂單.csv'), ['編號,類別,金額', ...lines].join('\n'));
+    fs.writeFileSync(path.join(dir, '訂單.csv'), '﻿' + ['編號,類別,金額', ...lines].join('\n'));
     const r = await run(
       `const { text } = await external_readText({ path: '/訂單/訂單.csv' });
        const rows = text.split('\\n');
@@ -242,7 +235,7 @@ describe('計算（execute_typescript）', () => {
     expect(r.result.join()).not.toContain(dir);
   });
 
-  it('已經按停止：不讀檔', async () => {
+  it('已經按停止：Mastra 的計算不讓程式呼叫工具（停止的訊號從工具的 abortSignal 傳進去，讀表、讀文字檔自己不檢查）', async () => {
     const ac = new AbortController();
     ac.abort();
     const file = await makeXlsx(MD);

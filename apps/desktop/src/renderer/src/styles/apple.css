@@ -21,7 +21,6 @@
   --fill-2: rgba(120, 120, 128, 0.2);
   --focus: rgba(0, 113, 227, 0.45);
   --card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.05);
-  --win-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 40px rgba(0, 0, 0, 0.12);
   --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 10px 30px rgba(0, 0, 0, 0.16);
   /* 選單、下拉清單的底色：不透明（2026-12-08，UI-15；原本是磨砂半透明） */
   --menu-bg: #ffffff;
@@ -37,7 +36,6 @@
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'PingFang TC', 'Noto Sans TC',
     'Microsoft JhengHei', sans-serif;
   --mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
-  --r-win: 12px;
   --r-card: 12px;
   --r-ctl: 8px;
   --r-bubble: 18px;
@@ -59,7 +57,6 @@
   --fill-2: rgba(120, 120, 128, 0.34);
   --focus: rgba(10, 132, 255, 0.55);
   --card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-  --win-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 40px rgba(0, 0, 0, 0.5);
   --pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.5);
   --menu-bg: #2c2c2e;
   --warn-bg: rgba(255, 159, 10, 0.16);
@@ -72,18 +69,23 @@
   --group: rgba(120, 120, 128, 0.12);
 }
 
-/* ---------- 頁面（照 UI-01） ---------- */
+/* ---------- 頁面（照 UI-01；正式 App 填滿整個視窗，系統標題列由 Windows / macOS 畫） ---------- */
 * {
   box-sizing: border-box;
 }
+html,
+body,
+#root {
+  height: 100%;
+}
 body {
   margin: 0;
-  background: var(--bg);
+  overflow: hidden;
+  background: var(--surface);
   color: var(--ink);
   font: 14px/1.55 var(--sans);
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.003em;
-  padding: 24px clamp(16px, 2vw, 28px) 56px;
   transition:
     background 0.2s var(--ease),
     color 0.2s var(--ease);
@@ -142,11 +144,9 @@ button:focus-visible {
 .win {
   position: relative;
   background: var(--surface);
-  border-radius: var(--r-win);
-  box-shadow: var(--win-shadow);
   display: flex;
   flex-direction: column;
-  height: 580px;
+  height: 100%;
 }
 .ibtn {
   width: 28px;
@@ -182,7 +182,6 @@ button:focus-visible {
   flex-direction: column;
   padding: 12px 10px;
   gap: 10px;
-  border-radius: 0 0 0 var(--r-win);
 }
 .search {
   height: 32px;
@@ -269,31 +268,39 @@ button:focus-visible {
   flex-direction: column;
   min-width: 0;
   background: var(--surface);
-  border-radius: 0 0 var(--r-win) 0;
 }
 .chead {
-  height: 44px;
+  position: relative;
+  z-index: 4;
+  height: 52px;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 20px;
+  gap: 6px;
+  padding: 0 14px 0 12px;
   border-bottom: 0.5px solid var(--line-soft);
   font-size: 13px;
   color: var(--ink-3);
 }
 .chead b {
+  margin-left: 4px;
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
+  /* 標題只顯示一行，超過用「…」（跟小面板一樣，2026-11-30） */
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .msgs {
+  --msg-gap: 14px;
   flex: 1;
   overflow: auto;
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--msg-gap);
 }
 .u {
   align-self: flex-end;
@@ -306,7 +313,8 @@ button:focus-visible {
 }
 .a {
   align-self: flex-start;
-  max-width: 80%;
+  max-width: 100%;
+  width: 100%;
   font-size: 14px;
   color: var(--ink);
   line-height: 1.6;
@@ -450,29 +458,16 @@ button:focus-visible {
 .composer {
   margin: 0 20px 12px;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 8px;
-  border-radius: 24px;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px;
+  border-radius: 14px;
   background: var(--fill);
   transition: box-shadow 0.15s var(--ease);
 }
 .composer:focus-within {
   box-shadow: 0 0 0 3px var(--focus);
-}
-.composer input {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: 14px var(--sans);
-  outline: 0;
-}
-.composer input::placeholder {
-  color: var(--ink-3);
 }
 .att {
   position: relative;
@@ -564,17 +559,47 @@ button:focus-visible {
   background: var(--menu-bg);
   box-shadow: var(--pop-shadow);
   opacity: 0;
-  transform: translateY(-4px);
+  translate: 0 -4px;
   pointer-events: none;
   transition:
     opacity 0.15s var(--ease),
-    transform 0.2s var(--ease);
+    translate 0.2s var(--ease);
   z-index: 10;
 }
-.menu.on {
+.menu:popover-open {
   opacity: 1;
-  transform: none;
+  translate: 0 0;
   pointer-events: auto;
+}
+/* App 裡的選單和彈出面板都是原生 popover（Menu.tsx）：在最上層，位置用 CSS anchor（position-area）或滑鼠位置 */
+.menu[popover],
+.pkpop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  color: var(--ink);
+  transition:
+    opacity 0.15s var(--ease),
+    translate 0.2s var(--ease),
+    overlay 0.2s allow-discrete,
+    display 0.2s allow-discrete;
+}
+@starting-style {
+  .menu:popover-open,
+  .pkpop:popover-open {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+/* 接在按鈕下面的選單（個人檔案）；右鍵選單在滑鼠位置 */
+.menu.pmenu {
+  position-area: bottom span-right;
+  margin-top: 4px;
+  min-width: 210px;
+}
+.menu.cmenu {
+  min-width: 170px;
 }
 .mi {
   display: flex;
@@ -630,7 +655,6 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  border-radius: 0 0 0 var(--r-win);
 }
 .scat .item {
   display: flex;
@@ -723,7 +747,6 @@ button:focus-visible {
   flex: 1;
   overflow: auto;
   padding: 14px 28px 28px;
-  border-radius: 0 0 var(--r-win) 0;
 }
 .back {
   display: inline-flex;
@@ -1034,22 +1057,12 @@ button:focus-visible {
   margin-left: auto;
   color: var(--ink-3);
 }
-/* 確認對話框（只用在必須中斷的確認，例如刪除） */
-.alert-bg {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.22);
-  border-radius: var(--r-win);
-  display: none;
-  place-items: center;
-  z-index: 30;
-}
-.alert-bg.on {
-  display: grid;
-  animation: fadeIn 0.15s var(--ease);
-}
-.alert-bg .alert {
+/* 確認對話框（只用在必須中斷的確認，例如刪除）：原生的 <dialog>，showModal() 打開（components/Alert.tsx，2026-12-11）；
+   後面的暗色是原生的 ::backdrop */
+dialog.alert {
   width: 300px;
+  border: 0;
+  color: var(--ink);
   background: var(--surface);
   border-radius: 14px;
   box-shadow:
@@ -1058,23 +1071,30 @@ button:focus-visible {
   padding: 18px 18px 14px;
   text-align: center;
 }
-.alert-bg .alert b {
+dialog.alert[open],
+dialog.alert::backdrop {
+  animation: fadeIn 0.15s var(--ease);
+}
+dialog.alert::backdrop {
+  background: rgba(0, 0, 0, 0.22);
+}
+dialog.alert b {
   display: block;
   font-size: 15px;
   font-weight: 600;
   margin-bottom: 6px;
 }
-.alert-bg .alert p {
+dialog.alert p {
   font-size: 12.5px;
   color: var(--ink-2);
   margin: 0 0 16px;
   line-height: 1.5;
 }
-.alert-bg .alert .row {
+dialog.alert .row {
   display: flex;
   gap: 8px;
 }
-.alert-bg .alert .row button {
+dialog.alert .row button {
   flex: 1;
   height: 30px;
   border: 0;
@@ -1084,15 +1104,15 @@ button:focus-visible {
   background: var(--fill);
   color: var(--ink);
 }
-.alert-bg .alert .row button:hover {
+dialog.alert .row button:hover {
   background: var(--fill-2);
 }
-.alert-bg .alert .row .del {
+dialog.alert .row .del {
   background: #c4231b;
   color: #fff;
   font-weight: 600;
 }
-.alert-bg .alert .row .del:hover {
+dialog.alert .row .del:hover {
   background: #a81d16;
 }
 @keyframes fadeIn {
@@ -1110,10 +1130,10 @@ button:focus-visible {
 .gr .lbl small.err {
   color: var(--danger);
 }
-[data-theme='dark'] .alert-bg .alert {
+[data-theme='dark'] dialog.alert {
   background: #2c2c2e;
 }
-[data-theme='dark'] .alert-bg {
+[data-theme='dark'] dialog.alert::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
 /* 設定頁：清單列、文字按鈕、下拉選單、勾選、測試結果、新增表單按鈕 */
@@ -1215,7 +1235,7 @@ button:focus-visible {
   flex: none;
   color: var(--ink-2);
 }
-.switch.dis {
+.switch:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -1370,12 +1390,12 @@ button:focus-visible {
 }
 
 /* 對話框的主要按鈕不是危險的事（例如「前往設定」）：用強調色（不是紅色） */
-.alert-bg .alert .row .ok {
+dialog.alert .row .ok {
   background: var(--accent-fill, var(--accent));
   color: #fff;
   font-weight: 600;
 }
-.alert-bg .alert .row .ok:hover {
+dialog.alert .row .ok:hover {
   background: var(--accent-hover);
 }
 
@@ -1403,31 +1423,38 @@ button:focus-visible {
 .gr textarea.sk.sm {
   min-height: 64px;
 }
-/* Skill 的文字區下面：左邊說明、右邊字數（跟角色設定的 .role .cnt 一樣的字級和顏色）；設定頁和對話裡的「新增 Skill」卡共用 */
+/* 文字區下面那一行（Count）：左邊說明（或角色設定的「還原預設」）、右邊字數；Skill 編輯器、「新增 Skill」卡、角色設定共用 */
 .gr.col .cnt,
-.skdraft .cnt {
+.skdraft .cnt,
+.role .cnt {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: baseline;
   gap: 10px;
   font-size: 11.5px;
   color: var(--ink-3);
 }
-.gr.col .cnt > span,
-.skdraft .cnt > span {
+.cnt > small {
+  margin-right: auto;
+}
+.gr.col .cnt > span:last-child,
+.skdraft .cnt > span:last-child,
+.role .cnt > span:last-child {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.gr.col .cnt.near > span,
-.skdraft .cnt.near > span {
+.gr.col .cnt.near > span:last-child,
+.skdraft .cnt.near > span:last-child,
+.role .cnt.near > span:last-child {
   color: #b25000;
 }
-[data-theme='dark'] .gr.col .cnt.near > span,
-[data-theme='dark'] .skdraft .cnt.near > span {
+[data-theme='dark'] .gr.col .cnt.near > span:last-child,
+[data-theme='dark'] .skdraft .cnt.near > span:last-child,
+[data-theme='dark'] .role .cnt.near > span:last-child {
   color: #ffb340;
 }
-.gr.col .cnt.over > span,
-.skdraft .cnt.over > span,
+.gr.col .cnt.over > span:last-child,
+.skdraft .cnt.over > span:last-child,
 .gr .lbl small.over {
   color: var(--danger);
 }
@@ -1568,34 +1595,19 @@ select optgroup legend {
   color: var(--ink-3);
 }
 .pkpop {
-  position: absolute;
-  inset: auto;
   margin: 4px 0 0;
   position-area: bottom span-left;
   position-try-fallbacks: flip-block;
-  border: 0;
   border-radius: 10px;
   padding: 5px;
   background: var(--menu-bg);
-  color: var(--ink);
   box-shadow: var(--pop-shadow);
   opacity: 0;
   translate: 0 -4px;
-  transition:
-    opacity 0.15s var(--ease),
-    translate 0.2s var(--ease),
-    overlay 0.2s allow-discrete,
-    display 0.2s allow-discrete;
 }
 .pkpop:popover-open {
   opacity: 1;
   translate: 0 0;
-}
-@starting-style {
-  .pkpop:popover-open {
-    opacity: 0;
-    translate: 0 -4px;
-  }
 }
 .pkpop button {
   border: 0;

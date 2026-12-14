@@ -10,17 +10,11 @@ import {
   unsupportedAttachment,
   type AgentChatSendArgs,
 } from '@projecta/shared';
+import { attachmentsDir, THREAD_ID_RE } from '@projecta/shared/node';
 
 export class AttachmentError extends Error {}
 
-/** 對話 ID 的格式（ChatQueue／Main 產生的）：拿來當資料夾名稱前先檢查，避免 ../ 之類 */
-export const THREAD_ID_RE = /^thread-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const newThreadId = () => `thread-${crypto.randomUUID()}`;
-
-export const attachmentsDir = (userData: string, threadId: string) => {
-  if (!THREAD_ID_RE.test(threadId)) throw new AttachmentError('對話 ID 不正確');
-  return path.join(userData, 'attachments', threadId);
-};
 
 /** 無條件進位到小數一位：剛好超過上限一點點時，不會顯示成跟上限一樣 */
 const MB = (n: number) => `${Number((Math.ceil((n / 1024 / 1024) * 10) / 10).toFixed(1))} MB`;

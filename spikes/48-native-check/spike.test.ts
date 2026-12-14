@@ -21,7 +21,7 @@ import { Memory } from '@mastra/memory';
 import { Observability } from '@mastra/observability';
 import type { LlmConfig } from '@projecta/shared';
 import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
-import { createModel } from '../../packages/core/src/mastra-service.js';
+import { createModel } from '../../packages/core/src/model.js';
 
 const DIR = 'spikes/48-native-check';
 const out: Record<string, unknown> = {};

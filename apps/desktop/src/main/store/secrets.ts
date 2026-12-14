@@ -10,7 +10,7 @@ export interface Crypto {
   decryptStringAsync(encrypted: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>;
 }
 
-export interface LoadResult {
+interface LoadResult {
   /** 永久解不開、已經刪掉的機密名稱（08 §5） */
   cleared: string[];
   /** 暫時讀不到（加密功能不能用）：不刪，提示重新啟動 */

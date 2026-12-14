@@ -7,8 +7,10 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig, ThreadMessage } from '@projecta/shared';
 import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
+import { TASK_CANCELLED, TASK_UPDATE_CANCELLED } from '@projecta/tools';
 import { ChatQueue } from './chat-queue.js';
-import { MastraService, mergeSameRun } from './mastra-service.js';
+import { MastraService } from './mastra-service.js';
+import { mergeSameRun } from './thread-view.js';
 
 const KEY = 'flow-key-SECRET-41d7';
 let llm: FakeLlm;
@@ -387,38 +389,62 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     expect(fs.existsSync(path.join(docs, '不要建'))).toBe(false);
   });
 
-  it('取消提醒：確認卡看得出是哪一筆；Agent 重新啟動後還原的卡一樣（Main 查不了時照樣問，只是沒有內容）；允許後取消', async () => {
+  it('刪除提醒或任務：確認卡看得出是哪一筆；Agent 重新啟動後還原的卡一樣（Main 查不了時照樣問，只是沒有內容）；允許後刪除', async () => {
     const { s } = make('remind');
     const data = path.join(root, 'remind');
-    const pending = [{ id: 'r1', time: '12/11 15:00', text: '開會' }];
+    const info = { id: 'r1', type: '提醒', name: '開會', time: '12/11（五）15:00', draft: {} };
     const requests: string[] = [];
     const bridge = {
-      request: async (fn: string) => (requests.push(fn), fn === 'tasks.list' ? pending : { ok: '已取消' }),
+      request: async (fn: string) => (requests.push(fn), fn === 'tasks.get' ? info : 'ok'),
     } as never;
     s.svc.bridge = bridge;
-    const r = s.q.send(s.args({ text: calls([{ name: 'cancelReminder', args: { id: 'r1' } }]) }));
+    const r = s.q.send(s.args({ text: calls([{ name: 'deleteTask', args: { id: 'r1' } }]) }));
     await s.until(() => asks(s, r.runId).length === 1);
     const card = {
-      toolName: 'cancelReminder',
-      level: 'confirm',
-      reason: '取消提醒「開會」（12/11 15:00）',
-      args: { id: 'r1', text: '開會', time: '12/11 15:00' },
+      toolName: 'deleteTask',
+      level: 'danger',
+      reason: '刪除提醒「開會」· 12/11（五）15:00',
+      args: { id: 'r1', name: '開會', time: '12/11（五）15:00' },
     };
     expect(asks(s, r.runId)[0]).toMatchObject(card);
-    expect(requests).not.toContain('tasks.cancel');
+    expect(requests).not.toContain('tasks.remove');
     await new Promise((x) => setTimeout(x, 300));
     const lastSeq = s.of(r.runId).at(-1)!.seq;
     // 重新啟動：Main 還不能回答請求時，卡片照樣是需確認，只是沒有內容；能回答了就跟原本的一樣
     const s2 = setup(data, path.join(root, 'remind-docs'));
-    expect(await s2.svc.suspendedRuns()).toMatchObject([{ runId: r.runId, level: 'confirm', reason: '取消提醒' }]);
+    expect(await s2.svc.suspendedRuns()).toMatchObject([{ runId: r.runId, level: 'danger', reason: '刪除提醒或任務' }]);
     s2.svc.bridge = bridge;
     const found = await s2.svc.suspendedRuns();
     expect(found).toMatchObject([{ runId: r.runId, ...card }]);
     s2.q.adopt(found[0]!);
     s2.q.respond(r.runId, { decision: 'allow' }, s2.args({ threadId: r.threadId }), lastSeq);
     expect(await finished(s2, r.runId)).toBe(true);
-    expect(requests.at(-1)).toBe('tasks.cancel');
-    expect(results(s2, r.runId)).toMatchObject([{ result: { ok: '已取消' }, isError: false }]);
+    expect(requests.at(-1)).toBe('tasks.remove');
+    expect(results(s2, r.runId)).toMatchObject([
+      { result: { name: '開會', time: '12/11（五）15:00' }, isError: false },
+    ]);
+  });
+
+  it('按了確認卡、接著做的那一段：「正在回答」記的是這個回答原本的提問（App 這時被關掉，重開後才有「重試」）', async () => {
+    const { s } = make('resume-q');
+    const info = { id: 'r1', type: '提醒', name: '開會', time: '12/11（五）15:00', draft: {} };
+    let release = () => {};
+    const gate = new Promise<void>((x) => (release = x));
+    s.svc.bridge = {
+      request: async (fn: string) => (fn === 'tasks.get' ? info : gate.then(() => 'ok')),
+    } as never;
+    const text = calls([{ name: 'deleteTask', args: { id: 'r1' } }]);
+    const r = s.q.send(s.args({ text }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    // 接著做時 Main 不帶提問（跟 App 一樣）
+    s.q.respond(r.runId, { decision: 'allow' }, s.args({ threadId: r.threadId, text: '' }));
+    const file = path.join(root, 'resume-q', 'running-answers.json');
+    const saved = () => JSON.parse(fs.readFileSync(file, 'utf8')) as { runId: string; text: string }[];
+    await s.until(() => saved().some((x) => x.runId === r.runId));
+    expect(saved()).toMatchObject([{ runId: r.runId, threadId: r.threadId, text }]);
+    release();
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(saved()).toEqual([]);
   });
 
   it('工具執行中的卡（建立任務）：等的時候按停止，工具不再執行、沒有存，資料庫不留暫停的狀態；按取消是一般的結果', async () => {
@@ -442,7 +468,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     await s.until(() => asks(s, r2.runId).length === 1);
     s.q.respond(r2.runId, { decision: 'deny' });
     expect(await finished(s, r2.runId)).toBe(true);
-    expect(results(s, r2.runId)).toMatchObject([{ result: '使用者取消了，沒有建立任務', isError: false }]);
+    expect(results(s, r2.runId)).toMatchObject([{ result: TASK_CANCELLED, isError: false }]);
     expect(s.of(r2.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
     expect(saved).toEqual([]);
     // 按建立：用卡片上改好的內容存
@@ -451,6 +477,42 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     s.q.respond(r3.runId, { decision: 'allow', content: { name: '改過的週報' } });
     expect(await finished(s, r3.runId)).toBe(true);
     expect(saved).toMatchObject([['tasks.save', { draft: { name: '改過的週報' } }]]);
+  });
+
+  it('修改任務（09 §29）：卡片帶合起來的內容和原本的內容；按取消沒有存；按儲存變更用卡上改好的內容存（帶 ID）', async () => {
+    const { s } = make('edit');
+    const before = {
+      name: '週報',
+      trigger: { kind: 'weekly', time: '16:00', days: [5] },
+      action: { kind: 'run', prompt: '整理週報' },
+      notify: true,
+    };
+    const info = { id: 't1', type: '任務', name: '週報', time: '每週五 16:00', draft: before };
+    const saved: unknown[] = [];
+    s.svc.bridge = {
+      request: async (fn: string, a: unknown) => (fn === 'tasks.get' ? info : void saved.push([fn, a])),
+    } as never;
+    const text = calls([{ name: 'updateTask', args: { id: 't1', time: '08:30' } }]);
+    const r = s.q.send(s.args({ text }));
+    await s.until(() => asks(s, r.runId).length === 1);
+    const draft = { ...before, trigger: { kind: 'weekly', time: '08:30', days: [5] } };
+    expect(asks(s, r.runId)[0]).toMatchObject({
+      toolName: 'updateTask',
+      level: 'danger',
+      reason: '修改任務「週報」',
+      args: { draft, before },
+    });
+    s.q.respond(r.runId, { decision: 'deny' });
+    expect(await finished(s, r.runId)).toBe(true);
+    expect(results(s, r.runId)).toMatchObject([{ result: TASK_UPDATE_CANCELLED, isError: false }]);
+    expect(saved).toEqual([]);
+    const r2 = s.q.send(s.args({ text }));
+    await s.until(() => asks(s, r2.runId).length === 1);
+    const edited = { ...draft, trigger: { kind: 'daily', time: '09:00' } };
+    s.q.respond(r2.runId, { decision: 'allow', content: edited });
+    expect(await finished(s, r2.runId)).toBe(true);
+    expect(saved).toMatchObject([['tasks.save', { draft: edited, id: 't1' }]]);
+    expect(results(s, r2.runId)).toMatchObject([{ result: { name: '週報', time: '每天 09:00' }, isError: false }]);
   });
 });
 
@@ -468,9 +530,9 @@ describe('對話紀錄合成一則（09 §21 決定 ⑤）', () => {
       [
         { id: 'u1', role: 'user', text: '建資料夾', createdAt: '2026-12-02T00:00:00.000Z' },
         a('m1', { parts: [tool], taskCard: { id: 't1', name: '週報', prompt: 'x' } }),
-        a('m2', { text: '好了' }),
+        a('m2', { text: '好了', parts: [{ type: 'text', text: '好了' }] }),
         { id: 'u2', role: 'user', text: '謝謝', createdAt: '2026-12-02T00:01:00.000Z' },
-        a('m3', { text: '不客氣' }),
+        a('m3', { text: '不客氣', parts: [{ type: 'text', text: '不客氣' }] }),
       ],
       ['', 'run-1', 'run-1', '', 'run-2'],
     );

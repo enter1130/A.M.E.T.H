@@ -1,0 +1,40 @@
+// 畫面（handlers.ts）和 Agent（agent-requests.ts）都會做的事：同一份做法，存完一樣通知、記錄
+import type { SkillDraft, TaskDraft } from '@projecta/shared';
+import type { HandlerDeps } from './handlers.js';
+import { UserError, type ConfigStore } from './store/config.js';
+
+export type ActionDeps = Pick<HandlerDeps, 'cfg' | 'log' | 'tasks' | 'skills' | 'onTasksChanged'>;
+
+/** 有這個個人檔案才回傳它的 ID（Agent 帶來的 resourceId 要檢查） */
+export function profileOf(cfg: ConfigStore, id: unknown): string {
+  const rid = String(id ?? '');
+  if (!cfg.listProfiles().some((p) => p.id === rid)) throw new UserError('找不到這個個人檔案');
+  return rid;
+}
+
+/** 新增或修改任務（帶 ID 是修改）：只能改這個個人檔案等待中的；預先允許在 TaskStore 檢查 */
+export function saveTask(
+  d: ActionDeps,
+  profileId: string,
+  threadId: string | null,
+  draft: unknown,
+  id: unknown,
+): string {
+  if (!draft || typeof draft !== 'object') throw new UserError('任務的內容不正確');
+  const editId = typeof id === 'string' && id ? id : undefined;
+  const t = d.tasks.save(profileId, threadId, draft as TaskDraft, editId);
+  d.onTasksChanged();
+  d.log.info(editId ? '修改任務' : '新增任務');
+  return t.id;
+}
+
+/** 新增或修改 Skill（帶 ID 是修改）：新增的在這個個人檔案啟用，其他個人檔案預設關閉（09 §17 決定 ④） */
+export function saveSkill(d: ActionDeps, profileId: string, draft: unknown, id: unknown): string {
+  if (!draft || typeof draft !== 'object') throw new UserError('Skill 的內容不正確');
+  const editId = typeof id === 'string' && id ? id : undefined;
+  // 參考檔沒給時由 SkillStore 補成空的
+  const sid = d.skills.save(draft as SkillDraft, editId);
+  if (!editId) d.cfg.setSkillEnabled(sid, true, profileId);
+  d.log.info(editId ? '修改 Skill' : '新增 Skill'); // 不記名稱和內容
+  return sid;
+}

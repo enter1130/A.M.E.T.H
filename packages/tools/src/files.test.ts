@@ -6,7 +6,7 @@ import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFileTools, fileToolAsk, type FileToolEnv, type TreeFilesystem } from './files.js';
 import { DOCUMENT_CHARS_PER_CALL } from './read.js';
-import { blankPdf, makePdf } from './test-pdf.js';
+import { blankPdf, makePdf } from '@projecta/shared/node';
 
 let root: string;
 let docs: string;
@@ -152,14 +152,14 @@ describe('刪除（進資源回收筒）', () => {
 });
 
 describe('讀文件', () => {
-  it('不用問；用樹裡的路徑讀；文字檔請它用 read_file', async () => {
+  it('不用問；用樹裡的路徑讀；文字檔說不讀（不指名工具：外面、計算裡讀文字檔的工具不同）', async () => {
     fs.writeFileSync(path.join(docs, '下載', '報價.pdf'), makePdf(['TOTAL 128400']));
     const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/報價.pdf' });
     expect(r).toMatchObject({ pages: 1, content: '--- 第 1 頁 ---\nTOTAL 128400' });
     expect(r.next).toBeUndefined();
     expect(fileToolAsk('readDocument', { path: '/Docs/下載/報價.pdf' })).toBeUndefined();
     await expect(call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' })).rejects.toThrow(
-      '讀文件只讀 PDF 和 Office 檔；文字檔請用 read_file',
+      '這是文字檔，讀文件只讀 PDF 和 Office 檔',
     );
   });
 

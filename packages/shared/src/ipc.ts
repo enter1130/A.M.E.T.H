@@ -18,13 +18,13 @@ export type IpcReply =
   | { kind: 'res'; id: number; ok: false; error: { code: IpcErrorCode; message: string } };
 
 /** 事件：Agent → Main，Main 轉給所有視窗 */
-export interface IpcEvent {
+interface IpcEvent {
   kind: 'evt';
   event: ChatEvent;
 }
 
 /** MCP 伺服器狀態改變：Agent → Main，Main 轉給畫面的 mcp.onStatusChanged（03 §3.8；不屬於回答事件） */
-export interface IpcMcpStatus {
+interface IpcMcpStatus {
   kind: 'mcpStatus';
   status: McpStatus;
 }
@@ -44,7 +44,7 @@ export type IpcErrorCode =
  * chat.send 排進佇列就回（附件在回答裡讀，技術驗證 30），也是 10 秒。Agent 真的卡住由心跳判斷，不靠這個逾時
  */
 export const REQUEST_TIMEOUT_MS = 10_000;
-export const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = {
+const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = {
   'providers.test': 30_000,
   // 刪除個人檔案：停止回答、刪對話、清記憶（09 §8）
   'profiles.purge': 60_000,
@@ -61,18 +61,25 @@ export const CRASH_WINDOW_MS = 60_000;
 export const CRASH_MAX_IN_WINDOW = 3;
 
 /** Agent 可以向 Main 發的請求（03 §3.7 白名單）；不在這裡的一律拒絕 */
-export const AGENT_TO_MAIN_ALLOWED: readonly string[] = [
+export const AGENT_TO_MAIN_ALLOWED = [
   'files.trash',
   'tasks.create',
   'tasks.list',
-  'tasks.cancel',
+  // 對話中修改、刪除前拿那一筆，刪除（09 §29）
+  'tasks.get',
+  'tasks.remove',
   // 可以改內容的卡片按了之後，工具用改好的內容存（09 §21 決定 ③）
   'tasks.save',
   'skills.save',
   // MCP 的 OAuth（09 §13）：保存登入資料（Main 加密）、用系統瀏覽器打開登入網址
   'mcp.saveAuth',
   'mcp.openAuthUrl',
-];
+  // MCP 工具回傳的圖片超過上限：請 Main 用 Electron 的 nativeImage 縮小（Agent 那邊沒有，技術驗證 80）
+  'images.shrink',
+] as const;
+export type AgentToMainFn = (typeof AGENT_TO_MAIN_ALLOWED)[number];
+export const isAgentToMainFn = (fn: string): fn is AgentToMainFn =>
+  (AGENT_TO_MAIN_ALLOWED as readonly string[]).includes(fn);
 
 /** 錯誤碼給使用者看的訊息 */
 export const IPC_ERROR_MESSAGES: Readonly<Record<IpcErrorCode, string>> = {

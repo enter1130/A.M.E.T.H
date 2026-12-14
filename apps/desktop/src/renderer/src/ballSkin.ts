@@ -1,11 +1,18 @@
 // 懸浮球的角色（09 §22）：白球是預設，其他是造型包裡的造型（Main 決定目前用哪個、通知所有視窗；設定存在 Main）
 // 造型包由 Main 讀（src/main/skins.ts），這裡只拿得到解開的；每個包的 CSS 用瀏覽器解析，檢查過每條規則都在包自己的 class 底下才套用
 import { useSyncExternalStore } from 'react';
-import { getApi, type BallSkin, type BallSkinDef, type BallSkinsView, type BallSwapStyle } from '@projecta/shared';
+import {
+  errText,
+  getApi,
+  type BallSkin,
+  type BallSkinDef,
+  type BallSkinsView,
+  type BallSwapStyle,
+} from '@projecta/shared';
 import { STATES, type BallState } from './ball/fx';
 
 /** 一個造型提供的東西（都是固定的 HTML 字串，不含使用者的內容） */
-export interface SkinModule {
+interface SkinModule {
   /** 外層加的 class：造型的樣式都用它開頭 */
   cls: string;
   /**
@@ -127,8 +134,8 @@ function apply(v: BallSkinsView) {
       const bad = checkRules(sheet.cssRules as unknown as ArrayLike<RuleLike>, p.scope, p.keyframes);
       if (bad) throw new Error(bad);
     } catch (e) {
-      console.warn(`造型包 ${p.id} 的 style.css 不能用：${(e as Error).message}`);
-      CSS_BAD.set(p.id, 'style.css：' + (e as Error).message);
+      console.warn(`造型包 ${p.id} 的 style.css 不能用：${errText(e)}`);
+      CSS_BAD.set(p.id, 'style.css：' + errText(e));
       sheet = null;
     }
     if (sheet) CSS_BAD.delete(p.id);

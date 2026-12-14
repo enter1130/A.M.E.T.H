@@ -212,6 +212,19 @@ describe('任務（第二版）', () => {
     expect(store.get(t.id)).toBeUndefined();
   });
 
+  it('自己個人檔案、等待中的任務（修改、暫停、在對話裡執行、馬上執行共用）：別的個人檔案、已取消、刪掉的都是「找不到」', () => {
+    const { store } = setup();
+    const t = store.save('p', null, weekly);
+    expect(store.pendingOf(t.id, 'p').id).toBe(t.id);
+    expect(() => store.pendingOf(t.id, 'other')).toThrow('找不到這個任務');
+    expect(() => store.setPaused(t.id, 'other', true)).toThrow('找不到這個任務');
+    const r = store.create({ profileId: 'p', threadId: null, at: new Date(L0 + 60_000).toISOString(), text: '開會' });
+    store.cancel(r.id, 'p');
+    expect(() => store.pendingOf(r.id, 'p')).toThrow('找不到這個任務');
+    store.remove(t.id, 'p');
+    expect(() => store.pendingOf(t.id, 'p')).toThrow('找不到這個任務');
+  });
+
   it('重複的提醒：到點發通知、記一筆、算下一次，一直是等待中', () => {
     const { store, sch, fired } = setup();
     const t = store.save('p', null, {

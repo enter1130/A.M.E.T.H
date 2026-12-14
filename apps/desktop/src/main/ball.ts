@@ -13,7 +13,7 @@
 // - 小面板的視窗：透明、固定大小（面板四周留 40px 給陰影和展開的回彈），收著時藏起來，展開時放到球旁邊顯示、拿焦點；對話在這個視窗，球藏起來不影響正在進行的回答
 // - 移動一律 setBounds 帶固定寬高（setPosition 會讓大小跑掉，spikes/02-06、22）
 import { app, BrowserWindow, Menu, screen } from 'electron';
-import { CHANNELS } from '@projecta/shared';
+import { CHANNELS, errText } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import { ballWindow, PANEL, PANEL_MARGIN, rollOffset, ROLL_MS, type Display, type Point } from './ball-geometry.js';
 import {
@@ -28,15 +28,15 @@ import {
   type Effect,
 } from './ball-state.js';
 import type { ConfigStore } from './store/config.js';
+import { secureWebPreferences } from './window-security.js';
 
 const SLIDE_MS = 420;
 const HIT_MS = 40;
 const FRAME_MS = 16;
 
-export interface BallDeps {
+interface BallDeps {
   cfg: ConfigStore;
   log: Logger;
-  preload: string;
   /** 載入頁面（開發時是 Vite 的網址，打包後是 out/renderer/ball.html、panel.html） */
   load: (win: BrowserWindow, page: 'ball' | 'panel') => void;
   /** 點了正在跳的球（提醒到點）：切到那個提醒的對話 */
@@ -55,13 +55,6 @@ const primary = (): Display => {
   const p = screen.getPrimaryDisplay();
   return { id: p.id, bounds: p.bounds, workArea: p.workArea };
 };
-
-const webPreferences = (preload: string) => ({
-  preload,
-  sandbox: true,
-  contextIsolation: true,
-  nodeIntegration: false,
-});
 
 export class Ball {
   win: BrowserWindow | null = null;
@@ -123,7 +116,7 @@ export class Ball {
       } catch (err) {
         this.d.log.warn('懸浮球執行失敗', {
           effect: e.t,
-          message: String((err as Error)?.message ?? err).slice(0, 200),
+          message: errText(err).slice(0, 200),
         });
       }
     }
@@ -258,14 +251,12 @@ export class Ball {
       show: false,
       focusable: false,
       backgroundColor: '#00000000',
-      webPreferences: webPreferences(this.d.preload),
+      webPreferences: secureWebPreferences(),
     });
     win.setAlwaysOnTop(true, 'screen-saver');
     win.setIgnoreMouseEvents(true);
     this.interactive = false;
     this.cur = this.m.at;
-    win.webContents.on('will-navigate', (ev) => ev.preventDefault());
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('did-finish-load', () => {
       this.d.onLoaded(win);
       this.dispatch({ t: 'ballLoaded' });
@@ -303,11 +294,9 @@ export class Ball {
       show: false,
       focusable: true,
       backgroundColor: '#00000000',
-      webPreferences: webPreferences(this.d.preload),
+      webPreferences: secureWebPreferences(),
     });
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.webContents.on('will-navigate', (ev) => ev.preventDefault());
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('did-finish-load', () => {
       this.d.onLoaded(win);
       this.dispatch({ t: 'panelLoaded' });

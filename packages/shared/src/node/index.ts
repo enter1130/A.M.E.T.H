@@ -2,3 +2,4 @@
 export * from './logger.js';
 export * from './fake-llm.js';
 export * from './paths.js';
+export * from './test-pdf.js';

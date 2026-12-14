@@ -9,7 +9,7 @@
 //   name     畫面上、安裝檔上顯示的名稱
 import product from './product.json' with { type: 'json' };
 
-export interface Product {
+interface Product {
   /** 顯示名稱 */
   readonly name: string;
   /** App ID（反向網域格式） */

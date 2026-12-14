@@ -3,15 +3,16 @@
 // 收起：Main 送「收起」，淡出播完回報 panel.closed，Main 才藏起視窗。Esc、點到別的地方只是請 Main 收起（panel.requestClose）
 import { useEffect, useRef, useState } from 'react';
 import { getApi } from '@projecta/shared';
-import { useChatBox } from '../components/Chat';
+import { useChatBox } from '../components/ChatBox';
 import { IcPerson, IcPlus } from '../components/icons';
 import { ProfileMenu, useAccent } from '../components/Profiles';
+import { menuOpen, useMenu } from '../components/Menu';
 import { useAppState } from '../state';
+import { basename } from '../util';
 
 const api = getApi();
 /** 收起動畫（彈性伸展反過來）播完，Main 才把視窗藏起來 */
 const CLOSE_MS = 450;
-const basename = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 export function PanelApp() {
   const s = useAppState();
@@ -20,7 +21,7 @@ export function PanelApp() {
   /** 球在螢幕上半部：往下展開；在左半邊：往右展開 */
   const [up, setUp] = useState(false);
   const [lt, setLt] = useState(false);
-  const [pm, setPm] = useState(false);
+  const pm = useMenu();
   const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** Main 說收起：淡出播完回報（instant：不播，Main 已經藏起視窗） */
@@ -28,7 +29,7 @@ export function PanelApp() {
     if (closing.current) clearTimeout(closing.current);
     closing.current = null;
     setOpen(false);
-    setPm(false);
+    pm.close();
     if (instant) return;
     closing.current = setTimeout(() => {
       closing.current = null;
@@ -60,8 +61,6 @@ export function PanelApp() {
       setOpen(true);
       // 畫好下一格再回報（Main 收到才算展開，09 §20 #1）
       requestAnimationFrame(() => requestAnimationFrame(() => void api.panel.ready(o.seq)));
-      // 設定可能在主視窗改過（例如剛設定好 LLM）：展開時重讀
-      void latest.current.s.refreshConfig();
       setTimeout(() => latest.current.box.inRef.current?.focus(), 350);
     });
     const offFiles = api.panel.onFiles((paths) =>
@@ -83,13 +82,10 @@ export function PanelApp() {
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
-      if (pm) return setPm(false);
+      // 選單開著時 Esc 只關選單（瀏覽器關）
+      if (e.key !== 'Escape' || (e.target as HTMLElement).tagName === 'TEXTAREA' || menuOpen()) return;
       if (box.busyRun) s.stop(box.busyRun.runId);
       else requestClose();
-    };
-    const clickOut = (e: MouseEvent) => {
-      if (pm && !(e.target as HTMLElement).closest('.phd')) setPm(false);
     };
     // 視窗失去焦點（點到別的 App、桌面、主視窗）：收起；選附件的系統視窗開著時不算。
     // 點球不會讓這裡失去焦點（球的視窗不搶焦點，spikes/19），點球由球決定收起
@@ -97,14 +93,12 @@ export function PanelApp() {
       if (!box.picking.current) requestClose();
     };
     window.addEventListener('keydown', key);
-    document.addEventListener('click', clickOut);
     window.addEventListener('blur', blur);
     return () => {
       window.removeEventListener('keydown', key);
-      document.removeEventListener('click', clickOut);
       window.removeEventListener('blur', blur);
     };
-  }, [open, pm, box.busyRun]);
+  }, [open, box.busyRun]);
 
   return (
     <div className={['fb', 'pw', open ? 'on' : '', up ? 'up' : '', lt ? 'lt' : ''].filter(Boolean).join(' ')}>
@@ -115,10 +109,7 @@ export function PanelApp() {
               className="ibtn"
               aria-label={`切換個人檔案（目前：${s.profile?.name ?? ''}）`}
               title={`切換個人檔案（目前：${s.profile?.name ?? ''}）`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setPm((v) => !v);
-              }}
+              {...pm.trigger}
             >
               <IcPerson />
             </button>
@@ -133,8 +124,7 @@ export function PanelApp() {
                 setView: (v) =>
                   typeof v !== 'function' && v.page === 'settings' && void api.app.openMainWindow('settings'),
               }}
-              open={pm}
-              onClose={() => setPm(false)}
+              m={pm}
             />
           </div>
           <div className="pmsgs" ref={box.msgsRef} onScroll={box.onScroll}>

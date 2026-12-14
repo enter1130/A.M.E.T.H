@@ -1,6 +1,6 @@
 // Skill 的存放（第二版，07 §5.9 ②、09 §17 步驟 2）：userData/skills/<內部名稱>/SKILL.md＋參考檔
 // SKILL.md 用標準格式（Mastra 原生讀取）；讀取和檢查用 Mastra 的 validateSkillContent，跟載入時同一套規則
-// 中文名稱、匯入來源放在 frontmatter 的 metadata（2026-12-08 以前還有「使用時要填的欄位」，拿掉了：讀到舊的 fields 不理會，存檔時不再寫）；寫入時用 JSON 寫進 YAML（YAML 本來就接受）
+// 中文名稱、匯入來源放在 frontmatter 的 metadata；寫入時用 JSON 寫進 YAML（YAML 本來就接受）
 // 需要的 MCP 伺服器放在標準的 compatibility（{ mcp: [{ id, name }] }，07 §5.9 ⑤；Mastra 照原樣讀得到，技術驗證 24）
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ import { UserError } from './config.js';
 const ID_RE = /^skill-[0-9a-f]{4,8}$/;
 
 /** SKILL.md 的內容 */
-export function buildSkillMd(id: string, d: SkillDraft): string {
+function buildSkillMd(id: string, d: SkillDraft): string {
   const metadata = {
     displayName: d.name,
     ...(d.importedFrom ? { importedFrom: d.importedFrom } : {}),
@@ -30,7 +30,7 @@ export function buildSkillMd(id: string, d: SkillDraft): string {
 }
 
 /** compatibility 裡需要的 MCP 伺服器；看不懂的格式當作沒有（不擋，07 §5.9 ⑤）。ID 重複的只留一個 */
-export function mcpNeedsOf(compatibility: unknown): SkillMcpNeed[] {
+function mcpNeedsOf(compatibility: unknown): SkillMcpNeed[] {
   const list = (compatibility as { mcp?: unknown } | null | undefined)?.mcp;
   if (!Array.isArray(list)) return [];
   const out: SkillMcpNeed[] = [];

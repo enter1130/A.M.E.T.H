@@ -7,7 +7,7 @@ import path from 'node:path';
 const WIN = process.platform === 'win32';
 const CASE_INSENSITIVE = WIN || process.platform === 'darwin';
 
-export type PathCheck = { ok: true; real: string } | { ok: false; reason: string };
+type PathCheck = { ok: true; real: string } | { ok: false; reason: string };
 
 /** 傳到 Main 的路徑（使用者選的、助理刪除的檔案）：接受正斜線；一定要是完整路徑 */
 export function normalizeInput(p: string): string | null {
@@ -53,7 +53,7 @@ export function isInside(child: string, parent: string): boolean {
 }
 
 /** 系統資料夾（不能授權、也不能碰） */
-export function systemFolders(): string[] {
+function systemFolders(): string[] {
   if (WIN) {
     const env = process.env;
     return [
@@ -75,7 +75,7 @@ const isDriveRoot = (p: string) => norm(p) === norm(path.parse(path.resolve(p)).
  * 以及包含 App 自己資料夾的上層（例如家目錄）：授權資料夾整個掛進 Workspace 交給助理，
  * Mastra 沒有排除子資料夾的選項（07 §3.3、09 §24 決定 ①、技術驗證 26）
  */
-export function forbiddenReason(real: string, appDataDir: string, name = path.basename(real) || real): string | null {
+function forbiddenReason(real: string, appDataDir: string, name = path.basename(real) || real): string | null {
   if (isDriveRoot(real)) return `${real} 是整個磁碟，不能授權，請選裡面的資料夾`;
   for (const s of systemFolders()) if (isInside(real, s)) return `「${name}」是系統資料夾，不能使用`;
   if (appDataDir) {
@@ -91,6 +91,18 @@ export function forbiddenReason(real: string, appDataDir: string, name = path.ba
  * MCP 自己存的檔案（例如截圖）放這裡，不放進 App 的程式資料夾；整個 tmp/mcp 掛進 Workspace 的 /MCP輸出
  */
 export const mcpWorkDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'mcp');
+
+/** 對話 ID 的格式（Main 產生的）：拿來當資料夾名稱前先檢查，避免 ../ 之類 */
+export const THREAD_ID_RE = /^thread-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** 所有對話的附件資料夾（07 §4.7）：App 資料夾的 attachments/ */
+export const attachmentsRoot = (appDataDir: string) => path.join(appDataDir, 'attachments');
+
+/** 一段對話的附件資料夾 attachments/<對話ID>/：使用者的附件（Main 複製進來）、MCP 工具的圖（Agent 存）、/附件 掛的 fulltext/ 都在這裡 */
+export const attachmentsDir = (appDataDir: string, threadId: string) => {
+  if (!THREAD_ID_RE.test(threadId)) throw new Error('對話 ID 不正確');
+  return path.join(attachmentsRoot(appDataDir), threadId);
+};
 
 /** 貼上的圖片（Ctrl+V 的截圖，2026-12-08）：先存成 PNG 放這裡，送出時照一般附件複製進那個對話的附件資料夾；7 天後清掉 */
 export const pasteDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'paste');

@@ -35,7 +35,7 @@ export interface McpServerInput {
 }
 
 /** 連線狀態（設定頁每一列下方的小字） */
-export type McpState = 'connecting' | 'connected' | 'error' | 'off' | 'needsLogin';
+type McpState = 'connecting' | 'connected' | 'error' | 'off' | 'needsLogin';
 export interface McpStatus {
   serverId: string;
   state: McpState;
@@ -79,7 +79,7 @@ export interface McpParsedServer {
   url?: string;
   secretNames: string[];
 }
-export type McpParseResult = { ok: true; servers: McpParsedServer[] } | { ok: false; reason: string };
+type McpParseResult = { ok: true; servers: McpParsedServer[] } | { ok: false; reason: string };
 
 /** mcp.listTools：伺服器提供的工具和各自的權限 */
 export interface McpToolInfo {

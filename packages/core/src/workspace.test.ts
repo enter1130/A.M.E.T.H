@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createWorkspaceTools } from '@mastra/core/workspace';
 import { createCodeTools, createFileTools, type TreeFilesystem } from '@projecta/tools';
-import { makePdf } from '../../tools/src/test-pdf.js';
+import { makePdf } from '@projecta/shared/node';
 import { buildWorkspace, READABLE_DIR, folderMounts, MCP_MOUNT } from './workspace.js';
 
 const W = process.platform === 'win32';
@@ -82,7 +82,7 @@ describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一�
       path.join(full, '1-0-表.xlsx'),
       Buffer.from((await convert(md, 'xlsx')).value as unknown as Uint8Array),
     );
-    fs.writeFileSync(path.join(full, '1-0-表.xlsx.txt'), '| 品名 | 小計 |\n| 真空幫浦 | 170000 |');
+    // 試算表只有原始檔（技術驗證 73）；PDF 有原始檔＋讀出來的文字
     fs.writeFileSync(path.join(full, '1-1-報價.pdf'), makePdf(['TOTAL 128400']));
     fs.writeFileSync(path.join(full, '1-1-報價.pdf.txt'), '--- 第 1 頁 ---\nTOTAL 128400');
     const signal = new AbortController().signal;
@@ -91,10 +91,10 @@ describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一�
     const use = async (name: string, input: unknown) => String(await wsTools[name]!.execute(input, { workspace: ws }));
 
     const list = await use('mastra_workspace_list_files', { path: '/附件' });
-    for (const n of ['1-0-表.xlsx', '1-0-表.xlsx.txt', '1-1-報價.pdf', '1-1-報價.pdf.txt']) expect(list).toContain(n);
+    for (const n of ['1-0-表.xlsx', '1-1-報價.pdf', '1-1-報價.pdf.txt']) expect(list).toContain(n);
+    expect(list).not.toContain('1-0-表.xlsx.txt');
     // 搜尋：只搜文字檔，原始檔（xlsx、pdf）跳過
     const grep = await use('mastra_workspace_grep', { pattern: '真空幫浦|TOTAL', path: '/附件' });
-    expect(grep).toContain('1-0-表.xlsx.txt');
     expect(grep).toContain('1-1-報價.pdf.txt');
     expect(grep).not.toMatch(/表\.xlsx:|報價\.pdf:/);
     // 讀檔讀到原始檔：不會把二進位內容當文字塞給模型
@@ -104,7 +104,7 @@ describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一�
       expect(r).not.toContain('PK\u0003\u0004');
       expect(r).not.toContain('%PDF');
     }
-    expect(await use('mastra_workspace_read_file', { path: '/附件/1-0-表.xlsx.txt' })).toContain('真空幫浦');
+    expect(await use('mastra_workspace_read_file', { path: '/附件/1-1-報價.pdf.txt' })).toContain('TOTAL 128400');
 
     const fileTools = createFileTools({
       fs: ws.filesystem as unknown as TreeFilesystem,
@@ -119,7 +119,7 @@ describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一�
     expect(await readDocument.execute({ path: '/附件/1-1-報價.pdf' }, {})).toMatchObject({
       content: '--- 第 1 頁 ---\nTOTAL 128400',
     });
-    const code = (await createCodeTools({ signal, workspace: ws, readDocument })).execute_typescript as unknown as Tool;
+    const code = (await createCodeTools({ workspace: ws, readDocument })).execute_typescript as unknown as Tool;
     const out = await code.execute(
       { code: `const { sheets } = await external_readTable({ path: '/附件/1-0-表.xlsx' }); return sheets[0].rows[0];` },
       { abortSignal: signal, workspace: ws, observe: { span: (_n: string, f: () => unknown) => f(), log: () => {} } },

@@ -4,15 +4,26 @@
 //   24 小時從 Agent 回報的暫停時間（SuspendedRun.suspendedAt）算，不另外記（09 §21 決定 ④）
 // - 結束：完成（做完通知可以關）、失敗一律通知；點通知打開那個對話
 // - 等的時候 Agent 重新啟動或 App 結束：暫停的狀態存在資料庫裡，接得回來（09 §21）；沒在等確認的那次接不回來，標失敗並通知
-import { isDoneReason, taskName, type ChatEvent, type SuspendedRun, type Task, type TaskRun } from '@projecta/shared';
+import {
+  errText,
+  isDoneReason,
+  taskName,
+  type ChatEvent,
+  type FinishReason,
+  type SuspendedRun,
+  type Task,
+  type TaskRun,
+} from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { StartTaskRun } from './handlers.js';
 import type { TaskStore } from './store/tasks.js';
 
 /** 等你確認最多等多久 */
 export const WAIT_MAX_MS = 24 * 60 * 60_000;
+/** 通知裡寫的期限（跟著 WAIT_MAX_MS） */
+const WAIT_TEXT = `${WAIT_MAX_MS / 3_600_000} 小時`;
 
-export interface TaskRunnerDeps {
+interface TaskRunnerDeps {
   store: TaskStore;
   /** 送出（handlers 的 tasks.startRun） */
   start: (o: StartTaskRun) => Promise<{ runId: string; threadId: string }>;
@@ -64,8 +75,31 @@ export function firstLine(md: string): string {
   return (line ?? '').slice(0, 80);
 }
 
+/** 回答結束的原因 → 執行紀錄的狀態 */
+const runStatus = (reason: FinishReason): TaskRun['status'] =>
+  isDoneReason(reason) ? 'done' : reason === 'stopped' ? 'stopped' : 'failed';
+
+/** 通知裡的任務名稱：補做的加「（補做）」 */
+const noteName = (t: Task, makeup: boolean): string => taskName(t) + (makeup ? '（補做）' : '');
+
+/** 點通知打開哪裡：有對話就打開那個對話 */
+const openOf = (profileId: string, threadId?: string) => (threadId ? { profileId, threadId } : { profileId });
+
+/** 正在跑的那一次（剛開始、或從上次等你確認接回來） */
+const newCurrent = (task: Task, at: string, makeup: boolean, run?: { runId: string; threadId: string }): Current => ({
+  task,
+  at,
+  makeup,
+  runId: run?.runId ?? '',
+  threadId: run?.threadId ?? '',
+  answer: '',
+  error: '',
+  waiting: !!run,
+  timedOut: false,
+});
+
 /** 對話標題：「名稱（12/1）」 */
-export const runTitle = (t: Task, at: Date): string => `${taskName(t)}（${at.getMonth() + 1}/${at.getDate()}）`;
+const runTitle = (t: Task, at: Date): string => `${taskName(t)}（${at.getMonth() + 1}/${at.getDate()}）`;
 
 export class TaskRunner {
   private readonly queue: { task: Task; makeup: boolean }[] = [];
@@ -96,18 +130,7 @@ export class TaskRunner {
     const task = this.d.store.get(q.task.id) ?? q.task;
     const atDate = new Date(this.now());
     const at = atDate.toISOString();
-    const name = taskName(task) + (q.makeup ? '（補做）' : '');
-    const c: Current = {
-      task,
-      at,
-      makeup: q.makeup,
-      runId: '',
-      threadId: '',
-      answer: '',
-      error: '',
-      waiting: false,
-      timedOut: false,
-    };
+    const c = newCurrent(task, at, q.makeup);
     this.cur = c;
     const mk = q.makeup ? { makeup: true } : {};
     try {
@@ -126,9 +149,9 @@ export class TaskRunner {
       this.d.onChanged();
     } catch (e) {
       // 開始不了（例如還沒設定 LLM、指定的 Skill 沒有啟用）：記失敗、通知，換下一個
-      const msg = String((e as Error)?.message ?? e);
+      const msg = errText(e);
       this.d.store.addRun(task.id, { at, status: 'failed', ...mk });
-      this.d.notify(`任務失敗：${name}`, msg, { profileId: task.profileId });
+      this.d.notify(`任務失敗：${noteName(task, q.makeup)}`, msg, { profileId: task.profileId });
       this.d.log.warn('任務沒辦法開始');
       this.cur = null;
       this.d.onChanged();
@@ -158,15 +181,15 @@ export class TaskRunner {
       if (e.type === 'approvalRequired') set('waiting');
       else if (e.type === 'userResponded') set('running');
       else if (e.type === 'finish') {
-        set(isDoneReason(e.reason) ? 'done' : e.reason === 'stopped' ? 'stopped' : 'failed');
+        set(runStatus(e.reason));
         this.cards.delete(e.runId);
       }
       return;
     }
     const c = this.cur;
     if (!c || !c.runId || e.runId !== c.runId) return;
-    const name = taskName(c.task) + (c.makeup ? '（補做）' : '');
-    const open = { profileId: c.task.profileId, threadId: c.threadId };
+    const name = noteName(c.task, c.makeup);
+    const open = openOf(c.task.profileId, c.threadId);
     switch (e.type) {
       case 'text':
         if (c.answer.length < 2_000) c.answer += e.text;
@@ -183,8 +206,8 @@ export class TaskRunner {
         if (e.login) this.d.notify(`任務「${name}」暫停了`, `${e.login.server} 需要重新驗證身分，點這裡繼續。`, open);
         // MCP 伺服器要你填資料（技術驗證 45）：預先允許管不到，每次都要回答
         else if (e.input)
-          this.d.notify(`任務等你回答：${name}`, `${e.input.server} 需要你回答，打開對話回答（24 小時內）`, open);
-        else this.d.notify(`任務等你確認：${name}`, '有一個操作沒有預先允許，打開對話確認（24 小時內）', open);
+          this.d.notify(`任務等你回答：${name}`, `${e.input.server} 需要你回答，打開對話回答（${WAIT_TEXT}內）`, open);
+        else this.d.notify(`任務等你確認：${name}`, `有一個操作沒有預先允許，打開對話確認（${WAIT_TEXT}內）`, open);
         this.scheduleWait();
         break;
       case 'userResponded':
@@ -195,15 +218,11 @@ export class TaskRunner {
       case 'finish': {
         c.waiting = false;
         this.scheduleWait();
-        const status: TaskRun['status'] = isDoneReason(e.reason)
-          ? 'done'
-          : e.reason === 'stopped'
-            ? 'stopped'
-            : 'failed';
+        const status = runStatus(e.reason);
         this.setStatus(c, status);
         if (status === 'done') {
           if (c.task.notify !== false) this.d.notify(`任務完成：${name}`, firstLine(c.answer) || '已完成', open);
-        } else if (c.timedOut) this.d.notify(`任務已停止：${name}`, '24 小時沒有回應確認', open);
+        } else if (c.timedOut) this.d.notify(`任務已停止：${name}`, `${WAIT_TEXT}沒有回應確認`, open);
         else if (status === 'failed') this.d.notify(`任務失敗：${name}`, c.error || '執行時出錯', open);
         this.d.log.info('任務結束', { status });
         this.cur = null;
@@ -223,9 +242,9 @@ export class TaskRunner {
     if (!c || c.waiting) return;
     this.setStatus(c, 'failed');
     this.d.notify(
-      `任務失敗：${taskName(c.task)}`,
+      `任務失敗：${noteName(c.task, c.makeup)}`,
       '助理重新啟動，這次沒有做完',
-      c.threadId ? { profileId: c.task.profileId, threadId: c.threadId } : { profileId: c.task.profileId },
+      openOf(c.task.profileId, c.threadId),
     );
     this.d.log.warn('任務中斷：Agent 停了');
     this.cur = null;
@@ -249,25 +268,15 @@ export class TaskRunner {
             continue;
           }
           if (s && !this.cur) {
-            this.cur = {
-              task: t,
-              at: r.at,
-              makeup: !!r.makeup,
-              runId: s.runId,
-              threadId: s.threadId,
-              answer: '',
-              error: '',
-              waiting: true,
-              timedOut: false,
-            };
+            this.cur = newCurrent(t, r.at, !!r.makeup, s);
             this.d.store.updateRun(t.id, r.at, { status: 'waiting' });
             continue;
           }
           this.d.store.updateRun(t.id, r.at, { status: 'failed' });
           this.d.notify(
-            `任務沒有做完：${taskName(t)}${r.makeup ? '（補做）' : ''}`,
+            `任務沒有做完：${noteName(t, !!r.makeup)}`,
             'App 結束時還在執行，這次沒有做完',
-            r.threadId ? { profileId: t.profileId, threadId: r.threadId } : { profileId: t.profileId },
+            openOf(t.profileId, r.threadId),
           );
           this.d.log.warn('任務上次沒有做完');
         }

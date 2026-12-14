@@ -1,0 +1,389 @@
+{
+  "摘要": {
+    "U1": {
+      "先查": "5/5",
+      "用對工具": "5/5",
+      "ID對": "5/5",
+      "內容對": "5/5",
+      "全對": "5/5",
+      "先用文字問": "0/5"
+    },
+    "U2": {
+      "先查": "5/5",
+      "用對工具": "5/5",
+      "ID對": "5/5",
+      "內容對": "5/5",
+      "全對": "5/5",
+      "先用文字問": "0/5"
+    },
+    "D1": {
+      "先查": "5/5",
+      "用對工具": "5/5",
+      "ID對": "5/5",
+      "內容對": "—",
+      "全對": "5/5",
+      "先用文字問": "0/5"
+    },
+    "D2": {
+      "先查": "5/5",
+      "用對工具": "5/5",
+      "ID對": "5/5",
+      "內容對": "—",
+      "全對": "5/5",
+      "先用文字問": "0/5"
+    }
+  },
+  "每次": [
+    {
+      "scene": "U1",
+      "n": 1,
+      "秒": 14,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-a1",
+        "time": "09:00"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U2",
+      "n": 1,
+      "秒": 19,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-c3",
+        "schedule": "weekly",
+        "time": "16:00",
+        "weekdays": [
+          4
+        ]
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D1",
+      "n": 1,
+      "秒": 4,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-a1"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D2",
+      "n": 1,
+      "秒": 6,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-b2"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U1",
+      "n": 2,
+      "秒": 13,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-a1",
+        "time": "09:00"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U2",
+      "n": 2,
+      "秒": 21,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-c3",
+        "schedule": "weekly",
+        "weekdays": [
+          4
+        ]
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D1",
+      "n": 2,
+      "秒": 5,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-a1"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D2",
+      "n": 2,
+      "秒": 6,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-b2"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U1",
+      "n": 3,
+      "秒": 15,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-a1",
+        "time": "09:00"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U2",
+      "n": 3,
+      "秒": 13,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-c3",
+        "schedule": "weekly",
+        "time": "16:00",
+        "weekdays": [
+          4
+        ]
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D1",
+      "n": 3,
+      "秒": 5,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-a1"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D2",
+      "n": 3,
+      "秒": 7,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-b2"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U1",
+      "n": 4,
+      "秒": 12,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-a1",
+        "time": "09:00"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U2",
+      "n": 4,
+      "秒": 16,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-c3",
+        "schedule": "weekly",
+        "time": "16:00",
+        "weekdays": [
+          4
+        ]
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D1",
+      "n": 4,
+      "秒": 5,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-a1"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D2",
+      "n": 4,
+      "秒": 5,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-b2"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U1",
+      "n": 5,
+      "秒": 13,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "id": "task-a1",
+        "time": "09:00"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "U2",
+      "n": 5,
+      "秒": 15,
+      "工具順序": "listReminders → updateTask",
+      "listedFirst": true,
+      "tool": "updateTask",
+      "args": {
+        "action": "run",
+        "id": "task-c3",
+        "schedule": "weekly",
+        "text": "週報草稿",
+        "time": "16:00",
+        "weekdays": [
+          4
+        ]
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D1",
+      "n": 5,
+      "秒": 4,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-a1"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    },
+    {
+      "scene": "D2",
+      "n": 5,
+      "秒": 5,
+      "工具順序": "listReminders → deleteTask",
+      "listedFirst": true,
+      "tool": "deleteTask",
+      "args": {
+        "id": "task-b2"
+      },
+      "idOk": true,
+      "contentOk": true,
+      "ok": true,
+      "text": "",
+      "錯誤": []
+    }
+  ]
+}

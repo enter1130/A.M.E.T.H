@@ -1183,7 +1183,7 @@
   gap: 14px;
 }
 .hbot.halo .eyes i {
-  animation: hblink 6s infinite;
+  animation: blink 6s infinite;
 }
 /* 眼睛在 .body 裡（平板的 .body 從 14px 開始、外框 6px）：跟懸浮球一樣，從螢幕內緣往下 13px（.halo.tablet .eyewrap） */
 .hbot.halo.tablet .eyes {

@@ -104,9 +104,9 @@ export function panelLayout(c: Point, displays: Display[]): { win: Rect; up: boo
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
 /** 第一次出現：工作區右下角，離邊緣 24px */
-export const MARGIN = 24;
+const MARGIN = 24;
 /** 偷看時露出 45% */
-export const PEEK_SHOW = 0.45;
+const PEEK_SHOW = 0.45;
 
 const inside = (p: Point, r: Rect) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 
@@ -134,7 +134,7 @@ export function keepOnScreen(c: Point, displays: Display[]): Point {
 }
 
 /** 球所在的螢幕（中心點落在哪個螢幕；都不在就找最近的） */
-export function displayOf(c: Point, displays: Display[]): Display {
+function displayOf(c: Point, displays: Display[]): Display {
   const hit = displays.find((d) => inside(c, d.bounds));
   if (hit) return hit;
   const dist = (d: Display) => {
@@ -177,7 +177,7 @@ export function rollSide(c: Point, displays: Display[]): 'left' | 'right' {
 }
 
 /** 球在螢幕上半部：小面板往下展開（右鍵是系統選單，位置由系統決定） */
-export function inUpperHalf(c: Point, displays: Display[]): boolean {
+function inUpperHalf(c: Point, displays: Display[]): boolean {
   const b = displayOf(c, displays).bounds;
   return c.y < b.y + b.height / 2;
 }

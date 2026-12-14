@@ -1,49 +1,95 @@
-// 提醒和任務的工具（docs/07 §5.3、§5.4、09 §19、§21）：保存和計時在 Main，工具經 03 §3.7 向 Main 發請求
-// 建立提醒、查看是安全；取消要確認（避免取消錯的那一筆；Mastra 原生的執行前確認），確認卡顯示內容和時間；
-// 建立任務每次都跳「建立任務」確認卡（可以改），使用者按「建立」後工具拿到改好的內容，經 Main 存（tasks.save）
+// 提醒和任務的工具（docs/07 §5.3、§5.4、09 §19、§21、§29）：保存和計時在 Main，工具經 03 §3.7 向 Main 發請求
+// 建立提醒、查看是安全；刪除要確認（危險等級，每次都問；Mastra 原生的執行前確認），確認卡顯示名稱和時間；
+// 建立、修改任務每次都跳可以改的卡，使用者按「建立」「儲存變更」後工具拿到改好的內容，經 Main 存（tasks.save）
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { draftFromArgs, type TaskDraft } from '@projecta/shared';
+import { argsFromDraft, draftFromArgs, fmtTrigger, ymd, type CreateTaskArgs, type TaskDraft } from '@projecta/shared';
 import { askUser, type Describe } from './confirm.js';
 
-export interface TaskToolEnv {
+interface TaskToolEnv {
   /** 向 Main 發請求；Agent 附上個人檔案和對話 */
   request(
-    fn: 'tasks.create' | 'tasks.list' | 'tasks.cancel' | 'tasks.save',
+    fn: 'tasks.create' | 'tasks.list' | 'tasks.get' | 'tasks.save' | 'tasks.remove',
     args: Record<string, unknown>,
   ): Promise<unknown>;
 }
 
-type Pending = { id: string; time: string; text: string };
+/** Main 的 tasks.get：這個個人檔案等待中的那一筆（提醒或任務） */
+export interface TaskInfo {
+  id: string;
+  type: '提醒' | '任務';
+  name: string;
+  /** 什麼時候（「每天 08:30」「12/15（二）15:00」） */
+  time: string;
+  draft: TaskDraft;
+}
 
-/** 等待中的那一筆提醒（沒有這一筆是 undefined；查不了就丟錯） */
-async function pendingOf(request: TaskToolEnv['request'], id: unknown): Promise<Pending | undefined> {
-  const list = await request('tasks.list', {});
-  return (Array.isArray(list) ? (list as Pending[]) : []).find((x) => x.id === id);
+const NOT_FOUND = '找不到這個提醒或任務，可能已經刪除或提醒過了；可以用 listReminders 查';
+
+/** 等待中的那一筆（沒有是 null；查不了就丟錯） */
+async function taskOf(request: TaskToolEnv['request'], id: unknown): Promise<TaskInfo | null> {
+  const t = await request('tasks.get', { id });
+  return t && typeof t === 'object' ? (t as TaskInfo) : null;
 }
 
 /**
- * 執行前要問的（07 §3.2）：取消提醒是需確認，確認卡的標題要看得出是哪一筆（先查內容和時間）。
- * 查不了（Main 還沒準備好）照樣問，只是標題沒有內容；沒有這一筆就不問（工具自己回「找不到」，不會取消任何東西）
+ * 執行前要問的（07 §3.2）：刪除是危險等級（只有允許、拒絕），確認卡的標題要看得出是哪一筆（先查名稱和時間）。
+ * 查不了（Main 還沒準備好）照樣問，只是標題沒有名稱；沒有這一筆就不問（工具自己回「找不到」，不會刪任何東西）
  */
 export function taskToolAsk(request: TaskToolEnv['request']): Describe {
   return async (toolName, args) => {
-    if (toolName !== 'cancelReminder') return undefined;
+    if (toolName !== 'deleteTask') return undefined;
     const input = (args ?? {}) as { id?: unknown };
-    let t: Pending | undefined;
+    let t: TaskInfo | null;
     try {
-      t = await pendingOf(request, input.id);
+      t = await taskOf(request, input.id);
     } catch {
-      return { level: 'confirm', reason: '取消提醒' };
+      return { level: 'danger', reason: '刪除提醒或任務' };
     }
     if (!t) return undefined;
     return {
-      level: 'confirm',
-      reason: `取消提醒「${t.text}」（${t.time}）`,
-      args: { ...input, text: t.text, time: t.time },
+      level: 'danger',
+      reason: `刪除${t.type}「${t.name}」· ${t.time}`,
+      args: { ...input, name: t.name, time: t.time },
     };
   };
 }
+
+/** 修改：模型只填要改的欄位，跟原本的合起來（技術驗證 78）；單次的只改時間（HH:mm）時留原本的日期 */
+export function mergeTaskEdit(old: TaskDraft, edit: Partial<CreateTaskArgs>): TaskDraft {
+  const patch = Object.fromEntries(Object.entries(edit).filter(([, v]) => v !== undefined)) as Partial<CreateTaskArgs>;
+  const m: CreateTaskArgs = { ...argsFromDraft(old), ...patch };
+  if (m.schedule === 'once' && old.trigger.kind === 'once' && /^\d{1,2}:\d{2}$/.test(patch.time ?? '')) {
+    const d = new Date(old.trigger.at);
+    m.time = `${ymd(d)}T${patch.time!.padStart(5, '0')}`;
+  }
+  return { ...draftFromArgs(m), ...(old.allow ? { allow: old.allow } : {}) };
+}
+
+/** 建立、修改任務的欄位（攤平，gemma 比較好填，技術驗證 20） */
+const TASK_FIELDS = {
+  name: z.string().describe('任務名稱，簡短'),
+  schedule: z
+    .enum(['once', 'daily', 'weekdays', 'weekly', 'monthly', 'manual'])
+    .describe('什麼時候：單次、每天、工作日、每週、每月、手動'),
+  time: z.string().optional().describe('時間 HH:mm；單次用 2026-12-05T16:00；手動不用'),
+  weekdays: z.array(z.number().int().min(0).max(6)).optional().describe('每週的星期幾，0 是星期日'),
+  monthDay: z.number().int().min(1).max(31).optional().describe('每月幾號'),
+  action: z.enum(['remind', 'run']).describe('remind：只提醒；run：讓助理做事'),
+  text: z.string().describe('提醒的內容，或要助理做的事'),
+  skill: z.string().optional().describe('要用的 Skill 的內部名稱（例如 skill-7f3a），沒有就不填'),
+  notify: z.boolean().optional().describe('做完要不要通知'),
+};
+
+/**
+ * 「建立任務」卡按取消時回給模型的話（技術驗證 77：原本只有「使用者取消了，沒有建立任務」，gemma 4/10 用「好像被取消了」帶過、
+ * 1/10 叫使用者去按已經取消的卡；講清楚是使用者按的、要照實說後 10/10 都清楚說沒有建立）
+ */
+export const TASK_CANCELLED =
+  '使用者在確認卡上按了取消，任務沒有建立。照實跟使用者說沒有建立；使用者沒有再要求就不要再呼叫 createTask。';
+/** 「修改任務」卡按取消時回給模型的話：比照建立（技術驗證 77） */
+export const TASK_UPDATE_CANCELLED =
+  '使用者在確認卡上按了取消，沒有修改。照實跟使用者說沒有修改；使用者沒有再要求就不要再呼叫 updateTask。';
 
 export function createTaskTools(env: TaskToolEnv) {
   // 失敗就丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
@@ -61,7 +107,7 @@ export function createTaskTools(env: TaskToolEnv) {
     }),
     listReminders: createTool({
       id: 'listReminders',
-      description: '查看等待中的提醒和任務（ID、類型、時間、內容）。任務只能請使用者到設定頁「任務」修改或刪除。',
+      description: '查看等待中的提醒和任務（ID、類型、名稱、時間、內容）。',
       inputSchema: z.object({}),
       execute: () => call('tasks.list', {}).then((r) => (Array.isArray(r) ? { reminders: r } : r)),
     }),
@@ -70,19 +116,7 @@ export function createTaskTools(env: TaskToolEnv) {
       id: 'createTask',
       description:
         '建立重複的任務，或讓助理到時候做一件事（單次提醒用 createReminder）。App 會跳出確認卡讓使用者修改、按「建立」，你直接呼叫即可。',
-      inputSchema: z.object({
-        name: z.string().describe('任務名稱，簡短'),
-        schedule: z
-          .enum(['once', 'daily', 'weekdays', 'weekly', 'monthly', 'manual'])
-          .describe('什麼時候：單次、每天、工作日、每週、每月、手動'),
-        time: z.string().optional().describe('時間 HH:mm；單次用 2026-12-05T16:00；手動不用'),
-        weekdays: z.array(z.number().int().min(0).max(6)).optional().describe('每週的星期幾，0 是星期日'),
-        monthDay: z.number().int().min(1).max(31).optional().describe('每月幾號'),
-        action: z.enum(['remind', 'run']).describe('remind：只提醒；run：讓助理做事'),
-        text: z.string().describe('提醒的內容，或要助理做的事'),
-        skill: z.string().optional().describe('要用的 Skill 的內部名稱（例如 skill-7f3a），沒有就不填'),
-        notify: z.boolean().optional().describe('做完要不要通知'),
-      }),
+      inputSchema: z.object(TASK_FIELDS),
       execute: async (input, ctx) => {
         const draft = draftFromArgs(input);
         const r = await askUser(ctx, {
@@ -93,21 +127,51 @@ export function createTaskTools(env: TaskToolEnv) {
         });
         // 卡片跳了，這次回答暫停
         if (!r) return undefined;
-        if (r.decision === 'deny') return '使用者取消了，沒有建立任務';
+        if (r.decision === 'deny') return TASK_CANCELLED;
         const saved = (r.content as TaskDraft | undefined) ?? draft;
         await call('tasks.save', { draft: saved });
         return { ok: `已建立任務「${saved.name}」`, ...(saved.name !== draft.name ? { renamedFrom: draft.name } : {}) };
       },
     }),
-    cancelReminder: createTool({
-      id: 'cancelReminder',
+    // 修改（09 §29）：跳出跟建立同一張卡，帶入原本的內容加上模型的修改；按「儲存變更」後經 Main 存（tasks.save 帶 ID）
+    updateTask: createTool({
+      id: 'updateTask',
       description:
-        '取消一個等待中的提醒（ID 用 listReminders 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。',
-      inputSchema: z.object({ id: z.string().describe('提醒的 ID') }),
-      execute: async (input) => {
-        if (!(await pendingOf(env.request, input.id)))
-          throw new Error('找不到這個提醒，可能已經提醒過或取消了；可以用 listReminders 查');
-        return call('tasks.cancel', { id: input.id });
+        '修改一個提醒或任務（ID 用 listReminders 查），只填要改的欄位。App 會跳出確認卡讓使用者修改、按「儲存變更」，你直接呼叫即可。',
+      inputSchema: z
+        .object(TASK_FIELDS)
+        .partial()
+        .extend({ id: z.string().describe('提醒或任務的 ID') }),
+      execute: async ({ id, ...edit }, ctx) => {
+        const t = await taskOf(call, id);
+        if (!t) throw new Error(NOT_FOUND);
+        const draft = mergeTaskEdit(t.draft, edit);
+        const r = await askUser(ctx, {
+          toolName: 'updateTask',
+          args: { draft, before: t.draft },
+          level: 'danger',
+          reason: `修改${t.type}「${t.name}」`,
+        });
+        // 卡片跳了，這次回答暫停
+        if (!r) return undefined;
+        if (r.decision === 'deny') return TASK_UPDATE_CANCELLED;
+        const saved = (r.content as TaskDraft | undefined) ?? draft;
+        await call('tasks.save', { draft: saved, id });
+        const time = fmtTrigger(saved.trigger);
+        return { ok: `已修改${t.type}「${saved.name}」：${time}`, name: saved.name, time };
+      },
+    }),
+    // 刪除（09 §29）：執行前確認（危險等級）；Main 照設定頁的做法，單次提醒取消、任務刪除
+    deleteTask: createTool({
+      id: 'deleteTask',
+      description:
+        '刪除一個提醒或任務（ID 用 listReminders 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。',
+      inputSchema: z.object({ id: z.string().describe('提醒或任務的 ID') }),
+      execute: async ({ id }) => {
+        const t = await taskOf(call, id);
+        if (!t) throw new Error(NOT_FOUND);
+        await call('tasks.remove', { id });
+        return { ok: `已刪除${t.type}「${t.name}」（${t.time}）`, name: t.name, time: t.time };
       },
     }),
   };

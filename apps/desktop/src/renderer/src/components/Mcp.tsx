@@ -1,7 +1,8 @@
 // 設定頁「MCP 伺服器」（10 §4.4、UI-03；規則以 07 §7 為準）
 // 伺服器設定（指令、網址、Token）和工具權限所有個人檔案共用；開關只影響目前的個人檔案
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  errText,
   MCP_ALL_TOOLS,
   parseMcpConfig,
   parseMcpJson,
@@ -13,7 +14,10 @@ import {
   type McpToolInfo,
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcChev, IcMcp, IcWarn } from './icons';
+import { useErr } from './useErr';
+import { IcChev, IcMcp, IcWarn } from './icons';
+import { PageHead, Seg, SHARED, Switch } from './controls';
+import { Confirm, DangerRow } from './Alert';
 
 const PERM: [McpPermission, string][] = [
   ['allow', '允許'],
@@ -22,12 +26,11 @@ const PERM: [McpPermission, string][] = [
 ];
 const JSON_EG =
   '{\n  "mcpServers": {\n    "github": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-github"],\n      "env": { "GITHUB_TOKEN": "ghp_..." }\n    }\n  }\n}';
-const LOCAL_WARN = '需要先安裝 Node.js 或 Python。';
-/** 貼上 JSON 的清單：本機的伺服器那一列多一行（UI-12 A） */
-const LOCAL_ROW_WARN = '本機程式，會在你的電腦上執行，請確認來源可信；需要 Node.js 或 Python';
+/** 本機程式的提醒（UI-12 A、UI-19）：逐項填寫放在「類型」標籤下面；貼上 JSON 放在本機伺服器那一列，前面加「本機程式，」 */
+const LOCAL_WARN = '會在你的電腦上執行，請確認來源可信；需要 Node.js 或 Python';
 
 /** 「npx -y @x/server」→ 指令和參數；雙引號裡的空白不切開 */
-export function splitCommand(line: string): { command: string; args: string[] } {
+function splitCommand(line: string): { command: string; args: string[] } {
   const parts = (line.match(/"[^"]*"|\S+/g) ?? []).map((p) => p.replace(/^"(.*)"$/, '$1'));
   return { command: parts[0] ?? '', args: parts.slice(1) };
 }
@@ -52,10 +55,24 @@ const authOptions = (type: McpServerType): [McpAuth, string][] => [
   ...(type === 'url' ? ([['oauth', '在瀏覽器登入（OAuth）']] as [McpAuth, string][]) : []),
 ];
 
-function AuthSelect({ type, value, onPick }: { type: McpServerType; value: McpAuth; onPick: (a: McpAuth) => void }) {
+function AuthSelect({
+  type,
+  value,
+  onPick,
+  note,
+}: {
+  type: McpServerType;
+  value: McpAuth;
+  onPick: (a: McpAuth) => void;
+  /** 下面一行灰字（在瀏覽器登入時：伺服器頁說明登入跟著個人檔案，UI-18；新增頁說新增後去哪裡登入，UI-19） */
+  note?: string;
+}) {
   return (
     <div className="gr">
-      <span className="lbl">驗證方式</span>
+      <span className="lbl">
+        驗證方式
+        {note && <small>{note}</small>}
+      </span>
       <select value={value} onChange={(e) => onPick(e.target.value as McpAuth)}>
         {authOptions(type).map(([v, t]) => (
           <option key={v} value={v}>
@@ -157,29 +174,34 @@ function PermSeg({ value, onPick }: { value: McpPermission | ''; onPick: (p: Mcp
   );
 }
 
-/** 清單：名稱、狀態、開關、›；最後一列「新增伺服器…」 */
-export function McpList({ s, onOpen }: { s: AppState; onOpen: (id: string | 'new') => void }) {
+/**
+ * 清單：名稱、狀態、開關、›；最後一列「新增伺服器…」。
+ * 一次新增好幾個伺服器後回到這裡：捲到第一個新的列（focus，UI-18），各列自己顯示連線中、結果
+ */
+export function McpList({ s, onOpen, focus }: { s: AppState; onOpen: (id: string | 'new') => void; focus?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus) box.current?.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [focus]);
   return (
-    <div className="group">
+    <div className="group" ref={box}>
       {s.mcp.length ? (
         s.mcp.map((m) => (
-          <div key={m.id} className="gr row cap" onClick={() => onOpen(m.id)}>
+          <div key={m.id} data-id={m.id} className="gr row cap" onClick={() => onOpen(m.id)}>
             <IcMcp />
             <span className="lbl">
               {m.name}
               <StatusText m={m} />
             </span>
-            <button
-              className={'switch' + (m.enabled ? ' on' : '')}
-              aria-label="在這個個人檔案啟用"
-              aria-pressed={m.enabled}
-              onClick={(e) => {
-                e.stopPropagation();
+            <Switch
+              on={m.enabled}
+              label="在這個個人檔案啟用"
+              onChange={(on) =>
                 void api.mcp
-                  .setEnabled(m.id, !m.enabled)
+                  .setEnabled(m.id, on)
                   .then(s.refreshMcp)
-                  .catch(() => {});
-              }}
+                  .catch(() => {})
+              }
             />
             <IcChev />
           </div>
@@ -196,8 +218,8 @@ export function McpList({ s, onOpen }: { s: AppState; onOpen: (id: string | 'new
   );
 }
 
-/** 新增：貼上 JSON（預設）或逐項填寫 */
-export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
+/** 新增：貼上 JSON（預設）或逐項填寫；新增好了交給 onAdded（新伺服器的 ID，UI-18：一個就打開它的頁面，好幾個回清單） */
+export function McpAdd({ s, onBack, onAdded }: { s: AppState; onBack: () => void; onAdded: (ids: string[]) => void }) {
   const [mode, setMode] = useState<'json' | 'form'>('json');
   const [json, setJson] = useState('');
   const [parsed, setParsed] = useState<{ servers?: McpParsedServer[]; err?: string } | null>(null);
@@ -210,7 +232,7 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
   const [auth, setAuth] = useState<McpAuth>('none');
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   const [busy, setBusy] = useState(false);
 
   /** 「檢查」：在畫面直接解析，只顯示機密的名稱 */
@@ -224,26 +246,28 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
     if (!r.ok) return setParsed({ err: r.reason });
     setBusy(true);
     try {
+      const ids: string[] = [];
       for (const x of r.servers)
-        await api.mcp.save({
-          name: x.name,
-          type: x.type,
-          ...(x.type === 'local' ? { command: x.command ?? '', args: x.args ?? [] } : { url: x.url ?? '' }),
-          ...(Object.keys(x.secrets).length ? { secrets: x.secrets } : {}),
-        });
+        ids.push(
+          await api.mcp.save({
+            name: x.name,
+            type: x.type,
+            ...(x.type === 'local' ? { command: x.command ?? '', args: x.args ?? [] } : { url: x.url ?? '' }),
+            ...(Object.keys(x.secrets).length ? { secrets: x.secrets } : {}),
+          }),
+        );
       await s.refreshMcp();
-      onBack();
+      onAdded(ids);
     } catch (e) {
-      setParsed({ err: (e as Error).message });
+      setParsed({ err: errText(e) });
     } finally {
       setBusy(false);
     }
   };
   const addOne = async () => {
-    setErr('');
     setBusy(true);
-    try {
-      await api.mcp.save({
+    await run(async () => {
+      const id = await api.mcp.save({
         name: name.trim(),
         type,
         ...(type === 'local' ? splitCommand(cmd.trim()) : { url: url.trim() }),
@@ -253,31 +277,24 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
         ...(auth === 'oauth' && clientSecret ? { oauthClientSecret: clientSecret } : {}),
       });
       await s.refreshMcp();
-      onBack();
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+      onAdded([id]);
+    });
+    setBusy(false);
   };
 
   return (
     <>
-      <button className="back" onClick={onBack}>
-        <IcBack />
-        MCP 伺服器
-      </button>
-      <h3>新增伺服器</h3>
-      <p className="hint">所有個人檔案共用。</p>
+      <PageHead back="MCP 伺服器" onBack={onBack} title="新增伺服器" hint={SHARED} />
       <div className="segrow">
-        <div className="seg">
-          <button className={mode === 'json' ? 'on' : ''} onClick={() => setMode('json')}>
-            貼上 JSON
-          </button>
-          <button className={mode === 'form' ? 'on' : ''} onClick={() => setMode('form')}>
-            逐項填寫
-          </button>
-        </div>
+        <Seg
+          label="新增方式"
+          value={mode}
+          items={[
+            ['json', '貼上 JSON'],
+            ['form', '逐項填寫'],
+          ]}
+          onPick={setMode}
+        />
       </div>
       {mode === 'json' ? (
         <>
@@ -314,7 +331,7 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
                       {x.type === 'local' && (
                         <small className="warnt">
                           <IcWarn />
-                          {LOCAL_ROW_WARN}
+                          本機程式，{LOCAL_WARN}
                         </small>
                       )}
                     </span>
@@ -343,15 +360,10 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
         </>
       ) : (
         <>
-          {type === 'local' && (
-            <div className="warn">
-              <IcWarn />
-              這會在你的電腦上執行一個程式，請確認來源可信。{LOCAL_WARN}
-            </div>
-          )}
           <ServerFields
             name={name}
             type={type}
+            typeNote={type === 'local'}
             cmd={cmd}
             url={url}
             onName={setName}
@@ -366,7 +378,12 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
             err={err}
           />
           <div className="group">
-            <AuthSelect type={type} value={auth} onPick={setAuth} />
+            <AuthSelect
+              type={type}
+              value={auth}
+              onPick={setAuth}
+              {...(auth === 'oauth' ? { note: '新增後在伺服器的頁面登入' } : {})}
+            />
             {auth === 'key' && (
               <div className="gr">
                 <span className="lbl">
@@ -392,11 +409,6 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
               />
             )}
           </div>
-          <p className="gnote">
-            {auth === 'oauth'
-              ? '新增後到這個伺服器的頁面登入。登入網址和權限由伺服器決定；伺服器設定所有個人檔案共用，登入跟著個人檔案。'
-              : '新增後會自動連線，連上後可以設定每個工具要允許、詢問或拒絕（預設詢問）。'}
-          </p>
           <div className="frm">
             <button className="btn" onClick={onBack}>
               取消
@@ -411,10 +423,11 @@ export function McpAdd({ s, onBack }: { s: AppState; onBack: () => void }) {
   );
 }
 
-/** 名稱、類型、指令或網址 */
+/** 名稱、類型、指令或網址；typeNote：「類型」標籤下面的本機程式提醒（新增頁，UI-19） */
 function ServerFields(p: {
   name: string;
   type: McpServerType;
+  typeNote?: boolean;
   cmd: string;
   url: string;
   onName: (v: string) => void;
@@ -438,15 +451,24 @@ function ServerFields(p: {
         />
       </div>
       <div className="gr">
-        <span className="lbl">類型</span>
-        <div className="seg">
-          <button className={p.type === 'local' ? 'on' : ''} onClick={() => p.onType('local')}>
-            本機程式
-          </button>
-          <button className={p.type === 'url' ? 'on' : ''} onClick={() => p.onType('url')}>
-            網址
-          </button>
-        </div>
+        <span className="lbl">
+          類型
+          {p.typeNote && (
+            <small className="warnt">
+              <IcWarn />
+              {LOCAL_WARN}
+            </small>
+          )}
+        </span>
+        <Seg
+          label="類型"
+          value={p.type}
+          items={[
+            ['local', '本機程式'],
+            ['url', '網址'],
+          ]}
+          onPick={p.onType}
+        />
       </div>
       {p.type === 'local' ? (
         <div className="gr">
@@ -479,13 +501,9 @@ function ServerFields(p: {
 
 /** 「在『工作』登入」一列（09 §13、UI-07）：登入跟著目前的個人檔案；登入在系統瀏覽器完成，結果用狀態事件更新 */
 function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   const st = m.status;
   const who = s.profile?.name ?? '';
-  const run = (p: Promise<void>) => {
-    setErr('');
-    p.catch((e: Error) => setErr(e.message));
-  };
   const text = !m.enabled ? (
     <small>這個個人檔案沒有啟用這個伺服器</small>
   ) : st.loggingIn ? (
@@ -510,18 +528,18 @@ function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
         {err ? <small className="err">{err}</small> : text}
       </span>
       {st.loggingIn ? (
-        <button className="btn sm" onClick={() => run(api.mcp.cancelLogin(m.id))}>
+        <button className="btn sm" onClick={() => void run(() => api.mcp.cancelLogin(m.id))}>
           取消
         </button>
       ) : st.state === 'connected' ? (
-        <button className="btn sm" onClick={() => run(api.mcp.logout(m.id))}>
+        <button className="btn sm" onClick={() => void run(() => api.mcp.logout(m.id))}>
           登出
         </button>
       ) : (
         <button
           className="btn sm pri"
           disabled={!m.enabled || s.status !== 'running'}
-          onClick={() => run(api.mcp.login(m.id))}
+          onClick={() => void run(() => api.mcp.login(m.id))}
         >
           在瀏覽器登入…
         </button>
@@ -529,6 +547,9 @@ function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
     </div>
   );
 }
+
+/** 伺服器頁的工具先顯示幾個（UI-18） */
+const TOOLS_SHOWN = 5;
 
 /** 編輯（共用）：改了就存；機密只能寫入；狀態和「重新連線」；工具權限；刪除 */
 export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: () => void }) {
@@ -542,9 +563,11 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
   useEffect(() => setAuth(m?.auth ?? 'none'), [m?.auth]);
   const [keyName, setKeyName] = useState('');
   const [keyVal, setKeyVal] = useState('');
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   const [tools, setTools] = useState<McpToolInfo[]>([]);
   const [askDel, setAskDel] = useState(false);
+  /** 工具超過 TOOLS_SHOWN 個時先顯示前幾個，按「顯示全部」展開（UI-18） */
+  const [allTools, setAllTools] = useState(false);
   const connected = m?.status.state === 'connected';
 
   // 連上之後讀工具清單；狀態改變（重新連線）時重讀
@@ -564,8 +587,7 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
     } = {},
   ) => {
     const t = over.type ?? type;
-    setErr('');
-    try {
+    return run(async () => {
       await api.mcp.save({
         id,
         name: name.trim(),
@@ -577,11 +599,7 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
         ...(over.oauthClientSecret !== undefined ? { oauthClientSecret: over.oauthClientSecret } : {}),
       });
       await s.refreshMcp();
-      return true;
-    } catch (e) {
-      setErr((e as Error).message);
-      return false;
-    }
+    });
   };
   const setPerm = async (tool: string, p: McpPermission) => {
     await api.mcp.setToolPermission(id, tool, p).catch(() => {});
@@ -591,12 +609,24 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
 
   return (
     <>
-      <button className="back" onClick={onBack}>
-        <IcBack />
-        MCP 伺服器
-      </button>
-      <h3>{m.name}</h3>
-      <p className="hint">所有個人檔案共用。</p>
+      <PageHead back="MCP 伺服器" onBack={onBack} title={m.name} hint={SHARED} />
+      {/* 狀態放第一組：新增後直接打開這頁，一進來就看到連上沒有（UI-18） */}
+      <div className="group">
+        <div className="gr">
+          <span className="lbl">
+            狀態
+            <StatusText m={{ ...m, enabled: true }} />
+          </span>
+          <button
+            className="btn sm"
+            disabled={s.status !== 'running' || !m.enabled}
+            title={m.enabled ? '重新連線' : '這個個人檔案沒有啟用'}
+            onClick={() => void api.mcp.reconnect(id).catch(() => {})}
+          >
+            重新連線
+          </button>
+        </div>
+      </div>
       <ServerFields
         name={name}
         type={type}
@@ -618,6 +648,7 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
         <AuthSelect
           type={type}
           value={auth}
+          {...(auth === 'oauth' ? { note: '每個個人檔案各自登入，可以登入不同帳號' } : {})}
           onPick={(a) => {
             // API Key：等輸入了值才存；不需要、在瀏覽器登入：馬上存（機密或登入資料會清掉，09 §13）
             setAuth(a);
@@ -681,28 +712,6 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
           </>
         )}
       </div>
-      {auth === 'oauth' && (
-        <p className="gnote">
-          登入網址和權限由伺服器決定（MCP
-          標準）。伺服器設定所有個人檔案共用，登入跟著個人檔案：在不同的個人檔案可以登入不同帳號。
-        </p>
-      )}
-      <div className="group">
-        <div className="gr">
-          <span className="lbl">
-            狀態
-            <StatusText m={{ ...m, enabled: true }} />
-          </span>
-          <button
-            className="btn sm"
-            disabled={s.status !== 'running' || !m.enabled}
-            title={m.enabled ? '重新連線' : '這個個人檔案沒有啟用'}
-            onClick={() => void api.mcp.reconnect(id).catch(() => {})}
-          >
-            重新連線
-          </button>
-        </div>
-      </div>
       {connected && tools.length > 0 && (
         <div className="group">
           <div className="gr">
@@ -712,41 +721,33 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
             </span>
             <PermSeg value={all} onPick={(p) => void setPerm(MCP_ALL_TOOLS, p)} />
           </div>
-          {tools.map((t) => (
+          {(allTools ? tools : tools.slice(0, TOOLS_SHOWN)).map((t) => (
             <div key={t.name} className="gr tool">
               <span className="lbl">{t.name}</span>
               <PermSeg value={t.permission} onPick={(p) => void setPerm(t.name, p)} />
             </div>
           ))}
+          {tools.length > TOOLS_SHOWN && (
+            <div className="gr link" onClick={() => setAllTools(!allTools)}>
+              {allTools ? `只顯示 ${TOOLS_SHOWN} 個` : `顯示全部 ${tools.length} 個工具`}
+            </div>
+          )}
         </div>
       )}
       <div className="group">
-        <div className="gr danger" onClick={() => setAskDel(true)}>
-          刪除這個伺服器…
-        </div>
+        <DangerRow label="刪除這個伺服器…" onClick={() => setAskDel(true)} />
       </div>
-      <div className={'alert-bg' + (askDel ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskDel(false)}>
-        <div className="alert" role="alertdialog">
-          <b>刪除「{m.name}」？</b>
-          <p>所有個人檔案都會移除它，機密資料也會刪除。</p>
-          <div className="row">
-            <button autoFocus onClick={() => setAskDel(false)}>
-              取消
-            </button>
-            <button
-              className="del"
-              onClick={async () => {
-                setAskDel(false);
-                await api.mcp.delete(id).catch(() => {});
-                await s.refreshMcp();
-                onBack();
-              }}
-            >
-              刪除
-            </button>
-          </div>
-        </div>
-      </div>
+      <Confirm
+        open={askDel}
+        onClose={() => setAskDel(false)}
+        title={`刪除「${m.name}」？`}
+        text="所有個人檔案都會移除它，機密資料也會刪除。"
+        onConfirm={async () => {
+          await api.mcp.delete(id).catch(() => {});
+          await s.refreshMcp();
+          onBack();
+        }}
+      />
     </>
   );
 }

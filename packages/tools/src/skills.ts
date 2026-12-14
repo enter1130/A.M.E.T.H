@@ -6,10 +6,14 @@ import { z } from 'zod';
 import type { SkillDraft } from '@projecta/shared';
 import { askUser } from './confirm.js';
 
-export interface SkillToolEnv {
+interface SkillToolEnv {
   /** 向 Main 發請求（skills.save，回傳存好的 ID）；Agent 附上個人檔案 */
   request(fn: 'skills.save', args: Record<string, unknown>): Promise<unknown>;
 }
+
+/** 「新增 Skill」卡按取消時回給模型的話：比照建立任務（技術驗證 77） */
+const SKILL_CANCELLED =
+  '使用者在確認卡上按了取消，Skill 沒有存。照實跟使用者說沒有存；使用者沒有再要求就不要再呼叫 skill_create。';
 
 export function createSkillTools(env: SkillToolEnv) {
   return {
@@ -34,7 +38,7 @@ export function createSkillTools(env: SkillToolEnv) {
         });
         // 卡片跳了，這次回答暫停
         if (!r) return undefined;
-        if (r.decision === 'deny') return '使用者取消了，沒有存成 Skill';
+        if (r.decision === 'deny') return SKILL_CANCELLED;
         // 沒有卡片改好的內容時存原本的草稿（工具名稱只給卡片用，不存）
         const saved = (r.content as SkillDraft | undefined) ?? {
           name: input.name,

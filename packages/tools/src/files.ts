@@ -7,6 +7,7 @@ import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
 import { toolCallIdOf, type Describe } from './confirm.js';
 import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
+import { errText } from '@projecta/shared';
 
 /** Workspace 的 filesystem（mounts 組成的 CompositeFilesystem）：這裡用到的原生方法 */
 export type TreeFilesystem = WorkspaceFilesystem & {
@@ -53,11 +54,23 @@ export const fileToolAsk: Describe = (toolName, args) => {
   return undefined;
 };
 
+const PathIn = z.string().describe('Workspace 裡的路徑，例如 /下載/報價單.pdf');
+
+/** 讀文件的定義（名稱、說明、輸入）：計算的說明、沒有檔案時的同名工具也用這一份（不另外建 Workspace） */
+export const readDocumentSpec = {
+  id: 'readDocument' as const,
+  description: `讀 PDF 和 Office 檔（docx、xlsx、pptx），文字檔不用這個讀。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。`,
+  inputSchema: z.object({
+    path: PathIn,
+    page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),
+    offset: z.number().int().min(0).optional().describe('一頁太長、結果叫你接著讀同一頁時才用：從那一頁的第幾個字開始'),
+  }),
+};
+
 class ToolFail extends Error {}
 const fail = (reason: string): never => {
   throw new ToolFail(reason);
 };
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * 多個項目的結果：一個都沒做成就是失敗（丟錯：畫面那一步是紅色、模型不會當成做好了）；
@@ -79,7 +92,6 @@ export function createFileTools(env: FileToolEnv) {
   const real = (p: string) => fs.resolveAbsolutePath(p) ?? fail(`不在授權資料夾裡：${p}`);
   const locate = fileLocator(fs);
 
-  const PathIn = z.string().describe('Workspace 裡的路徑，例如 /下載/報價單.pdf');
   const Items = z.object({ items: z.array(z.object({ from: PathIn, to: PathIn })).min(1) });
   const CONFIRM_NOTE = 'App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。';
 
@@ -122,7 +134,7 @@ export function createFileTools(env: FileToolEnv) {
               await env.trash([real(p)]);
               done.push(p);
             } catch (e) {
-              errors.push(message(e));
+              errors.push(errText(e));
             }
           }
           return outcome(done, errors);
@@ -133,28 +145,14 @@ export function createFileTools(env: FileToolEnv) {
   return {
     ...(fs.readOnly ? {} : writeTools),
     readDocument: createTool({
-      id: 'readDocument',
-      description: `讀 PDF 和 Office 檔（docx、xlsx、pptx；read_file 讀不了）。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。文字檔請用 read_file。`,
-      inputSchema: z.object({
-        path: PathIn,
-        page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),
-        offset: z
-          .number()
-          .int()
-          .min(0)
-          .optional()
-          .describe('一頁太長、結果叫你接著讀同一頁時才用：從那一頁的第幾個字開始'),
-      }),
+      ...readDocumentSpec,
       execute: (input, ctx) =>
         run(ctx, async () => {
           const file = await locate(input.path);
           const from = input.page ?? 1;
           const r = await readPages(file);
           if (!r.ok && r.scanned) return scanned(input.path, file, from);
-          if (!r.ok)
-            return fail(
-              r.reason === '不是 PDF 或 Office 檔' ? '讀文件只讀 PDF 和 Office 檔；文字檔請用 read_file' : r.reason,
-            );
+          if (!r.ok) return fail(r.reason);
           return textPages(input.path, r.pages, from, input.offset ?? 0);
         }),
       // 掃描檔的頁面圖片：照 Workspace read_file 讀圖片的原生格式（AI SDK 的 content：文字＋media），
@@ -254,7 +252,7 @@ export function createFileTools(env: FileToolEnv) {
         else await fs.moveFile(it.from, to, { overwrite: false });
         done.push({ from: it.from, to });
       } catch (e) {
-        errors.push(`${it.from}：${message(e)}`);
+        errors.push(`${it.from}：${errText(e)}`);
       }
     }
     return outcome(done, errors);

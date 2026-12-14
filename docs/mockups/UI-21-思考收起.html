@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：思考內容預設收起、每段思考的秒數</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:20px;margin:0;flex:1}
+.intro{color:var(--ink-3);font-size:12.5px;margin:0 0 14px;max-width:960px;line-height:1.7}
+.intro b,.note b{color:var(--ink-2)}
+.rec{display:inline-block;font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section{margin:0 0 40px}
+section>h2{font-size:16px;margin:0 0 4px}
+.cols{display:flex;gap:22px;flex-wrap:wrap}
+.col{flex:1;min-width:300px;max-width:440px}
+.col h3{font-size:14px;margin:0 0 4px}
+.col p.d{color:var(--ink-3);font-size:12px;margin:0 0 10px;line-height:1.6;min-height:58px}
+.win{height:auto;border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);padding:16px 18px}
+.note{color:var(--ink-3);font-size:12px;margin-top:16px;max-width:960px;line-height:1.7}
+
+/* 跟 App 的訊息區一樣（main-window.css 的 .think、.tb） */
+.msgs{--msg-gap:14px;display:flex;flex-direction:column;gap:var(--msg-gap)}
+.u{align-self:flex-end;max-width:80%;background:var(--fill);color:var(--ink);border-radius:16px;padding:8px 13px;font-size:13.5px;line-height:1.6}
+.ans{display:flex;flex-direction:column;gap:var(--msg-gap);width:100%}
+.think{align-self:stretch;font-size:12px;color:var(--ink-3)}
+.think .th0{display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;transition:color .15s var(--ease)}
+.think .th0:hover{color:var(--ink)}
+.think .th0 .chev{width:12px;height:12px;transition:transform .2s var(--ease)}
+.think.open .th0 .chev{transform:rotate(90deg)}
+.think.live .th0 span{animation:breathe 1.6s ease-in-out infinite}
+.think.pinned .th0{cursor:default}
+.think.pinned .th0:hover{color:var(--ink-3)}
+@keyframes breathe{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.think.live .th0 span{animation:none}}
+.think .tb{display:none;margin-top:6px;font-size:12.5px;line-height:1.7;color:var(--ink-3);white-space:pre-wrap}
+.think.open .tb{display:block}
+.think.live .tb{max-height:calc(1.7em * 4);overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.think.live:not(.open) .tb{display:none}
+.txt{font-size:13.5px;line-height:1.75}
+.typing{font-size:13.5px;color:var(--ink-3)}
+.new{box-shadow:0 0 0 2px var(--accent);border-radius:6px;padding:1px 4px;margin-left:-4px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>思考內容預設收起、每段思考的秒數</h1>
+  <div class="seg"><button data-t="light" class="on">淺色</button><button data-t="dark">深色</button></div>
+</div>
+<p class="intro">
+  兩件事一起改（README 待辦，2026-12-10、12-11 使用者試用時提出）：
+  <b>① 思考中</b>現在會即時吐字（最多 4 行），一次回答有好幾步時，每一段思考輪流展開、收起，看起來很亂；
+  <b>② 回答完成後</b>，用了工具的回答只有第一段寫「已思考 N 秒」，其他段只寫「已思考」。
+  藍框是改的地方（只是 mockup 標示）。思考的內容模型常常用英文寫（技術驗證 79 的紀錄也是）。
+</p>
+
+<section>
+  <h2>1. 思考中（回答進行中）</h2>
+  <p class="intro">畫面停在「用了一次工具、正在想第二段」的時候。點標題可以看實際的樣子。</p>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">思考中固定展開、不能收，最多 4 行，新的字從下面冒出來。想完自動收起，下一段又展開，畫面一直在跳。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">比對這兩份報價單，列出價格不一樣的品項</div>
+        <div class="ans">
+          <div class="think"><div class="th0"><span>已思考 3 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>執行了 2 個步驟 · 1.4 秒</span><i data-chev></i></div></div>
+          <div class="think live open pinned"><div class="th0"><span>思考中…</span></div>
+            <div class="tb" data-think></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <div class="col">
+      <h3>改後：只留一行「思考中…」<span class="rec">已確認 2026-12-14</span></h3>
+      <p class="d">思考中也收起來，只留一行會呼吸的「思考中… ›」，畫面不跳。想看就點開，看到的是即時的最後 4 行；點開的只有這一段，下一段照樣收著。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">比對這兩份報價單，列出價格不一樣的品項</div>
+        <div class="ans">
+          <div class="think"><div class="th0"><span>已思考 3 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>執行了 2 個步驟 · 1.4 秒</span><i data-chev></i></div></div>
+          <div class="think live tog"><div class="th0 new"><span>思考中…</span><i data-chev></i></div>
+            <div class="tb" data-think></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. 回答完成後：每段思考都有秒數</h2>
+  <p class="intro">
+    現在只記第一段（第一段思考到第一次出現回答文字），用了工具的回答被步驟切成好幾段，後面幾段沒有秒數。
+    改成每一段各記（到出現回答文字或工具步驟為止），照順序配給每一段。重開 App 也在（跟現在的秒數一樣存在回答的紀錄裡）。
+  </p>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">第二、三段只寫「已思考」。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">比對這兩份報價單，列出價格不一樣的品項</div>
+        <div class="ans">
+          <div class="think"><div class="th0"><span>已思考 3 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>執行了 2 個步驟 · 1.4 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>已思考</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>執行了 1 個步驟 · 0.6 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>已思考</span><i data-chev></i></div></div>
+          <div class="txt">有 3 個品項價格不一樣：…</div>
+        </div>
+      </div></div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <p class="d">每一段都有自己的秒數。改版前的舊回答只有一個數字，給第一段，其他段照舊寫「已思考」。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">比對這兩份報價單，列出價格不一樣的品項</div>
+        <div class="ans">
+          <div class="think"><div class="th0"><span>已思考 3 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>執行了 2 個步驟 · 1.4 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0 new"><span>已思考 6 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0"><span>執行了 1 個步驟 · 0.6 秒</span><i data-chev></i></div></div>
+          <div class="think"><div class="th0 new"><span>已思考 2 秒</span><i data-chev></i></div></div>
+          <div class="txt">有 3 個品項價格不一樣：…</div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<p class="note">
+  <b>2026-12-14 定案</b>：思考中選「只留一行」（另一個是標題後面接著顯示正在想的最後一句，模型常用英文想、一直在變，不選）。<br>
+  <b>其他</b>：懸浮球小面板一起改，樣子一樣。點開已經想完的那一段，跟現在一樣顯示完整的思考內容（不限 4 行）。
+  沒有開深度思考的模型沒有這一行，不受影響。
+</p>
+
+<script>
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+  document.documentElement.dataset.theme=b.dataset.t;
+  document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));
+});
+const CHEV='<svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>';
+document.querySelectorAll('[data-chev]').forEach(e=>e.outerHTML=CHEV);
+// 收起的可以點開、再點收起（A、B；已經想完的也一樣）
+document.querySelectorAll('.think:not(.pinned) .th0').forEach(h=>h.onclick=()=>{
+  const t=h.parentElement;
+  if(t.querySelector('.tb')) t.classList.toggle('open');
+});
+// 即時吐字：一句一句加進去（示範用）
+const LINES=['The user wants to compare two quotations.','I already read both files with readTable.','Quotation A has 12 items, B has 11.','Item "網路交換器" is 8,200 in A but 7,900 in B.','"UPS 不斷電" also differs: 15,000 vs 16,500.','I should also check items that only appear in one file.','"機櫃風扇" is missing in B.','Let me list the differences as a table.'];
+let i=0;
+function tick(){
+  const s=LINES.slice(0,(i%LINES.length)+1).join('\n');
+  document.querySelectorAll('[data-think]').forEach(e=>e.textContent=s);
+  i++;
+}
+tick();setInterval(tick,1400);
+</script>
+</body>
+</html>

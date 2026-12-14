@@ -9,7 +9,7 @@ import {
   type McpServerInput,
   type McpServerType,
 } from '@projecta/shared';
-import { UserError } from './config.js';
+import { newId, UserError } from './config.js';
 import { readJson, writeJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 
@@ -39,7 +39,6 @@ const authPrefix = (id: string) => `mcp:${id}:oauth:`;
 const clientSecretKey = (id: string) => `mcp:${id}:client-secret`;
 export const authOf = (s: { auth?: 'oauth'; secretNames: string[] }): McpAuth =>
   s.auth === 'oauth' ? 'oauth' : s.secretNames.length ? 'key' : 'none';
-const newId = () => `mcp-${crypto.randomUUID().slice(0, 8)}`;
 const PERMISSIONS: McpPermission[] = ['allow', 'ask', 'deny'];
 
 export class McpStore {
@@ -87,19 +86,30 @@ export class McpStore {
     if (input.auth === 'oauth' && input.type !== 'url') throw new UserError('在瀏覽器登入只適用於「網址」類型的伺服器');
     const old = input.id ? this.servers.find((s) => s.id === input.id) : undefined;
     if (input.id && !old) throw new UserError('找不到這個伺服器');
-    const id = old?.id ?? newId();
-    // 驗證方式：沒給（貼上設定匯入的、修改時沒改驗證方式）就看有沒有機密，有是 key，修改時照原本的；改成 oauth 或 none 時機密清掉，離開 oauth 時登入資料清掉
+    const id = old?.id ?? newId('mcp');
+    // 驗證方式：沒給（貼上設定匯入的、修改時沒改驗證方式）就看有沒有機密，有是 key，修改時照原本的；改成 oauth 或 none 時機密清掉
     const auth: McpAuth =
       input.auth ?? (input.secrets && Object.keys(input.secrets).length ? 'key' : old ? authOf(old) : 'none');
     if (auth !== 'key') input = { ...input, secrets: {} };
-    if (auth !== 'oauth') this.secrets.deletePrefix(authPrefix(id));
     // 用戶端密鑰：離開 oauth 時刪掉；給了值就換、空字串刪掉、沒給照舊
     const clientSecret = input.oauthClientSecret === undefined ? undefined : String(input.oauthClientSecret);
+    const secretChanged =
+      clientSecret !== undefined &&
+      clientSecret !== (old?.oauthClientSecret ? (this.secrets.get(clientSecretKey(id)) ?? '') : '');
+    const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (old?.oauthClientId ?? '') : '')).trim();
+    // 登入資料屬於「網址＋client ID＋用戶端密鑰」這一組（07 §7.2，2026-12-11）：不再用瀏覽器登入、或這三個有一個改了，
+    // 舊的作廢，每個個人檔案都要重新登入（不然舊伺服器的 Token 會送給新的伺服器）
+    const sameLogin =
+      auth === 'oauth' &&
+      old?.auth === 'oauth' &&
+      old.url === url &&
+      (old.oauthClientId ?? '') === clientId &&
+      !secretChanged;
+    if (!sameLogin) this.secrets.deletePrefix(authPrefix(id));
     if (auth !== 'oauth' || clientSecret === '') this.secrets.delete(clientSecretKey(id));
     else if (clientSecret) await this.secrets.set(clientSecretKey(id), clientSecret);
     const hasClientSecret =
       auth === 'oauth' && (clientSecret ? true : clientSecret === '' ? false : !!old?.oauthClientSecret);
-    const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (old?.oauthClientId ?? '') : '')).trim();
     const secrets = input.secrets
       ? Object.fromEntries(
           Object.entries(input.secrets)

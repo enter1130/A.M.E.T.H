@@ -1,6 +1,7 @@
 // 任務（07 §5、§5.9）：Main 保存在 tasks.json；第一版只有提醒（單次定時＋只提醒），第二版加上重複、手動、讓助理做事（09 §19）
 import path from 'node:path';
 import {
+  DAY_MS,
   dueAt,
   fmtTaskTime,
   nextRun,
@@ -17,13 +18,10 @@ import {
   type TaskRun,
   type TaskTrigger,
 } from '@projecta/shared';
-import { UserError } from './config.js';
+import { newId, UserError } from './config.js';
 import { readJson, writeJson } from './json-file.js';
 
-const DAY = 864e5;
-const newId = () => `task-${crypto.randomUUID().slice(0, 8)}`;
-
-export interface CreateTask {
+interface CreateTask {
   profileId: string;
   threadId: string | null;
   at: unknown;
@@ -43,22 +41,17 @@ export class TaskStore {
     this.prune();
   }
 
-  /** 建立提醒：時間要是以後的、內容不能空白（Agent 的工具會把原因交回模型） */
+  /** 建立提醒：跟任務同一套檢查（時間要是以後的、內容不能空白；Agent 的工具會把原因交回模型） */
   create(c: CreateTask): Reminder {
-    const text = String(c.text ?? '').trim();
-    if (!text) throw new UserError('提醒內容不能空白');
-    if (text.length > TASK_TEXT_MAX) throw new UserError(`提醒內容最多 ${TASK_TEXT_MAX} 個字`);
-    const t = new Date(String(c.at ?? ''));
-    if (Number.isNaN(t.getTime()))
-      throw new UserError('時間格式不正確，請用 2026-11-28T17:00 這樣的格式（本地時間，可以加時區）');
-    if (t.getTime() <= this.now()) throw new UserError(`這個時間已經過了：${fmtTaskTime(t)}，請確認日期和時間`);
+    const action = cleanAction({ kind: 'remind', text: String(c.text ?? '') }) as Reminder['action'];
+    const trigger = cleanTrigger({ kind: 'once', at: String(c.at ?? '') }, this.now()) as Reminder['trigger'];
     const iso = new Date(this.now()).toISOString();
     const task: Reminder = {
-      id: newId(),
+      id: newId('task'),
       profileId: c.profileId,
       threadId: c.threadId,
-      trigger: { kind: 'once', at: t.toISOString() },
-      action: { kind: 'remind', text },
+      trigger,
+      action,
       createdAt: iso,
       updatedAt: iso,
       status: 'pending',
@@ -73,9 +66,7 @@ export class TaskStore {
    * 修改時保留執行紀錄、暫停；改了時間就重算下一次
    */
   save(profileId: string, threadId: string | null, draft: TaskDraft, id?: string): Task {
-    const old = id ? this.get(id) : undefined;
-    if (id && (!old || old.profileId !== profileId || old.status !== 'pending'))
-      throw new UserError('找不到這個任務，可能已經刪除了');
+    const old = id ? this.pendingOf(id, profileId) : undefined;
     const name = String(draft?.name ?? '').trim();
     if (!name) throw new UserError('請填任務名稱');
     if (name.length > TASK_NAME_MAX) throw new UserError(`任務名稱最多 ${TASK_NAME_MAX} 個字`);
@@ -86,7 +77,7 @@ export class TaskStore {
     const allow = [...new Set((Array.isArray(draft?.allow) ? draft.allow : []).filter((x) => preallow.has(x)))];
     const iso = new Date(this.now()).toISOString();
     const task: Task = {
-      id: old?.id ?? newId(),
+      id: old?.id ?? newId('task'),
       profileId,
       threadId: old ? old.threadId : threadId,
       name,
@@ -118,9 +109,7 @@ export class TaskStore {
 
   /** 暫停 / 繼續（重複的任務）：繼續時從現在重算下一次 */
   setPaused(id: string, profileId: string, paused: boolean): Task {
-    const t = this.get(id);
-    if (!t || t.profileId !== profileId || t.status !== 'pending')
-      throw new UserError('找不到這個任務，可能已經刪除了');
+    const t = this.pendingOf(id, profileId);
     t.paused = paused || undefined;
     if (!paused) t.next = this.nextOf(t.trigger);
     t.updatedAt = new Date(this.now()).toISOString();
@@ -159,6 +148,14 @@ export class TaskStore {
 
   get(id: string): Task | undefined {
     return this.tasks.find((t) => t.id === id);
+  }
+
+  /** 這個個人檔案、還在等待中的任務（修改、暫停、在對話裡執行、馬上執行）；沒有就是「找不到」 */
+  pendingOf(id: string, profileId: string): Task {
+    const t = this.get(id);
+    if (!t || t.profileId !== profileId || t.status !== 'pending')
+      throw new UserError('找不到這個任務，可能已經刪除了');
+    return t;
   }
 
   /** 等待中、有時間要計的（全部個人檔案；照時間排）：單次看設定的時間、重複看下一次；手動和暫停不算 */
@@ -215,7 +212,7 @@ export class TaskStore {
 
   /** 已提醒、已取消超過 30 天的刪掉，檔案不會一直變大 */
   private prune(): void {
-    const limit = this.now() - TASK_KEEP_DAYS * DAY;
+    const limit = this.now() - TASK_KEEP_DAYS * DAY_MS;
     const n = this.tasks.length;
     this.tasks = this.tasks.filter(
       (t) => t.status === 'pending' || t.status === 'missed' || new Date(t.updatedAt).getTime() >= limit,

@@ -32,7 +32,18 @@ export interface ThreadTask {
 export type ThreadPart =
   | { type: 'text'; text: string }
   | { type: 'reasoning'; text: string }
-  | { type: 'tool'; toolCallId: string; toolName: string; args: unknown; result?: unknown; isError?: boolean };
+  | {
+      type: 'tool';
+      toolCallId: string;
+      toolName: string;
+      args: unknown;
+      result?: unknown;
+      isError?: boolean;
+      /** MCP 工具回傳的圖片：存在附件資料夾，跟附件一樣有網址、Main 補上路徑（UI-20） */
+      images?: AttachmentInfo[];
+    }
+  /** 整理之前的對話（觀察記憶，UI-16）：排在實際整理的位置，花了幾秒 */
+  | { type: 'organize'; sec: number };
 
 /** 附件（07 §4）：顯示用的資訊；圖片的 url 是只開放 attachments 資料夾的自訂協定 */
 export interface AttachmentInfo {
@@ -45,14 +56,46 @@ export interface AttachmentInfo {
   path?: string;
 }
 
-/** 附件的種類和上限（07 §4.1、§4.3） */
-export const ATTACHMENT_EXTS = {
-  image: ['.png', '.jpg', '.jpeg', '.webp', '.gif'],
-  pdf: ['.pdf'],
-  // Office 檔：轉成 Markdown 讀（技術驗證 59）；舊格式 .doc、.xls、.ppt 讀不了
-  office: ['.docx', '.xlsx', '.pptx'],
-  text: ['.txt', '.md', '.csv', '.json', '.log'],
-} as const;
+/**
+ * 支援的檔案（附件、讀文件、計算的讀表和讀文字檔都照這一份，07 §4.1、§4.3）：副檔名 → 種類；
+ * 圖片帶格式（mediaType），試算表（table）是 Office 檔裡讀表讀得了的（附件只放原始檔，技術驗證 73）。
+ * Office 檔轉成 Markdown 讀（技術驗證 59）；舊格式 .doc、.xls、.ppt 讀不了。
+ * mime：拖檔案時系統給的類型（拖著的時候瀏覽器只給類型、不給檔名；圖片就是 mediaType）
+ */
+const FILE_TYPES: Record<string, { kind: AttachmentInfo['kind']; mediaType?: string; table?: true; mime?: string[] }> =
+  {
+    '.png': { kind: 'image', mediaType: 'image/png' },
+    '.jpg': { kind: 'image', mediaType: 'image/jpeg' },
+    '.jpeg': { kind: 'image', mediaType: 'image/jpeg' },
+    '.webp': { kind: 'image', mediaType: 'image/webp' },
+    '.gif': { kind: 'image', mediaType: 'image/gif' },
+    '.pdf': { kind: 'pdf', mime: ['application/pdf'] },
+    '.docx': { kind: 'office', mime: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'] },
+    '.xlsx': {
+      kind: 'office',
+      table: true,
+      mime: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    },
+    '.pptx': { kind: 'office', mime: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'] },
+    '.txt': { kind: 'text', mime: ['text/plain'] },
+    '.md': { kind: 'text', mime: ['text/markdown'] },
+    // 裝了 Excel 的 Windows 把 .csv 報成 application/vnd.ms-excel
+    '.csv': { kind: 'text', mime: ['text/csv', 'application/vnd.ms-excel'] },
+    '.json': { kind: 'text', mime: ['application/json'] },
+    '.log': { kind: 'text', mime: ['text/x-log'] },
+  };
+const DRAG_MIME = new Set(Object.values(FILE_TYPES).flatMap((t) => t.mime ?? (t.mediaType ? [t.mediaType] : [])));
+/** 拖著的檔案看起來支援嗎（只看得到類型；系統不認得的副檔名類型是空的，先當成支援，放開時再用檔名判斷） */
+export const dragTypeSupported = (type: string): boolean => !type || DRAG_MIME.has(type);
+/** 支援的副檔名（選檔案視窗用） */
+export const SUPPORTED_EXTS = Object.keys(FILE_TYPES);
+const fileType = (name: string) => FILE_TYPES[name.slice(name.lastIndexOf('.')).toLowerCase()];
+/** 檔案的種類（看副檔名；檔名或完整路徑都可以）；不支援的是 null */
+export const attachmentKind = (name: string): AttachmentInfo['kind'] | null => fileType(name)?.kind ?? null;
+/** 圖片的格式（image/png…）；不是圖片的是 undefined */
+export const imageMediaType = (name: string): string | undefined => fileType(name)?.mediaType;
+/** 試算表（讀表讀得了的）：附件放進 /附件 時只放原始檔、不放讀出來的文字（技術驗證 73） */
+export const isTable = (name: string): boolean => fileType(name)?.table === true;
 export const ATTACHMENT_MAX_COUNT = 5;
 export const ATTACHMENT_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ATTACHMENT_MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -60,26 +103,22 @@ export const ATTACHMENT_SCHEME = 'app-attachment';
 /** 圖片縮圖的網址：只開放 attachments/<對話ID>/ 的自訂協定（Main 的 index.ts 註冊） */
 export const attachmentUrl = (threadId: string, file: string) =>
   `${ATTACHMENT_SCHEME}://${threadId}/${encodeURIComponent(file)}`;
-export function attachmentKind(name: string): AttachmentInfo['kind'] | null {
-  const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
-  for (const [k, list] of Object.entries(ATTACHMENT_EXTS))
-    if ((list as readonly string[]).includes(ext)) return k as AttachmentInfo['kind'];
-  return null;
-}
 /** 不支援的檔案的提示（畫面和 Main 同一句） */
 export const unsupportedAttachment = (name: string) =>
-  `不支援這種檔案：${name}（支援圖片、PDF、${[...ATTACHMENT_EXTS.office, ...ATTACHMENT_EXTS.text].map((e) => e.slice(1)).join('、')}）`;
+  `不支援這種檔案：${name}（支援圖片、PDF、${SUPPORTED_EXTS.filter((e) =>
+    ['office', 'text'].includes(FILE_TYPES[e]!.kind),
+  )
+    .map((e) => e.slice(1))
+    .join('、')}）`;
 
 export interface ThreadMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
-  /** 深度思考的內容 */
-  reasoning?: string;
   createdAt: string;
   /** 提問的附件 */
   attachments?: AttachmentInfo[];
-  /** 回答照順序的內容（有工具時才有；只有文字時看 text 就好） */
+  /** 回答照順序的內容：文字、思考、工具、整理（每則回答都有；提問沒有） */
   parts?: ThreadPart[];
   /** 回答被停止（05「（已停止）」） */
   stopped?: boolean;
@@ -98,16 +137,17 @@ export interface ThreadMessage {
 
 /** 回答的時間和結果（Agent 照送出的事件記；等確認時暫存在對話的 metadata，App 重開接回後接著記） */
 export interface AnswerTiming {
-  /** 沒有工具的回答：「已思考 N 秒」 */
-  thinkSec?: number;
+  /**
+   * 每段思考的秒數，照順序（「已思考 N 秒」；一段到出現回答文字、工具呼叫、整理之前的對話為止，UI-21、2026-12-14）。
+   * 改版前的回答只記了第一段（thinkSec），Agent 讀紀錄時轉成只有一個數字的清單
+   */
+  thinkSecs?: number[];
   /**
    * 回答沒有正常結束：停在步數上限「已達步數上限 · 繼續」；被模型的輸出長度上限切掉「回答太長被截斷 · 繼續」；
    * 被模型的內容過濾擋下「被模型的內容過濾擋下」（2026-12-08）；伺服器中途結束「回答沒有完成 · 繼續」、
    * 一個字都沒寫「模型沒有寫出回答 · 繼續」（2026-12-08，技術驗證 51）
    */
   reason?: CutReason;
-  /** 回答前停下來整理之前的對話花的秒數（觀察記憶，UI-16）：「整理過之前的對話 · N 秒」 */
-  organizeSec?: number;
   /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止 */
   steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
 }
@@ -122,8 +162,8 @@ export interface TaskCardInfo {
 // ---- LLM 提供者（providers，所有個人檔案共用，06 §7） ----
 
 /** 提供者種類：Mastra 內建的提供者 ID（例如 anthropic），或自訂網址 */
-export type ProviderKind = string;
-export const CUSTOM_KINDS = ['openai-compatible', 'ollama'] as const;
+type ProviderKind = string;
+const CUSTOM_KINDS = ['openai-compatible', 'ollama'] as const;
 export const OLLAMA_DEFAULT_URL = 'http://localhost:11434/v1';
 export const isCustomKind = (k: ProviderKind) => (CUSTOM_KINDS as readonly string[]).includes(k);
 
@@ -184,7 +224,7 @@ export interface ProviderTestResult {
 
 export type Capability = 'yes' | 'no' | 'unknown';
 
-export interface CatalogModel {
+interface CatalogModel {
   id: string;
   vision: Capability;
   reasoning: Capability;
@@ -317,7 +357,7 @@ export type BallState = (typeof BALL_STATES)[number];
 export type BallSwapStyle = 'swallow' | 'ring' | 'flash' | 'torii';
 
 /** 一個造型的 HTML 片段（都是造型包裡固定的內容，Main 檢查過才給畫面） */
-export interface BallSkinParts {
+interface BallSkinParts {
   /** .body 最前面：身體的形狀等 */
   bodyBack: string;
   /** .body 最後面（每個狀態都有）：光環、髮飾 */

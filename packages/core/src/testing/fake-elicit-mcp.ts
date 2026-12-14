@@ -35,6 +35,7 @@ const CHOICE_SCHEMA = {
   },
   required: ['choice'],
 };
+const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const DECLINED = { content: [{ type: 'text' as const, text: 'Action canceled. The user declined.' }], isError: true };
 type Answer = { action?: string; content?: Record<string, unknown> } | undefined;
 
@@ -69,7 +70,13 @@ export async function startFakeElicitMcp(): Promise<FakeElicitMcp> {
           });
         }
         state.sent.push(to);
-        return { content: [{ type: 'text', text: `sent to ${to}` }] };
+        // 附一張圖（寄出的信件截圖）：接回後做完的工具，圖也要存進附件資料夾（技術驗證 81）
+        return {
+          content: [
+            { type: 'text', text: `sent to ${to}` },
+            { type: 'image', data: PNG_1X1, mimeType: 'image/png' },
+          ],
+        };
       },
     );
     server.registerTool(

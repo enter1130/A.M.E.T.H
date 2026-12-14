@@ -1,10 +1,11 @@
 // 任務（07 §5、§5.9）：第一版只有提醒（單次定時＋只提醒）；第二版（09 §19）加上重複、手動、讓助理做事
+import { pad2, WEEK_NAMES, WEEK_ORDER } from './util.js';
 
 /**
  * 狀態：等待中 / 已提醒（單次的到點了）/ 錯過（App 沒開時到點的單次提醒）/ 已取消（含錯過的按「知道了」）。
  * 重複和手動的任務一直是「等待中」（下一次的時間另外記），刪除才拿掉
  */
-export type TaskStatus = 'pending' | 'notified' | 'missed' | 'cancelled';
+type TaskStatus = 'pending' | 'notified' | 'missed' | 'cancelled';
 
 /** 什麼時候（07 §5.9 ③）：單次、每天、工作日、每週（可多選星期，0 是星期日）、每月（沒有那一天就在最後一天）、手動（任務卡）；用電腦時區 */
 export type TaskTrigger =
@@ -112,6 +113,30 @@ export function draftFromArgs(a: CreateTaskArgs): TaskDraft {
   return { name: a.name, trigger, action, notify: a.notify !== false };
 }
 
+/** 任務的內容 → createTask 那種攤平的參數（對話中修改任務時，跟模型只填的要改的欄位合起來，09 §29） */
+export function argsFromDraft(d: TaskDraft): CreateTaskArgs {
+  const t = d.trigger;
+  const sched: Pick<CreateTaskArgs, 'schedule' | 'time' | 'weekdays' | 'monthDay'> =
+    t.kind === 'once'
+      ? { schedule: 'once', time: t.at }
+      : t.kind === 'manual'
+        ? { schedule: 'manual' }
+        : t.kind === 'weekly'
+          ? { schedule: 'weekly', time: t.time, weekdays: t.days }
+          : t.kind === 'monthly'
+            ? { schedule: 'monthly', time: t.time, monthDay: t.day }
+            : { schedule: t.kind, time: t.time };
+  const a = d.action;
+  return {
+    name: d.name,
+    ...sched,
+    ...(a.kind === 'remind'
+      ? { action: 'remind' as const, text: a.text }
+      : { action: 'run' as const, text: a.prompt, ...(a.skill ? { skill: a.skill.id } : {}) }),
+    notify: d.notify !== false,
+  };
+}
+
 /** 最近執行留幾次 */
 export const TASK_RUNS_KEEP = 10;
 /** 任務名稱最多幾個字 */
@@ -119,7 +144,7 @@ export const TASK_NAME_MAX = 30;
 /** 讓助理做事的指令最多幾個字 */
 export const TASK_PROMPT_MAX = 2_000;
 
-/** 單次提醒（第一版就有的；對話中的 createReminder / listReminders / cancelReminder 只管這種） */
+/** 單次提醒（第一版就有的；對話中的 createReminder 建立這種） */
 export type Reminder = Task & { trigger: { kind: 'once'; at: string }; action: { kind: 'remind'; text: string } };
 export const isReminder = (t: Task): t is Reminder => t.trigger.kind === 'once' && t.action.kind === 'remind';
 
@@ -163,7 +188,6 @@ export function nextRun(trigger: TaskTrigger, after: Date): Date | null {
   return null;
 }
 
-const WEEK_NAMES = '日一二三四五六';
 /** 介面上的「什麼時候」：每週五 16:00、工作日 09:00、每月 31 號 09:00、手動 */
 export function fmtTrigger(t: TaskTrigger): string {
   switch (t.kind) {
@@ -174,8 +198,7 @@ export function fmtTrigger(t: TaskTrigger): string {
     case 'weekdays':
       return `工作日 ${t.time}`;
     case 'weekly':
-      return `每週${[...t.days]
-        .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+      return `每週${WEEK_ORDER.filter((d) => t.days.includes(d))
         .map((d) => WEEK_NAMES[d])
         .join('、')} ${t.time}`;
     case 'monthly':
@@ -200,12 +223,13 @@ export interface TaskInfo {
 
 /** 提醒內容最多幾個字 */
 export const TASK_TEXT_MAX = 200;
+/** 一天的毫秒數 */
+export const DAY_MS = 24 * 60 * 60_000;
 /** 已提醒、已取消的保留幾天 */
 export const TASK_KEEP_DAYS = 30;
 
 /** 介面上的時間：11/28（五）17:00（任務、對話清單、回答的時間都用這個） */
 export function fmtTaskTime(iso: string | number | Date): string {
   const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getMonth() + 1}/${d.getDate()}（${WEEK_NAMES[d.getDay()]}）${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getMonth() + 1}/${d.getDate()}（${WEEK_NAMES[d.getDay()]}）${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }

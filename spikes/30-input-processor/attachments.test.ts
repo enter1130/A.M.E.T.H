@@ -21,7 +21,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { Memory } from '@mastra/memory';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs } from '../../packages/shared/src/index.js';
-import { buildUserInput, splitAttachments } from '../../packages/core/src/mastra-service.js';
+import { buildUserInput, splitAttachments } from '../../packages/core/src/attachments.js';
 import { MAX_CHARS } from '../../packages/tools/src/read.js';
 
 const out: Record<string, unknown> = {};

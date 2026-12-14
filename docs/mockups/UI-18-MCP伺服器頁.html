@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：MCP 伺服器頁、新增後看結果</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 只畫設定頁右邊的內容（左邊分類、主視窗外框照舊） */
+.cols{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.col{width:560px}
+.col>h2{font-size:15px;margin:0 0 4px}
+.col>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 10px;line-height:1.7}
+.pane{background:var(--surface);border-radius:var(--r-win);box-shadow:var(--win-shadow);height:640px;display:flex}
+.pane .scon{padding-top:14px}
+section.blk{margin:0 0 44px}
+section.blk>h2{font-size:17px;margin:0 0 4px}
+section.blk>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 14px;max-width:900px;line-height:1.7}
+
+.spin{display:inline-block;width:10px;height:10px;border:1.5px solid var(--ink-3);border-top-color:transparent;border-radius:50%;margin-right:5px;vertical-align:-1px;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.gr input.url{width:260px}
+.gr .pseg{display:inline-flex;background:var(--fill);border-radius:8px;padding:2px;gap:2px;flex:none}
+.gr .pseg button{height:22px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);font:500 12px var(--sans);cursor:pointer}
+.gr .pseg button.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.gr .tname{font-family:var(--mono);font-size:12px}
+.row.newrow{animation:none}
+/* 舊的：照現在 App 的樣子 */
+.old .hint{margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>MCP 伺服器頁、新增後看結果【已確認 2026-12-11】</h1>
+  <p class="sub">2026-12-11 使用者確認：照其他設定頁的寫法（不加分組小標題、頂端卡片），登入說明放在「驗證方式」下面的灰字。使用者：新增後要捲到清單最下面才知道連上沒有；伺服器頁的說明太亂、沒有 Apple 風；工具太多，先顯示 5 個、其餘按「顯示全部」。只畫設定頁右邊的內容，左邊分類和主視窗外框照舊。</p>
+  <div class="bar">
+    <span class="lab">模式</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+    <span class="lab">伺服器狀態</span>
+    <div class="seg" id="stSeg"><button data-v="ok" class="on">已連線</button><button data-v="ing">連線中</button><button data-v="err">連不上</button><button data-v="login">需要登入</button></div>
+  </div>
+
+  <section class="blk">
+    <h2>1. 伺服器頁</h2>
+    <p class="d">左邊是現在的樣子，右邊是改法。照其他設定頁的寫法（標題＋一行灰字＋分組），不加分組小標題、不加頂端卡片，只改三件事：
+      ① 「狀態」那一組（含「重新連線」）移到標題下面第一組，新增完一進來就看到連上沒有；
+      ② 中間那段長說明縮成一行「每個個人檔案各自登入，可以登入不同帳號」，放在「驗證方式」下面的灰字（跟「全部工具」下面的權限說明一樣）；
+      ③ 工具先顯示 5 個，最後一列「顯示全部 65 個工具」，展開後最後一列變成「只顯示 5 個」。
+      上面的「伺服器狀態」可以切換看各種狀態。</p>
+    <div class="cols">
+      <div class="col">
+        <h2>現在</h2>
+        <p class="d">說明散在三個地方；狀態在中間；工具全部列出來。</p>
+        <div class="pane old"><div class="scon" id="oldPane"></div></div>
+      </div>
+      <div class="col">
+        <h2>改成</h2>
+        <p class="d">按「顯示全部 65 個工具」可以展開、收起。</p>
+        <div class="pane"><div class="scon" id="newPane"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>2. 新增一個：新增後直接到這個伺服器的頁面</h2>
+    <p class="d">逐項填寫，或貼上 JSON 只有一個伺服器時：按「新增」後不回清單，直接打開它的頁面；最上面先是「連線中…」，接著變成結果（結果照上面「伺服器狀態」選的）。用瀏覽器登入的伺服器，「在瀏覽器登入…」就在同一頁。返回鍵回到清單。</p>
+    <div class="cols">
+      <div class="col">
+        <div class="pane"><div class="scon" id="addPane"></div></div>
+        <p class="fine"><button class="btn sm" id="resetAdd">重新示範</button></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>3. 一次新增好幾個（貼上 JSON）：回到清單，捲到新的那幾列</h2>
+    <p class="d">新增 2 個以上時回到清單，清單自動捲到剛新增的列，各自先是「連線中…」，接著變成結果。不另外加標示。</p>
+    <div class="cols">
+      <div class="col">
+        <div class="pane"><div class="scon" id="multiPane"></div></div>
+        <p class="fine"><button class="btn sm" id="resetMulti">重新示範</button></p>
+      </div>
+    </div>
+  </section>
+  <p class="fine">頁面元件都用 apple.css（UI-01），跟其他設定頁同一套。</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const BACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+const PLUG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/></svg>';
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const BASE=['search','fetch','create-pages','update-page','move-pages','duplicate-page','create-database','update-database','query-database','create-comment','get-comments','get-users','get-self','get-teams'];
+const TOOLS=Array.from({length:65},(_,i)=>'notion-'+(BASE[i]||('tool-'+(i+1))));
+const S={st:'ok',more:false,add:'form',multi:'json'};
+
+function statusText(st,n){
+  if(st==='ok')return '<small class="okt">已連線 · '+n+' 個工具</small>';
+  if(st==='ing')return '<small><span class="spin"></span>連線中…</small>';
+  if(st==='err')return '<small class="err">連不上這個網址</small>';
+  return '<small class="err">需要登入</small>';
+}
+const pseg=v=>'<span class="pseg">'+['允許','詢問','拒絕'].map(x=>'<button'+(x===v?' class="on"':'')+'>'+x+'</button>').join('')+'</span>';
+function loginRow(st){
+  if(st==='ok')return '<div class="gr"><span class="lbl">在「我的」登入<small class="okt">已登入</small></span><button class="btn sm">登出</button></div>';
+  if(st==='login')return '<div class="gr"><span class="lbl">在「我的」登入<small>還沒登入</small></span><button class="btn sm pri">在瀏覽器登入…</button></div>';
+  return '<div class="gr"><span class="lbl">在「我的」登入<small>連線中…</small></span><button class="btn sm pri" disabled style="opacity:.4">在瀏覽器登入…</button></div>';
+}
+
+/* 現在的樣子（照 App 的 McpEditor） */
+function oldPage(st){
+  let h='<button class="back">'+BACK+'MCP 伺服器</button><h3>Notion</h3><p class="hint">所有個人檔案共用。</p>'+
+  '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value="Notion"></div>'+
+  '<div class="gr"><span class="lbl">類型</span><span class="seg sm"><button>本機程式</button><button class="on">網址</button></span></div>'+
+  '<div class="gr"><span class="lbl">網址</span><input type="text" class="url" value="https://mcp.notion.com/mcp"></div></div>'+
+  '<div class="group"><div class="gr"><span class="lbl">驗證方式</span><select><option>在瀏覽器登入（OAuth）</option></select></div>'+loginRow(st)+
+  '<div class="gr link">進階設定…</div></div>'+
+  '<p class="gnote">登入網址和權限由伺服器決定（MCP 標準）。伺服器設定所有個人檔案共用，登入跟著個人檔案：在不同的個人檔案可以登入不同帳號。</p>'+
+  '<div class="group" style="margin-top:12px"><div class="gr"><span class="lbl">狀態'+statusText(st,65)+'</span><button class="btn sm">重新連線</button></div></div>';
+  if(st==='ok'){
+    h+='<div class="group"><div class="gr"><span class="lbl">全部工具<small>允許：直接執行 · 詢問：每次先問你 · 拒絕：助理看不到</small></span>'+pseg('詢問')+'</div>'+
+    TOOLS.map(t=>'<div class="gr tool"><span class="lbl">'+t+'</span>'+pseg('詢問')+'</div>').join('')+'</div>';
+  }
+  h+='<div class="group"><div class="gr danger">刪除這個伺服器…</div></div>';
+  return h;
+}
+
+/* 改成：照其他頁面的寫法（標題＋一行灰字＋分組），只改三件事 */
+function newPage(st,more,backTo){
+  let h='<button class="back" data-back="'+(backTo||'')+'">'+BACK+'MCP 伺服器</button><h3>Notion</h3><p class="hint">所有個人檔案共用。</p>'+
+  '<div class="group" data-status="1"><div class="gr"><span class="lbl">狀態'+statusText(st,65)+'</span><button class="btn sm"'+(st==='ing'?' disabled style="opacity:.4"':'')+'>重新連線</button></div></div>'+
+  '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value="Notion"></div>'+
+  '<div class="gr"><span class="lbl">類型</span><span class="seg sm"><button>本機程式</button><button class="on">網址</button></span></div>'+
+  '<div class="gr"><span class="lbl">網址</span><input type="text" class="url" value="https://mcp.notion.com/mcp"></div></div>'+
+  '<div class="group"><div class="gr"><span class="lbl">驗證方式<small>每個個人檔案各自登入，可以登入不同帳號</small></span><select><option>在瀏覽器登入（OAuth）</option></select></div>'+loginRow(st)+
+  '<div class="gr link">進階設定…</div></div>';
+  if(st==='ok'){
+    const list=more?TOOLS:TOOLS.slice(0,5);
+    h+='<div class="group" style="margin-top:12px"><div class="gr"><span class="lbl">全部工具<small>允許：直接執行 · 詢問：每次先問你 · 拒絕：助理看不到</small></span>'+pseg('詢問')+'</div>'+
+    list.map(t=>'<div class="gr tool"><span class="lbl">'+t+'</span>'+pseg('詢問')+'</div>').join('')+
+    '<div class="gr link" data-more="1">'+(more?'只顯示 5 個':'顯示全部 '+TOOLS.length+' 個工具')+'</div></div>';
+  }
+  h+='<div class="group"><div class="gr danger">刪除這個伺服器…</div></div>';
+  return h;
+}
+
+/* 2. 新增一個 */
+function addForm(){
+  return '<button class="back">'+BACK+'MCP 伺服器</button><h3>新增伺服器</h3><p class="hint">所有個人檔案共用。</p>'+
+  '<div class="segrow"><div class="seg"><button>貼上 JSON</button><button class="on">逐項填寫</button></div></div>'+
+  '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value="Notion"></div>'+
+  '<div class="gr"><span class="lbl">類型</span><span class="seg sm"><button>本機程式</button><button class="on">網址</button></span></div>'+
+  '<div class="gr"><span class="lbl">網址</span><input type="text" class="url" value="https://mcp.notion.com/mcp"></div></div>'+
+  '<div class="group" style="margin-top:12px"><div class="gr"><span class="lbl">驗證方式</span><select><option>在瀏覽器登入（OAuth）</option></select></div></div>'+
+  '<div class="frm" style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn">取消</button><button class="btn pri" id="doAdd">新增</button></div>';
+}
+let addTimer=0;
+function renderAdd(){
+  clearTimeout(addTimer);
+  const p=$('addPane');
+  if(S.add==='form'){p.innerHTML=addForm();p.scrollTop=0;return}
+  p.innerHTML=newPage(S.add,false,'add');p.scrollTop=0;
+  if(S.add==='ing')addTimer=setTimeout(()=>{S.add=S.st==='ing'?'ok':S.st;renderAdd()},1500);
+}
+
+/* 3. 一次新增好幾個 */
+const OLD=['GitHub','檔案系統','Playwright','Google Drive','Slack','Linear','Sentry','Figma','Jira'];
+function listRows(newSt){
+  return OLD.map(n=>'<div class="gr row cap">'+PLUG.replace('<svg','<svg style="width:16px;height:16px;color:var(--ink-2)"')+'<span class="lbl">'+n+'<small class="okt">已連線 · 4 個工具</small></span><button class="switch on" aria-label="啟用"></button>'+CHEV+'</div>').join('')+
+  (newSt?['Notion','Context7'].map(n=>'<div class="gr row cap" data-new="1">'+PLUG.replace('<svg','<svg style="width:16px;height:16px;color:var(--ink-2)"')+'<span class="lbl">'+n+statusText(n==='Context7'&&newSt!=='ing'?'ok':newSt,n==='Notion'?65:2)+'</span><button class="switch on" aria-label="啟用"></button>'+CHEV+'</div>').join(''):'')+
+  '<div class="gr link">新增伺服器…</div>';
+}
+let multiTimer=0;
+function renderMulti(){
+  clearTimeout(multiTimer);
+  const p=$('multiPane');
+  if(S.multi==='json'){
+    p.innerHTML='<button class="back">'+BACK+'MCP 伺服器</button><h3>新增伺服器</h3><p class="hint">所有個人檔案共用。</p>'+
+    '<div class="segrow"><div class="seg"><button class="on">貼上 JSON</button><button>逐項填寫</button></div></div>'+
+    '<div class="group"><div class="gr cap">'+PLUG.replace('<svg','<svg style="width:16px;height:16px"')+'<span class="lbl">Notion<small>https://mcp.notion.com/mcp</small></span></div>'+
+    '<div class="gr cap">'+PLUG.replace('<svg','<svg style="width:16px;height:16px"')+'<span class="lbl">Context7<small>https://mcp.context7.com/mcp</small></span></div></div>'+
+    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn">取消</button><button class="btn pri" id="doMulti">新增 2 個伺服器</button></div>';
+    p.scrollTop=0;return;
+  }
+  p.innerHTML='<h3>MCP 伺服器</h3><p class="hint">外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。</p><div class="group">'+listRows(S.multi)+'</div>';
+  const first=p.querySelector('[data-new]');
+  p.scrollTo({top:first.offsetTop-p.offsetTop-80,behavior:'smooth'});
+  if(S.multi==='ing')multiTimer=setTimeout(()=>{S.multi=S.st==='ing'?'ok':S.st;renderMultiKeep()},1500);
+}
+function renderMultiKeep(){const p=$('multiPane'),top=p.scrollTop;p.querySelector('.group').innerHTML=listRows(S.multi);p.scrollTop=top}
+
+function render(){
+  $('oldPane').innerHTML=oldPage(S.st);
+  $('newPane').innerHTML=newPage(S.st,S.more);
+}
+
+$('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.documentElement.dataset.theme=b.dataset.v;[...$('themeSeg').children].forEach(x=>x.classList.toggle('on',x===b))});
+$('stSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  S.st=b.dataset.v;[...$('stSeg').children].forEach(x=>x.classList.toggle('on',x===b));render()});
+$('newPane').addEventListener('click',e=>{if(e.target.closest('[data-more]')){S.more=!S.more;const p=$('newPane'),top=p.scrollTop;render();p.scrollTop=top}});
+$('addPane').addEventListener('click',e=>{
+  if(e.target.closest('#doAdd')){S.add='ing';renderAdd()}
+  else if(e.target.closest('[data-back="add"]')){S.add='form';renderAdd()}
+});
+$('multiPane').addEventListener('click',e=>{
+  if(e.target.closest('#doMulti')){S.multi='ing';renderMulti()}
+});
+$('resetAdd').onclick=()=>{S.add='form';renderAdd()};
+$('resetMulti').onclick=()=>{S.multi='json';renderMulti()};
+render();renderAdd();renderMulti();
+</script>
+</body>
+</html>

@@ -30,8 +30,9 @@ section>h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:10p
 
 /* 第 1 部分：跟 App 的訊息區一樣（main-window.css） */
 .chat{max-width:560px}
+.win.chat{height:auto}
 .msgs{--msg-gap:14px;display:flex;flex-direction:column;gap:var(--msg-gap)}
-.u{align-self:flex-end;max-width:80%;background:var(--fill);border-radius:16px;padding:8px 13px;font-size:13.5px;line-height:1.6}
+.u{align-self:flex-end;max-width:80%;background:var(--fill);color:var(--ink);border-radius:16px;padding:8px 13px;font-size:13.5px;line-height:1.6}
 .ans{display:flex;flex-direction:column;gap:var(--msg-gap);width:100%}
 .ans>.atail{margin-top:calc(2px - var(--msg-gap))}
 .think{align-self:stretch;font-size:12px;color:var(--ink-3)}
@@ -65,6 +66,11 @@ section>h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:10p
 .stepper button{width:26px;height:26px;border:0;border-radius:6px;background:var(--fill);color:var(--ink);font-size:14px}
 .memtext{font-size:12.5px;line-height:1.7;color:var(--ink-2);white-space:pre-wrap}
 .note{color:var(--ink-3);font-size:12px;margin-top:16px;max-width:900px;line-height:1.7}
+.pend{display:inline-block;font-size:11px;font-weight:600;color:#B25000;background:#FFF4E5;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+[data-theme="dark"] .pend{color:#FFB340;background:rgba(255,159,10,.16)}
+.step{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);padding-left:2px}
+.step svg{width:16px;height:16px;color:var(--ok)}
+.step .sec{margin-left:auto;color:var(--ink-3);font-size:11.5px;font-variant-numeric:tabular-nums}
 .note b{color:var(--ink-2)}
 </style>
 </head>
@@ -75,13 +81,13 @@ section>h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:10p
 </div>
 
 <section>
-  <h2>1. 回答裡的那一行<span class="done">已選 A</span><button class="btn" id="play">播放一次</button></h2>
+  <h2>1. 回答裡的那一行<span class="done">已確認 2026-12-11</span><button class="btn" id="play2">播放一次</button></h2>
   <p class="intro">
-    對話很長時，助理要先把之前的對話整理成重點才開始回答（第一次大約 15～20 秒）。
-    整理時「正在整理之前的對話…」，完成後留一行「整理過之前的對話 · 18 秒」，重開對話也看得到，不能展開。
-    只有要停下來整理時才出現；伺服器回「內容太長」、自動整理後重送時也是這一行。懸浮球面板一起有。
+    對話太長時，助理要先停下來把之前的對話整理成重點（大約 15～20 秒）。Mastra 在回答的每一步之前都會檢查，所以可能在回答一開始，也可能在中途（例如工具讀進很多內容之後）。
+    <b>這一行照實際發生的時間排在回答裡</b>，跟思考、步驟同一排：整理時「正在整理之前的對話…」，完成後留「整理過之前的對話 · 21 秒」，重開對話也在同一個位置，不能展開。
+    回答一開始就整理的，就是排在第一個，沒有另外的樣子。伺服器回「內容太長」、自動整理後重送時也是這一行。懸浮球面板一起有。
   </p>
-  <div class="win chat"><div class="msgs" id="chat"></div></div>
+  <div class="win chat"><div class="msgs" id="chat2"></div></div>
 </section>
 
 <section>
@@ -150,9 +156,10 @@ section>h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:10p
     關掉：「關掉時，對話太長只帶最近的部分，最前面的會被略過」。
   </p>
   <p class="note">
+    <b>2026-12-11</b>：原本這一行一律放在回答最上面（2026-12-09 選 A 的樣子：灰字一行、整理時閃動、不能展開，這部分不變）；只留停下來整理後常在回答中途整理，放最上面看起來像一開始就在整理，改成照發生的時間排，只有這一種規則。<br>
     <b>2026-12-09 定案</b>：使用者先選 C，又改成 A（長期記憶是所有對話共用，這個是一個對話的），做好後再跟上下文長度交換位置：「能力」順序是看圖片、深度思考、整理長對話、上下文長度。
     整理長對話開著時，上下文長度的小字改成「整理長對話打開時，太長會先整理，不照這個數字刪掉舊的」（Mastra 這時不照這個數字刪）。
-    送了「太長」被拒、Mastra 自己整理後重送的情況，聊天裡沒有「整理過之前的對話」這一行。
+    送了「太長」被拒、Mastra 自己整理後重送的情況，聊天裡沒有「整理過之前的對話」這一行（2026-12-11 只留停下來整理後改成有，技術驗證 76）。
   </p>
 </section>
 
@@ -173,30 +180,39 @@ document.querySelectorAll('[data-om]').forEach(r=>{
 });
 document.querySelectorAll('.switch:not([data-om] .switch)').forEach(s=>{if(!s.closest('[data-om]'))s.onclick=()=>s.classList.toggle('on')});
 
-// 第 1 部分
 const CHEV='<svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>';
 const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
-const m=document.getElementById('chat');
-function build(){
-  m.innerHTML='<div class="u">我出差住哪間飯店？訂房代號是什麼？</div>'+
-    '<div class="ans"><div class="think om plain"><div class="th0"><span>整理過之前的對話 · 18 秒</span></div></div>'+
-    '<div class="think th"><div class="th0"><span>已思考 6 秒</span>'+CHEV+'</div></div>'+
-    '<div class="txt">你 12/17（四）去台中，住<b>綠光旅店</b>，訂房代號 <b>GX-4471</b>。</div>'+
-    '<div class="atail"><span class="atime">09:42</span></div></div>';
-  return {om:m.querySelector('.om'),th:m.querySelector('.th'),txt:m.querySelector('.txt'),tail:m.querySelector('.atail')};
-}
 function show(el){el.classList.remove('hide');el.classList.add('fade');}
-build();
-document.getElementById('play').onclick=async()=>{
-  const c=build();
-  for(const e of [c.om,c.th,c.txt,c.tail])e.classList.add('hide');
+const OK='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>';
+const m2=document.getElementById('chat2');
+function build2(){
+  m2.innerHTML='<div class="u">裡面的內容可以幫我閱讀再來報告嗎？</div>'+
+    '<div class="ans"><div class="think th1"><div class="th0"><span>已思考 9 秒</span>'+CHEV+'</div></div>'+
+    '<div class="think st"><div class="th0"><span>執行了 1 個步驟 · 0.1 秒</span>'+CHEV+'</div></div>'+
+    '<div class="step">'+OK+'<span>計算</span><span class="sec">0.1 秒</span></div>'+
+    '<div class="think om plain"><div class="th0"><span>整理過之前的對話 · 21 秒</span></div></div>'+
+    '<div class="think th2"><div class="th0"><span>已思考 7 秒</span>'+CHEV+'</div></div>'+
+    '<div class="txt">六份檔案都讀完了：薪資表有 12 個月的資料，會議紀錄彙編共 38 次會議……</div>'+
+    '<div class="atail"><span class="atime">16:52</span></div></div>';
+  const q=(c)=>m2.querySelector(c);
+  return {th1:q('.th1'),st:q('.st'),step:q('.step'),om:q('.om'),th2:q('.th2'),txt:q('.txt'),tail:q('.atail')};
+}
+build2();
+document.getElementById('play2').onclick=async()=>{
+  const c=build2();
+  for(const e of Object.values(c))e.classList.add('hide');
   await sleep(300);
+  c.th1.classList.add('live');c.th1.querySelector('.th0').innerHTML='<span>思考中…</span>';show(c.th1);
+  await sleep(1400);
+  c.th1.classList.remove('live');c.th1.querySelector('.th0').innerHTML='<span>已思考 9 秒</span>'+CHEV;
+  show(c.st);show(c.step);
+  await sleep(900);
   c.om.classList.remove('plain');c.om.classList.add('live');c.om.querySelector('span').textContent='正在整理之前的對話…';show(c.om);
   await sleep(2600);
-  c.om.classList.remove('live');c.om.classList.add('plain');c.om.querySelector('span').textContent='整理過之前的對話 · 18 秒';
-  c.th.classList.add('live');c.th.querySelector('.th0').innerHTML='<span>思考中…</span>';show(c.th);
+  c.om.classList.remove('live');c.om.classList.add('plain');c.om.querySelector('span').textContent='整理過之前的對話 · 21 秒';
+  c.th2.classList.add('live');c.th2.querySelector('.th0').innerHTML='<span>思考中…</span>';show(c.th2);
   await sleep(1600);
-  c.th.classList.remove('live');c.th.querySelector('.th0').innerHTML='<span>已思考 6 秒</span>'+CHEV;show(c.txt);show(c.tail);
+  c.th2.classList.remove('live');c.th2.querySelector('.th0').innerHTML='<span>已思考 7 秒</span>'+CHEV;show(c.txt);show(c.tail);
 };
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.t;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));});
 </script>

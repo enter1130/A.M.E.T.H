@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { ballPhraseCandidate, ballPhraseHash } from './models.js';
+import {
+  dragTypeSupported,
+  attachmentKind,
+  ballPhraseCandidate,
+  ballPhraseHash,
+  imageMediaType,
+  isTable,
+  SUPPORTED_EXTS,
+  unsupportedAttachment,
+} from './models.js';
 
 // 懸浮球造型的出現條件（09 §22）：輸入框先篩（整句、短、沒有附件／Skill／任務），再交給 Main 比對雜湊；其他都照常送給助理。
 // 這裡不放任何真正的條件（原文只在本機的 docs/private/ball-phrases.json）
@@ -34,5 +43,34 @@ describe('ballPhraseHash', () => {
     for (const t of ['abc-測試', 'ABC-測試', 'Abc-測試', 'ＡＢＣ－測試'])
       expect(await ballPhraseHash(t)).toBe(expected);
     expect(await ballPhraseHash('abd-測試')).not.toBe(expected);
+  });
+});
+
+describe('支援的檔案（附件、讀文件、讀表、讀文字檔同一份清單）', () => {
+  it('種類看副檔名，大小寫都可以；完整路徑也可以；不支援的是 null', () => {
+    expect(attachmentKind('報價.PDF')).toBe('pdf');
+    expect(attachmentKind('C:\\資料.v2\\表.xlsx')).toBe('office');
+    expect(attachmentKind('/附件/1-0-筆記.md')).toBe('text');
+    expect(attachmentKind('舊.doc')).toBeNull();
+    expect(attachmentKind('沒有副檔名')).toBeNull();
+  });
+  it('圖片的格式、試算表只看同一份清單', () => {
+    expect(imageMediaType('a.JPG')).toBe('image/jpeg');
+    expect(imageMediaType('a.pdf')).toBeUndefined();
+    expect(isTable('/附件/表.XLSX')).toBe(true);
+    expect(isTable('簡報.pptx')).toBe(false);
+    expect(SUPPORTED_EXTS).toContain('.webp');
+  });
+  it('不支援的提示列出 Office 和文字類的副檔名', () => {
+    expect(unsupportedAttachment('a.exe')).toBe(
+      '不支援這種檔案：a.exe（支援圖片、PDF、docx、xlsx、pptx、txt、md、csv、json、log）',
+    );
+  });
+
+  it('拖著的時候只看得到類型：支援的、空的（系統不認得）當成支援；其他的不支援', () => {
+    for (const t of ['image/png', 'application/pdf', 'text/csv', 'application/vnd.ms-excel', 'text/x-log', ''])
+      expect(dragTypeSupported(t)).toBe(true);
+    for (const t of ['application/x-msdownload', 'application/zip', 'video/mp4'])
+      expect(dragTypeSupported(t)).toBe(false);
   });
 });

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cleanOldFiles, DAY_MS } from './tmp-cleanup.js';
+import { DAY_MS } from '@projecta/shared';
+import { cleanOldFiles } from './tmp-cleanup.js';
 
 let dir: string;
 const now = Date.now();

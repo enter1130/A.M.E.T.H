@@ -28,7 +28,7 @@ export type FinishReason =
   | 'error';
 
 /** 回答有結束、但沒說完，畫面給「繼續」的結束原因 */
-export const CUT_REASONS = ['stepLimit', 'length', 'contentFilter', 'incomplete', 'noAnswer'] as const;
+const CUT_REASONS = ['stepLimit', 'length', 'contentFilter', 'incomplete', 'noAnswer'] as const;
 export type CutReason = (typeof CUT_REASONS)[number];
 export const isCutReason = (r: unknown): r is CutReason => (CUT_REASONS as readonly unknown[]).includes(r);
 
@@ -64,7 +64,7 @@ export const ERROR_INFO: Readonly<Record<ErrorCategory, { label: string; message
 };
 
 /** 共同欄位（04 §3） */
-export interface EventBase {
+interface EventBase {
   /** 回答 ID（chat.send 回傳的） */
   runId: string;
   /** 對話 ID */
@@ -93,7 +93,6 @@ export type ChatEventBody =
       toolCallId: string;
       result: unknown;
       isError: boolean;
-      truncated?: { originalLength: number };
     } // 6. 工具結果
   | {
       type: 'approvalRequired';

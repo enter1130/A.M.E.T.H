@@ -5,39 +5,23 @@ import { useState } from 'react';
 import type { BallSkin } from '@projecta/shared';
 import { useBallSkinsView } from '../ballSkin';
 import { api } from '../state';
+import { useErr } from './useErr';
 import { Bot } from './Bot';
-
-const WARN = (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M12 4 2.8 19.5h18.4z" />
-    <path d="M12 10v4.2M12 17h.01" />
-  </svg>
-);
+import { IcWarn } from './icons';
 
 /** 有沒有懸浮球造型可以選：有解開的（或自己做的）造型才有 */
 export function useHasBallSkins(): boolean {
   return (useBallSkinsView()?.skins.length ?? 0) > 0;
 }
 
-const errText = (e: unknown) => String((e as Error)?.message ?? e);
-
 /** 這個個人檔案的懸浮球造型：點縮圖就換（名字是造型包裡寫的） */
 export function SkinPicker() {
   const v = useBallSkinsView();
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   if (!v?.skins.length) return null;
   const pick = (id: BallSkin) => {
     if (id === v.current) return;
-    setErr('');
-    api.app.setBallSkin(id).catch((e: unknown) => setErr(errText(e)));
+    void run(() => api.app.setBallSkin(id));
   };
   const tile = (id: BallSkin, label: string, own: boolean) => (
     <button
@@ -74,13 +58,9 @@ export function SkinPicker() {
 /** 造型包：造型資料夾、重新載入、讀不進來的包 */
 export function SkinPacks() {
   const v = useBallSkinsView();
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   const [busy, setBusy] = useState(false);
   if (!v?.skins.length) return null;
-  const run = (p: Promise<unknown>) => {
-    setErr('');
-    p.catch((e: unknown) => setErr(errText(e)));
-  };
   return (
     <>
       <div className="ghd">造型包</div>
@@ -89,7 +69,7 @@ export function SkinPacks() {
           <span className="lbl">
             造型資料夾<small className="path">{v.folder}</small>
           </span>
-          <button className="btn" onClick={() => run(api.app.openSkinsFolder())}>
+          <button className="btn" onClick={() => void run(() => api.app.openSkinsFolder())}>
             開啟資料夾
           </button>
           <button
@@ -97,7 +77,7 @@ export function SkinPacks() {
             disabled={busy}
             onClick={() => {
               setBusy(true);
-              run(api.app.reloadSkins().finally(() => setBusy(false)));
+              void run(() => api.app.reloadSkins()).finally(() => setBusy(false));
             }}
           >
             重新載入
@@ -105,7 +85,7 @@ export function SkinPacks() {
         </div>
         {v.problems.map((p) => (
           <div key={p.pack + p.reason} className="prob">
-            {WARN}
+            <IcWarn />
             <span className="lbl">
               {p.pack}
               <small>{p.reason}</small>

@@ -1,0 +1,75 @@
+{
+  "假圖": {
+    "noise-1600.png": 5779064,
+    "screen-3840.png": 8710942
+  },
+  "utilityProcess": {
+    "electron模組有的": [
+      "LanguageModelUtility",
+      "localAIHandler",
+      "net",
+      "systemPreferences"
+    ],
+    "nativeImage型別": "undefined"
+  },
+  "甲": {
+    "noise-1600.png": {
+      "原本": {
+        "width": 1600,
+        "height": 1200,
+        "bytes": 5779064
+      },
+      "縮小後尺寸": {
+        "width": 1600,
+        "height": 1200
+      },
+      "png": 5779064,
+      "jpeg85": 1368594,
+      "png在上限內": false,
+      "毫秒": 148,
+      "含來回傳送毫秒": 188
+    },
+    "screen-3840.png": {
+      "原本": {
+        "width": 3840,
+        "height": 2160,
+        "bytes": 8710942
+      },
+      "縮小後尺寸": {
+        "width": 2048,
+        "height": 1152
+      },
+      "png": 3516543,
+      "jpeg85": 636589,
+      "png在上限內": true,
+      "毫秒": 403,
+      "含來回傳送毫秒": 504
+    }
+  },
+  "乙": {
+    "noise-1600.png": {
+      "縮小後尺寸": {
+        "width": 1600,
+        "height": 1200
+      },
+      "png": 6568074,
+      "jpeg85": 3036222,
+      "讀圖毫秒": 90,
+      "縮小毫秒": 0,
+      "存PNG毫秒": 184,
+      "存JPEG毫秒": 413
+    },
+    "screen-3840.png": {
+      "縮小後尺寸": {
+        "width": 2048,
+        "height": 1152
+      },
+      "png": 4390662,
+      "jpeg85": 1086750,
+      "讀圖毫秒": 165,
+      "縮小毫秒": 334,
+      "存PNG毫秒": 236,
+      "存JPEG毫秒": 391
+    }
+  }
+}

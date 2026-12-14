@@ -12,17 +12,20 @@ import {
   type ProfileSummary,
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
+import { Confirm, DangerRow } from './Alert';
+import { IcCheck } from './icons';
+import { Menu, type MenuState } from './Menu';
+import { darkQuery } from '../page';
+import { Avatar, colorOf, Seg, Switch } from './controls';
 
-export const colorOf = (c?: AccentColor) => ACCENT_COLORS.find((x) => x.id === c) ?? ACCENT_COLORS[0];
-export const typeLabel = (t?: string) => PROFILE_TYPES.find(([v]) => v === t)?.[1] ?? '其他';
+const typeLabel = (t?: string) => PROFILE_TYPES.find(([v]) => v === t)?.[1] ?? '其他';
 
 /** 強調色套到整個畫面（UI-03）：有白字的填色用較深的色；文字連結在深色模式用較亮的色 */
 export function useAccent(color?: AccentColor) {
   useEffect(() => {
-    const mq = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const c = colorOf(color);
-      const text = mq.matches ? c.dark : c.fill;
+      const text = darkQuery.matches ? c.dark : c.fill;
       const r = document.documentElement.style;
       r.setProperty('--accent', text);
       r.setProperty('--accent-fill', c.fill);
@@ -31,13 +34,13 @@ export function useAccent(color?: AccentColor) {
       r.setProperty('--focus', `color-mix(in srgb, ${text} 45%, transparent)`);
     };
     apply();
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
+    darkQuery.addEventListener('change', apply);
+    return () => darkQuery.removeEventListener('change', apply);
   }, [color]);
 }
 
 /** 新增個人檔案（10 §3）：名稱「新的個人檔案」（重複就加數字）、類型其他、還沒用過的顏色；切過去並打開個人檔案頁改名 */
-export async function createProfile(s: AppState) {
+async function createProfile(s: AppState) {
   const names = new Set(s.profiles.map((p) => p.name));
   let name = '新的個人檔案';
   for (let i = 2; names.has(name); i++) name = `新的個人檔案 ${i}`;
@@ -49,13 +52,13 @@ export async function createProfile(s: AppState) {
 }
 
 /** 側欄最上面的個人檔案選單（UI-04）：打勾的是目前的；點一下切換；新增、管理 */
-export function ProfileMenu({ s, open, onClose }: { s: AppState; open: boolean; onClose: () => void }) {
+export function ProfileMenu({ s, m }: { s: AppState; m: MenuState }) {
   const go = async (p: ProfileSummary) => {
-    onClose();
+    m.close();
     if (p.id !== s.profile?.id) await api.profiles.setCurrent(p.id).catch(() => {});
   };
   return (
-    <div className={'menu pmenu' + (open ? ' on' : '')} role="menu">
+    <Menu m={m} className="menu pmenu">
       {s.profiles.map((p) => (
         <div
           key={p.id}
@@ -64,21 +67,8 @@ export function ProfileMenu({ s, open, onClose }: { s: AppState; open: boolean; 
           aria-checked={p.id === s.profile?.id}
           onClick={() => void go(p)}
         >
-          <svg
-            className={'ck' + (p.id === s.profile?.id ? '' : ' no')}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>
-          <span className="av" style={{ background: colorOf(p.color).fill, width: 18, height: 18, fontSize: 10 }}>
-            {p.name.slice(0, 1)}
-          </span>
+          <IcCheck hidden={p.id !== s.profile?.id} />
+          <Avatar name={p.name} color={p.color} small />
           {p.name}
           {p.hasMissed && <i className="mdot" aria-label="有錯過的任務" />}
           <small>{typeLabel(p.type)}</small>
@@ -89,7 +79,7 @@ export function ProfileMenu({ s, open, onClose }: { s: AppState; open: boolean; 
         className="mi"
         role="menuitem"
         onClick={() => {
-          onClose();
+          m.close();
           void createProfile(s);
         }}
       >
@@ -100,14 +90,14 @@ export function ProfileMenu({ s, open, onClose }: { s: AppState; open: boolean; 
         className="mi"
         role="menuitem"
         onClick={() => {
-          onClose();
+          m.close();
           s.setView({ page: 'settings', cat: 'profile' });
         }}
       >
         <span className="ck no" />
         管理個人檔案…
       </div>
-    </div>
+    </Menu>
   );
 }
 
@@ -117,7 +107,6 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
   const [name, setName] = useState(p?.name ?? '');
   const [nick, setNick] = useState(p?.nickname ?? '');
   const [askDel, setAskDel] = useState(false);
-  const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
   // 換個人檔案時重新帶入；剛新增的：名稱欄全選，直接改名
@@ -137,21 +126,14 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
     : s.profiles.some((x) => x.id !== p.id && x.name === n)
       ? `已經有叫「${n}」的個人檔案`
       : '';
-  const save = (u: Parameters<typeof api.profiles.update>[0]) =>
-    api.profiles
-      .update(u)
-      .then(s.refreshConfig)
-      .catch(() => {});
+  const save = (u: Parameters<typeof api.profiles.update>[0]) => api.profiles.update(u).catch(() => {});
   const only = s.profiles.length <= 1;
-  const color = colorOf(p.color);
 
   return (
     <>
       <div className="group">
         <div className="gr phead">
-          <span className="av" style={{ background: color.fill }}>
-            {p.name.slice(0, 1)}
-          </span>
+          <Avatar name={p.name} color={p.color} />
           <span className="lbl">
             <b>{p.name}</b>
             <small>{typeLabel(p.type)} · 個人檔案</small>
@@ -193,13 +175,7 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
         </div>
         <div className="gr">
           <span className="lbl">類型</span>
-          <div className="seg">
-            {PROFILE_TYPES.map(([v, t]) => (
-              <button key={v} className={v === p.type ? 'on' : ''} onClick={() => void save({ id: p.id, type: v })}>
-                {t}
-              </button>
-            ))}
-          </div>
+          <Seg label="類型" value={p.type} items={PROFILE_TYPES} onPick={(v) => void save({ id: p.id, type: v })} />
         </div>
         <div className="gr">
           <span className="lbl">強調色</span>
@@ -218,46 +194,22 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
         </div>
       </div>
       <div className="group">
-        {only ? (
-          <div className="gr danger off">
-            <span className="lbl">
-              刪除個人檔案…<small>至少要保留一個個人檔案</small>
-            </span>
-          </div>
-        ) : (
-          <div className="gr danger" onClick={() => setAskDel(true)}>
-            刪除個人檔案…
-          </div>
-        )}
+        <DangerRow label="刪除個人檔案…" off={only && '至少要保留一個個人檔案'} onClick={() => setAskDel(true)} />
       </div>
-      <div className={'alert-bg' + (askDel ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskDel(false)}>
-        <div className="alert" role="alertdialog">
-          <b>刪除「{p.name}」？</b>
-          <p>對話、記憶和設定都會刪除，無法復原。</p>
-          <div className="row">
-            <button autoFocus onClick={() => setAskDel(false)}>
-              取消
-            </button>
-            <button
-              className="del"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                const ok = await api.profiles.delete(p.id).then(
-                  () => true,
-                  () => false,
-                );
-                setBusy(false);
-                setAskDel(false);
-                // 刪掉後回到對話：換成剩下的個人檔案上次開著的對話（Main 已經切好）
-                if (ok) s.setView({ page: 'chat' });
-              }}
-            >
-              刪除
-            </button>
-          </div>
-        </div>
-      </div>
+      <Confirm
+        open={askDel}
+        onClose={() => setAskDel(false)}
+        title={`刪除「${p.name}」？`}
+        text="對話、記憶和設定都會刪除，無法復原。"
+        onConfirm={async () => {
+          const ok = await api.profiles.delete(p.id).then(
+            () => true,
+            () => false,
+          );
+          // 刪掉後回到對話：換成剩下的個人檔案上次開著的對話（Main 已經切好）
+          if (ok) s.setView({ page: 'chat' });
+        }}
+      />
     </>
   );
 }
@@ -270,11 +222,7 @@ export function GeneralPage({ s }: { s: AppState }) {
   }, []);
   const st = s.settings;
   if (!st) return null;
-  const setSteps = (n: number) =>
-    api.app
-      .setMaxSteps(n)
-      .then(s.refreshConfig)
-      .catch(() => {});
+  const setSteps = (n: number) => api.app.setMaxSteps(n).catch(() => {});
   const looks: [Appearance, string][] = [
     ['system', '跟隨系統'],
     ['light', '淺色'],
@@ -288,22 +236,12 @@ export function GeneralPage({ s }: { s: AppState }) {
           <span className="lbl">
             外觀<small>跟隨系統時，Windows / macOS 切換深色模式會自動跟著換</small>
           </span>
-          <div className="seg">
-            {looks.map(([v, t]) => (
-              <button
-                key={v}
-                className={st.appearance === v ? 'on' : ''}
-                onClick={() =>
-                  void api.app
-                    .setAppearance(v)
-                    .then(s.refreshConfig)
-                    .catch(() => {})
-                }
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <Seg
+            label="外觀"
+            value={st.appearance}
+            items={looks}
+            onPick={(v) => void api.app.setAppearance(v).catch(() => {})}
+          />
         </div>
       </div>
       <div className="group">
@@ -337,16 +275,10 @@ export function GeneralPage({ s }: { s: AppState }) {
           <span className="lbl">
             開機自動啟動<small>關掉視窗後 App 會留在系統匣，任務照常通知</small>
           </span>
-          <button
-            className={'switch' + (st.launchAtLogin ? ' on' : '')}
-            aria-label="開機自動啟動"
-            aria-pressed={st.launchAtLogin}
-            onClick={() =>
-              void api.app
-                .setLaunchAtLogin(!st.launchAtLogin)
-                .then(s.refreshConfig)
-                .catch(() => {})
-            }
+          <Switch
+            on={st.launchAtLogin}
+            label="開機自動啟動"
+            onChange={(on) => void api.app.setLaunchAtLogin(on).catch(() => {})}
           />
         </div>
       </div>

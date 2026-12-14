@@ -2,8 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../state';
 import { IcFolder } from './icons';
-
-const nameOf = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+import { basename } from '../util';
 
 export function FolderList() {
   const [folders, setFolders] = useState<string[]>([]);
@@ -21,7 +20,7 @@ export function FolderList() {
           <div key={p} className="gr cap fd">
             <IcFolder />
             <span className="lbl">
-              {nameOf(p)}
+              {basename(p)}
               <small>{p}</small>
             </span>
             <button className="act" onClick={() => void api.folders.remove(p).then(load)}>

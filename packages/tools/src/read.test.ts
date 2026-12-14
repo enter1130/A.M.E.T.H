@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PAGE_SCALE, readFullText, renderPdfPages } from './read.js';
-import { makePdf } from './test-pdf.js';
+import { ATTACHMENT_MAX_FILE_BYTES } from '@projecta/shared';
+import { PAGE_SCALE, readFullText, readPages, renderPdfPages } from './read.js';
+import { readTable } from './table.js';
+import { makePdf } from '@projecta/shared/node';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'read-'));
 
@@ -93,5 +95,21 @@ describe('讀出全文（07 §4.9）', () => {
     }
     // 只畫其中幾頁（讀文件工具）：超過的不畫
     expect((await renderPdfPages(f, { from: 2, count: 5 })).images).toHaveLength(1);
+  });
+});
+
+describe('檔案太大（上限跟附件同一個）', () => {
+  it('讀文件、讀全文、讀表同一個檢查、同一句原因', async () => {
+    const d = tmp();
+    const reason = '檔案太大（20.0 MB），最多 20 MB';
+    for (const name of ['大.pdf', '大.xlsx']) {
+      // 稀疏檔：大小超過上限，不用真的寫 20 MB
+      const f = path.join(d, name);
+      fs.writeFileSync(f, '');
+      fs.truncateSync(f, ATTACHMENT_MAX_FILE_BYTES + 1);
+      expect(await readFullText(f)).toEqual({ ok: false, reason });
+      expect(await readPages(f)).toEqual({ ok: false, reason });
+    }
+    await expect(readTable(path.join(d, '大.xlsx'))).rejects.toThrow(reason);
   });
 });

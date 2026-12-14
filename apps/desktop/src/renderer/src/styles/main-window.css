@@ -4,15 +4,15 @@
   overflow: hidden;
 }
 .side {
-  transition: margin-left 0.2s var(--ease);
+  transition: margin-left var(--t-side) var(--ease);
 }
 /* 收起後 visibility: hidden（滑完才藏），按 Tab 不會跑到看不見的側欄 */
 .win.collapsed .side {
   margin-left: -231px;
   visibility: hidden;
   transition:
-    margin-left 0.2s var(--ease),
-    visibility 0s 0.2s;
+    margin-left var(--t-side) var(--ease),
+    visibility 0s var(--t-side);
 }
 @media (prefers-reduced-motion: reduce) {
   .side,
@@ -32,9 +32,6 @@
 .win .composer {
   margin-left: max(20px, calc((100% - var(--col)) / 2));
   margin-right: max(20px, calc((100% - var(--col)) / 2));
-}
-.win .attpop {
-  left: max(20px, calc((100% - var(--col)) / 2));
 }
 /* 打 / 的 Skill、任務清單：跟輸入框同寬 */
 .win .slashpop {
@@ -76,11 +73,7 @@
   background: #c4231b;
   color: #fff;
 }
-.chead {
-  position: relative;
-  z-index: 4;
-}
-.alert-bg .alert.ren input {
+dialog.alert.ren input {
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -94,33 +87,20 @@
   padding: 0 10px;
   outline: 0;
 }
-.alert-bg .alert.ren input:focus {
+dialog.alert.ren input:focus {
   box-shadow: 0 0 0 3px var(--focus);
 }
-.alert-bg .alert .row .pri {
+dialog.alert .row .pri {
   background: var(--accent-fill, var(--accent));
   color: #fff;
   font-weight: 600;
 }
-.alert-bg .alert .row .pri:hover {
+dialog.alert .row .pri:hover {
   background: var(--accent-hover);
 }
-.alert-bg .alert .row .pri:disabled {
+dialog.alert .row .pri:disabled {
   opacity: 0.4;
   cursor: default;
-}
-.chead {
-  height: 52px;
-  padding: 0 14px 0 12px;
-  gap: 6px;
-}
-.chead b {
-  margin-left: 4px;
-  /* 標題只顯示一行，超過用「…」（跟小面板一樣，2026-11-30） */
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .acct > button {
   width: 100%;
@@ -140,12 +120,6 @@
   border-radius: 50%;
   background: var(--danger);
   flex: none;
-}
-.acct .menu {
-  left: 0;
-  right: auto;
-  top: 40px;
-  min-width: 210px;
 }
 .search input {
   flex: 1;
@@ -207,7 +181,7 @@
   border: 2px solid var(--fill-2);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: sp 0.8s linear infinite;
 }
 .th.running .run {
   display: block;
@@ -314,11 +288,6 @@
     transition: none;
   }
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 .tempty {
   font-size: 12.5px;
   color: var(--ink-3);
@@ -330,18 +299,7 @@
   color: inherit;
   border-radius: 3px;
 }
-.menu.ctx {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: auto;
-  min-width: 170px;
-}
 /* ---------- 訊息區 ---------- */
-.msgs {
-  --msg-gap: 14px;
-  gap: var(--msg-gap);
-}
 /* 一則回答一個外框（2026-12-07）：裡面的思考、步驟、文字照訊息區的間距排；最後一列緊接在上一項下面 */
 .ans {
   display: flex;
@@ -357,15 +315,6 @@
 }
 .msgs > * {
   flex-shrink: 0;
-}
-.a {
-  max-width: 100%;
-  width: 100%;
-}
-.a h4 {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 10px 0 4px;
 }
 .a ul {
   margin: 4px 0 8px;
@@ -489,22 +438,20 @@
   user-select: none;
   transition: color 0.15s var(--ease);
 }
-.think .th0:hover {
+/* 可以展開的標題列（思考、錯誤的詳細資訊）：滑過變深、展開時箭頭轉 90 度 */
+.think .th0:hover,
+.errl .th0:hover {
   color: var(--ink);
 }
-.think .th0 .chev {
+.think .th0 .chev,
+.errl .th0 .chev {
   width: 12px;
   height: 12px;
   transition: transform 0.2s var(--ease);
 }
-.think.open .th0 .chev {
+.think.open .th0 .chev,
+.errl.open .th0 .chev {
   transform: rotate(90deg);
-}
-.think.live .th0 {
-  cursor: default;
-}
-.think.live .th0:hover {
-  color: var(--ink-3);
 }
 .think.live .th0 span {
   animation: breathe 1.6s ease-in-out infinite;
@@ -536,7 +483,7 @@
 .think.open .tb {
   display: block;
 }
-/* 思考中最多 4 行，舊的往上推（Chat.tsx 的 Think 會捲到最下面；2026-11-30）；想完點開不限高度 */
+/* 思考中點開時最多 4 行，舊的往上推（Chat.tsx 的 Think 會捲到最下面；2026-11-30；預設收起，UI-21）；想完點開不限高度 */
 .think.live .tb {
   max-height: calc(1.7em * 4);
   overflow: hidden;
@@ -570,17 +517,6 @@
   color: var(--ink-3);
   cursor: pointer;
   user-select: none;
-}
-.errl .th0:hover {
-  color: var(--ink);
-}
-.errl .th0 .chev {
-  width: 12px;
-  height: 12px;
-  transition: transform 0.2s var(--ease);
-}
-.errl.open .th0 .chev {
-  transform: rotate(90deg);
 }
 .errl pre {
   display: none;
@@ -693,13 +629,6 @@
   color: var(--ink);
 }
 /* ---------- 輸入區 ---------- */
-.composer {
-  align-items: flex-end;
-  min-height: 44px;
-  padding: 5px;
-  border-radius: 14px;
-  gap: 6px;
-}
 /* 輸入欄裡的附件球和送出鈕：同心圓角，輸入欄 14px − 間距 5px = 9px（UI-04，2026-11-26） */
 .composer .att,
 .composer .send {
@@ -752,34 +681,20 @@
   width: 12px;
   height: 12px;
 }
-.attpop {
-  position: absolute;
-  left: 20px;
-  bottom: 60px;
+/* 附件清單：跟其他選單一樣（.menu），在輸入框上方、左邊對齊 */
+.menu.attpop {
+  position-area: top span-right;
+  margin-bottom: 8px;
   min-width: 260px;
-  padding: 5px;
-  border-radius: 10px;
-  background: var(--menu-bg);
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.12),
-    0 8px 24px rgba(0, 0, 0, 0.14);
-  opacity: 0;
-  transform: translateY(4px);
-  pointer-events: none;
-  transition:
-    opacity 0.15s var(--ease),
-    transform 0.15s var(--ease);
-  z-index: 5;
+  translate: 0 4px;
 }
-[data-theme='dark'] .attpop {
-  box-shadow:
-    var(--card-shadow),
-    0 8px 24px rgba(0, 0, 0, 0.4);
+.menu.attpop:popover-open {
+  translate: 0 0;
 }
-.attpop.on {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
+@starting-style {
+  .menu.attpop:popover-open {
+    translate: 0 4px;
+  }
 }
 .attpop .fr {
   display: flex;
@@ -841,8 +756,8 @@
   visibility: hidden;
   clip-path: circle(0 at var(--ox, 24px) var(--oy, 100%));
   transition:
-    clip-path 0.4s var(--ease),
-    visibility 0s 0.4s;
+    clip-path var(--t-dropZone) var(--ease),
+    visibility 0s var(--t-dropZone);
 }
 .chat > .drop.on {
   visibility: visible;
@@ -946,51 +861,9 @@
   line-height: 1.6;
   color: var(--ink-3);
 }
+/* 打招呼、設定精靈的小角色（Bot.tsx）：長相跟懸浮球共用 styles/bot.css，這裡只有靜態的擺法和眨眼 */
 .hbot {
-  --body: #f6f7f9;
-  --feature: #23262f;
-  --depth: 0.35;
-  --hi: calc(var(--depth) * 60%);
-  --lo: calc(var(--depth) * 16%);
-  position: relative;
-  width: 80px;
-  height: 80px;
   flex: none;
-}
-.hbot .shadow {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -13px;
-  height: 10px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, calc(0.08 + var(--depth) * 0.18));
-  filter: blur(2.5px);
-}
-.hbot .body {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(
-    circle at 34% 28%,
-    color-mix(in srgb, var(--body), #fff var(--hi)) 0,
-    var(--body) 50%,
-    color-mix(in srgb, var(--body), #000 var(--lo)) 100%
-  );
-  box-shadow:
-    inset -4px -6px 10px color-mix(in srgb, var(--body), #000 var(--lo)),
-    0 0 0 1px rgba(0, 0, 0, 0.08);
-}
-.hbot .hl {
-  position: absolute;
-  left: 13px;
-  top: 8px;
-  width: 28px;
-  height: 18px;
-  border-radius: 50%;
-  opacity: var(--depth);
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
 }
 .hbot .eyes {
   position: absolute;
@@ -1004,37 +877,7 @@
   gap: 16px;
 }
 .hbot .eyes i {
-  position: relative;
-  display: block;
-  width: 12px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--feature);
-  animation: hblink 6s infinite;
-}
-.hbot .eyes i::after {
-  content: '';
-  position: absolute;
-  left: 2.5px;
-  top: 3px;
-  width: 4px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-}
-@keyframes hblink {
-  0%,
-  44%,
-  47%,
-  88%,
-  91%,
-  100% {
-    transform: scaleY(1);
-  }
-  45.5%,
-  89.5% {
-    transform: scaleY(0.08);
-  }
+  animation: blink 6s infinite;
 }
 [data-theme='dark'] .hbot .shadow {
   background: rgba(0, 0, 0, 0.5);
@@ -1067,7 +910,7 @@
   border: 2px solid var(--fill-2);
   border-top-color: var(--ink-3);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: sp 0.8s linear infinite;
 }
 .agst .ic {
   width: 14px;
@@ -1147,14 +990,6 @@
   top: 33px;
   justify-content: center;
   gap: 16px;
-}
-.hbot .hp i {
-  display: block;
-  width: 13px;
-  height: 9px;
-  border: 3.5px solid var(--feature);
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
 }
 .hbot.happy .eyes {
   display: none;
@@ -1254,32 +1089,6 @@
   cursor: default;
 }
 
-/* ---------- 正式 App：mockup 的「視窗卡片」改成填滿整個視窗（系統標題列由 Windows / macOS 畫） ---------- */
-html,
-body,
-#root {
-  height: 100%;
-}
-body {
-  padding: 0;
-  overflow: hidden;
-  background: var(--surface);
-}
-.win {
-  height: 100%;
-  border-radius: 0;
-  box-shadow: none;
-}
-.side,
-.chat,
-.scat,
-.scon {
-  border-radius: 0;
-}
-.alert-bg {
-  position: fixed;
-  border-radius: 0;
-}
 /* 送不出時的提示行和排隊氣泡的取消 */
 .u.q {
   position: relative;
@@ -1313,7 +1122,8 @@ body {
 }
 .a h1,
 .a h2,
-.a h3 {
+.a h3,
+.a h4 {
   font-size: 15px;
   font-weight: 600;
   margin: 10px 0 4px;
@@ -1328,7 +1138,7 @@ body {
   color: var(--accent);
 }
 /* 設定頁：模型頁「能力」群組的上下文長度（2026-12-08）：數字靠右、千分位，單位放在框外 */
-.gr input.ctx {
+.gr input.ctxlen {
   width: 110px;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1411,7 +1221,9 @@ body {
   margin: -4px 0 10px;
   cursor: pointer;
 }
-.card.incard .infld {
+/* 確認卡裡的欄位（MCP 要填的資料 .infld、存成 Skill 的 .skfld）：同一個樣子 */
+.card.incard .infld,
+.skfld {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1425,7 +1237,9 @@ body {
   color: var(--ink-3);
 }
 .card.incard .infld input:not([type='checkbox']):not([type='radio']),
-.card.incard .infld select {
+.card.incard .infld select,
+.skfld > input,
+.skfld > textarea {
   height: 32px;
   border: 0;
   border-radius: 8px;
@@ -1441,7 +1255,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .card.incard .infld input:focus-visible,
-.card.incard .infld select:focus-visible {
+.card.incard .infld select:focus-visible,
+.skfld > input:focus,
+.skfld > textarea:focus {
   box-shadow: 0 0 0 3px var(--focus);
 }
 .card.incard .infld.chk {
@@ -1551,9 +1367,7 @@ img.thumb {
   padding: 5px;
   border-radius: 10px;
   background: var(--menu-bg);
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.12),
-    0 8px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--pop-shadow);
   z-index: 6;
 }
 .slashpop .sgrp {
@@ -1639,32 +1453,9 @@ img.thumb {
   font-size: 12px;
   padding: 0 4px;
 }
-.skfld {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.skfld > input,
-.skfld > textarea {
-  height: 32px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--fill);
-  color: var(--ink);
-  font: 13px var(--sans);
-  padding: 0 10px;
-  outline: 0;
-}
 .skfld > textarea {
   padding: 8px 10px;
   resize: vertical;
-}
-.skfld > input:focus,
-.skfld > textarea:focus {
-  box-shadow: 0 0 0 3px var(--focus);
 }
 
 /* 「使用了 Skill：名稱 ›」點開的做法（10 §8） */
@@ -1820,7 +1611,9 @@ img.thumb {
 }
 .tkform .gr textarea.sm {
   width: 100%;
-  height: 64px;
+  /* 指令 / 補充說明：三行高就好（2026-12-01 使用者覺得太大） */
+  height: 60px;
+  min-height: 60px;
 }
 .tkform .gr select.sm,
 .tkform .gr .pkfld {
@@ -1854,9 +1647,6 @@ img.thumb {
   color: var(--ink-3);
   cursor: default;
 }
-.gr .sp {
-  flex: 1;
-}
 .gr .act2 {
   color: var(--ink-3);
   font-size: 12px;
@@ -1883,11 +1673,6 @@ img.thumb {
   width: auto;
   flex: 1;
   min-width: 0;
-}
-/* 指令 / 補充說明：三行高就好（2026-12-01 使用者覺得太大） */
-.tkform .gr textarea.sm {
-  height: 60px;
-  min-height: 60px;
 }
 
 /* ---------- 設定頁的分組標題；助理設定頁「角色」裡的懸浮球造型（09 §22，mockup docs/private/設定-助理設定.html）：系統設定「外觀」那種縮圖 ---------- */
@@ -1932,7 +1717,7 @@ img.thumb {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  transition: box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: box-shadow 0.15s var(--ease);
 }
 /* 小角色是 80px：縮成 0.6 倍放進縮圖（光環、配件超出去的裁掉） */
 .skins .mini {
@@ -2037,25 +1822,13 @@ img.thumb {
   padding: 8px 10px;
   outline: 0;
   resize: vertical;
-  transition: box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: box-shadow 0.15s var(--ease);
 }
 .role textarea:focus {
   box-shadow: 0 0 0 3px var(--focus);
 }
 .role .cnt {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
   margin-top: 5px;
-  font-size: 11.5px;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.role .cnt.near {
-  color: #b25000;
-}
-[data-theme='dark'] .role .cnt.near {
-  color: #ffb340;
 }
 /* 還原預設：左下角的紅字，沒有框（系統設定裡「還原」這類動作的寫法） */
 .role .cnt .reset {
@@ -2082,4 +1855,74 @@ img.thumb {
   .role textarea {
     transition: none;
   }
+}
+
+/* ---------- MCP 工具產生的圖片（UI-20、10 §6.3）：回答最後面、點開那一步 ---------- */
+.pics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+.pic {
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  line-height: 0;
+  cursor: pointer;
+}
+.pic:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.pic:active {
+  transform: scale(0.98);
+}
+.pic img {
+  display: block;
+  max-width: min(260px, 100%);
+  max-height: 190px;
+}
+.pics.many .pic img {
+  width: 72px;
+  height: 54px;
+  object-fit: cover;
+}
+.st .pics {
+  margin-top: 8px;
+}
+.st .pics:not(.many) .pic img {
+  max-width: 180px;
+  max-height: 132px;
+}
+.more {
+  width: 72px;
+  height: 54px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font: 500 13px var(--sans);
+  cursor: pointer;
+}
+.more:hover {
+  background: var(--fill-2);
+}
+
+/* 對話中「修改任務」卡（09 §29、UI-06「修改任務」）：改過的欄位控制項標藍框，前面小字「原本 X」 */
+.tkform .gr .was {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.tkform .gr.col .was {
+  margin-left: 8px;
+}
+.tkform .gr.chg > :last-child {
+  box-shadow: 0 0 0 2px var(--accent);
+  border-radius: 8px;
 }

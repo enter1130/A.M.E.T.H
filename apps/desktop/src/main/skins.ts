@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BALL_STATES,
+  errText,
   type BallSkin,
   type BallSkinDef,
-  type BallSkinsView,
   type BallSkinPackCss,
+  type BallSkinsView,
   type BallSwapStyle,
 } from '@projecta/shared';
 const PARTS = ['body-back', 'accessories', 'face', 'outside', 'swap'] as const;
@@ -17,12 +18,12 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const MAX_FILE = 256 * 1024;
 
 /** 讀到的一個造型（畫面要的 BallSkinDef，加上 Main 自己用的暗號雜湊、系統匣圖示的資料夾） */
-export interface LoadedSkin extends BallSkinDef {
+interface LoadedSkin extends BallSkinDef {
   phrase?: string;
   dir: string;
   builtin: boolean;
 }
-export interface LoadedPack extends BallSkinPackCss {
+interface LoadedPack extends BallSkinPackCss {
   dir: string;
   builtin: boolean;
 }
@@ -173,7 +174,7 @@ export function loadSkins(builtinDir: string, userDir: string | null): SkinLoad 
         for (const s of skins) out.skins.set(s.id, s);
         break;
       } catch (e) {
-        out.problems.push({ pack: name, reason: String((e as Error)?.message ?? e).slice(0, 200) });
+        out.problems.push({ pack: name, reason: errText(e).slice(0, 200) });
       }
     }
   }

@@ -13,7 +13,8 @@ import path from 'node:path';
 import { it, vi } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { ChatQueue } from '../../packages/core/src/chat-queue.js';
-import { buildUserInput, MastraService } from '../../packages/core/src/mastra-service.js';
+import { buildUserInput } from '../../packages/core/src/attachments.js';
+import { MastraService } from '../../packages/core/src/mastra-service.js';
 
 const arm = { name: 'CUR' };
 vi.mock('../../packages/core/src/workspace.js', async (orig) => {

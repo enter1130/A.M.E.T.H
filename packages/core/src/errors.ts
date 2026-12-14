@@ -3,7 +3,7 @@
 import { ERROR_INFO, type ErrorCategory } from '@projecta/shared';
 import { redact } from '@projecta/shared/node';
 
-export interface ClassifiedError {
+interface ClassifiedError {
   category: ErrorCategory;
   message: string;
   retryable: boolean;

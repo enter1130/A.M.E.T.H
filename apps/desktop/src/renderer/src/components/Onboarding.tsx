@@ -1,13 +1,21 @@
 // 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
 import { useState } from 'react';
-import { COMMON_PROVIDERS, isCustomKind, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
+import {
+  COMMON_PROVIDERS,
+  errText,
+  isCustomKind,
+  OLLAMA_DEFAULT_URL,
+  PRODUCT,
+  type CatalogProvider,
+} from '@projecta/shared';
 import { api, type AppState } from '../state';
+import { chooseModel, saveProvider } from '../providers';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 
 /** 「建議」的模型：放在第一個並預設勾選 */
-export const RECOMMENDED: Record<string, string> = {
+const RECOMMENDED: Record<string, string> = {
   openai: 'gpt-4.1',
   anthropic: 'claude-sonnet-4-5',
   google: 'gemini-2.5-pro',
@@ -49,21 +57,14 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
 
   const finish = async () => {
     await api.app.finishOnboarding();
-    await s.refreshConfig();
     onDone();
   };
 
   const runTest = async () => {
     setTest({ st: 'run' });
     try {
-      const id = await api.providers.save({
-        ...(pid ? { id: pid } : {}),
-        kind,
-        name: kind === 'ollama' ? '本機 Ollama' : name,
-        ...(custom ? { url: url.trim() || (kind === 'ollama' ? OLLAMA_DEFAULT_URL : '') } : {}),
-      });
+      const id = await saveProvider({ id: pid, kind, name: kind === 'ollama' ? '本機 Ollama' : name, url, key });
       setPid(id);
-      if (key.trim()) await api.providers.setApiKey(id, key.trim());
       const r = await api.providers.test(id);
       setTest(
         r.ok
@@ -71,7 +72,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           : { st: 'bad', msg: r.message ?? '連線失敗' },
       );
     } catch (e) {
-      setTest({ st: 'bad', msg: (e as Error).message });
+      setTest({ st: 'bad', msg: errText(e) });
     }
   };
 
@@ -82,8 +83,11 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
     if (step === 2) {
       const m = (models.length ? model || models[0] || '' : manual).trim();
       if (!pid || !m) return;
-      const cap = catalog.find((c) => c.id === kind)?.models.find((x) => x.id === m);
-      await api.providers.setModel({ providerId: pid, model: m, vision: cap?.vision === 'yes', reasoning: false });
+      await chooseModel(
+        pid,
+        m,
+        catalog.find((c) => c.id === kind)?.models.find((x) => x.id === m),
+      );
     }
     setStep(step + 1);
   };

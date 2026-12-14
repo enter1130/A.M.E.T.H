@@ -1,7 +1,9 @@
 // 工具在畫面上怎麼顯示（10 §2）：名稱、一行說明、結果、確認卡的項目清單
 // 工具名稱跟 packages/tools 一致（畫面在沙盒裡，不 import Node 的套件）；確認卡的等級由事件帶來（2026-12-08）
+import { mcpContent } from '@projecta/shared';
+import { basename, obj, type Obj } from '../util';
 
-export const TOOL_LABELS: Record<string, string> = {
+const TOOL_LABELS: Record<string, string> = {
   updateWorkingMemory: '更新記憶',
   // 本機檔案和附件（07 §3、09 §24）：Mastra Workspace 原生的工具，加上 App 的搬移、複製、刪除、讀文件
   mastra_workspace_list_files: '列出資料夾',
@@ -19,7 +21,8 @@ export const TOOL_LABELS: Record<string, string> = {
   execute_typescript: '計算',
   createReminder: '建立提醒',
   listReminders: '查看提醒和任務',
-  cancelReminder: '取消提醒',
+  updateTask: '修改任務',
+  deleteTask: '刪除任務',
   ping: '測試工具',
   // MCP 工具很多時（09 §14）：Mastra 的工具搜尋，模型先搜尋、載入才使用
   search_tools: '搜尋工具',
@@ -36,22 +39,16 @@ export const TOOL_LABELS: Record<string, string> = {
 /** 結果超過 5,000 字只顯示前面（04 §7 規則 6） */
 const RESULT_MAX = 5_000;
 
-const base = (p: unknown) => {
-  const s = String(p ?? '');
-  return s.split(/[\\/]/).filter(Boolean).pop() ?? s;
-};
-type Obj = Record<string, unknown>;
-const obj = (x: unknown): Obj => (x && typeof x === 'object' ? (x as Obj) : {});
 /**
- * Workspace 路徑顯示的名稱：最後一層。/附件 裡的是附件轉好的文字或圖片，換回使用者附的檔名
- * （拿掉複本的「時間-序號-」、PDF 和 Office 檔讀出文字加的 .txt，07 §4.9）
+ * Workspace 路徑顯示的名稱：最後一層。/附件 裡的換回使用者附的檔名
+ * （拿掉複本的「時間-序號-」、PDF、Word、簡報讀出文字加的 .txt，07 §4.9）
  */
 const fileName = (p: unknown) =>
   /^\/附件\//.test(String(p ?? ''))
-    ? base(p)
+    ? basename(p)
         .replace(/^\d+-\d+-/, '')
-        .replace(/(\.(?:pdf|docx|xlsx|pptx))\.txt$/i, '$1')
-    : base(p);
+        .replace(/(\.(?:pdf|docx|pptx))\.txt$/i, '$1')
+    : basename(p);
 
 /** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
 let mcpServers: { id: string; prefix: string; name: string }[] = [];
@@ -123,18 +120,21 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return fileName(a.path);
     case 'moveFiles':
     case 'copyFiles':
-      return `${items.length} 個項目 → ${base(items[0]?.to)}${failed}`;
+      return `${items.length} 個項目 → ${basename(items[0]?.to)}${failed}`;
     case 'deleteFiles':
       return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目${failed}`;
     case 'createReminder':
-    case 'cancelReminder':
       return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';
+    // 修改、刪除（09 §29）：結果帶名稱和時間
+    case 'updateTask':
+    case 'deleteTask':
+      return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : '';
     case 'listReminders':
       return Array.isArray(r.reminders) ? `${r.reminders.length} 個等待中` : '';
     case 'skill':
       return skillName(a.name);
     case 'skill_read':
-      return `${skillName(a.skillName)}：${base(a.path)}`;
+      return `${skillName(a.skillName)}：${basename(a.path)}`;
     case 'skill_search':
       return `「${String(a.query ?? '')}」`;
     case 'createTask':
@@ -146,30 +146,28 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       const names = (Array.isArray(a.toolNames) ? a.toolNames : [a.toolName]).filter(Boolean).map(String);
       return names.map((n) => toolLabel(n) + (toolSource(n) ? `（${toolSource(n)}）` : '')).join('、');
     }
-    default:
-      return '';
+    default: {
+      // MCP 工具回傳的圖片（UI-20）：「N 張圖片」
+      const pics = (mcpContent(r) ?? []).filter((i) => i.type === 'image').length;
+      return pics ? `${pics} 張圖片` : '';
+    }
   }
 }
 
 /**
- * 點開那一步看到的結果（純文字）；超過 5,000 字截斷。
- * 回答中的結果 Agent 已經把太長的文字欄位截好了（04 §7 規則 6），原本的長度在 truncated；重開對話時拿到的是完整的，在這裡截
+ * 點開那一步看到的結果（純文字）；超過 5,000 字截斷（04 §7 規則 6）。
+ * 工具結果只在這裡截：回答中和重開對話拿到的都是同一份完整結果（圖片本身 Agent 已經拿掉）
  */
-export function stepResult(
-  name: string,
-  result: unknown,
-  truncated?: { originalLength: number },
-): { text: string; cut?: string } | null {
+export function stepResult(name: string, result: unknown): { text: string; cut?: string } | null {
   if (result === undefined || result === null) return null;
   const r = obj(result);
   let text: string;
   if (name === 'readDocument' && typeof r.content === 'string') text = r.content;
   else text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
-  const total = Math.max(text.length, truncated?.originalLength ?? 0);
-  if (total > RESULT_MAX)
+  if (text.length > RESULT_MAX)
     return {
       text: text.slice(0, RESULT_MAX),
-      cut: `已截斷：只顯示前 ${RESULT_MAX.toLocaleString()} 字（共 ${total.toLocaleString()} 字）`,
+      cut: `已截斷：只顯示前 ${RESULT_MAX.toLocaleString()} 字（共 ${text.length.toLocaleString()} 字）`,
     };
   return { text };
 }
@@ -183,9 +181,9 @@ export function approvalItems(args: unknown): [string, string][] {
       .filter(Boolean);
     return parts.length > 1 ? (parts[parts.length - 2] ?? '') : '';
   };
-  if (Array.isArray(a.items)) return (a.items as Obj[]).map((x) => [base(x.from), dir(x.from)]);
-  if (Array.isArray(a.paths)) return (a.paths as unknown[]).map((p) => [base(p), dir(p)]);
-  if (a.path) return [[base(a.path), dir(a.path)]];
+  if (Array.isArray(a.items)) return (a.items as Obj[]).map((x) => [basename(x.from), dir(x.from)]);
+  if (Array.isArray(a.paths)) return (a.paths as unknown[]).map((p) => [basename(p), dir(p)]);
+  if (a.path) return [[basename(a.path), dir(a.path)]];
   return [];
 }
 

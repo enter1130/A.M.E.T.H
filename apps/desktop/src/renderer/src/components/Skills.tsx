@@ -1,31 +1,31 @@
 // 設定頁「Skill」（第二版，10 §8、UI-06、07 §5.9 ②）：清單和啟用開關、新增和編輯、匯入確認；
 // 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：編輯時選，清單上缺的標紅色「缺少 MCP」
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef, useState } from 'react';
 import { SKILL_LIMITS, type SkillDraft, type SkillSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcChev, IcDoc, IcSkill, IcWarn } from './icons';
+import { useErr } from './useErr';
+import { IcChev, IcFile, IcSkill, IcWarn } from './icons';
+import { PageHead, SHARED, Switch } from './controls';
+import { useSkills } from './useSkills';
 import { McpMissingTag, McpNeedRows } from './McpNeeds';
+import { Confirm } from './Alert';
 
 const EMPTY: SkillDraft = { name: '', description: '', instructions: '', references: [] };
 
 type Mode = { kind: 'list' } | { kind: 'edit'; id?: string; draft: SkillDraft; skipped?: number; dropped?: string[] };
 
-export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) {
-  const [list, setList] = useState<SkillSummary[] | null>(null);
-  const [mode, setMode] = useState<Mode>({ kind: 'list' });
-  const [err, setErr] = useState('');
-  const load = () =>
-    void api.skills.list().then(
-      (l) => {
-        setList(l);
-        setErr('');
-      },
-      (e: Error) => setErr(e.message),
-    );
+export function SkillsPage({ s, onBack }: { s: AppState; onBack: () => void }) {
   // 換個人檔案時重讀（開關跟著個人檔案）
-  useEffect(load, [s.profile?.id]);
+  const { list, err: loadErr, load } = useSkills([s.profile?.id]);
+  const [mode, setMode] = useState<Mode>({ kind: 'list' });
+  const { err: opErr, setErr, run } = useErr();
+  const err = opErr || loadErr;
+  /** 改完重讀：上一次的錯誤一起清掉 */
+  const reload = () => {
+    setErr('');
+    load();
+  };
 
   if (mode.kind === 'edit')
     return (
@@ -37,30 +37,29 @@ export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) 
         dropped={mode.dropped}
         onDone={() => {
           setMode({ kind: 'list' });
-          load();
+          reload();
         }}
         onGoMcp={() => s.setView({ page: 'settings', cat: 'mcp' })}
       />
     );
 
-  const open = (id: string) =>
-    void api.skills.get(id).then(
-      (d) => setMode({ kind: 'edit', id, draft: d }),
-      (e: Error) => setErr(e.message),
-    );
+  const open = (id: string) => void run(async () => setMode({ kind: 'edit', id, draft: await api.skills.get(id) }));
   const toggle = (sk: SkillSummary) =>
-    void api.skills.setEnabled(sk.id, !sk.enabled).then(load, (e: Error) => setErr(e.message));
+    void run(() => api.skills.setEnabled(sk.id, !sk.enabled)).then((ok) => ok && load());
   const pickImport = () =>
-    void api.skills.pickImport().then(
-      (r) => r && setMode({ kind: 'edit', draft: r.draft, skipped: r.skipped, dropped: r.dropped }),
-      (e: Error) => setErr(e.message),
-    );
+    void run(async () => {
+      const r = await api.skills.pickImport();
+      if (r) setMode({ kind: 'edit', draft: r.draft, skipped: r.skipped, dropped: r.dropped });
+    });
 
   return (
     <>
-      {back}
-      <h3>Skill</h3>
-      <p className="hint">可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。</p>
+      <PageHead
+        back="對話"
+        onBack={onBack}
+        title="Skill"
+        hint="可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。"
+      />
       <div className="group">
         {list?.map((sk) => (
           <div key={sk.id} className="gr row cap" onClick={() => open(sk.id)}>
@@ -75,15 +74,7 @@ export function SkillsPage({ s, back }: { s: AppState; back: React.ReactNode }) 
                   : sk.description.split('\n')[0]}
               </small>
             </span>
-            <button
-              className={'switch' + (sk.enabled ? ' on' : '')}
-              aria-label="在這個個人檔案啟用"
-              aria-pressed={sk.enabled}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggle(sk);
-              }}
-            />
+            <Switch on={sk.enabled} label="在這個個人檔案啟用" onChange={() => toggle(sk)} />
             <IcChev />
           </div>
         ))}
@@ -120,14 +111,14 @@ function SkillEditor({
     ...initial,
     references: [...initial.references],
   }));
-  const [err, setErr] = useState('');
+  const { err, setErr, run } = useErr();
   const [askDel, setAskDel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const isNew = !id;
   const imported = isNew && !!initial.importedFrom;
   const set = (u: Partial<SkillDraft>) => setD((x) => ({ ...x, ...u }));
 
-  const save = () => void api.skills.save(d, id).then(onDone, (e: Error) => setErr(e.message));
+  const save = () => void run(() => api.skills.save(d, id)).then((ok) => ok && onDone());
   // 參考檔：畫面讀文字（沙盒裡讀得到使用者選的檔案），存的時候 Main 再檢查一次
   const addRefs = async (files: FileList | null) => {
     if (!files) return;
@@ -149,12 +140,12 @@ function SkillEditor({
 
   return (
     <>
-      <button className="back" onClick={onDone}>
-        <IcBack />
-        Skill
-      </button>
-      <h3>{isNew ? (imported ? '匯入 Skill' : '新增 Skill') : initial.name}</h3>
-      <p className="hint">{imported ? `從 ${initial.importedFrom} 讀入，確認後再匯入。` : '所有個人檔案共用。'}</p>
+      <PageHead
+        back="Skill"
+        onBack={onDone}
+        title={isNew ? (imported ? '匯入 Skill' : '新增 Skill') : initial.name}
+        hint={imported ? `從 ${initial.importedFrom} 讀入，確認後再匯入。` : SHARED}
+      />
       {!!skipped && (
         <div className="warn">
           <IcWarn />
@@ -188,7 +179,7 @@ function SkillEditor({
             onChange={(e) => set({ description: e.target.value })}
           />
           <Count n={d.description.length} max={SKILL_LIMITS.description}>
-            助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。
+            <small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small>
           </Count>
         </div>
         <div className="gr col">
@@ -200,7 +191,7 @@ function SkillEditor({
             onChange={(e) => set({ instructions: e.target.value })}
           />
           <Count n={d.instructions.length} max={SKILL_LIMITS.instructions}>
-            可以用 Markdown；太長的內容可以移到參考檔，助理需要時才讀。
+            <small>可以用 Markdown；太長的內容可以移到參考檔，助理需要時才讀。</small>
           </Count>
         </div>
       </div>
@@ -218,7 +209,7 @@ function SkillEditor({
         {d.references.length ? (
           d.references.map((r) => (
             <div key={r.file} className="gr cap">
-              <IcDoc />
+              <IcFile />
               <span className="lbl">
                 {r.file}
                 {r.text.length > SKILL_LIMITS.referenceText ? (
@@ -275,41 +266,25 @@ function SkillEditor({
           {isNew ? (imported ? '匯入' : '新增') : '儲存'}
         </button>
       </div>
-      {createPortal(
-        <div className={'alert-bg' + (askDel ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskDel(false)}>
-          <div className="alert" role="alertdialog">
-            <b>刪除「{initial.name}」？</b>
-            <p>所有個人檔案都不能再用這個 Skill，無法復原。</p>
-            <div className="row">
-              <button autoFocus onClick={() => setAskDel(false)}>
-                取消
-              </button>
-              <button
-                className="del"
-                onClick={() => {
-                  setAskDel(false);
-                  if (id) void api.skills.delete(id).then(onDone, (e: Error) => setErr(e.message));
-                }}
-              >
-                刪除
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+      <Confirm
+        open={askDel}
+        onClose={() => setAskDel(false)}
+        title={`刪除「${initial.name}」？`}
+        text="所有個人檔案都不能再用這個 Skill，無法復原。"
+        onConfirm={() => id && run(() => api.skills.delete(id)).then((ok) => ok && onDone())}
+      />
     </>
   );
 }
 
 /**
- * 文字區下面那一行（跟角色設定一樣）：左邊說明、右邊「字數 / 上限」；快到上限變橘色，超過變紅色（匯入的可能超過，存的時候 Main 會擋）
+ * 文字區下面那一行（Skill 編輯器、「新增 Skill」卡、角色設定）：左邊說明、右邊「字數 / 上限」；快到上限變橘色，超過變紅色（匯入的可能超過，存的時候 Main 會擋）
  */
-export function Count({ n, max, children }: { n: number; max: number; children: React.ReactNode }) {
+export function Count({ n, max, children }: { n: number; max: number; children?: React.ReactNode }) {
   const state = n > max ? ' over' : max - n <= max * 0.05 ? ' near' : '';
   return (
     <div className={'cnt' + state}>
-      <small>{children}</small>
+      {children}
       <span>
         {n.toLocaleString()} / {max.toLocaleString()}
         {n > max && `，超過 ${(n - max).toLocaleString()} 字`}

@@ -15,7 +15,7 @@ import { afterAll, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
 import { ChatQueue } from '../../packages/core/src/chat-queue.js';
 import { MastraService } from '../../packages/core/src/mastra-service.js';
-import { makePdf } from '../../packages/tools/src/test-pdf.js';
+import { makePdf } from '../../packages/shared/src/node/test-pdf.js';
 
 const DIR = 'spikes/65-code-mode-final';
 const DATA = path.join(DIR, 'data');

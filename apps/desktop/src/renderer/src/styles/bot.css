@@ -1,0 +1,93 @@
+/* 機器人的長相（懸浮球 .bot、主視窗和設定的 Bot 元件 .hbot 共用；數值照 docs/mockups/animations.html，提案-懸浮球 §4）
+   顏色變數放 :root：造型包在外層（懸浮球的 .fb.<造型>）或同一個元素（.hbot.<造型>）改 --body、--feature 才蓋得過
+   選擇器用 :where() 包住外層：優先順序跟原本的 .shadow、.eyes i 一樣，anim.css 各狀態的規則照舊蓋得過 */
+:root {
+  --body: #f6f7f9;
+  --feature: #23262f;
+  --depth: 0.35;
+  --hi: calc(var(--depth) * 60%);
+  --lo: calc(var(--depth) * 16%);
+}
+.bot,
+.hbot {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+:where(.bot, .hbot) .shadow {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -13px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, calc(0.08 + var(--depth) * 0.18));
+  filter: blur(2.5px);
+}
+:where(.bot, .hbot) .body {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 34% 28%,
+    color-mix(in srgb, var(--body), #fff var(--hi)) 0,
+    var(--body) 50%,
+    color-mix(in srgb, var(--body), #000 var(--lo)) 100%
+  );
+  box-shadow:
+    inset -4px -6px 10px color-mix(in srgb, var(--body), #000 var(--lo)),
+    0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+:where(.bot, .hbot) .hl {
+  position: absolute;
+  left: 13px;
+  top: 8px;
+  width: 28px;
+  height: 18px;
+  border-radius: 50%;
+  opacity: var(--depth);
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
+}
+:where(.bot, .hbot) .eyes i {
+  position: relative;
+  display: block;
+  width: 12px;
+  height: 22px;
+  border-radius: 7px;
+  background: var(--feature);
+}
+:where(.bot, .hbot) .eyes i::after {
+  content: '';
+  position: absolute;
+  left: 2.5px;
+  top: 3px;
+  width: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+}
+/* 笑眼（完成） */
+:where(.bot, .hbot) .hp i {
+  display: block;
+  width: 13px;
+  height: 9px;
+  border: 3.5px solid var(--feature);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+}
+/* 待機每 6 秒眨眼 */
+@keyframes blink {
+  0%,
+  44%,
+  47%,
+  88%,
+  91%,
+  100% {
+    transform: scaleY(1);
+  }
+  45.5%,
+  89.5% {
+    transform: scaleY(0.08);
+  }
+}

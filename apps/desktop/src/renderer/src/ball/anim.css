@@ -1,14 +1,10 @@
 /* 懸浮球的動畫：從 docs/mockups/animations.html 原封不動搬過來（第 42–208、232–266 行；數值不改，提案-懸浮球 §4）。
-   出現／隱藏的滾動 App 用 ball.css 自己的版本（rollBA 等），mockup 循環展示用的 .show-b 和它的 keyframes 2026-12-08 拿掉 */
+   出現／隱藏的滾動 App 用 ball.css 自己的版本（rollBA 等），mockup 循環展示用的 .show-b 和它的 keyframes 2026-12-08 拿掉
+   角色本身的長相（顏色、影子、身體、高光、眼睛、笑眼、眨眼）跟主視窗的 Bot 共用 styles/bot.css，這裡只有動作和特效 */
 :root {
-  --body: #f6f7f9;
-  --feature: #23262f;
   --sweat: #3aa7f0;
   --star: #f5b301;
   --gloom: #2b2f39;
-  --depth: 0.35;
-  --hi: calc(var(--depth) * 60%);
-  --lo: calc(var(--depth) * 16%);
   --stage: #ffffff;
 }
 /* =====================================================
@@ -20,51 +16,13 @@
                 > .face（在球面上移動＋縮窄＝轉頭）
             > .fx（右上角特效）
    ===================================================== */
-.bot {
-  position: relative;
-  width: 80px;
-  height: 80px;
-}
-.shadow {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -13px;
-  height: 10px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, calc(0.08 + var(--depth) * 0.18));
-  filter: blur(2.5px);
-}
 .unit {
   position: absolute;
   inset: 0;
   transform-origin: 50% 100%;
 }
 .body {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  overflow: hidden;
   transform-origin: 50% 100%;
-  background: radial-gradient(
-    circle at 34% 28%,
-    color-mix(in srgb, var(--body), #fff var(--hi)) 0,
-    var(--body) 50%,
-    color-mix(in srgb, var(--body), #000 var(--lo)) 100%
-  );
-  box-shadow:
-    inset -4px -6px 10px color-mix(in srgb, var(--body), #000 var(--lo)),
-    0 0 0 1px rgba(0, 0, 0, 0.08);
-}
-.hl {
-  position: absolute;
-  left: 13px;
-  top: 8px;
-  width: 28px;
-  height: 18px;
-  border-radius: 50%;
-  opacity: var(--depth);
-  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0));
 }
 .mk {
   font:
@@ -100,24 +58,6 @@
   align-items: center;
   gap: 16px;
 }
-.eyes i {
-  position: relative;
-  display: block;
-  width: 12px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--feature);
-}
-.eyes i::after {
-  content: '';
-  position: absolute;
-  left: 2.5px;
-  top: 3px;
-  width: 4px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
-}
 .cv i {
   display: block;
   width: 13px;
@@ -129,14 +69,6 @@
 }
 .cv i:last-child {
   clip-path: polygon(100% 0, 0 50%, 100% 100%, 100% 74%, 48% 50%, 100% 26%);
-}
-.hp i {
-  display: block;
-  width: 13px;
-  height: 9px;
-  border: 3.5px solid var(--feature);
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
 }
 .cv,
 .hp {
@@ -392,21 +324,6 @@
   offset-anchor: 50% 50%;
   offset-rotate: 0deg;
   opacity: 0;
-}
-
-@keyframes blink {
-  0%,
-  44%,
-  47%,
-  88%,
-  91%,
-  100% {
-    transform: scaleY(1);
-  }
-  45.5%,
-  89.5% {
-    transform: scaleY(0.08);
-  }
 }
 @keyframes skf {
   0% {

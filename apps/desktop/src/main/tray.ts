@@ -3,8 +3,9 @@
 import path from 'node:path';
 import { Menu, nativeImage, Tray, type NativeImage } from 'electron';
 import { PRODUCT } from '@projecta/shared';
+import { PAUSE_MS } from './scheduler.js';
 
-export interface TrayDeps {
+interface TrayDeps {
   /** 啟動時的圖示（懸浮球目前的角色，09 §22）；之後換角色由呼叫的人 setImage */
   icon: () => NativeImage;
   openMain: () => void;
@@ -49,7 +50,7 @@ export function createTray(d: TrayDeps): Tray {
         : { label: '隱藏懸浮球', click: () => d.setBallHidden(true) },
       d.paused()
         ? { label: `恢復通知（剩 ${d.pauseLeftMinutes()} 分）`, click: d.resume }
-        : { label: '暫停通知 1 小時', click: d.pause },
+        : { label: `暫停通知 ${PAUSE_MS / 3_600_000} 小時`, click: d.pause },
       { label: '設定', click: d.openSettings },
       { type: 'separator' },
       { label: '結束', click: d.quit },

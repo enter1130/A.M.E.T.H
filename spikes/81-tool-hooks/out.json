@@ -1,0 +1,139 @@
+{
+  "A": {
+    "事件": [
+      "start",
+      "state",
+      "state",
+      "toolCall",
+      "toolResult",
+      "state",
+      "text",
+      "text",
+      "text",
+      "state",
+      "finish"
+    ],
+    "afterToolCall": [
+      {
+        "toolName": "fake_snapshot",
+        "有結果": true,
+        "結果有圖片本身": true,
+        "有錯誤": false,
+        "context的欄位": [
+          "abortSignal",
+          "toolCallId",
+          "messages",
+          "getMessages",
+          "outputWriter",
+          "tracingContext",
+          "workspace",
+          "requestContext",
+          "actor",
+          "mcp",
+          "flushMessages",
+          "suspend",
+          "resumeData"
+        ],
+        "agent的欄位": [],
+        "toolCallId": "call_1_0",
+        "requestContext的欄位": [
+          "runId",
+          "MastraMemory",
+          "__mastra_requireToolApproval",
+          "__mastra_requireToolApprovalFallback"
+        ]
+      }
+    ],
+    "真正的工具呼叫ID": "call_1_0",
+    "對話ID": "thread-bac7ca5d-2bba-4674-84c9-94a6fca69fe1",
+    "transform被呼叫": [
+      {
+        "target": "display",
+        "phase": "output-available",
+        "toolCallId": "call_1_0"
+      },
+      {
+        "target": "transcript",
+        "phase": "output-available",
+        "toolCallId": "call_1_0"
+      }
+    ],
+    "串流的toolResult是display的": false,
+    "串流的toolResult有圖片本身": true,
+    "畫面事件有圖片本身": false,
+    "資料庫的結果是transcript的": true,
+    "資料庫的結果有圖片本身": false,
+    "工具之後送給模型的請求有圖片本身": true,
+    "工具之後送給模型的請求有transform記號": false
+  },
+  "A_下一題": {
+    "請求有transform記號": false,
+    "請求的工具訊息": "[{\"role\":\"user\",\"content\":\"TOOLCALLS [{\\\"name\\\":\\\"fake_snapshot\\\",\\\"args\\\":{}}]\"},{\"role\":\"tool\",\"tool_call_id\":\"call_1_0\",\"content\":\"UIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUI",
+    "請求有截圖的文字": true,
+    "請求有拿掉記號": false,
+    "資料庫的MastraMemory": "[{\"state\":\"result\",\"result\":{\"__transcript\":true,\"content\":[{\"type\":\"text\",\"text\":\"UIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIUIU"
+  },
+  "B": {
+    "事件": [
+      "start",
+      "state",
+      "state",
+      "toolCall",
+      "state",
+      "approvalRequired",
+      "userResponded",
+      "state",
+      "toolResult",
+      "text",
+      "state",
+      "finish"
+    ],
+    "等確認時afterToolCall次數": 0,
+    "afterToolCall": [
+      {
+        "toolName": "fake_snapshot",
+        "有結果": true,
+        "結果有圖片本身": true,
+        "有錯誤": false,
+        "context的欄位": [
+          "abortSignal",
+          "toolCallId",
+          "messages",
+          "getMessages",
+          "outputWriter",
+          "tracingContext",
+          "workspace",
+          "requestContext",
+          "actor",
+          "mcp",
+          "flushMessages",
+          "suspend",
+          "resumeData"
+        ],
+        "agent的欄位": [],
+        "toolCallId": "call_5_0",
+        "requestContext的欄位": [
+          "runId",
+          "MastraMemory",
+          "__mastra_requireToolApproval",
+          "__mastra_requireToolApprovalFallback"
+        ]
+      }
+    ],
+    "對話ID": "thread-9ea5e1c2-8d89-4451-8ace-956713d87da5",
+    "transform被呼叫": [
+      {
+        "target": "display",
+        "phase": "output-available",
+        "toolCallId": "call_5_0"
+      },
+      {
+        "target": "transcript",
+        "phase": "output-available",
+        "toolCallId": "call_5_0"
+      }
+    ],
+    "串流的toolResult是display的": false,
+    "資料庫的結果是transcript的": true
+  }
+}

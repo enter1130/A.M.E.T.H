@@ -38,8 +38,6 @@ export interface LiveStep {
   from: number;
   to?: number;
   result?: unknown;
-  /** 回答中的結果 Agent 已經截過：被截的文字原本幾個字（畫面「已截斷：共 N 字」） */
-  truncated?: { originalLength: number };
   /**
    * 需要確認：卡片標題；回覆後記下決定。args：確認機制送來、要你確認的內容
    * （工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣）
@@ -60,8 +58,13 @@ export interface LiveStep {
 }
 
 /** 回答裡照順序的內容：中間沒有文字、連續的工具合成一組（10 §2） */
-export type LivePart =
-  { kind: 'text'; text: string } | { kind: 'reasoning'; text: string } | { kind: 'tools'; steps: LiveStep[] };
+type LivePart =
+  | { kind: 'text'; text: string }
+  /** 一段思考（UI-21）：開始、想完的時間（後面接了文字、工具或整理就算想完） */
+  | { kind: 'reasoning'; text: string; from: number; to?: number }
+  | { kind: 'tools'; steps: LiveStep[] }
+  /** 整理之前的對話（UI-16）：排在整理開始的位置；完成後記花了幾毫秒 */
+  | { kind: 'organize'; from: number; ms?: number };
 
 /** 一次回答（還在進行、排隊中，或剛結束還沒重新讀紀錄） */
 export interface LiveRun {
@@ -81,13 +84,7 @@ export interface LiveRun {
   /** 離開佇列、真的開始回答的時間：這之後存進去的訊息屬於這次回答 */
   startedAt?: number;
   answer: string;
-  reasoning: string;
   parts: LivePart[];
-  thinkFrom?: number;
-  thinkTo?: number;
-  /** 整理之前的對話（UI-16）：正在整理的開始時間、整理完成的合計毫秒 */
-  organizeFrom?: number;
-  organizeMs?: number;
   toolSteps: number;
   error?: { category: ErrorCategory; message: string; retryable: boolean; detail?: string; at: number };
   provider: string;
@@ -109,7 +106,7 @@ export interface AnswerNote {
 export type SettingsCat =
   'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
 
-export type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new' };
+type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new' };
 
 /**
  * 目前個人檔案的顏色（懸浮球用）：懸浮球只要這個，不用整套 useAppState——
@@ -124,7 +121,7 @@ export function useProfileColor(): Profile['color'] | undefined {
         () => {},
       );
     load();
-    return api.profiles.onChanged(load);
+    return api.app.onConfigChanged(load);
   }, []);
   return color;
 }
@@ -173,6 +170,8 @@ export function useAppState() {
       ),
     [],
   );
+  const profileId = useRef<string | null>(null);
+  /** 設定、個人檔案、提供者：開啟時讀一次，之後 Main 通知改了（onConfigChanged）才重讀 */
   const loadConfig = useCallback(async () => {
     const [s, p, pv, ps] = await Promise.all([
       api.app.getSettings(),
@@ -184,6 +183,9 @@ export function useAppState() {
     setProfile(p);
     setProfiles(ps);
     setProviders(pv);
+    // 換了個人檔案：MCP 清單跟著換（對話清單由 onCurrentChanged 換）
+    if (profileId.current && profileId.current !== p.id) void loadMcp();
+    profileId.current = p.id;
   }, []);
 
   useEffect(() => {
@@ -218,8 +220,12 @@ export function useAppState() {
       void loadThreads();
     });
     const offEvent = api.chat.onEvent((e) => onEvent(e));
-    // 另一個視窗送出的提問（主視窗 ↔ 懸浮球小面板）：馬上畫出提問氣泡，排隊中的也看得到
-    const offSent = api.chat.onSent((s) => setRuns((rs) => withSent(rs, s, Date.now())));
+    // 送出的提問（另一個視窗送的、任務執行開的）：馬上畫出提問氣泡，排隊中的也看得到；
+    // 對話清單跟著重讀（任務在背景開的新對話一開始就出現在側欄）
+    const offSent = api.chat.onSent((s) => {
+      setRuns((rs) => withSent(rs, s, Date.now()));
+      void loadThreads();
+    });
     // 進行中的回答：這個畫面是後來才載入的（例如懸浮球重新建立）也接得上；先訂閱再補，重複的靠流水號略過
     void api.chat.live().then(
       (list) => {
@@ -235,20 +241,13 @@ export function useAppState() {
     );
     // 伺服器狀態改變（連線中 → 已連線／錯誤）：重讀清單（工具數量、前綴）
     const offMcp = api.mcp.onStatusChanged(() => void loadMcp());
-    // 換個人檔案、改名稱或顏色：重讀設定、對話清單、MCP（目前的對話由 onCurrentChanged 換）
-    const offProfiles = api.profiles.onChanged(() => {
-      void loadConfig();
-      void loadThreads();
-      void loadMcp();
-    });
-    const offLook = api.app.onAppearanceChanged(() => void loadConfig());
+    const offConfig = api.app.onConfigChanged(() => void loadConfig());
     // Main 要換頁：點提醒的通知回到對話、點「你有 N 個錯過的提醒」打開任務頁、系統匣的「設定」
     const offNav = api.app.onNavigate((to) =>
       setView(to.page === 'chat' ? { page: 'chat' } : { page: 'settings', cat: to.cat ?? 'model' }),
     );
     return () => {
-      offProfiles();
-      offLook();
+      offConfig();
       offNav();
       offStatus();
       offCur();
@@ -273,7 +272,6 @@ export function useAppState() {
           queued: false,
           started: false,
           answer: '',
-          reasoning: '',
           parts: [],
           toolSteps: 0,
           provider: e.provider,
@@ -287,6 +285,11 @@ export function useAppState() {
         parts: r.parts.map((p) => (p.kind === 'tools' ? { ...p, steps: p.steps.map((x) => ({ ...x })) } : { ...p })),
       };
       const last = u.parts.at(-1);
+      /** 接上新的一段：前面那段思考就算想完了 */
+      const push = (p: LivePart) => {
+        if (last?.kind === 'reasoning') last.to ??= now;
+        u.parts.push(p);
+      };
       const step = (id: string) =>
         u.parts.flatMap((p) => (p.kind === 'tools' ? p.steps : [])).find((x) => x.toolCallId === id);
       switch (e.type) {
@@ -299,16 +302,13 @@ export function useAppState() {
           }
           break;
         case 'text':
-          if (u.thinkFrom && !u.thinkTo) u.thinkTo = now;
           u.answer += e.text;
           if (last?.kind === 'text') last.text += e.text;
-          else u.parts.push({ kind: 'text', text: e.text });
+          else push({ kind: 'text', text: e.text });
           break;
         case 'reasoning':
-          u.thinkFrom ??= now;
-          u.reasoning += e.text;
           if (last?.kind === 'reasoning') last.text += e.text;
-          else u.parts.push({ kind: 'reasoning', text: e.text });
+          else push({ kind: 'reasoning', text: e.text, from: now });
           break;
         case 'toolCall': {
           u.toolSteps += 1;
@@ -320,7 +320,7 @@ export function useAppState() {
             from: now,
           };
           if (last?.kind === 'tools') last.steps.push(st);
-          else u.parts.push({ kind: 'tools', steps: [st] });
+          else push({ kind: 'tools', steps: [st] });
           break;
         }
         case 'toolResult': {
@@ -331,18 +331,21 @@ export function useAppState() {
             st.to = now;
             st.state = res && typeof res === 'object' && res.stopped ? 'stop' : e.isError ? 'bad' : 'ok';
             if (st.approval?.decided === 'deny') st.state = 'bad';
-            if (e.truncated) st.truncated = e.truncated;
           }
           break;
         }
-        // 整理之前的對話（UI-16）：開始時顯示「正在整理…」，完成後記秒數；失敗就拿掉
-        case 'organize':
-          if (e.phase === 'start') u.organizeFrom ??= now;
-          else if (u.organizeFrom !== undefined) {
-            if (e.phase === 'end') u.organizeMs = (u.organizeMs ?? 0) + (now - u.organizeFrom);
-            delete u.organizeFrom;
+        // 整理之前的對話（UI-16）：在整理開始的位置放一段「正在整理…」，完成後記花了多久；失敗就拿掉
+        case 'organize': {
+          const i = u.parts.findLastIndex((p) => p.kind === 'organize' && p.ms === undefined);
+          const open = u.parts[i];
+          if (e.phase === 'start') {
+            if (!open) push({ kind: 'organize', from: now });
+          } else if (open?.kind === 'organize') {
+            if (e.phase === 'end') open.ms = now - open.from;
+            else u.parts.splice(i, 1);
           }
           break;
+        }
         case 'toolProgress': {
           // 遠端工作的狀態（只在改變時送）：開始時間用伺服器給的，沒有就用第一次收到的時間
           const st = step(e.toolCallId);
@@ -389,7 +392,7 @@ export function useAppState() {
           for (const p of u.parts)
             if (p.kind === 'tools')
               for (const x of p.steps) if (x.state === 'run' || x.state === 'wait') x.state = 'stop';
-          if (u.thinkFrom && !u.thinkTo) u.thinkTo = now;
+          if (last?.kind === 'reasoning') last.to ??= now;
           break;
       }
       return rs.map((x) => (x.runId === e.runId ? u : x));
@@ -471,8 +474,6 @@ export function useAppState() {
   const newChat = () => void api.threads.setCurrent(null);
   const openThread = (id: string) => void api.threads.setCurrent(id);
 
-  const refreshConfig = loadConfig;
-
   // ---- 算出來的狀態 ----
 
   const currentRuns = useMemo(() => runs.filter((r) => r.threadId === current && !r.finished), [runs, current]);
@@ -538,7 +539,6 @@ export function useAppState() {
     stop,
     newChat,
     openThread,
-    refreshConfig,
     mcp,
     refreshMcp: loadMcp,
     loadThreads,

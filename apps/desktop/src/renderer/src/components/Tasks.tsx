@@ -1,30 +1,16 @@
 // 設定頁「任務」（10 §4.6、§8、UI-06）：目前個人檔案的任務——錯過的在最上面；重複的、手動的、讓助理做事的可以新增、編輯、
 // 暫停 / 繼續、馬上執行一次、看最近執行（點了打開那次的對話）、刪除；單次提醒照第一版（取消 / 知道了）
-import { useEffect, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import { fmtTaskTime, fmtTrigger, isReminder, type Task, type TaskInfo, type TaskRun } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { IcBack, IcChev, IcTasks } from './icons';
+import { useErr } from './useErr';
+import { IcBell, IcChev, IcPlay, IcTasks } from './icons';
+import { PageHead, Switch } from './controls';
 import { useTaskForm } from './TaskForm';
+import { Confirm } from './Alert';
 
-const svg = (d: ReactNode) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    {d}
-  </svg>
-);
-const Bell = () => svg(<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />);
-/** 手動的任務（任務卡）：▶ */
-const Play = () => svg(<path d="M8 5.5v13l10-6.5z" />);
 const iconOf = (t: Task) =>
-  t.action.kind === 'remind' ? <Bell /> : t.trigger.kind === 'manual' ? <Play /> : <IcTasks />;
+  t.action.kind === 'remind' ? <IcBell /> : t.trigger.kind === 'manual' ? <IcPlay /> : <IcTasks />;
 
 const RUN_TEXT: Record<TaskRun['status'], string> = {
   running: '執行中',
@@ -35,7 +21,7 @@ const RUN_TEXT: Record<TaskRun['status'], string> = {
   missed: '錯過了',
 };
 
-export function TasksPage({ s, back }: { s: AppState; back: ReactNode }) {
+export function TasksPage({ s, onBack }: { s: AppState; onBack: () => void }) {
   const [list, setList] = useState<TaskInfo[] | null>(null);
   const [edit, setEdit] = useState<Task | 'new' | null>(null);
   const load = () => void api.tasks.list().then(setList, () => {});
@@ -80,7 +66,7 @@ export function TasksPage({ s, back }: { s: AppState; back: ReactNode }) {
         title={canOpen ? `打開「${t.threadTitle}」` : undefined}
         onClick={() => open(t)}
       >
-        <Bell />
+        <IcBell />
         <span className="lbl">
           {t.text}
           <small>
@@ -123,15 +109,11 @@ export function TasksPage({ s, back }: { s: AppState; back: ReactNode }) {
           <small className="one">{sub}</small>
         </span>
         {timed && (
-          <button
-            className={'switch' + (t.paused ? '' : ' on')}
-            aria-label={t.paused ? '繼續' : '暫停'}
+          <Switch
+            on={!t.paused}
+            label={t.paused ? '繼續' : '暫停'}
             title={t.paused ? '已暫停，按一下繼續' : '按一下暫停'}
-            aria-pressed={!t.paused}
-            onClick={(e) => {
-              e.stopPropagation();
-              void api.tasks.setPaused(t.id, !t.paused).catch(() => {});
-            }}
+            onChange={(on) => void api.tasks.setPaused(t.id, !on).catch(() => {})}
           />
         )}
         <IcChev />
@@ -140,9 +122,12 @@ export function TasksPage({ s, back }: { s: AppState; back: ReactNode }) {
   };
   return (
     <>
-      {back}
-      <h3>任務</h3>
-      <p className="hint">時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。</p>
+      <PageHead
+        back="對話"
+        onBack={onBack}
+        title="任務"
+        hint="時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。"
+      />
       {missed.length > 0 && <div className="group">{missed.map(reminderRow)}</div>}
       <div className="group">
         {tasks.map(taskRow)}
@@ -158,19 +143,14 @@ export function TasksPage({ s, back }: { s: AppState; back: ReactNode }) {
 
 function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDone: () => void }) {
   const form = useTaskForm(task ?? {});
-  const [err, setErr] = useState('');
+  const { err, run } = useErr();
   const [note, setNote] = useState('');
   const [askDel, setAskDel] = useState(false);
   const isNew = !task;
-  const save = () =>
-    void api.tasks.save(form.draft(), task?.id).then(
-      () => onDone(),
-      (e: Error) => setErr(e.message),
-    );
+  const save = () => void run(() => api.tasks.save(form.draft(), task?.id)).then((ok) => ok && onDone());
   const runNow = () =>
-    void api.tasks.runNow(task!.id).then(
-      () => setNote('已經開始執行，做完會通知你；結果在新的對話裡'),
-      (e: Error) => setErr(e.message),
+    void run(() => api.tasks.runNow(task!.id)).then(
+      (ok) => ok && setNote('已經開始執行，做完會通知你；結果在新的對話裡'),
     );
   const openRun = (r: TaskRun) => {
     if (!r.threadId) return;
@@ -180,12 +160,12 @@ function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDon
   const canRunNow = !!task && task.action.kind === 'run' && task.trigger.kind !== 'manual';
   return (
     <>
-      <button className="back" onClick={onDone}>
-        <IcBack />
-        任務
-      </button>
-      <h3>{isNew ? '新增任務' : task.name}</h3>
-      <p className="hint">屬於目前的個人檔案「{s.profile?.name ?? ''}」，用它的模型、授權資料夾和 MCP 執行。</p>
+      <PageHead
+        back="任務"
+        onBack={onDone}
+        title={isNew ? '新增任務' : task.name}
+        hint={`屬於目前的個人檔案「${s.profile?.name ?? ''}」，用它的模型、授權資料夾和 MCP 執行。`}
+      />
       {form.el}
       {canRunNow && (
         <div className="group">
@@ -233,30 +213,15 @@ function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDon
           {isNew ? '新增' : '儲存'}
         </button>
       </div>
-      {task &&
-        createPortal(
-          <div className={'alert-bg' + (askDel ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskDel(false)}>
-            <div className="alert" role="alertdialog">
-              <b>刪除「{task.name}」？</b>
-              <p>之後不會再執行；已經執行過的對話會留著。</p>
-              <div className="row">
-                <button autoFocus onClick={() => setAskDel(false)}>
-                  取消
-                </button>
-                <button
-                  className="del"
-                  onClick={() => {
-                    setAskDel(false);
-                    void api.tasks.remove(task.id).then(onDone, (e: Error) => setErr(e.message));
-                  }}
-                >
-                  刪除
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {task && (
+        <Confirm
+          open={askDel}
+          onClose={() => setAskDel(false)}
+          title={`刪除「${task.name}」？`}
+          text="之後不會再執行；已經執行過的對話會留著。"
+          onConfirm={() => run(() => api.tasks.remove(task.id)).then((ok) => ok && onDone())}
+        />
+      )}
     </>
   );
 }

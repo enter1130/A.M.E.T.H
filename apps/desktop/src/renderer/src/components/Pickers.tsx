@@ -1,11 +1,10 @@
 // 任務表單的時間、日期、每月幾號欄（UI-17，2026-12-09）：Chromium 內建的時間 / 日期選單樣式改不了、還照系統語言顯示上午 / 下午，
 // 換成 App 自己畫的面板（底色、圓角、陰影跟選單和下拉選單一樣）。
-// 面板用原生的 popover（點外面、按 Esc 自動關，放在最上層不會被捲動區切掉）＋ CSS anchor 定位在欄位下面（空間不夠時往上）
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+// 面板用共用的 Menu（原生 popover）＋ CSS anchor 定位在欄位下面（空間不夠時往上）
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IcBack, IcCalendar, IcChev, IcTasks } from './icons';
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const WEEK = '日一二三四五六';
+import { Menu, useMenu } from './Menu';
+import { pad2, WEEK_NAMES, ymd } from '@projecta/shared';
 
 /** 欄位＋彈出面板；面板打開時才畫內容（每次打開照欄位現在的值） */
 function PickField(p: {
@@ -15,34 +14,16 @@ function PickField(p: {
   icon: ReactNode;
   panel: (close: () => void) => ReactNode;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const pop = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const anchor = `--pk-${id}`;
-  const close = () => pop.current?.hidePopover();
+  const m = useMenu();
   return (
     <>
-      <button
-        type="button"
-        className={'pkfld' + (open ? ' open' : '')}
-        style={{ anchorName: anchor } as CSSProperties}
-        popoverTarget={`pk-${id}`}
-        aria-label={p.label}
-        aria-expanded={open}
-      >
+      <button type="button" className={'pkfld' + (m.open ? ' open' : '')} aria-label={p.label} {...m.trigger}>
         <span className={p.empty ? 'ph' : undefined}>{p.text}</span>
         {p.icon}
       </button>
-      <div
-        ref={pop}
-        id={`pk-${id}`}
-        popover="auto"
-        className="pkpop"
-        style={{ positionAnchor: anchor } as CSSProperties}
-        onToggle={(e) => setOpen((e as unknown as ToggleEvent).newState === 'open')}
-      >
-        {open && p.panel(close)}
-      </div>
+      <Menu m={m} className="pkpop" role="dialog" label={p.label}>
+        {m.open && p.panel(m.close)}
+      </Menu>
     </>
   );
 }
@@ -78,21 +59,21 @@ function Column(p: { head: string; items: string[]; value: string; onPick: (v: s
 /** 時間面板：時、分兩欄（24 小時制，分每 5 分鐘一格；原本的分鐘不是 5 的倍數時多列那一格）；兩個都選了才填進欄位 */
 function TimePanel(p: { value: string; onChange: (v: string) => void }) {
   const m0 = /^(\d{1,2}):(\d{2})$/.exec(p.value);
-  const [h, setH] = useState(m0 ? pad(Number(m0[1])) : '');
+  const [h, setH] = useState(m0 ? pad2(Number(m0[1])) : '');
   const [m, setM] = useState(m0 ? m0[2]! : '');
   const pick = (nh: string, nm: string) => {
     setH(nh);
     setM(nm);
     if (nh && nm) p.onChange(`${nh}:${nm}`);
   };
-  const mins = Array.from({ length: 12 }, (_, i) => pad(i * 5));
+  const mins = Array.from({ length: 12 }, (_, i) => pad2(i * 5));
   if (m && !mins.includes(m)) {
     mins.push(m);
     mins.sort();
   }
   return (
     <div className="tp">
-      <Column head="時" items={Array.from({ length: 24 }, (_, i) => pad(i))} value={h} onPick={(x) => pick(x, m)} />
+      <Column head="時" items={Array.from({ length: 24 }, (_, i) => pad2(i))} value={h} onPick={(x) => pick(x, m)} />
       <div className="tpsep" />
       <Column head="分" items={mins} value={m} onPick={(x) => pick(h, x)} />
     </div>
@@ -112,7 +93,6 @@ export function TimeField(p: { value: string; onChange: (v: string) => void; lab
   );
 }
 
-const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseYmd = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
@@ -148,7 +128,7 @@ function CalPanel(p: { value: string; onPick: (v: string) => void }) {
         </button>
       </div>
       <div className="calg" role="grid">
-        {[...WEEK].map((w) => (
+        {[...WEEK_NAMES].map((w) => (
           <span key={w} className="calw">
             {w}
           </span>
@@ -187,7 +167,11 @@ export function DateField(p: { value: string; onChange: (v: string) => void; lab
   return (
     <PickField
       label={p.label ?? '日期'}
-      text={d ? `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}（${WEEK[d.getDay()]}）` : '----/--/--'}
+      text={
+        d
+          ? `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}（${WEEK_NAMES[d.getDay()]}）`
+          : '----/--/--'
+      }
       empty={!d}
       icon={<IcCalendar />}
       panel={(close) => (

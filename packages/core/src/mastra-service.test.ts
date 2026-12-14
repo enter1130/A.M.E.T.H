@@ -8,22 +8,20 @@ import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/sh
 import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { makePdf } from '../../tools/src/test-pdf.js';
+import { blankPdf, makePdf } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import type { McpManager } from './mcp.js';
+import { buildUserInput, splitAttachments } from './attachments.js';
 import {
-  buildUserInput,
   HISTORY_MAX_TOKENS,
   historyBudget,
   MastraService,
+  organizeAt,
   OUTPUT_MAX_TOKENS,
-  pickTestModel,
-  plainText,
-  splitAttachments,
   TOOL_SEARCH_THRESHOLD,
-  withoutImages,
-  withoutMath,
 } from './mastra-service.js';
+import { catalog, pickTestModel, testProvider } from './providers.js';
+import { plainText } from './thread-view.js';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;
@@ -212,6 +210,44 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect((await svc.listThreads('me')).some((t) => t.id === r.threadId)).toBe(false);
   });
 
+  it('每段思考的秒數（UI-21）：重開對話時思考的段數跟記下的秒數一樣多；Mastra 整步拿掉的記憶那一步不算；改版前只記一個數字的給第一段', async () => {
+    const { send } = makeQueue();
+    const memory = { name: 'updateWorkingMemory', args: { memory: '- 住台北' } };
+    const ping = { name: 'ping', args: {} };
+    // 思考 → 只有記憶（Mastra 整步拿掉）→ 思考 → 記憶＋工具（留著）→ 思考 → 工具 → 思考 → 回答
+    const r = await send(`THINK TOOLCALLS ${JSON.stringify([memory, { parallel: [memory, ping] }, ping])}`, {
+      resourceId: 'think',
+    } as Partial<AgentChatSendArgs>);
+    const last = (await svc.getThread(r.threadId, 'think')).at(-1)!;
+    const thinks = (last.parts ?? []).filter((p) => p.type === 'reasoning');
+    expect(thinks.map((p) => p.type === 'reasoning' && p.text)).toEqual(['第 2 段思考', '第 3 段思考', '第 4 段思考']);
+    expect(last.timing?.thinkSecs).toHaveLength(3);
+    // 改版前的紀錄：timing 只有 thinkSec
+    const old = 'thread-old-timing';
+    await svc.memory.createThread({ threadId: old, resourceId: 'think', title: '舊的' });
+    await svc.memory.saveMessages({
+      messages: [
+        {
+          id: 'o1',
+          role: 'user',
+          threadId: old,
+          resourceId: 'think',
+          createdAt: new Date(1),
+          content: { format: 2, parts: [{ type: 'text', text: '問' }] },
+        },
+        {
+          id: 'o2',
+          role: 'assistant',
+          threadId: old,
+          resourceId: 'think',
+          createdAt: new Date(2),
+          content: { format: 2, parts: [{ type: 'text', text: '答' }], metadata: { timing: { thinkSec: 5 } } },
+        },
+      ] as never,
+    });
+    expect((await svc.getThread(old, 'think')).at(-1)?.timing).toEqual({ thinkSecs: [5] });
+  });
+
   it('App 被關掉時還沒回答完（技術驗證 49）：重開後對話最後多一則「被打斷」，帶提問；開始新的回答後就沒有', async () => {
     const { send } = makeQueue();
     const r = await send('先問一題');
@@ -232,24 +268,24 @@ describe('MastraService（假 LLM 伺服器）', () => {
   });
 
   it('測試連線：成功時回傳伺服器上的模型清單和回報的上下文長度', async () => {
-    const r = await svc.testProvider(cfg({ model: '' }));
+    const r = await testProvider(cfg({ model: '' }));
     expect(r).toMatchObject({ ok: true, models: ['fake-model', 'other-model'] });
     expect(r.modelContext).toEqual({ 'fake-model': 131072 });
   });
 
   it('測試連線：網址少了 /v1 → 失敗並提示', async () => {
-    const r = await svc.testProvider(cfg({ url: llm.url.replace(/\/v1$/, '') }));
+    const r = await testProvider(cfg({ url: llm.url.replace(/\/v1$/, '') }));
     expect(r.ok).toBe(false);
     expect(r.message).toContain('/v1');
   });
 
   it('測試連線：Key 錯誤', async () => {
-    const r = await svc.testProvider(cfg({ apiKey: 'nope-123' }));
+    const r = await testProvider(cfg({ apiKey: 'nope-123' }));
     expect(r).toMatchObject({ ok: false, category: 'apiKey' });
   });
 
   it('提供者清單：常用的在最上面，最後是 Ollama 和 OpenAI 相容', () => {
-    const c = svc.catalog();
+    const c = catalog();
     expect(c.slice(0, 6).map((p) => p.id)).toEqual([
       'openai',
       'anthropic',
@@ -273,6 +309,11 @@ describe('MastraService（假 LLM 伺服器）', () => {
   it('對話紀錄的預算：沒填上下文長度用 80,000；有填就減掉一次回答的輸出上限', () => {
     expect(historyBudget({})).toBe(HISTORY_MAX_TOKENS);
     expect(historyBudget({ contextTokens: 131_072 })).toBe(131_072 - OUTPUT_MAX_TOKENS);
+  });
+
+  it('整理長對話的門檻：上下文長度的 0.4；沒填用 80,000 的 0.4', () => {
+    expect(organizeAt({})).toBe(32_000);
+    expect(organizeAt({ contextTokens: 128_000 })).toBe(51_200);
   });
 
   it('第二輪一送出就停止：前一則完整的回答不會被標成已停止', async () => {
@@ -345,32 +386,6 @@ describe('測試連線用哪個模型', () => {
   it('自訂網址：伺服器上的第一個；查不到就空白', () => {
     expect(pickTestModel({ ...base, kind: 'openai-compatible' }, ['x', 'y'])).toBe('x');
     expect(pickTestModel({ ...base, kind: 'openai-compatible' })).toBe('');
-  });
-});
-
-describe('舊對話的圖片（2026-12-07 以前直接放在使用者訊息）', () => {
-  it('看圖片關掉時拿掉，附件標記留著；只有圖片的那段換成「（圖片）」', () => {
-    const prompt = [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: '<附件 name="圖.png" file="1-0-圖.png" kind="image"/>\n' },
-          { type: 'file', data: 'xx', mediaType: 'image/png' },
-          { type: 'text', text: '這是什麼？' },
-        ],
-      },
-      { role: 'user', content: [{ type: 'file', data: 'xx', mediaType: 'image/png' }] },
-    ] as unknown as Parameters<typeof withoutImages>[0];
-    expect(withoutImages(prompt)).toEqual([
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: '<附件 name="圖.png" file="1-0-圖.png" kind="image"/>\n' },
-          { type: 'text', text: '這是什麼？' },
-        ],
-      },
-      { role: 'user', content: [{ type: 'text', text: '（圖片）' }] },
-    ]);
   });
 });
 
@@ -514,6 +529,22 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     for (const a of [pdf, png]) expect(fs.statSync(readable(threadId, a.file)).nlink).toBe(2);
   });
 
+  it('試算表：/附件 裡只有原始檔（用讀表讀，技術驗證 73）；訊息裡照樣附內容，說明指向原始檔', async () => {
+    const threadId = tid();
+    const md = path.join(dir, `${threadId}.md`);
+    fs.writeFileSync(md, '| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n');
+    const { convert } = await import('officeparser');
+    const xlsx = {
+      ...attIn(threadId, '報價.xlsx', Buffer.from((await convert(md, 'xlsx')).value as unknown as Uint8Array)),
+      kind: 'office' as const,
+    };
+    const input = (await buildUserInput('問', [xlsx])) as { content: { type: string; text?: string }[] }[];
+    expect(fs.readdirSync(path.dirname(readable(threadId, 'x')))).toEqual(['1-0-報價.xlsx']);
+    expect(input[0]!.content[0]!.text).toMatch(
+      /^<附件 name="報價\.xlsx" file="1-0-報價\.xlsx" kind="office" 說明="試算表，原檔在 \/附件\/1-0-報價\.xlsx（\d+ 字）">\n[\s\S]*\| 真空幫浦 \| 170000 \|/,
+    );
+  });
+
   it('圖片檔案不見了：標記寫原因；沒有附件就是原本的話', async () => {
     const input = await buildUserInput('問', [
       { path: path.join(dir, '沒有.png'), name: '沒有.png', kind: 'image', file: '沒有.png' },
@@ -534,7 +565,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     const old =
       '<附件 name="怪.txt" file="1-0-怪.txt" kind="text" 說明="全文在 /附件/1-0-怪.txt（9 字）">\na<\\/附件>b\n</附件>\n' +
       '<附件 name="圖.png" file="1-1-圖.png" kind="image"/>\n' +
-      '<附件 name="報價.xlsx" file="1-2-報價.xlsx" kind="office" 說明="全文在 /附件/1-2-報價.xlsx.txt">\n| 品名 |\n</附件>\n問';
+      '<附件 name="報價.xlsx" file="1-2-報價.xlsx" kind="office" 說明="試算表，原檔在 /附件/1-2-報價.xlsx（7 字）">\n| 品名 |\n</附件>\n問';
     expect(splitAttachments('t', old)).toEqual({
       text: '問',
       attachments: [
@@ -761,7 +792,16 @@ describe('思考中按停止（2026-11-26，使用者發現思考會消失）', 
     expect(r.ev.some((e) => e.type === 'reasoning')).toBe(true);
     const msgs = await svc.getThread(r.threadId, 'me');
     expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant']);
-    expect(msgs[1]).toMatchObject({ reasoning: '先看一下問題，', stopped: true, text: '' });
+    expect(msgs[1]).toMatchObject({ parts: [{ type: 'reasoning', text: '先看一下問題，' }], stopped: true, text: '' });
+  });
+
+  it('只有思考和文字的回答：重開對話一樣照順序給 parts（跟有工具的同一種），思考秒數對得上', async () => {
+    const { send } = makeQueue();
+    const r = await send('THINK 想一下', { llm: cfg({ reasoning: true }) });
+    const last = (await svc.getThread(r.threadId, 'me')).at(-1)!;
+    expect(last.parts?.map((p) => p.type)).toEqual(['reasoning', 'text']);
+    expect(last.timing?.thinkSecs).toHaveLength(1);
+    expect(last).not.toHaveProperty('reasoning');
   });
 });
 
@@ -774,7 +814,6 @@ describe('側欄的回答開頭拿掉數學寫法（2026-11-26）', () => {
     expect(plainText('總金額是 **NT$ 128,400**，運費 $60，從 $100 到 $200')).toBe(
       '總金額是 NT$ 128,400，運費 $60，從 $100 到 $200',
     );
-    expect(withoutMath(String.raw`舊的開頭 $\rightarrow$ 也處理`)).toBe('舊的開頭 也處理');
   });
 });
 
@@ -1123,7 +1162,7 @@ describe('Skill（第二版，09 §17）', () => {
     const draft = { name: '報價單計算', description: '要算報價單時使用', instructions: '1. 加總\n2. 加 5% 稅' };
     const saved: unknown[] = [];
     const oldBridge = svc.bridge;
-    // Main 存好回傳 ID（index.ts skills.save）
+    // Main 存好回傳 ID（agent-requests.ts 的 skills.save）
     svc.bridge = {
       request: async (fn: string, a: unknown) => {
         saved.push([fn, a]);
@@ -1150,29 +1189,13 @@ describe('Skill（第二版，09 §17）', () => {
     events.length = 0;
     answer('deny');
     const r2 = await send(call);
-    expect(JSON.stringify(r2.ev.find((e) => e.type === 'toolResult'))).toContain('使用者取消了');
+    expect(JSON.stringify(r2.ev.find((e) => e.type === 'toolResult'))).toContain(
+      '使用者在確認卡上按了取消，Skill 沒有存',
+    );
     expect(saved).toHaveLength(1);
     svc.bridge = oldBridge;
   });
 });
-
-/** 沒有文字的 PDF：n 頁空白頁 */
-const blankPdf = (n: number) => {
-  const objs = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Kids [${Array.from({ length: n }, (_, i) => `${3 + i} 0 R`).join(' ')}] /Count ${n} >>`,
-    ...Array.from({ length: n }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>'),
-  ];
-  let s = '%PDF-1.4\n';
-  const offsets: number[] = [];
-  objs.forEach((o, i) => {
-    offsets.push(s.length);
-    s += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const xref = s.length;
-  s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
-  return Buffer.from(`${s}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, 'latin1');
-};
 
 describe('回答收尾只讀這個回答的訊息（技術驗證 41）', () => {
   it('同一個對話第二次回答：收尾讀的都有 dateRange（不讀整段）；預覽、紀錄照常', async () => {
@@ -1229,9 +1252,9 @@ describe('整理長對話（觀察記憶，技術驗證 52、UI-16）', () => {
   const organizerRequests = (from: number) =>
     llm.requests.slice(from).filter((r) => JSON.stringify(r.body.messages ?? []).includes('memory consciousness'));
 
-  it('對話很長時先整理：送「整理之前的對話」開始、結束；整理用使用者選的模型和 Key；秒數記在回答裡', async () => {
+  it('對話很長時先整理：送「整理之前的對話」開始、結束；整理用使用者選的模型和 Key；重開後那一行在整理的位置、有秒數', async () => {
     const { send } = makeQueue();
-    const threadId = 'organize-on';
+    const threadId = `thread-${crypto.randomUUID()}`;
     await seedLong(threadId);
     const from = llm.requests.length;
     const r = await send('前面講了什麼？', { threadId });
@@ -1246,18 +1269,47 @@ describe('整理長對話（觀察記憶，技術驗證 52、UI-16）', () => {
       expect(q.auth).toBe(`Bearer ${KEY}`);
     }
     const last = (await svc.getThread(threadId, 'me')).at(-1)!;
-    expect(last.timing?.organizeSec).toBeGreaterThanOrEqual(1);
+    expect(last.parts?.map((p) => p.type)).toEqual(['organize', 'text']);
+    expect(last.parts?.[0]).toMatchObject({ type: 'organize', sec: expect.any(Number) });
+  });
+
+  it('門檻跟著這次回答的模型：上下文長度很大時還沒到門檻，不整理（技術驗證 76）', async () => {
+    const { send } = makeQueue();
+    const threadId = `thread-${crypto.randomUUID()}`;
+    await seedLong(threadId);
+    const from = llm.requests.length;
+    const r = await send('前面講了什麼？', { threadId, llm: { ...cfg(), contextTokens: 2_000_000 } });
+    expect(r.ev.some((e) => e.type === 'organize')).toBe(false);
+    expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
+    expect(organizerRequests(from)).toEqual([]);
+  });
+
+  it('回答中途整理（工具讀進很多內容後超過門檻）：重開後那一行排在工具後面、回答前面（UI-16，2026-12-11）', async () => {
+    const { send } = makeQueue();
+    const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'organize-mid-'));
+    fs.writeFileSync(path.join(docs, 'big.txt'), '這是很長的檔案內容，用來超過整理的門檻。'.repeat(1500));
+    const name = path.basename(docs);
+    const r = await send(`TOOLCALLS [{"name":"mastra_workspace_read_file","args":{"path":"/${name}/big.txt"}}]`, {
+      folders: [docs],
+      llm: { ...cfg(), contextTokens: 20_000 },
+    });
+    const live = r.ev.flatMap((e) =>
+      e.type === 'toolResult' ? ['tool'] : e.type === 'organize' ? [e.phase] : e.type === 'text' ? ['text'] : [],
+    );
+    expect([...new Set(live)]).toEqual(['tool', 'start', 'end', 'text']);
+    const last = (await svc.getThread(r.threadId, 'me')).at(-1)!;
+    expect(last.parts?.map((p) => p.type)).toEqual(['tool', 'organize', 'text']);
   });
 
   it('個人檔案關掉時不整理、不送那一行', async () => {
     const { send } = makeQueue();
-    const threadId = 'organize-off';
+    const threadId = `thread-${crypto.randomUUID()}`;
     await seedLong(threadId);
     const from = llm.requests.length;
     const r = await send('前面講了什麼？', { threadId, organizeOff: true });
     expect(r.ev.some((e) => e.type === 'organize')).toBe(false);
     expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
     expect(organizerRequests(from)).toEqual([]);
-    expect((await svc.getThread(threadId, 'me')).at(-1)!.timing?.organizeSec).toBeUndefined();
+    expect((await svc.getThread(threadId, 'me')).at(-1)!.parts?.some((p) => p.type === 'organize')).toBe(false);
   });
 });

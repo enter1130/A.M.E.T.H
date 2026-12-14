@@ -2,16 +2,18 @@
 // 不直接依賴 Electron（啟動方式由外面傳入），所以可以單獨寫測試
 import { EventEmitter } from 'node:events';
 import {
-  AGENT_TO_MAIN_ALLOWED,
   CRASH_MAX_IN_WINDOW,
   CRASH_WINDOW_MS,
   ERROR_INFO,
+  errText,
   HEARTBEAT_FN,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_MAX_MISSES,
   IPC_ERROR_MESSAGES,
+  isAgentToMainFn,
   timeoutFor,
   type AgentStatus,
+  type AgentToMainFn,
   type ChatEvent,
   type ChatEventBody,
   type IpcErrorCode,
@@ -38,7 +40,7 @@ export class IpcError extends Error {
   }
 }
 
-export interface AgentHostOptions {
+interface AgentHostOptions {
   fork: () => AgentProcess;
   log: Logger;
   heartbeatMs?: number;
@@ -48,7 +50,7 @@ export interface AgentHostOptions {
   restartDelayMs?: number;
   now?: () => number;
   /** Agent 向 Main 發的請求（03 §3.7）：只會收到白名單裡的功能 */
-  onAgentRequest?: (fn: string, args: unknown) => Promise<unknown>;
+  onAgentRequest?: (fn: AgentToMainFn, args: unknown) => Promise<unknown>;
 }
 
 interface Pending {
@@ -66,7 +68,7 @@ interface LiveRun {
   parked?: boolean;
 }
 
-export interface AgentHostEvents {
+interface AgentHostEvents {
   event: [ChatEvent];
   status: [AgentStatus];
   /** MCP 伺服器的連線狀態（03 §3.8） */
@@ -201,7 +203,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       const reply = (r: IpcMessage) => {
         if (child === this.child) child.postMessage(r);
       };
-      if (!AGENT_TO_MAIN_ALLOWED.includes(m.fn) || !this.o.onAgentRequest) {
+      if (!isAgentToMainFn(m.fn) || !this.o.onAgentRequest) {
         this.o.log.warn('拒絕 Agent 的請求（不在白名單）', { fn: m.fn });
         reply({
           kind: 'res',
@@ -218,7 +220,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
             kind: 'res',
             id: m.id,
             ok: false,
-            error: { code: 'failed', message: String((err as Error)?.message ?? err) },
+            error: { code: 'failed', message: errText(err) },
           }),
       );
     }
@@ -298,7 +300,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
     this.crashes.push(now);
     this.o.log.error('Agent 結束', { code, crashesInWindow: this.crashes.length });
     if (this.crashes.length >= this.o.crashMax) {
-      this.o.log.error('Agent 1 分鐘內當掉太多次，停止自動重新啟動');
+      this.o.log.error('Agent 短時間內當掉太多次，停止自動重新啟動', { windowMs: this.o.crashWindowMs });
       this.setStatus('failed');
       return;
     }

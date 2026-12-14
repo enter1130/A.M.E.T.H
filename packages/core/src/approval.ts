@@ -4,11 +4,11 @@
 //   等級和確認卡的標題從工具呼叫算出來（每種工具自己的 Describe），不另外存；App 重開後還原確認卡也是重新算
 // 工具執行中的卡（新增 Skill、建立任務、MCP 驗證身分、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
 import type { ApprovalInput, ApprovalLevel, ApprovalLogin } from '@projecta/shared';
-import { asReply, DENY_REASON, parkedCard, STOPPED_RESULT } from '@projecta/tools';
+import { STOPPED_RESULT } from '@projecta/tools';
 import type { Ask, CardRequest, Describe } from '@projecta/tools';
 
 /** 確認卡要顯示的（事件「需要確認」、App 重開後找回來的暫停回答共用） */
-export interface ApprovalCard {
+interface ApprovalCard {
   toolName: string;
   args: unknown;
   reason: string;
@@ -55,21 +55,11 @@ export function describeWith(sources: readonly Describe[]): Describe {
 }
 
 /**
- * Mastra 的 beforeToolCall：這個工具呼叫不能執行時，回要交給模型的結果（全部的工具同一個地方，含 Workspace 的）。
- * - 已經按了停止：同一步後面的工具 Mastra 還是會執行（技術驗證 66 之 11），在這裡擋。
- * - 執行前確認的工具被「工具執行中的卡」接回、使用者按拒絕：這種工具不看回覆，Mastra 接回會直接執行（技術驗證 66 之 15）。
- *   會遇到的是 2026-12-10 以前暫停的確認卡（那時候確認是工具裡的 suspend）。驗證身分、填資料的卡是工具自己處理回覆，不擋
+ * Mastra 的 beforeToolCall：已經按了停止，同一步後面的工具 Mastra 還是會執行（技術驗證 66 之 11），在這裡擋（全部的工具同一個地方，含 Workspace 的），
+ * 結果是「使用者已停止」
  */
-export function toolGuard(signal: AbortSignal, describe: Describe) {
-  return async (h: { toolName: string; input: unknown; context: unknown }) => {
-    if (signal.aborted) return { proceed: false as const, output: STOPPED_RESULT };
-    // hook 拿到的 context 是 Mastra 原本的：resumeData、suspendPayload 直接在上面（工具拿到的在 agent 裡）
-    const card = parkedCard({ agent: h.context });
-    if (!card || card.level === 'login' || card.level === 'input') return undefined;
-    const reply = asReply((h.context as { resumeData?: unknown } | undefined)?.resumeData);
-    if (reply?.decision !== 'deny' || !(await describe(h.toolName, h.input))) return undefined;
-    return { proceed: false as const, output: DENY_REASON };
-  };
+export function toolGuard(signal: AbortSignal) {
+  return () => (signal.aborted ? { proceed: false as const, output: STOPPED_RESULT } : undefined);
 }
 
 export class Confirmations {

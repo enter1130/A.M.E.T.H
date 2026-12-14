@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { attachmentsDir, newThreadId, prepareAttachments, removeAttachments, THREAD_ID_RE } from './attachments.js';
+import { attachmentsDir, THREAD_ID_RE } from '@projecta/shared/node';
+import { newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
 
 let src: string;
 let userData: string;

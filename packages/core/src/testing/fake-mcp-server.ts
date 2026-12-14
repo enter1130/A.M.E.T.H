@@ -42,7 +42,37 @@ if (process.env.FAKE_SNAPSHOT === '1')
   server.registerTool('snapshot', { description: '讀取畫面（測試用）', inputSchema: z.object({}) }, async () => ({
     content: [
       { type: 'text', text: 'UI'.repeat(15_000) },
-      { type: 'image', data: 'iVBORw0KGgo' + 'A'.repeat(900_000), mimeType: 'image/png' },
+      // 很大的圖片：一張真的 1×1 PNG（畫面解得開），後面補 0 湊到約 900 KB（base64 是一長串 A，用來檢查沒有原樣送出去）
+      {
+        type: 'image',
+        data: Buffer.concat([
+          Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            'base64',
+          ),
+          Buffer.alloc(675_000),
+        ]).toString('base64'),
+        mimeType: 'image/png',
+      },
+    ],
+  }));
+
+// 超過 5 MB 的截圖（技術驗證 80：先縮小再給模型看）：一張真的 1×1 PNG 補 0 到約 5.5 MB（base64 約 7.3 MB，在 stdio 一則 10 MB 的上限內）
+if (process.env.FAKE_SNAPSHOT === '1')
+  server.registerTool('bigshot', { description: '很大的截圖（測試用）', inputSchema: z.object({}) }, async () => ({
+    content: [
+      { type: 'text', text: '很大的截圖' },
+      {
+        type: 'image',
+        data: Buffer.concat([
+          Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            'base64',
+          ),
+          Buffer.alloc(5_500_000),
+        ]).toString('base64'),
+        mimeType: 'image/png',
+      },
     ],
   }));
 

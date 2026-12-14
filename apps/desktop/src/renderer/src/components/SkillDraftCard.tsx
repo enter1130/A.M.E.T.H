@@ -2,12 +2,12 @@
 // 按「儲存」把改好的內容回覆給助理，由工具經 Main 存、在這次回答的個人檔案啟用（09 §21 決定 ③）；存不了由助理回報原因
 // 需要的 MCP 伺服器：這段對話用過的、助理說做法要用到的預先選好，可以改（07 §5.9 ⑤、UI-11、技術驗證 58）。主視窗和懸浮球小面板共用（Steps 裡用）
 // 字數上限跟設定頁的編輯器一樣（SKILL_LIMITS，字數那一行共用 Skills.tsx 的 Count）；超過時 Main 存檔會擋，由助理回報
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SKILL_LIMITS, type SkillDraft, type SkillMcpNeed } from '@projecta/shared';
-import { api } from '../state';
 import { McpNeedRows } from './McpNeeds';
 import { Count } from './Skills';
 import { mcpServersUsed } from './toolText';
+import { useSkills } from './useSkills';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -27,14 +27,8 @@ export function SkillDraftCard(props: {
   );
   /** 一開始有沒有預先選好（說明文字照這個，使用者之後勾掉也不變） */
   const [preselected] = useState(() => mcp.length > 0);
-  const [names, setNames] = useState<string[]>([]);
+  const names = useSkills().list?.map((x) => x.name) ?? [];
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void api.skills.list().then(
-      (l) => setNames(l.map((x) => x.name)),
-      () => {},
-    );
-  }, []);
 
   const save = () => {
     setBusy(true);
@@ -52,16 +46,12 @@ export function SkillDraftCard(props: {
       <label className="skfld">
         <span>什麼時候用</span>
         <textarea className="sm" value={description} onChange={(e) => setDescription(e.target.value)} />
-        <Count n={description.length} max={SKILL_LIMITS.description}>
-          {null}
-        </Count>
+        <Count n={description.length} max={SKILL_LIMITS.description} />
       </label>
       <label className="skfld">
         <span>做法</span>
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-        <Count n={instructions.length} max={SKILL_LIMITS.instructions}>
-          {null}
-        </Count>
+        <Count n={instructions.length} max={SKILL_LIMITS.instructions} />
       </label>
       <div className="skfld">
         <span>需要的 MCP 伺服器</span>
@@ -79,7 +69,7 @@ export function SkillDraftCard(props: {
         所有個人檔案共用，會在目前的個人檔案啟用。參考檔存好後到 設定 → Skill 加。
       </p>
       <div className="acts">
-        <button className="btn" disabled={busy} onClick={() => props.onDone('deny')}>
+        <button className="btn txt" disabled={busy} onClick={() => props.onDone('deny')}>
           取消
         </button>
         <button className="btn pri" disabled={busy} onClick={save}>

@@ -60,7 +60,8 @@ export class UserError extends Error {}
 
 const keyName = (id: string) => `provider:${id}:key`;
 const headersName = (id: string) => `provider:${id}:headers`;
-const newId = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
+/** 設定、任務、MCP 伺服器的 ID：「前綴-8 碼」 */
+export const newId = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 
 export class ConfigStore {
   private profiles: ProfilesFile;
@@ -85,7 +86,7 @@ export class ConfigStore {
         currentId: id,
         profiles: [{ id, name: '我的', nickname: '', type: 'other', color: 'blue', model: null, currentThread: null }],
       };
-      writeJson(this.f.profiles, this.profiles);
+      this.write(this.f.profiles, this.profiles);
     }
     this.providers = readJson<{ providers: StoredProvider[] }>(this.f.providers, { providers: [] }).providers;
     const s = readJson<Partial<AppSettings>>(this.f.settings, {});
@@ -122,6 +123,28 @@ export class ConfigStore {
 
   private current(): StoredProfile {
     return this.profiles.profiles.find((p) => p.id === this.profiles.currentId) ?? this.profiles.profiles[0]!;
+  }
+
+  /** 指定的個人檔案；沒給 ID 就是目前的 */
+  private profileOf(profileId?: string): StoredProfile | undefined {
+    return profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+  }
+
+  /** 個人檔案啟用 / 停用一個 MCP 伺服器或 Skill；沒給 ID 就是目前的個人檔案 */
+  private setEnabled(key: 'mcpServers' | 'skills', id: string, enabled: boolean, profileId?: string): void {
+    const p = this.profileOf(profileId);
+    if (!p) throw new UserError('找不到這個個人檔案');
+    const set = new Set(p[key] ?? []);
+    if (enabled) set.add(id);
+    else set.delete(id);
+    p[key] = [...set];
+    this.write(this.f.profiles, this.profiles);
+  }
+
+  /** 刪除 MCP 伺服器或 Skill：所有個人檔案一起移除 */
+  private removeEverywhere(key: 'mcpServers' | 'skills', id: string): void {
+    for (const p of this.profiles.profiles) p[key] = (p[key] ?? []).filter((x) => x !== id);
+    this.write(this.f.profiles, this.profiles);
   }
 
   currentProfile(): Profile {
@@ -182,7 +205,7 @@ export class ConfigStore {
       model: model ? { ...model } : null,
       currentThread: null,
     });
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
     return id;
   }
 
@@ -211,13 +234,13 @@ export class ConfigStore {
     }
     if (u.type !== undefined) p.type = checkType(u.type);
     if (u.color !== undefined) p.color = checkColor(u.color);
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   setCurrentProfile(id: string): void {
     if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError('找不到這個個人檔案');
     this.profiles.currentId = id;
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   /** 移除（對話、記憶、附件由呼叫的人先清掉）；刪的是目前的就切到剩下的第一個（10 §4.1） */
@@ -226,7 +249,7 @@ export class ConfigStore {
     if (this.profiles.profiles.length <= 1) throw new UserError('至少要保留一個個人檔案');
     this.profiles.profiles = this.profiles.profiles.filter((p) => p.id !== id);
     if (this.profiles.currentId === id) this.profiles.currentId = this.profiles.profiles[0]!.id;
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   get currentThread(): string | null {
@@ -235,44 +258,39 @@ export class ConfigStore {
 
   setCurrentThread(threadId: string | null): void {
     this.current().currentThread = threadId;
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   // ---- 授權資料夾（07 §3.3、§7.5）：檢查由呼叫的人做（checkFolderToAdd），這裡只存 ----
 
   /** 個人檔案的白名單；沒給 ID 就是目前的個人檔案 */
   folders(profileId?: string): string[] {
-    const p = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    const p = this.profileOf(profileId);
     return [...(p?.folders ?? [])];
   }
 
   addFolder(real: string): void {
     const p = this.current();
     p.folders = [...(p.folders ?? []), real];
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   removeFolder(folder: string): void {
     const p = this.current();
     p.folders = (p.folders ?? []).filter((x) => x !== folder);
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   // ---- MCP 伺服器的開關（07 §7.2）：作用在目前的個人檔案 ----
 
   /** 個人檔案啟用的伺服器；沒給 ID 就是目前的個人檔案 */
   mcpEnabled(profileId?: string): string[] {
-    const p = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    const p = this.profileOf(profileId);
     return [...(p?.mcpServers ?? [])];
   }
 
   setMcpEnabled(serverId: string, enabled: boolean): void {
-    const p = this.current();
-    const set = new Set(p.mcpServers ?? []);
-    if (enabled) set.add(serverId);
-    else set.delete(serverId);
-    p.mcpServers = [...set];
-    writeJson(this.f.profiles, this.profiles);
+    this.setEnabled('mcpServers', serverId, enabled);
   }
 
   /** 所有個人檔案有啟用的伺服器（Agent 要連著這些，03 §3.8） */
@@ -287,29 +305,23 @@ export class ConfigStore {
 
   /** 刪除伺服器：所有個人檔案一起移除 */
   removeMcpEverywhere(serverId: string): void {
-    for (const p of this.profiles.profiles) p.mcpServers = (p.mcpServers ?? []).filter((x) => x !== serverId);
-    writeJson(this.f.profiles, this.profiles);
+    this.removeEverywhere('mcpServers', serverId);
   }
 
   // ---- Skill（第二版，07 §5.9）：共用、每個個人檔案自己啟用，跟 MCP 伺服器一樣 ----
   skillsEnabled(profileId?: string): string[] {
-    const p = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    const p = this.profileOf(profileId);
     return [...(p?.skills ?? [])];
   }
 
+  /** 沒給 ID 就是目前的個人檔案（新增 Skill 卡片：那次回答的個人檔案） */
   setSkillEnabled(skillId: string, enabled: boolean, profileId?: string): void {
-    const p = (profileId ? this.profiles.profiles.find((x) => x.id === profileId) : undefined) ?? this.current();
-    const set = new Set(p.skills ?? []);
-    if (enabled) set.add(skillId);
-    else set.delete(skillId);
-    p.skills = [...set];
-    writeJson(this.f.profiles, this.profiles);
+    this.setEnabled('skills', skillId, enabled, profileId);
   }
 
   /** 刪除 Skill：所有個人檔案一起移除 */
   removeSkillEverywhere(skillId: string): void {
-    for (const p of this.profiles.profiles) p.skills = (p.skills ?? []).filter((x) => x !== skillId);
-    writeJson(this.f.profiles, this.profiles);
+    this.removeEverywhere('skills', skillId);
   }
 
   // ---- LLM 提供者（06） ----
@@ -409,7 +421,7 @@ export class ConfigStore {
       reasoning: !!choice.reasoning,
       ...(ctx !== undefined ? { contextTokens: ctx } : {}),
     };
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
   }
 
   /** providers.test：用這個提供者的設定和 Key；模型用目前個人檔案選的（同一個提供者時），否則空白讓 Agent 自己找 */
@@ -422,7 +434,7 @@ export class ConfigStore {
 
   /** 對話（目前的個人檔案）或指定的個人檔案（例如任務所屬的）用的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
   llmForChat(profileId?: string): LlmConfig {
-    const prof = profileId ? this.profiles.profiles.find((x) => x.id === profileId) : this.current();
+    const prof = this.profileOf(profileId);
     if (!prof) throw new UserError('找不到這個個人檔案');
     const m = prof.model;
     const p = m && this.providers.find((x) => x.id === m.providerId);
@@ -450,8 +462,21 @@ export class ConfigStore {
     };
   }
 
+  /** 設定改了就通知（Main 廣播給所有視窗重讀，03 §2）；同一輪改好幾個檔只通知一次 */
+  onChanged: () => void = () => {};
+  private notifying = false;
+  private write(file: string, data: unknown): void {
+    writeJson(file, data);
+    if (this.notifying) return;
+    this.notifying = true;
+    queueMicrotask(() => {
+      this.notifying = false;
+      this.onChanged();
+    });
+  }
+
   private saveProviders(): void {
-    writeJson(this.f.providers, { providers: this.providers });
+    this.write(this.f.providers, { providers: this.providers });
   }
 
   // ---- 一般設定（03 §6） ----
@@ -462,13 +487,13 @@ export class ConfigStore {
 
   finishOnboarding(): void {
     this.settings.onboarded = true;
-    writeJson(this.f.settings, this.settings);
+    this.write(this.f.settings, this.settings);
   }
 
   setAppearance(a: Appearance): void {
     if (!APPEARANCES.includes(a)) throw new UserError('外觀不正確');
     this.settings.appearance = a;
-    writeJson(this.f.settings, this.settings);
+    this.write(this.f.settings, this.settings);
   }
 
   /** 目前個人檔案的懸浮球造型（09 §22，每個個人檔案一個）：沒選是白球 */
@@ -481,7 +506,7 @@ export class ConfigStore {
     if (!isSkinId(target)) throw new UserError('角色不正確');
     if (!this.settings.unlockedSkins?.includes(target)) {
       this.settings.unlockedSkins = [...(this.settings.unlockedSkins ?? []), target];
-      writeJson(this.f.settings, this.settings);
+      this.write(this.f.settings, this.settings);
     }
     return this.setBallSkin(this.current().ballSkin === target ? 'ball' : target);
   }
@@ -492,7 +517,7 @@ export class ConfigStore {
     if (target === 'ball') delete p.ballSkin;
     else if (isSkinId(target)) p.ballSkin = target;
     else throw new UserError('角色不正確');
-    writeJson(this.f.profiles, this.profiles);
+    this.write(this.f.profiles, this.profiles);
     return this.ballSkin();
   }
 
@@ -506,18 +531,18 @@ export class ConfigStore {
       if (u.position) this.settings.ballPosition = { x: Math.round(u.position.x), y: Math.round(u.position.y) };
       else delete this.settings.ballPosition;
     }
-    writeJson(this.f.settings, this.settings);
+    this.write(this.f.settings, this.settings);
   }
 
   setLaunchAtLogin(on: boolean): void {
     this.settings.launchAtLogin = on;
-    writeJson(this.f.settings, this.settings);
+    this.write(this.f.settings, this.settings);
   }
 
   setMaxSteps(n: number): void {
     if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1]) throw new UserError('超出範圍');
     this.settings.maxSteps = n;
-    writeJson(this.f.settings, this.settings);
+    this.write(this.f.settings, this.settings);
   }
 }
 

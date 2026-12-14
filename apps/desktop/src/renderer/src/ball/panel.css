@@ -13,25 +13,41 @@
 .fb.lt.up .pnl {
   transform-origin: top left;
 }
-.fb.lt .attpop {
-  left: auto;
-  right: 8px;
-}
 
 /* ---------- 點球展開 / 收起：animations.html「彈性伸展」（dk-b）的數值 ---------- */
+.fb {
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
 .fb .composer {
+  /* 輸入膠囊：跟主視窗同一個元件，浮在面板前面、貼著面板底部（位置、外觀見下面「輸入膠囊」那一段的說明）；收起時縮成球旁邊的一小段 */
   transform: scaleX(0.15);
   transform-origin: right center;
   opacity: 0;
   transition:
     transform 0.2s ease-in,
     opacity 0.12s 0.08s;
+  margin: 0;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 34px 5px 5px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.1),
+    0 8px 24px rgba(0, 0, 0, 0.14);
 }
 .fb.on .composer {
   transform: none;
   opacity: 1;
   transition:
-    transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.55s var(--spring),
     opacity 0.08s;
 }
 .fb .composer > * {
@@ -55,10 +71,7 @@
   transform: none;
   transition:
     opacity 0.2s 0.3s,
-    transform 0.45s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.fb.up .pnl {
-  transform-origin: top right;
+    transform 0.45s 0.3s var(--spring);
 }
 .fb:not(.on) .stack {
   pointer-events: none;
@@ -181,30 +194,13 @@
 }
 
 /* ---------- 輸入膠囊：跟主視窗同一個元件，浮在面板前面、貼著面板底部，訊息捲到它後面；沒有送出鈕（10 §7） ---------- */
-.fb .composer {
-  margin: 0;
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
-  z-index: 2;
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  min-height: 44px;
-  padding: 5px 34px 5px 5px;
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.1),
-    0 8px 24px rgba(0, 0, 0, 0.14);
-}
 .fb.up .composer {
   bottom: auto;
   top: 8px;
 }
 .fb.up .pnl {
   padding-top: 60px;
+  transform-origin: top right;
 }
 .fb.up .pmsgs {
   padding-bottom: 12px;
@@ -229,21 +225,17 @@
   height: 34px;
 }
 
-/* 附件清單：在膠囊上方（球在上半部時在下方） */
-.fb .attpop {
-  left: 8px;
-  bottom: 62px;
+/* 附件清單：在膠囊上方（球在上半部時在下方；球在左半邊時右邊對齊） */
+.fb .menu.attpop {
   min-width: 250px;
 }
-.fb.up .attpop {
-  bottom: auto;
-  top: 62px;
+.fb.up .menu.attpop {
+  position-area: bottom span-right;
+  margin: 8px 0 0;
 }
-
-/* 個人檔案選單：跟主視窗同一個 */
-.fb .pmenu {
-  top: 36px;
-  left: 6px;
-  right: auto;
-  min-width: 200px;
+.fb.lt .menu.attpop {
+  position-area: top span-left;
+}
+.fb.up.lt .menu.attpop {
+  position-area: bottom span-left;
 }

@@ -112,10 +112,37 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     await connected('mcp-bad');
     const bad = statuses.at(-1)!;
     expect(bad.state).toBe('error');
-    expect(bad.error).toBeTruthy();
+    expect(bad.error).toMatch(/^伺服器程式沒有啟動或馬上結束了/);
     expect(bad.error).not.toContain('tok-SECRET-9');
     mgr.configure([]);
     expect(statuses.at(-1)).toEqual({ serverId: 'mcp-bad', state: 'off' });
+  });
+
+  it('網址的連線錯誤看 Mastra 給的代碼：連不到、401、500 各自看得懂', async () => {
+    const http = await import('node:http');
+    const srv = http.createServer((r, res) => {
+      res.writeHead(r.url === '/401' ? 401 : 500);
+      res.end();
+    });
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+    const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    const url = (id: string, u: string): McpServerConfig => ({
+      id,
+      name: id,
+      type: 'url',
+      url: u,
+      headers: { Authorization: 'Bearer tok-SECRET-9' },
+      permissions: {},
+    });
+    mgr.configure([url('u1', 'http://127.0.0.1:1/mcp'), url('u2', `${base}/401`), url('u3', `${base}/500`)]);
+    const errorOf = (id: string) => statuses.find((s) => s.serverId === id && s.state === 'error')?.error;
+    await until(() => ['u1', 'u2', 'u3'].every((id) => errorOf(id)));
+    expect(errorOf('u1')).toBe('連不上這個網址');
+    expect(errorOf('u2')).toBe('驗證失敗：請確認 Token 或 HTTP 標頭');
+    expect(errorOf('u3')).toBe('伺服器回應錯誤（HTTP 500）');
+    await new Promise((ok) => srv.close(ok));
   });
 });
 

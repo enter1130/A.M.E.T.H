@@ -1,0 +1,14 @@
+// 各處共用的小函式（畫面、Main、Agent、工具都用這一份）
+
+/** 錯誤訊息的文字（Error 的 message；其他的轉成字串） */
+export const errText = (e: unknown): string => String((e as Error)?.message ?? e);
+
+/** 補成兩位數 */
+export const pad2 = (n: number): string => String(n).padStart(2, '0');
+/** 本機時間的日期：2026-12-11 */
+export const ymd = (d: Date): string => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/** 星期幾的中文（Date.getDay() 當索引：0 是星期日） */
+export const WEEK_NAMES = '日一二三四五六';
+/** 介面上星期的順序：星期一排在最前面 */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;

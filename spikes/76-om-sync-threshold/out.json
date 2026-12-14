@@ -1,0 +1,99 @@
+{
+  "F1": {
+    "第一題": {
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "請求順序": [
+        "observer",
+        "main"
+      ],
+      "有筆記": true,
+      "背景整理的暫存": null,
+      "事件": [
+        "start",
+        "end"
+      ]
+    },
+    "第二題": {
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "請求順序": [
+        "main"
+      ],
+      "有筆記": true,
+      "背景整理的暫存": null,
+      "事件": []
+    }
+  },
+  "F2": {
+    "結束": "complete",
+    "錯誤": [],
+    "回答": "好的，你 12/17 去台中，住綠光旅店。",
+    "請求順序": [
+      "main"
+    ],
+    "有筆記": false,
+    "背景整理的暫存": null,
+    "事件": []
+  },
+  "F3": {
+    "大門檻": {
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "請求順序": [
+        "main"
+      ],
+      "有筆記": false,
+      "背景整理的暫存": null,
+      "事件": []
+    },
+    "換成小門檻": {
+      "結束": "complete",
+      "錯誤": [],
+      "回答": "好的，你 12/17 去台中，住綠光旅店。",
+      "請求順序": [
+        "observer",
+        "main"
+      ],
+      "有筆記": true,
+      "背景整理的暫存": null,
+      "事件": [
+        "start",
+        "end"
+      ]
+    }
+  },
+  "F4": {
+    "結束": "complete",
+    "錯誤": [],
+    "回答": "好的，你 12/17 去台中，住綠光旅店。",
+    "請求順序": [
+      "main(400)",
+      "observer",
+      "main"
+    ],
+    "有筆記": true,
+    "背景整理的暫存": null,
+    "事件": [
+      "start",
+      "end"
+    ]
+  },
+  "標記": {
+    "F1": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-end(observation)"
+    ],
+    "F3b": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-end(observation)"
+    ],
+    "F4": [
+      "data-om-observation-start(observation)",
+      "data-om-observation-end(observation)"
+    ]
+  }
+}

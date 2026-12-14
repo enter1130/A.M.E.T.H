@@ -1,4 +1,4 @@
-// MCP 伺服器的登入（OAuth，09 §13）：真的 Mastra（MCPOAuthClientProvider＋authenticate）＋本機假的 OAuth＋MCP 伺服器
+// MCP 伺服器的登入（OAuth，09 §13）：真的 Mastra（MCPOAuthClientProvider＋等瀏覽器回來的伺服器）＋本機假的 OAuth＋MCP 伺服器
 // 瀏覽器用程式模擬；不連外、不呼叫 LLM
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { McpServerConfig, McpStatus } from '@projecta/shared';
@@ -104,12 +104,14 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     expect(t.last('work')?.state).toBe('connected');
   });
 
-  it('登出：回到「需要登入」，不開瀏覽器', async () => {
+  it('登出：回到「需要登入」，不開瀏覽器；交給 Main 保存的資料裡沒有 Token（Mastra 的 clear）', async () => {
     const opened = t.opened.length;
     await t.mgr.logout('mcp-o', 'work');
     await t.until(() => t.last('work')?.state === 'needsLogin');
     expect(t.last('work')?.state).toBe('needsLogin');
     expect(t.opened.length).toBe(opened);
+    const kept = t.saved.filter((x) => x.profileId === 'work').at(-1)!.data;
+    expect(Object.keys(kept).some((k) => k.startsWith('tokens'))).toBe(false);
     await t.mgr.closeAll();
   });
 
@@ -118,6 +120,20 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     r.mgr.configure([server({ work: savedWork })]);
     await r.until(() => r.last('work')?.state === 'connected');
     expect(r.last('work')?.state).toBe('connected');
+    expect(r.opened).toEqual([]);
+    await r.mgr.closeAll();
+  });
+
+  it('改了用戶端 ID（或網址、用戶端密鑰）：不沿用記憶體裡的登入，回到「需要登入」（07 §7.2，2026-12-11）', async () => {
+    const r = setup();
+    r.mgr.configure([server({ work: savedWork })]);
+    await r.until(() => r.last('work')?.state === 'connected');
+    expect(r.last('work')?.state).toBe('connected');
+    // Main 改了設定、清掉登入資料後重送
+    r.mgr.configure([server({ work: {} }, 'other-client')]);
+    await r.until(() => r.last('work')?.state === 'needsLogin');
+    expect(r.last('work')?.state).toBe('needsLogin');
+    expect(Object.keys(r.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
     expect(r.opened).toEqual([]);
     await r.mgr.closeAll();
   });
@@ -135,6 +151,28 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     await r.until(() => r.last('work')?.state === 'needsLogin' && !r.last('work')?.loggingIn);
     expect(r.last('work')).toMatchObject({ state: 'needsLogin' });
     expect(r.last('work')?.loggingIn).toBeFalsy();
+    expect(r.last('work')?.error).toBeUndefined();
+    await mgr.closeAll();
+  });
+
+  it('等瀏覽器太久：回到「需要登入」，不顯示錯誤', async () => {
+    const r = setup();
+    // 瀏覽器一直沒登入；等 500 毫秒就算太久
+    const mgr = new McpManager(
+      (s) => r.statuses.push(s),
+      { save: async () => {}, open: async () => {} },
+      undefined,
+      500,
+    );
+    mgr.configure([server({ work: {} })]);
+    await r.until(() => r.last('work')?.state === 'needsLogin');
+    mgr.login('mcp-o', 'work');
+    await r.until(() => !!r.last('work')?.loggingIn);
+    expect(r.last('work')?.loggingIn).toBe(true);
+    await r.until(() => !r.last('work')?.loggingIn, 5000);
+    expect(r.last('work')).toMatchObject({ state: 'needsLogin' });
+    expect(r.last('work')?.loggingIn).toBeFalsy();
+    expect(r.last('work')?.error).toBeUndefined();
     await mgr.closeAll();
   });
 
@@ -320,5 +358,39 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
     expect(last()?.error).toBeUndefined();
     await mgr.closeAll();
     await g.close();
+  });
+});
+
+describe('只能從 401 找到登入伺服器（固定網址都是 404）', { timeout: 60_000 }, () => {
+  it('登入 → 已連線；登出（找登入伺服器的資料也清掉）再登入 → 還是找得到', async () => {
+    const h = await startFakeOAuthMcp({ headerOnlyDiscovery: true });
+    const statuses: McpStatus[] = [];
+    const mgr = new McpManager((s) => statuses.push(s), { save: async () => {}, open: (url) => h.browse(url) });
+    const last = () => statuses.filter((s) => s.profileId === 'work').at(-1);
+    const until = async (f: () => boolean) => {
+      for (let i = 0; i < 400 && !f(); i++) await new Promise((r) => setTimeout(r, 50));
+    };
+    mgr.configure([
+      {
+        id: 'mcp-h',
+        name: 'Notion',
+        type: 'url',
+        url: h.url,
+        permissions: { '*': 'allow' },
+        oauth: { clientId: h.clientId, profiles: { work: {} } },
+      },
+    ]);
+    await until(() => last()?.state === 'needsLogin');
+    expect(last()?.state).toBe('needsLogin');
+    for (const round of [1, 2]) {
+      mgr.login('mcp-h', 'work');
+      await until(() => last()?.state === 'connected' || !!last()?.error);
+      expect(last(), `第 ${round} 次登入`).toMatchObject({ state: 'connected' });
+      await mgr.logout('mcp-h', 'work');
+      await until(() => last()?.state === 'needsLogin');
+      expect(last()?.state).toBe('needsLogin');
+    }
+    await mgr.closeAll();
+    await h.close();
   });
 });

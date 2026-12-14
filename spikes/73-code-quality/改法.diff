@@ -1,0 +1,126 @@
+diff --git a/packages/core/src/mastra-service.ts b/packages/core/src/mastra-service.ts
+index 931f415..08b43a1 100644
+--- a/packages/core/src/mastra-service.ts
++++ b/packages/core/src/mastra-service.ts
+@@ -68,6 +68,7 @@ import {
+   imageNote,
+   pageName,
+   READ_MAX_TOKENS,
++  tableNote,
+   READABLE_DIR,
+   readableName,
+   scannedNote,
+@@ -243,9 +244,12 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
+   // 文字類：/附件 裡的就是原始內容（同一個檔名）；PDF、Office 檔：原始檔＋讀出來的文字（.txt）
+   if (a.kind === 'text') await fs.promises.mkdir(dir, { recursive: true });
+   else await placeOriginal();
+-  await fs.promises.writeFile(path.join(dir, name), r.text);
++  const table = /\.xlsx$/i.test(a.file);
++  if (!table) await fs.promises.writeFile(path.join(dir, name), r.text);
+   const shown = await truncateOutput(r.text, 0, READ_MAX_TOKENS, 'end');
+-  const note = documentNote(r.text.length, r.pages, name, shown !== r.text);
++  const note = table
++    ? tableNote(r.text.length, a.file, shown !== r.text)
++    : documentNote(r.text.length, r.pages, name, shown !== r.text);
+   // 內容裡如果剛好有結尾標記，換掉，避免把附件和使用者的話混在一起
+   return [{ type: 'text', text: `${head}${attr(note)}">\n${shown.replace(/<\/附件>/g, '<\\/附件>')}\n</附件>\n` }];
+ }
+diff --git a/packages/core/src/workspace.ts b/packages/core/src/workspace.ts
+index 29cf7a0..ba2922a 100644
+--- a/packages/core/src/workspace.ts
++++ b/packages/core/src/workspace.ts
+@@ -42,7 +42,11 @@ export const documentNote = (chars: number, pages: number | undefined, name: str
+   (partial
+     ? '，這裡只附前面一段，後面的用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）'
+     : '');
+-export const imageNote = (name: string) => `原檔在 ${ATTACHMENTS_MOUNT}/${name}`;
++/** 試算表（xlsx）：/附件 裡只有原始檔，沒有文字版（技術驗證 73） */
++export const tableNote = (chars: number, file: string, partial: boolean) =>
++  `試算表，原檔在 ${ATTACHMENTS_MOUNT}/${file}（${chars.toLocaleString('en-US')} 字）` +
++  (partial ? '，這裡只附前面一段，全部的資料在計算裡用 readTable 讀' : '');
++export const imageNote =(name: string) => `原檔在 ${ATTACHMENTS_MOUNT}/${name}`;
+ 
+ /** 掃描版 PDF 每頁的圖片在 /附件 裡的檔名 */
+ export const pageName = (file: string, page: number) => `${file}-第${page}頁.png`;
+diff --git a/packages/tools/src/table.ts b/packages/tools/src/table.ts
+index dd85433..7bd6574 100644
+--- a/packages/tools/src/table.ts
++++ b/packages/tools/src/table.ts
+@@ -155,8 +155,63 @@ export const CODE_WORKSPACE_TOOLS = [F.LIST_FILES, F.FILE_STAT, F.GREP] as const
+ type AnyTool = ReturnType<typeof createTool>;
+ /** 這次回答的 Workspace（掛載設定不同，泛型也不同；createWorkspaceTools 只看它有的 filesystem） */
+ type ToolWorkspace = Parameters<typeof createWorkspaceTools>[0];
++/** 技術驗證 73（量測用，量完還原）：甲＝程式裡不放找檔案的工具；乙＝列出、檔案資訊改成回資料（Mastra 檔案系統的 readdir、stat） */
++const SPIKE73 = process.env.SPIKE73;
++const posix = (...p: string[]) => path.posix.join('/', ...p.map((x) => x.replaceAll('\\', '/')));
++function dataTools(env?: { fs: TreeFilesystem; signal: AbortSignal }): Record<string, AnyTool> {
++  const entry = z.object({ path: z.string(), type: z.enum(['file', 'directory']), size: z.number().optional() });
++  const list = async (fs: TreeFilesystem, dir: string, recursive: boolean): Promise<z.infer<typeof entry>[]> => {
++    const out: z.infer<typeof entry>[] = [];
++    for (const e of await fs.readdir(dir, { recursive })) {
++      const p = posix(dir, e.name);
++      out.push({ path: p, type: e.type, ...(e.type === 'file' ? { size: e.size ?? 0 } : {}) });
++      // 最上層是各個掛載點，readdir 的 recursive 不會進去
++      if (recursive && e.mount) out.push(...(await list(fs, p, true)));
++    }
++    return out;
++  };
++  return {
++    listFiles: createTool({
++      id: 'listFiles',
++      description:
++        '列出資料夾裡的檔案和子資料夾（path 是完整路徑，可以直接拿去讀）。recursive 是 true 時連子資料夾裡的一起列，全部列出、不會截斷',
++      inputSchema: z.object({ path: z.string(), recursive: z.boolean().optional() }),
++      outputSchema: z.object({ files: z.array(entry) }),
++      execute: async ({ path: p, recursive }) => {
++        if (!env) throw new Error('沒有檔案');
++        if (env.signal.aborted) throw new Error(STOP_REASON);
++        await fileLocator(env.fs)(p).catch((e) => {
++          if (posix(p) !== '/') throw e;
++        });
++        return { files: await list(env.fs, posix(p), recursive === true) };
++      },
++    }) as AnyTool,
++    fileStat: createTool({
++      id: 'fileStat',
++      description: '一個檔案或資料夾的資訊：種類、大小（位元組）、修改時間',
++      inputSchema: z.object({ path: z.string() }),
++      outputSchema: z.object({
++        path: z.string(),
++        type: z.enum(['file', 'directory']),
++        size: z.number(),
++        modifiedAt: z.string(),
++      }),
++      execute: async ({ path: p }) => {
++        if (!env) throw new Error('沒有檔案');
++        if (env.signal.aborted) throw new Error(STOP_REASON);
++        await fileLocator(env.fs)(p);
++        const s = await env.fs.stat(p);
++        return { path: posix(p), type: s.type, size: s.size, modifiedAt: s.modifiedAt.toISOString() };
++      },
++    }) as AnyTool,
++  };
++}
+ const pickRead = (all: Record<string, unknown>) =>
+-  Object.fromEntries(CODE_WORKSPACE_TOOLS.flatMap((k) => (all[k] ? [[k, all[k] as AnyTool]] : [])));
++  SPIKE73 === '甲'
++    ? {}
++    : SPIKE73 === '乙'
++      ? dataTools()
++      : Object.fromEntries(CODE_WORKSPACE_TOOLS.flatMap((k) => (all[k] ? [[k, all[k] as AnyTool]] : [])));
+ 
+ /**
+  * 只用來產生說明、補「沒有可讀的」的工具定義：Workspace 工具的型別跟 Workspace 裡有什麼無關，拿一個不會用到的唯讀 Workspace 建
+@@ -244,8 +299,10 @@ export async function createCodeTools(env: CodeToolEnv): Promise<Record<string,
+   const s = await toolShapes();
+   const ws = env.workspace as (ToolWorkspace & { filesystem: TreeFilesystem }) | undefined;
+   const workspace = ws
+-    ? pickRead(await createWorkspaceTools(ws))
+-    : Object.fromEntries(Object.entries(s.workspace).map(([k, t]) => [k, unavailable(t)]));
++    ? SPIKE73 === '乙'
++      ? dataTools({ fs: ws.filesystem, signal: env.signal })
++      : pickRead(await createWorkspaceTools(ws))
++    :Object.fromEntries(Object.entries(s.workspace).map(([k, t]) => [k, unavailable(t)]));
+   const readDocument = (env.readDocument as AnyTool | undefined) ?? unavailable(s.readDocument);
+   const readTable = ws
+     ? readTableTool({ locate: fileLocator(ws.filesystem), signal: env.signal })

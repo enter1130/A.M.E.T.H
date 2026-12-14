@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const MCP_TMP_KEEP_DAYS = 7;
-export const DAY_MS = 24 * 60 * 60_000;
 
 /**
  * 刪掉 dir 底下超過 maxAgeMs 沒改過的檔案（含點開頭的資料夾），再刪掉一樣舊的空資料夾；

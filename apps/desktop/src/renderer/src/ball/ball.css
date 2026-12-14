@@ -84,7 +84,7 @@ body,
 }
 /* 跳回原位：落下壓一下站穩（pkA 84%–100%） */
 .land .bot {
-  animation: land 0.5s;
+  animation: land var(--t-land);
 }
 @keyframes land {
   0% {
@@ -150,16 +150,16 @@ body,
   }
 }
 .putdown .unit {
-  animation: dropU 0.83s;
+  animation: dropU var(--t-drop);
 }
 .putdown .shadow {
-  animation: dropS 0.83s;
+  animation: dropS var(--t-drop);
 }
 .putdown .eyes {
-  animation: dropEyes 0.83s;
+  animation: dropEyes var(--t-drop);
 }
 .putdown .hp {
-  animation: dropHp 0.83s;
+  animation: dropHp var(--t-drop);
 }
 @keyframes dropU {
   0% {
@@ -212,7 +212,7 @@ body,
 
 /* ---- 右鍵：球被壓一下（press）；選單是系統的右鍵選單（ball.ts） ---- */
 .press .body {
-  animation: press1 0.36s;
+  animation: press1 var(--t-press);
 }
 @keyframes press1 {
   0% {
@@ -237,19 +237,19 @@ body,
 /* ---- 出現 / 隱藏（animations.html show-b 的 rollIn / rollB / rollF / rollH 前 36%：滾進來、停下晃一下）；隱藏反向播放
    從旁邊滾進來的位移由 Main 移動視窗（ball-geometry.ts rollOffset，照 rollInA 的曲線；技術驗證 22），這裡只播臉和身體的翻滾 ---- */
 .appear .body {
-  animation: rollBA 1.3s both;
+  animation: rollBA var(--t-roll) both;
 }
 .appear .face {
-  animation: rollFA 1.3s both;
+  animation: rollFA var(--t-roll) both;
 }
 .appear .hl {
-  animation: rollHA 1.3s both;
+  animation: rollHA var(--t-roll) both;
 }
 .vanish .face {
-  animation: rollFA 1.3s reverse both;
+  animation: rollFA var(--t-roll) reverse both;
 }
 .vanish .hl {
-  animation: rollHA 1.3s reverse both;
+  animation: rollHA var(--t-roll) reverse both;
 }
 .from-left {
   --roll: -1;
@@ -343,7 +343,7 @@ body,
 
 /* ---------- 小面板展開 / 收起時球壓一下 ---------- */
 .sq .stagebox .bot {
-  animation: sq 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+  animation: sq var(--t-squash) cubic-bezier(0.3, 1.5, 0.5, 1);
   transform-origin: 50% 100%;
 }
 @keyframes sq {
@@ -394,7 +394,7 @@ body,
   opacity: 0;
 }
 .hswap.in .fly {
-  animation: sw-descend 2.4s ease-in-out forwards;
+  animation: sw-descend var(--t-swap) ease-in-out forwards;
 }
 @keyframes sw-descend {
   0% {
@@ -415,7 +415,7 @@ body,
   }
 }
 .hswap.in .burst {
-  animation: sw-burst 2.4s ease-out forwards;
+  animation: sw-burst var(--t-swap) ease-out forwards;
 }
 @keyframes sw-burst {
   0%,
@@ -434,10 +434,10 @@ body,
   }
 }
 .hswap.in .from {
-  animation: sw-xOut 2.4s forwards;
+  animation: sw-xOut var(--t-swap) forwards;
 }
 .hswap.in .to {
-  animation: sw-xIn 2.4s forwards;
+  animation: sw-xIn var(--t-swap) forwards;
 }
 @keyframes sw-xOut {
   0%,
@@ -466,7 +466,7 @@ body,
 }
 .hswap.out .burst,
 .hswap.morph .burst {
-  animation: sw-burst2 2.4s ease-out forwards;
+  animation: sw-burst2 var(--t-swap) ease-out forwards;
 }
 @keyframes sw-burst2 {
   0% {
@@ -485,11 +485,11 @@ body,
 }
 .hswap.out .from,
 .hswap.morph .from {
-  animation: sw-xOut2 2.4s forwards;
+  animation: sw-xOut2 var(--t-swap) forwards;
 }
 .hswap.out .to,
 .hswap.morph .to {
-  animation: sw-xIn2 2.4s forwards;
+  animation: sw-xIn2 var(--t-swap) forwards;
 }
 @keyframes sw-xOut2 {
   0%,
@@ -517,7 +517,7 @@ body,
   }
 }
 .hswap.out .fly {
-  animation: sw-ascend 2.4s ease-in forwards;
+  animation: sw-ascend var(--t-swap) ease-in forwards;
 }
 @keyframes sw-ascend {
   0%,
@@ -542,7 +542,7 @@ body,
   position: absolute;
   inset: 0;
   opacity: 0;
-  animation: sw-torii 3s ease-in-out forwards;
+  animation: sw-torii var(--t-torii) ease-in-out forwards;
 }
 @keyframes sw-torii {
   0% {
@@ -565,7 +565,7 @@ body,
   width: 92px;
   height: 104px;
   background: radial-gradient(closest-side, #fff, rgba(255, 246, 224, 0.95) 55%, rgba(255, 215, 168, 0));
-  animation: sw-glow 3s ease-in-out forwards;
+  animation: sw-glow var(--t-torii) ease-in-out forwards;
 }
 @keyframes sw-glow {
   0%,
@@ -582,10 +582,10 @@ body,
   }
 }
 .hswap.torii .from {
-  animation: sw-tFrom 3s ease-in-out forwards;
+  animation: sw-tFrom var(--t-torii) ease-in-out forwards;
 }
 .hswap.torii .to {
-  animation: sw-tTo 3s ease-out forwards;
+  animation: sw-tTo var(--t-torii) ease-out forwards;
 }
 @keyframes sw-tFrom {
   0%,
@@ -636,13 +636,13 @@ body,
   opacity: 0;
 }
 .swapbox.a .from {
-  animation: sw-swallow 3.4s cubic-bezier(0.55, 0, 0.85, 0.45) forwards;
+  animation: sw-swallow var(--t-swallow) cubic-bezier(0.55, 0, 0.85, 0.45) forwards;
 }
 .swapbox.b .from {
   opacity: 0;
 }
 .swapbox.b .to {
-  animation: sw-swallow 3.4s cubic-bezier(0.55, 0, 0.85, 0.45) reverse forwards;
+  animation: sw-swallow var(--t-swallow) cubic-bezier(0.55, 0, 0.85, 0.45) reverse forwards;
 }
 @keyframes sw-swallow {
   0%,

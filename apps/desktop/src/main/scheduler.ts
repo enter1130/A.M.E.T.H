@@ -10,7 +10,7 @@ import type { TaskStore } from './store/tasks.js';
 export const MAX_WAIT = 60_000;
 export const PAUSE_MS = 60 * 60_000;
 
-export interface SchedulerDeps {
+interface SchedulerDeps {
   /** 提醒到點：發通知 */
   notify: (tasks: Task[]) => void;
   /** 讓助理做事到點（makeup：錯過了、補做的那一次）：交給任務的執行（09 §19 步驟 3），排隊一次一個 */

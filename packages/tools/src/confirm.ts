@@ -8,14 +8,14 @@
 import type { ApprovalInput, ApprovalLogin } from '@projecta/shared';
 
 /** 三種等級：安全（不問）、需確認（可以「一律允許」，只在這個對話有效）、危險（每次都問，不接受「一律允許」） */
-export type ToolLevel = 'safe' | 'confirm' | 'danger';
+type ToolLevel = 'safe' | 'confirm' | 'danger';
 
 /** 執行前要問使用者的工具：確認卡的等級和標題（不用問的沒有） */
 export interface Ask {
   level: Exclude<ToolLevel, 'safe'>;
   /** 確認卡的標題，例如「搬移 4 個項目」 */
   reason: string;
-  /** 確認卡要顯示的參數跟工具呼叫的不一樣時（例如取消提醒：加上那筆提醒的內容和時間） */
+  /** 確認卡要顯示的參數跟工具呼叫的不一樣時（例如修改任務：加上原本的內容） */
   args?: unknown;
 }
 /** 這個工具呼叫要不要先問（工具名稱＋參數 → 等級和標題）；不是自己的工具、不用問的回 undefined */
@@ -42,7 +42,7 @@ export interface Reply {
  * login（MCP 伺服器的登入過期，要重新驗證身分才能執行，技術驗證 40、UI-14）、input（MCP 伺服器執行工具時要你填資料，技術驗證 45）。
  * 都是每次都問、沒有「一律允許」
  */
-export type CardLevel = 'danger' | 'login' | 'input';
+type CardLevel = 'danger' | 'login' | 'input';
 
 /** 工具執行中的卡：暫停時存下來給畫面的（Mastra 的 suspendPayload） */
 export interface CardRequest {

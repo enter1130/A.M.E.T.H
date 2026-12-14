@@ -1,0 +1,177 @@
+{
+  "原始工具有沒有toModelOutput": {
+    "shot": false,
+    "structured": true
+  },
+  "App包過的工具有沒有toModelOutput": {
+    "big_shot": false,
+    "big_structured": false
+  },
+  "shot_除錯": {
+    "事件": [
+      "start",
+      "state",
+      "state",
+      "toolCall",
+      "toolResult",
+      "state",
+      "text",
+      "text",
+      "text",
+      "state",
+      "finish"
+    ],
+    "工具": [
+      "updateWorkingMemory",
+      "execute_typescript",
+      "createReminder",
+      "listReminders",
+      "createTask",
+      "updateTask",
+      "deleteTask",
+      "skill_create",
+      "big_shot",
+      "big_structured"
+    ],
+    "請求數": 3,
+    "工具結果事件": "{\"runId\":\"run-0a2a7869-f66a-4631-98ca-183ffa08025c\",\"threadId\":\"thread-0825b5d9-e295-4edf-b97a-a88d4fe27e21\",\"seq\":5,\"type\":\"toolResult\",\"toolCallId\":\"call_1_0\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"這是螢幕截圖\"},{\"type\":\"image\",\"mimeType\":\"image/png\"}]},\"isError\":false}"
+  },
+  "shot_下一題請求": [
+    [
+      "system",
+      "\"你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\\n目前的設定可以看圖片。\\n\\n# Code Mode\\n\\nYou have access to the `execute_typescript` tool. Instead of calling tools one at "
+    ],
+    [
+      "system",
+      "\"你記得的事（這個使用者的長期記憶）：\\n（還沒有）\\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。\""
+    ],
+    [
+      "user",
+      "\"TOOLCALLS [{\\\"name\\\":\\\"big_shot\\\",\\\"args\\\":{}}]\""
+    ],
+    [
+      "assistant",
+      "null"
+    ],
+    [
+      "tool",
+      "\"這是螢幕截圖\\n（之前附的 1 張圖片已省略）\""
+    ],
+    [
+      "assistant",
+      "\"你好，這是假模型的回答。\""
+    ],
+    [
+      "user",
+      "\"（App 附上的資訊，不是使用者說的）現在時間：2026年12月14日 星期一 上午11:17（時區 Asia/Taipei）。\""
+    ],
+    [
+      "user",
+      "\"剛才看到什麼？\""
+    ]
+  ],
+  "shot_資料庫": {
+    "raw": "{\"content\":[{\"type\":\"text\",\"text\":\"這是螢幕截圖\"},{\"type\":\"image\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAABkAAAASwCAIAAAAsYxHAAAAQAElEQVR4nAABfP6DBHnLkA20D7yq4GiD932sgPGxcjhk7zpuz9/hPUrvg8VB6WKyjHUzLo3Vjql4Ts7wiA/0hhR7d4OaAarhMtbVl7nc/tizdvVhYjeYVrGCojSEEgauffyUBl3SLKQHjK6OGDTw4K1A0IxQ6WK8bXd6Yuton9joGxwbnlkW6G5uApsj9mxvNUVVJ0u1YALv5J204QGA5n6dNTZbuEqKogUKhYmEzL9UCYC/rUUzN7Xe7MhmqIUrdLyAGy6UdWyLIXw5NVc2D+8dsnj6",
+    "長度": 7705515,
+    "metadata": "{\"mastra\":{\"modelOutput\":{\"type\":\"content\",\"value\":[{\"type\":\"text\",\"text\":\"這是螢幕截圖\"},{\"type\":\"media\",\"data\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=\",\"mediaType\":\"image/png\"}]},\"tokenEstimate\":{\"tool-call-name:f43e58ab8260a34acd0183d4622c7196c2a040"
+  },
+  "shot": {
+    "錯誤": null,
+    "第一題結束時toModelOutput跑了幾次": 1,
+    "第二題結束時toModelOutput跑了幾次": 1,
+    "第二步請求有縮過的圖": true,
+    "第二步請求有原圖": false,
+    "第二步請求說圖太大沒送": false,
+    "下一題請求有縮過的圖": false,
+    "下一題請求有原圖": false,
+    "資料庫原始結果還是原圖": true,
+    "資料庫有Mastra存的modelOutput": true,
+    "modelOutput是縮過的": true,
+    "重開對話畫面的圖大小": 5779064,
+    "原圖大小": 5779064
+  },
+  "structured_除錯": {
+    "事件": [
+      "start",
+      "state",
+      "state",
+      "toolCall",
+      "toolResult",
+      "state",
+      "text",
+      "state",
+      "finish"
+    ],
+    "工具": [
+      "updateWorkingMemory",
+      "execute_typescript",
+      "createReminder",
+      "listReminders",
+      "createTask",
+      "updateTask",
+      "deleteTask",
+      "skill_create",
+      "big_shot",
+      "big_structured"
+    ],
+    "請求數": 7,
+    "工具結果事件": "{\"runId\":\"run-cca66ca6-5b2f-47f2-9283-4ce1fa13fbc3\",\"threadId\":\"thread-a0577f9d-c341-49f0-b402-e87f2e1c8f3b\",\"seq\":5,\"type\":\"toolResult\",\"toolCallId\":\"call_5_0\",\"result\":{\"width\":3840},\"isError\":false}"
+  },
+  "structured_下一題請求": [
+    [
+      "system",
+      "\"你是使用者的個人助理。用繁體中文（台灣用語）回答，除非使用者用其他語言。回答簡潔、有條理。\\n目前的設定可以看圖片。\\n\\n# Code Mode\\n\\nYou have access to the `execute_typescript` tool. Instead of calling tools one at "
+    ],
+    [
+      "system",
+      "\"你記得的事（這個使用者的長期記憶）：\\n（還沒有）\\n使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。\""
+    ],
+    [
+      "user",
+      "\"TOOLCALLS [{\\\"name\\\":\\\"big_structured\\\",\\\"args\\\":{}}]\""
+    ],
+    [
+      "assistant",
+      "null"
+    ],
+    [
+      "tool",
+      "\"{\\\"width\\\":3840}\""
+    ],
+    [
+      "assistant",
+      "\"工具都做完了。最後的結果：{\\\"width\\\":3840}\""
+    ],
+    [
+      "user",
+      "\"（App 附上的資訊，不是使用者說的）現在時間：2026年12月14日 星期一 上午11:17（時區 Asia/Taipei）。\""
+    ],
+    [
+      "user",
+      "\"剛才看到什麼？\""
+    ]
+  ],
+  "structured_資料庫": {
+    "raw": "{\"width\":3840}",
+    "長度": 14,
+    "metadata": "{\"mastra\":{\"modelOutput\":{\"type\":\"text\",\"value\":\"{\\\"width\\\":3840}\"},\"tokenEstimate\":{\"tool-call-name:18df5371d66d50c70eefec32b8404d1824ad7711f9972184bb8a792ecf60dc92\":{\"v\":8,\"source\":\"v8:tokenx\",\"key\":\"tool-call-name:18df5371d66d50c70eefec32b8404d1824ad7711f9972184bb8a792ecf60dc92\",\"tokens\":4},\"tool"
+  },
+  "structured": {
+    "錯誤": null,
+    "第一題結束時toModelOutput跑了幾次": 1,
+    "第二題結束時toModelOutput跑了幾次": 1,
+    "第二步請求有縮過的圖": false,
+    "第二步請求有原圖": false,
+    "第二步請求說圖太大沒送": false,
+    "下一題請求有縮過的圖": false,
+    "下一題請求有原圖": false,
+    "資料庫原始結果還是原圖": false,
+    "資料庫有Mastra存的modelOutput": true,
+    "modelOutput是縮過的": false,
+    "重開對話畫面的圖大小": 0,
+    "原圖大小": 5779064
+  },
+  "Mastra原本的toModelOutput給的": [
+    "{\"type\":\"text\",\"value\":\"{\\\"width\\\":3840}\"}"
+  ]
+}

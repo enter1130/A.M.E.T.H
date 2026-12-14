@@ -75,7 +75,7 @@ export interface AppInfo {
 }
 
 /** 取消訂閱 */
-export type Unsubscribe = () => void;
+type Unsubscribe = () => void;
 
 export interface AppApi {
   chat: {
@@ -209,8 +209,6 @@ export interface AppApi {
     update(update: ProfileUpdate): Promise<void>;
     /** 刪除：它的對話、記憶、附件都刪掉；只剩一個時不行 */
     delete(profileId: string): Promise<void>;
-    /** 清單或目前的個人檔案改變時 */
-    onChanged(handler: () => void): Unsubscribe;
   };
   app: {
     info(): Promise<AppInfo>;
@@ -222,16 +220,20 @@ export interface AppApi {
     /** 貼上的圖片（截圖這類沒有檔案的）：Main 讀剪貼簿（Electron clipboard）存成 PNG，回傳當附件用的路徑（2026-12-08） */
     pasteImage(): Promise<{ path: string; name: string; size: number }>;
     getSettings(): Promise<AppSettings>;
+    /** 設定、個人檔案、提供者改了（不管哪個視窗改的，也包括任務的紅點）：重讀 getSettings、profiles、providers */
+    onConfigChanged(handler: () => void): Unsubscribe;
     /** 檔案標籤：用系統預設程式開啟、在資料夾中顯示（只接受白名單內的路徑，03 §2.3） */
     openPath(path: string): Promise<void>;
     showInFolder(path: string): Promise<void>;
+    /** 工具產生的圖片（UI-20）右鍵：另存新檔（系統的存檔視窗；取消回 false）、複製圖片到剪貼簿；只接受跟 openPath 一樣的路徑 */
+    saveCopyAs(path: string): Promise<boolean>;
+    copyImage(path: string): Promise<void>;
     /** 回答裡的連結：用預設瀏覽器打開（只接受 http/https，08 §1） */
     openExternal(url: string): Promise<void>;
     /** 回答裡的本機檔案連結：授權資料夾或附件裡的用預設程式開（opened），其他的、執行檔在資料夾中顯示（shown） */
     openLocalLink(path: string): Promise<{ action: 'opened' | 'shown' }>;
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
-    onAppearanceChanged(handler: (appearance: Appearance) => void): Unsubscribe;
     /** 懸浮球的造型（09 §22）：目前用哪個、畫面拿得到的造型和它們的 CSS */
     ballSkins(): Promise<BallSkinsView>;
     /** 輸入框送出的那句是暗號嗎（ballPhraseCandidate 先篩過）：是就切換（解開、換成它，已經是就換回白球），回傳 true、不送給助理 */
@@ -311,6 +313,8 @@ export const RENDERER_FUNCTIONS = [
   'app.getSettings',
   'app.openPath',
   'app.showInFolder',
+  'app.saveCopyAs',
+  'app.copyImage',
   'app.pasteImage',
   'app.openExternal',
   'app.openLocalLink',
@@ -346,8 +350,7 @@ export const CHANNELS = {
   agentStatus: 'app:agentStatus',
   currentThread: 'threads:currentChanged',
   mcpStatus: 'mcp:statusChanged',
-  profilesChanged: 'profiles:changed',
-  appearance: 'app:appearance',
+  configChanged: 'config:changed',
   ballSkin: 'app:ballSkin',
   tasksChanged: 'tasks:changed',
   navigate: 'app:navigate',

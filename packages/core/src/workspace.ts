@@ -1,7 +1,7 @@
 // 本機檔案和附件：一個 Mastra Workspace（07 §3、§4.9、09 §24、技術驗證 26、33）
 // 用原生的 mounts 把這個個人檔案的授權資料夾、這段對話的附件掛成一棵樹，模型只看到一套工具：
-//   /附件         attachments/<對話ID>/fulltext/（唯讀）：附件的原始檔（圖片、PDF、Office 檔、文字類），PDF、Office 檔另外有
-//                 讀出來的文字（.txt），不分大小、種類（07 §4.9）：跟授權資料夾一樣，讀檔、搜尋、讀文件、讀表都用樹裡的路徑；
+//   /附件         attachments/<對話ID>/fulltext/（唯讀）：附件的原始檔（圖片、PDF、Office 檔、文字類），PDF、Word、簡報另外有
+//                 讀出來的文字（.txt），試算表沒有；不分大小（07 §4.9）：跟授權資料夾一樣，讀檔、搜尋、讀文件、讀表都用樹裡的路徑；
 //                 附的那一則訊息裡也有（圖片、文件前面一段，技術驗證 37），之後要再看、看後面的從這裡讀
 //   /下載、/文件… 授權資料夾（各掛一支 LocalFilesystem）
 //   /MCP輸出      本機 MCP 程式的工作資料夾 tmp/mcp/（MCP 存的檔案，例如截圖；可寫，搬得走）
@@ -10,10 +10,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
-import { kindOf, SCANNED_PAGES_SHOWN, type Describe } from '@projecta/tools';
+import { attachmentKind, isTable } from '@projecta/shared';
+import { SCANNED_PAGES_SHOWN, type Describe } from '@projecta/tools';
 
 /**
- * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：原始檔（硬連結），PDF、Office 檔另外有讀出來的文字。
+ * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：檔名照 readableName。
  * 名稱沿用 fulltext（2026-12-07 以前大附件的全文已經在這裡）
  */
 export const READABLE_DIR = 'fulltext';
@@ -24,10 +25,14 @@ export const MCP_MOUNT = '/MCP輸出';
 /** 授權資料夾不能用的名稱 */
 const RESERVED = [ATTACHMENTS_MOUNT, MCP_MOUNT];
 
-/** /附件 裡給模型讀的文字的檔名：文字類、圖片就是原始檔；PDF、Office 檔後面加 .txt（內容是讀出來的文字，read_file 才會當成文字讀） */
+/**
+ * /附件 裡給模型讀的檔名：文字類、圖片、試算表就是原始檔；PDF、Word、簡報後面加 .txt（內容是讀出來的文字，read_file、搜尋才讀得到）。
+ * 試算表只用讀表讀（技術驗證 73：有文字版時模型去數文字版的行數，總筆數多 1；沒有時 4 次都用讀表、都對）。
+ * PDF、Word 的文字版要留（技術驗證 74：拿掉後長文件找條號、搜尋變慢，還答錯）
+ */
 export const readableName = (file: string) => {
-  const kind = kindOf(file);
-  return kind === 'text' || kind === 'image' ? file : `${file}.txt`;
+  const kind = attachmentKind(file);
+  return kind === 'text' || kind === 'image' || isTable(file) ? file : `${file}.txt`;
 };
 
 /** read_file 一次最多讀多少（09 §24 ⑧）；附件放進訊息的量也是這麼多（07 §4.9，技術驗證 37） */
@@ -42,6 +47,10 @@ export const documentNote = (chars: number, pages: number | undefined, name: str
   (partial
     ? '，這裡只附前面一段，後面的用讀檔、搜尋的工具讀；要找第幾條、第幾頁，先用搜尋找到那一行（讀檔工具的行號不是文件裡的條號、頁碼）'
     : '');
+/** 試算表：/附件 裡只有原始檔（技術驗證 73） */
+export const tableNote = (chars: number, file: string, partial: boolean) =>
+  `試算表，原檔在 ${ATTACHMENTS_MOUNT}/${file}（${chars.toLocaleString('en-US')} 字）` +
+  (partial ? '，這裡只附前面一段，全部的資料在計算裡用 readTable 讀' : '');
 export const imageNote = (name: string) => `原檔在 ${ATTACHMENTS_MOUNT}/${name}`;
 
 /** 掃描版 PDF 每頁的圖片在 /附件 裡的檔名 */
@@ -85,7 +94,7 @@ export const workspaceToolAsk: Describe = (toolName, args) => {
   return { level: 'confirm', reason: `${verb}「${path.posix.basename(p) || p}」` };
 };
 
-export interface WorkspaceArgs {
+interface WorkspaceArgs {
   /** 這個個人檔案的授權資料夾 */
   folders: readonly string[];
   /** 這段對話的附件資料夾（attachments/<對話ID>/） */

@@ -158,7 +158,7 @@ describe('MCP 伺服器要你填資料：新版協定（input_required）', { ti
     expect(s.result(r.runId)).toContain('declined');
   });
 
-  it('「詢問」的工具：先跳確認卡、允許後再跳「需要你回答」；回答後寄出一次', async () => {
+  it('「詢問」的工具：先跳確認卡、允許後再跳「需要你回答」；回答後寄出一次，工具的圖存進附件資料夾', async () => {
     const s = setup();
     const sent0 = fake.sent.length;
     const r = s.q.send(s.args({ text: call('ask_send_message', { to: 'two@example.com' }) }));
@@ -171,6 +171,10 @@ describe('MCP 伺服器要你填資料：新版協定（input_required）', { ti
     expect(s.q.respond(r.runId, { decision: 'allow', content: ALLOW }, s.args({ threadId: r.threadId }))).toBe(true);
     expect(await s.finished(r.runId)).toBe(true);
     expect(fake.sent.slice(sent0)).toEqual(['two@example.com']);
+    // 接回（resumeStream）後做完的工具：afterToolCall 存圖（技術驗證 81）
+    const id = (s.of(r.runId).find((e) => e.type === 'toolCall') as { toolCallId: string }).toolCallId;
+    const file = path.join(root, 'app', 'attachments', r.threadId, `tool-${id}-1.png`);
+    expect(fs.readFileSync(file).subarray(0, 4).toString('hex')).toBe('89504e47');
   });
 
   it('「詢問」的工具等確認時 Agent 重新啟動：MCP 設定一送來就算得出確認卡（不用等連線）；允許後接著做', async () => {

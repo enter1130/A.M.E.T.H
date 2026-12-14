@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
-import { makePdf } from '../../packages/tools/src/test-pdf.js';
+import { makePdf } from '../../packages/shared/src/node/test-pdf.js';
 
 import { ChatQueue } from '../../packages/core/src/chat-queue.js';
 import { MastraService } from '../../packages/core/src/mastra-service.js';

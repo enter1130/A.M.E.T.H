@@ -3,10 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const LOG_MAX_BYTES = 5 * 1024 * 1024;
-export const LOG_MAX_FILES = 5;
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
+const LOG_MAX_FILES = 5;
 
-export type LogLevel = 'info' | 'warn' | 'error';
+type LogLevel = 'info' | 'warn' | 'error';
 
 /**
  * 遮掉敏感內容：常見的 API Key 格式、Authorization 標頭、key/token/secret 這類欄位的值。

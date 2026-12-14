@@ -16,20 +16,20 @@ import {
   type Rect,
 } from './ball-geometry.js';
 
-export type Side = 'left' | 'right';
+type Side = 'left' | 'right';
 
 /** 球的視窗：藏著 / 滾進來中 / 顯示 / 滾出去中 */
-export type Vis = 'hidden' | 'appearing' | 'shown' | 'vanishing';
+type Vis = 'hidden' | 'appearing' | 'shown' | 'vanishing';
 
 /** 正在搬球的那一件事（只有一格） */
-export type Motion =
+type Motion =
   | { kind: 'none' }
   | { kind: 'slide'; to: Point; seq: number }
   | { kind: 'roll'; visible: boolean; seq: number }
   | { kind: 'drag'; from: Point; off: Point };
 
 /** 小面板：收著 / 叫它展開、還沒回報 / 展開（小面板回報過）/ 收起動畫中 */
-export type PanelPhase = 'closed' | 'opening' | 'open' | 'closing';
+type PanelPhase = 'closed' | 'opening' | 'open' | 'closing';
 
 export interface BallModel {
   displays: Display[];
@@ -141,13 +141,13 @@ export type Effect =
   | { t: 'after'; ms: number; ev: BallEvent };
 
 /** 球的半徑（點得到的範圍） */
-export const HIT_R = 32;
+const HIT_R = 32;
 /** 提醒到點一直跳多久 */
-export const ALERT_MS = 60_000;
+const ALERT_MS = 60_000;
 /** 小面板收起動畫的等待上限（沒回報也要藏起來） */
-export const CLOSE_WAIT_MS = 600;
+const CLOSE_WAIT_MS = 600;
 /** 拖完放開，落地動畫播完才去偷看 */
-export const SETTLE_MS = 300;
+const SETTLE_MS = 300;
 
 const same = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 

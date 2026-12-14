@@ -1,0 +1,153 @@
+{
+  "改法": "原始檔",
+  "每次": [
+    {
+      "題": "W1",
+      "次": 1,
+      "秒": 139,
+      "結束": "complete",
+      "答對": true,
+      "步數": 5,
+      "失敗的步驟": 1,
+      "最大的結果字數": 30000,
+      "用的工具": [
+        "readDocument",
+        "file_stat",
+        "list_files",
+        "readDocument",
+        "readDocument"
+      ],
+      "程式裡用了": [],
+      "讀文字版": false,
+      "附件資料夾": [
+        "1-0-委外服務契約.docx"
+      ]
+    },
+    {
+      "題": "W1",
+      "次": 2,
+      "秒": 138,
+      "結束": "complete",
+      "答對": true,
+      "步數": 3,
+      "失敗的步驟": 1,
+      "最大的結果字數": 30000,
+      "用的工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "程式裡用了": [
+        "readDocument"
+      ],
+      "讀文字版": false,
+      "附件資料夾": [
+        "1-0-委外服務契約.docx"
+      ]
+    },
+    {
+      "題": "W2",
+      "次": 1,
+      "秒": 292,
+      "結束": "complete",
+      "答對": true,
+      "步數": 9,
+      "失敗的步驟": 1,
+      "最大的結果字數": 30000,
+      "用的工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "程式裡用了": [
+        "readDocument",
+        "grep",
+        "list_files"
+      ],
+      "讀文字版": false,
+      "附件資料夾": [
+        "1-0-委外服務契約.docx"
+      ],
+      "提到的主題": 9
+    },
+    {
+      "題": "W2",
+      "次": 2,
+      "秒": 314,
+      "結束": "complete",
+      "答對": true,
+      "步數": 10,
+      "失敗的步驟": 2,
+      "最大的結果字數": 30000,
+      "用的工具": [
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript",
+        "execute_typescript"
+      ],
+      "程式裡用了": [
+        "readDocument",
+        "list_files"
+      ],
+      "讀文字版": false,
+      "附件資料夾": [
+        "1-0-委外服務契約.docx"
+      ],
+      "提到的主題": 8
+    },
+    {
+      "題": "W3",
+      "次": 1,
+      "秒": 71,
+      "結束": "complete",
+      "答對": false,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "最大的結果字數": 107,
+      "用的工具": [
+        "execute_typescript"
+      ],
+      "程式裡用了": [
+        "grep"
+      ],
+      "讀文字版": false,
+      "附件資料夾": [
+        "1-0-委外服務契約.docx"
+      ],
+      "找到的": [
+        12
+      ]
+    },
+    {
+      "題": "W3",
+      "次": 2,
+      "秒": 45,
+      "結束": "complete",
+      "答對": false,
+      "步數": 0,
+      "失敗的步驟": 0,
+      "最大的結果字數": 0,
+      "用的工具": [],
+      "程式裡用了": [],
+      "讀文字版": false,
+      "附件資料夾": [
+        "1-0-委外服務契約.docx"
+      ],
+      "找到的": [
+        12
+      ]
+    }
+  ]
+}

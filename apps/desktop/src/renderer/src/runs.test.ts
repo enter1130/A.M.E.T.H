@@ -12,7 +12,6 @@ const started: LiveRun = {
   queued: false,
   started: true,
   answer: '好',
-  reasoning: '',
   parts: [],
   toolSteps: 0,
   provider: 'p',

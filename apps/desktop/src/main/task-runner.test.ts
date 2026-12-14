@@ -156,7 +156,7 @@ describe('任務執行', () => {
     expect(started).toHaveLength(1);
     runner.agentDown();
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('failed');
-    expect(notes.at(-1)).toMatch(/^任務失敗：週報｜助理重新啟動/);
+    expect(notes.at(-1)).toMatch(/^任務失敗：週報（補做）｜助理重新啟動/); // 補做的：跟其他通知一樣加「（補做）」
   });
 
   it('App 啟動、Agent 第一次運作時：上次還在執行的那次記失敗並通知；做完的不動（2026-12-01 跑到一半 App 重開，一直停在執行中）', async () => {

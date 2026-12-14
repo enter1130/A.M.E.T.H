@@ -1,7 +1,8 @@
 // 事件翻譯的測試：輸入是技術驗證錄下來的真實 chunk 順序（spikes/10-mastra-chunks）
 import { describe, expect, it } from 'vitest';
 import { classifyError, maskSecrets } from './errors.js';
-import { Translator, TOOL_RESULT_MAX, withoutImageData } from './translate.js';
+import { STOP_REASON, STOPPED_RESULT } from '@projecta/tools';
+import { toolResultForScreen, Translator } from './translate.js';
 import fixtures from './__fixtures__/mastra-chunks.json' with { type: 'json' };
 
 type Chunk = { type: string; payload?: Record<string, unknown> };
@@ -12,6 +13,19 @@ function translate(name: string, ctx = {}) {
   const events = (F[name] ?? []).flatMap((c) => t.push(c));
   return { events, outcome: t.outcome(), types: events.map((e) => (e.type === 'state' ? 'state:' + e.state : e.type)) };
 }
+
+/** 做完的工具結果給畫面的樣子 */
+const shown = (r: unknown) => toolResultForScreen({ ok: r }).result;
+
+it('工具結果給畫面：做完的不算失敗、失敗是那句話、拒絕算失敗、停止是「已停止」不算失敗', () => {
+  expect(toolResultForScreen({ ok: { a: 1 } })).toEqual({ result: { a: 1 }, isError: false });
+  expect(toolResultForScreen({ error: '找不到檔案' })).toEqual({ result: '找不到檔案', isError: true });
+  expect(toolResultForScreen({ declined: '使用者拒絕了這個操作，沒有執行' })).toEqual({
+    result: '使用者拒絕了這個操作，沒有執行',
+    isError: true,
+  });
+  expect(toolResultForScreen({ declined: STOP_REASON })).toEqual({ result: STOPPED_RESULT, isError: false });
+});
 
 describe('Translator（真實 chunk 順序）', () => {
   it('一般回答：只有文字，結束原因「完成」，有用量', () => {
@@ -94,26 +108,11 @@ describe('Translator（真實 chunk 順序）', () => {
     expect(e?.type === 'error' && e.detail).not.toContain('    at ');
   });
 
-  it('工具結果超過 5,000 字會截斷並記下原本長度', () => {
+  it('工具結果不在這裡截（只在畫面截）：長文字、物件結構照原樣', () => {
     const t = new Translator();
-    const [ev] = t.push({ type: 'tool-result', payload: { toolCallId: 'c', result: 'x'.repeat(6000) } });
-    expect(ev).toMatchObject({ type: 'toolResult', truncated: { originalLength: 6000 } });
-    expect(ev?.type === 'toolResult' && String(ev.result).length).toBe(TOOL_RESULT_MAX);
-  });
-
-  it('物件結果只截太長的文字欄位，結構不動：畫面還認得 stopped、error（2026-12-08）', () => {
-    const t = new Translator();
-    const [ev] = t.push({
-      type: 'tool-result',
-      payload: { toolCallId: 'c', result: { content: 'y'.repeat(9000), stopped: true, next: '後面的用 page: 2 再讀' } },
-    });
-    expect(ev).toMatchObject({
-      type: 'toolResult',
-      result: { content: 'y'.repeat(TOOL_RESULT_MAX), stopped: true, next: '後面的用 page: 2 再讀' },
-      truncated: { originalLength: 9000 },
-    });
-    const [small] = t.push({ type: 'tool-result', payload: { toolCallId: 'd', result: { ok: true } } });
-    expect(small).not.toHaveProperty('truncated');
+    const result = { content: 'y'.repeat(9000), stopped: true };
+    const [ev] = t.push({ type: 'tool-result', payload: { toolCallId: 'c', result } });
+    expect(ev).toEqual({ type: 'toolResult', toolCallId: 'c', result, isError: false });
   });
 
   it('工具之後又出現文字：狀態回到思考中', () => {
@@ -132,10 +131,9 @@ describe('Translator（真實 chunk 順序）', () => {
     ]);
   });
 
-  it('整理之前的對話（觀察記憶）：開始、結束、失敗；還會重試的失敗和背景整理不顯示（技術驗證 52）', () => {
+  it('整理之前的對話（觀察記憶）：開始、結束、失敗；還會重試的失敗不顯示（技術驗證 52）', () => {
     const t = new Translator({});
     const out = [
-      { type: 'data-om-buffering-start', data: {} },
       { type: 'data-om-observation-start', data: { operationType: 'observation' } },
       { type: 'data-om-observation-failed', data: { retrying: true } },
       { type: 'data-om-observation-end', data: { durationMs: 1200 } },
@@ -260,18 +258,33 @@ describe('MCP 遠端工作（Tasks，09 §15）', () => {
 });
 
 it('畫面不放圖片本身：read_file 的圖片拿掉 data，讀文件的掃描頁換成張數；其他不動', () => {
-  expect(withoutImageData({ __workspaceMedia: true, text: 'a.png', mediaType: 'image/png', data: 'AAAA' })).toEqual({
+  expect(shown({ __workspaceMedia: true, text: 'a.png', mediaType: 'image/png', data: 'AAAA' })).toEqual({
     __workspaceMedia: true,
     text: 'a.png',
     mediaType: 'image/png',
   });
-  expect(withoutImageData({ content: '掃描檔', images: ['AAAA', 'BBBB'] })).toEqual({
+  expect(shown({ content: '掃描檔', images: ['AAAA', 'BBBB'] })).toEqual({
     content: '掃描檔',
     images: '2 張圖片',
   });
   const plain = { content: 'x' };
-  expect(withoutImageData(plain)).toBe(plain);
-  expect(withoutImageData('text')).toBe('text');
+  expect(shown(plain)).toBe(plain);
+  expect(shown('text')).toBe('text');
+});
+
+it('MCP 工具結果的圖片（UI-20）：畫面拿掉 data、留種類', () => {
+  const r = {
+    content: [
+      { type: 'text', text: '畫好了' },
+      { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+    ],
+  };
+  expect(shown(r)).toEqual({
+    content: [
+      { type: 'text', text: '畫好了' },
+      { type: 'image', mimeType: 'image/png' },
+    ],
+  });
 });
 
 describe('執行前的確認（Mastra 原生，技術驗證 66）', () => {

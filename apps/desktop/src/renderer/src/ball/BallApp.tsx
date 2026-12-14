@@ -2,28 +2,23 @@
 // 狀態（偷看、提醒、小面板、出現 / 隱藏）全部由 Main 送來（ball.onView），這裡只照著畫；點穿由 Main 判斷游標（技術驗證 22）
 // 小面板是另一個視窗（PanelApp.tsx），右鍵選單用系統的（09 §18 決定 ②③）；點球、右鍵、拖進來的檔案都交給 Main
 import { useEffect, useRef, useState } from 'react';
-import { attachmentKind, getApi, type BallSkin, type BallView } from '@projecta/shared';
+import { attachmentKind, dragTypeSupported, getApi, type BallSkin, type BallView } from '@projecta/shared';
 import { skinClass, skinModule, useBallSkin } from '../ballSkin';
 import { useAccent } from '../components/Profiles';
 import { useProfileColor } from '../state';
 import { STATES, type BallState } from './fx';
 import { AgentMood, ONCE, type Mood } from './mood';
+import { MS } from '../page';
 
 const api = getApi();
 /** 球的中心在視窗裡的位置：視窗固定 160×140（ball-geometry.ts BALL_WIN、BALL_IN_WIN） */
 const C = { x: 80, y: 70 };
-/** 吸入檔案：播到張嘴吸氣那一刻（3.4 秒的 62%）停住 */
-const INHALE_HOLD_MS = 2_100;
+/** 吸入檔案（anim.css 的吸氣 3.4 秒）：播到張嘴吸氣那一刻（62%）停住；搖頭（anim.css 的 shake 2.4 秒） */
 const INHALE_MS = 3_400;
+const INHALE_HOLD_MS = 2_100;
 const REJECT_MS = 2_400;
 /** 紙飛機射出那一段（animations.html 輸入中動畫的 72%～98%） */
 const SHOOT_MS = 1_100;
-/** 換造型（09 §22）：swallow 吸進去 3.4 秒（跟吞檔案一樣）、再倒著播吐出另一個 3.4 秒 */
-const SWAP_HALF_MS = 3_400;
-/** 其他的（降下來、飛走、閃一下）：2.4 秒 */
-const SWAP_MS = 2_400;
-/** 鳥居：升起、光蓋住時換好、沉回去，3 秒（ball.css 的 .hswap.torii） */
-const SWAP_TORII_MS = 3_000;
 
 /**
  * 換角色的動畫：從哪個換到哪個、哪一種、播到哪一半、特效用哪個造型的（via）。
@@ -100,10 +95,10 @@ export function BallApp() {
     setSwap({ from, to: skin, kind, via, phase: 'a' });
     if (kind === 'swallow')
       swapTimers.current.push(
-        setTimeout(() => setSwap((w) => w && { ...w, phase: 'b' }), SWAP_HALF_MS),
-        setTimeout(() => setSwap(null), SWAP_HALF_MS * 2),
+        setTimeout(() => setSwap((w) => w && { ...w, phase: 'b' }), MS.swallow),
+        setTimeout(() => setSwap(null), MS.swallow * 2),
       );
-    else swapTimers.current.push(setTimeout(() => setSwap(null), kind === 'torii' ? SWAP_TORII_MS : SWAP_MS));
+    else swapTimers.current.push(setTimeout(() => setSwap(null), kind === 'torii' ? MS.torii : MS.swap));
     // 只看角色換了沒；v、grab 用當下的值就好
   }, [skin]);
   useEffect(() => () => swapTimers.current.forEach(clearTimeout), []);
@@ -117,7 +112,7 @@ export function BallApp() {
 
   const squash = () => {
     setSq(true);
-    setTimeout(() => setSq(false), 450);
+    setTimeout(() => setSq(false), MS.squash);
   };
 
   const playOnce = (st: BallState, ms: number) => {
@@ -138,7 +133,7 @@ export function BallApp() {
     }
     if (p.peek && !nv.peek) {
       setLand(true);
-      setTimeout(() => setLand(false), 500);
+      setTimeout(() => setLand(false), MS.land);
     }
     if (p.panel !== nv.panel) squash();
     if (nv.sent > p.sent) {
@@ -152,7 +147,7 @@ export function BallApp() {
     if (rollTimer.current) clearTimeout(rollTimer.current);
     setRoll(r);
     // 出現播完拿掉；隱藏的最後一格留著（視窗接著被藏起來，下次出現會換掉）
-    if (r === 'appear') rollTimer.current = setTimeout(() => setRoll(''), 1_300);
+    if (r === 'appear') rollTimer.current = setTimeout(() => setRoll(''), MS.roll);
   };
 
   useEffect(() => {
@@ -212,7 +207,7 @@ export function BallApp() {
       // 放開：落地回彈、笑眼一下（點一下沒拖也一樣，因為已經提起來了）
       setGrab(false);
       setDrop(true);
-      setTimeout(() => setDrop(false), 830);
+      setTimeout(() => setDrop(false), MS.drop);
     }
     if (d.started) {
       await api.ball.dragEnd();
@@ -223,12 +218,9 @@ export function BallApp() {
   };
 
   // ---- 拖檔案到球上（§3）：支援的 → 吸入、停在吸氣，放開吞下 → 收進小面板的附件球（收著就展開，6b 決定 ②）；不支援的 → 搖頭 ----
-  // 拖著的時候瀏覽器只給 MIME、不給檔名，所以這裡照 ATTACHMENT_EXTS 對應的 MIME 先猜；放開時再用檔名（attachmentKind）確定。
-  // 系統不認得的副檔名（例如 .log、.md 在某些電腦）MIME 是空的，先當成支援，放開時再判斷
-  const SUPPORTED_MIME =
-    /^(image\/(png|jpeg|webp|gif)|application\/pdf|application\/json|application\/vnd\.ms-excel|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation)|text\/(plain|markdown|csv|x-log))$/;
+  // 拖著的時候瀏覽器只給類型、不給檔名：照 shared 的支援清單先猜（dragTypeSupported）；放開時再用檔名（attachmentKind）確定
   const looksUnsupported = (dt: DataTransfer) =>
-    [...dt.items].some((i) => i.kind === 'file' && i.type && !SUPPORTED_MIME.test(i.type));
+    [...dt.items].some((i) => i.kind === 'file' && !dragTypeSupported(i.type));
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const over = (e: DragEvent) => {
@@ -320,7 +312,7 @@ export function BallApp() {
         if (!onBall(e.clientX, e.clientY)) return;
         // 右鍵：壓一下，系統的右鍵選單（09 §18 決定 ②）
         setPress(true);
-        setTimeout(() => setPress(false), 360);
+        setTimeout(() => setPress(false), MS.press);
         void api.ball.menu();
       }}
     >

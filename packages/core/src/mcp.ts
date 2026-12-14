@@ -1,7 +1,7 @@
 // MCP 伺服器（docs/07 §7）：Main 用 mcp.configure 給「所有個人檔案有啟用的」伺服器，Agent 連著；
 // 每次回答只把這個個人檔案啟用的伺服器的工具交給模型，每個工具外面包一層我們的確認（允許／詢問；拒絕的不給）
-// OAuth（09 §13）：原樣使用 Mastra 的 MCPOAuthClientProvider＋MCPClient.authenticate()（沒登入也能連線的伺服器，
-// 用同樣的零件直接登入，技術驗證 44）；「已登入」看 provider 有沒有 Token，不是有沒有連上；
+// OAuth（09 §13）：Mastra 的 MCPOAuthClientProvider＋等瀏覽器回來的伺服器（createOAuthCallbackServer）＋MCP SDK 的 auth()，
+// 一條登入的路（技術驗證 44）；「已登入」看 provider 有沒有 Token（hasValidTokens），不是有沒有連上；
 // 登入跟著個人檔案，所以 OAuth 伺服器是「伺服器 × 個人檔案」各一條連線、各一份登入資料（Mastra 規定一個伺服器一個 provider）
 // 伺服器執行工具時要你填資料（elicitation，技術驗證 45）：Mastra 原生的 inputRequests，跳「填資料」的卡（工具執行中的卡，Mastra 的 suspend；tools 的 askUser）
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -18,10 +18,18 @@ import {
   type OAuthStorage,
 } from '@mastra/mcp';
 import { auth, UnauthorizedError } from '@modelcontextprotocol/client';
-import { mcpPermissionOf, PRODUCT, type McpServerConfig, type McpStatus, type McpToolInfo } from '@projecta/shared';
+import {
+  errText,
+  mcpPermissionOf,
+  PRODUCT,
+  type McpServerConfig,
+  type McpStatus,
+  type McpToolInfo,
+} from '@projecta/shared';
 import { askUser, parkedCard, toolCallIdOf, type Describe } from '@projecta/tools';
 import { answerOf, formOf, type ElicitAnswer } from './elicit.js';
 import { maskSecrets } from './errors.js';
+import { mcpModelOutput, type ShrinkImage } from './tool-output.js';
 import { MCP_MOUNT } from './workspace.js';
 
 /** 這次回答給 MCP 工具用的環境（跟本機檔案工具同一套確認） */
@@ -31,7 +39,7 @@ export interface McpToolEnv {
 }
 
 /** OAuth 要 Main 代做的事（Agent → Main，03 §3.7 白名單）：保存登入資料（Main 加密）、用系統瀏覽器打開登入網址 */
-export interface McpAuthBridge {
+interface McpAuthBridge {
   save(serverId: string, profileId: string, data: Record<string, string>): Promise<unknown>;
   open(url: string): Promise<unknown>;
 }
@@ -40,10 +48,12 @@ type AnyTool = {
   description?: string;
   inputSchema?: unknown;
   execute?: (input: unknown, ctx: unknown) => Promise<unknown>;
+  /** Mastra 包好的工具有 outputSchema 時自己帶的（給模型看結構化資料的文字） */
+  toModelOutput?: (output: unknown) => unknown;
 };
 
 /** 回呼網址（RFC 8252 loopback）：被佔用時 Mastra 會試下一個連接埠（spikes/14） */
-export const OAUTH_REDIRECT_URL = 'http://127.0.0.1:33418/oauth/callback';
+const OAUTH_REDIRECT_URL = 'http://127.0.0.1:33418/oauth/callback';
 /** 等瀏覽器登入最多多久 */
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
@@ -68,10 +78,6 @@ class AuthStorage implements OAuthStorage {
     this.data.delete(key);
     this.flush();
   }
-  /** 登出：只清記憶體（Main 那份已經刪了） */
-  clear(): void {
-    this.data.clear();
-  }
   /** 同一輪的多次寫入合成一次 */
   private flush(): void {
     if (this.saving) return;
@@ -86,7 +92,7 @@ class AuthStorage implements OAuthStorage {
 /**
  * 動態註冊（RFC 7591，09 §13）：Mastra 的 MCPOAuthClientProvider 不做，MCP SDK 會做——provider 的 clientInformation()
  * 回傳 undefined、而且有 saveClientInformation() 時，SDK 自己向伺服器註冊。這裡繼承 Mastra 的 provider、只覆寫這兩個方法
- * （Mastra 也只透過 clientInformation() 讀用戶端身分；authenticate() 用 instanceof 檢查，繼承的會過；spikes/14 dcr.mjs）。
+ * （Mastra 也只透過 clientInformation() 讀用戶端身分；spikes/14 dcr.mjs）。
  * 註冊到的用戶端資料存在同一份 storage（跟 Token 一起交給 Main 加密保存），之後沿用、不重複註冊
  */
 const CLIENT_INFO_KEY = 'client_info';
@@ -125,8 +131,10 @@ interface Conn {
   storage?: AuthStorage;
   /** OAuth：Mastra 的 provider（「已登入」看它有沒有 Token，技術驗證 44） */
   provider?: MCPOAuthClientProvider;
-  /** OAuth：自己走登入時等瀏覽器回來的伺服器（取消登入時關掉） */
+  /** OAuth：登入時等瀏覽器回來的伺服器（取消、逾時、登出時關掉） */
   callback?: { close(): Promise<void> };
+  /** OAuth：這次登入是我們停的（按取消、逾時、登出）：等瀏覽器的伺服器被關掉不算錯誤 */
+  loginStopped?: boolean;
   /** OAuth：使用者按了「在瀏覽器登入…」（只有這時候才開瀏覽器；一般連線遇到 401，Mastra 也會要求開，spikes/14） */
   loggingIn?: boolean;
   /** 連線、取得工具做完（expire 等這個） */
@@ -154,7 +162,18 @@ const CONNECT_TIMEOUT_MS = 60_000;
  * MCP 遠端工作（Tasks，SEP-2663，09 §15）：伺服器可以把一次工具呼叫變成工作，Mastra 自己查進度、完成才把結果交給模型。
  * 所有伺服器都宣告支援（不支援的照舊直接回結果）；最多等 30 分鐘，超過就取消遠端工作
  */
-export const TASK_MAX_WAIT_MS = 30 * 60_000;
+const TASK_MAX_WAIT_MS = 30 * 60_000;
+/** 連線錯誤代碼（MCP SDK 的 SdkErrorCode、Mastra 的、Node 網路的；Mastra 的 errorDetails 取最裡面那層的 code，mcp.test 實測） */
+const TIMEOUT_CODES = new Set(['REQUEST_TIMEOUT', 'MCP_DISCOVERY_TIMEOUT', 'ETIMEDOUT']);
+const UNREACHABLE_CODES = new Set([
+  'ERA_NEGOTIATION_FAILED',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
 const waitText = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} 分鐘` : `${Math.round(ms / 1000)} 秒`);
 
 /** 資料夾裡每個檔案（含點開頭的）的修改時間和大小，key 是相對路徑（斜線） */
@@ -239,12 +258,16 @@ export class McpManager {
    * 沒設定時沿用 App 的資料夾（MCP 存的檔案會跑進 App 裡，2026-12-04 使用者實測的截圖就是這樣）
    */
   workDir?: string;
+  /** 工具回傳的圖片超過上限時請 Main 縮小（Agent 那邊沒有 nativeImage，技術驗證 80）；沒設定時照原樣（太大的不送） */
+  shrinkImage?: ShrinkImage;
 
   constructor(
     private readonly onStatus: (s: McpStatus) => void,
     private readonly auth?: McpAuthBridge,
     /** 測試用：遠端工作最多等多久（預設 30 分鐘） */
     private readonly taskMaxWaitMs = TASK_MAX_WAIT_MS,
+    /** 測試用：等瀏覽器登入最多多久（預設 5 分鐘） */
+    private readonly loginTimeoutMs = LOGIN_TIMEOUT_MS,
   ) {}
 
   /** 依 Main 給的清單連線、斷線；連線在背景做，結果用狀態事件通知（Main 的請求不用等） */
@@ -265,19 +288,23 @@ export class McpManager {
       }
     for (const [cid, w] of want) {
       const old = this.conns.get(cid);
-      // 只改了名稱或權限：不用重新連線（登入資料以 Agent 記憶體裡的為準）。
+      // 連線設定（網址、client ID、用戶端密鑰…）沒變：登入資料以 Agent 記憶體裡的為準
+      const same = old && old.key === connKey(w.cfg) ? old : undefined;
+      // 只改了名稱或權限：不用重新連線。
       // 但名稱改了、前綴跟著變時要重新連線：前綴在連線時決定（也是 Mastra MCPClient 裡伺服器的名稱），
       // 原本這裡只換 cfg，模型看到的還是舊名稱的工具，要刪掉重加才會變（2026-12-04 使用者回報）
-      if (old && old.key === connKey(w.cfg) && this.prefixFor(w.cfg) === old.prefix) {
-        old.cfg = w.cfg;
+      if (same && this.prefixFor(w.cfg) === same.prefix) {
+        same.cfg = w.cfg;
         continue;
       }
       if (old) void old.client?.disconnect().catch(() => {});
+      // 連線設定改了：用 Main 給的登入資料（網址、client ID、用戶端密鑰改了時 Main 已經清掉），
+      // 不沿用記憶體裡的，不然舊伺服器的 Token 會送給新的伺服器（07 §7.2，2026-12-11）
       this.connect(
         w.cfg,
         old?.attempt ?? 0,
         w.profileId,
-        old?.storage ?? this.newStorage(w.cfg.id, w.profileId, w.data),
+        same?.storage ?? this.newStorage(w.cfg.id, w.profileId, w.data),
       );
     }
   }
@@ -312,51 +339,67 @@ export class McpManager {
   /** 開始登入：打開瀏覽器後就回來，結果用狀態事件通知（等瀏覽器可能要好幾分鐘） */
   login(serverId: string, profileId: string): void {
     const c = this.oauthConn(serverId, profileId);
-    if (!c.client) throw new Error(c.status.error ?? '這個伺服器還不能登入');
+    const { client, provider } = c;
+    if (!client || !provider) throw new Error(c.status.error ?? '這個伺服器還不能登入');
     if (c.loggingIn) return;
     c.loggingIn = true;
+    c.loginStopped = false;
     this.emit(c, { ...c.status, loggingIn: true });
-    const client = c.client;
-    void client
-      .authenticate(c.prefix, { timeoutMs: LOGIN_TIMEOUT_MS })
+    // 等太久跟按取消一樣：由我們關掉等瀏覽器的伺服器
+    const timer = setTimeout(() => void this.stopLogin(c), this.loginTimeoutMs);
+    void this.authorize(c, provider)
       .then(async () => {
-        // 沒登入也能連線的伺服器（例如 Google）：authenticate() 連上就結束、沒開瀏覽器，自己走登入（技術驗證 44）
-        if (c.provider && !(await c.provider.tokens())) {
-          await this.authorize(c, c.provider);
-          await client.reconnectServer(c.prefix);
-        }
+        await client.reconnectServer(c.prefix);
         c.loggingIn = false;
         return this.loadTools(c, client);
       })
       .catch(async (e: unknown) => {
         if (this.conns.get(connIdOf(serverId, profileId)) !== c) return;
-        // 取消、逾時、使用者沒登入：回到「需要登入」；其他錯誤顯示原因。
-        // 「已登入」看有沒有 Token（跟 loadTools 同一個判斷）：Mastra 的 getServerAuthState 連上就算 authorized，
+        // 我們停的（取消、逾時）：回到「需要登入」，不顯示錯誤；其他錯誤顯示原因。
+        // 「已登入」看有沒有 Token：Mastra 的 getServerAuthState 連上就算 authorized，
         // 沒登入也能連線的伺服器（Google）取消登入時會被當成已登入、顯示錯誤（2026-12-08 稽核發現）
-        const stillNeeds = !(await c.provider?.tokens().catch(() => undefined));
-        const msg = this.clean(c, e);
+        const stillNeeds = !(await provider.hasValidTokens().catch(() => false));
+        const error = (await this.noRegistration(provider))
+          ? '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID'
+          : this.clean(c, e);
         this.emit(
           c,
-          stillNeeds && /closed before|cancel|timed? ?out|逾時/i.test(String((e as Error)?.message ?? ''))
+          stillNeeds && c.loginStopped
             ? { serverId, profileId, state: 'needsLogin' }
-            : { serverId, profileId, state: stillNeeds ? 'needsLogin' : 'error', error: msg },
+            : { serverId, profileId, state: stillNeeds ? 'needsLogin' : 'error', error },
         );
       })
       .finally(() => {
+        clearTimeout(timer);
         c.loggingIn = false;
       });
   }
 
   async cancelLogin(serverId: string, profileId: string): Promise<void> {
-    const c = this.oauthConn(serverId, profileId);
-    await c.client?.cancelAuthentication(c.prefix).catch(() => false);
+    await this.stopLogin(this.oauthConn(serverId, profileId));
+  }
+
+  /**
+   * 沒填用戶端 ID、登入伺服器又不支援動態註冊：MCP SDK 先存下找到的登入伺服器資料、才去註冊，
+   * 資料裡沒有註冊的網址（registration_endpoint）就是這個情況（不比對 SDK 的錯誤文字）
+   */
+  private async noRegistration(provider: MCPOAuthClientProvider): Promise<boolean> {
+    if (await provider.clientInformation()) return false;
+    const meta = (await provider.discoveryState())?.authorizationServerMetadata;
+    return !!meta && !meta.registration_endpoint;
+  }
+
+  /** 停下這次登入：關掉等瀏覽器的伺服器（等的那邊會收到錯誤，記下是我們停的） */
+  private async stopLogin(c: Conn): Promise<void> {
+    c.loginStopped = true;
     await c.callback?.close().catch(() => {});
   }
 
   /**
-   * 不靠連線被拒、直接登入（技術驗證 44）：Mastra authenticate() 裡的步驟，用 Mastra 和 MCP SDK 公開的零件
-   * （Mastra 的說明：authenticate() 處理不了的情況，直接用 MCPOAuthClientProvider）。
-   * auth() 回 REDIRECT 時 provider 開瀏覽器，等瀏覽器帶 code 回來再換 Token；取消、逾時會丟錯
+   * 登入（技術驗證 44）：用 Mastra 和 MCP SDK 公開的零件（Mastra 的說明：authenticate() 處理不了的情況，直接用
+   * MCPOAuthClientProvider）。一般伺服器、沒登入也能連線的伺服器（Google）都走這裡；找登入伺服器時 SDK 會用連線時
+   * 401 留下的位置（只寫在 401 標頭裡的伺服器也找得到，mcp-oauth.test）。
+   * auth() 回 REDIRECT 時 provider 開瀏覽器，等瀏覽器帶 code 回來再換 Token；被我們停下時丟錯
    */
   private async authorize(c: Conn, provider: MCPOAuthClientProvider): Promise<void> {
     const serverUrl = String(c.cfg.url);
@@ -365,9 +408,11 @@ export class McpManager {
     try {
       cb = await createOAuthCallbackServer({ redirectUrl: OAUTH_REDIRECT_URL, state });
       c.callback = cb;
+      if (c.loginStopped) await cb.close();
       provider.applyResolvedRedirectUrl(cb.url);
       if ((await auth(provider, { serverUrl })) === 'AUTHORIZED') return;
-      const { code, iss } = await cb.waitForCode({ timeoutMs: LOGIN_TIMEOUT_MS });
+      // Mastra 這裡一定有自己的逾時：設得比我們的長，時間到一定是我們先停（login 的計時）
+      const { code, iss } = await cb.waitForCode({ timeoutMs: this.loginTimeoutMs + 60_000 });
       await auth(provider, { serverUrl, authorizationCode: code, ...(iss ? { iss } : {}) });
     } finally {
       provider.endAuthorizationSession();
@@ -391,11 +436,14 @@ export class McpManager {
     return this.conns.get(cid)?.status.state;
   }
 
-  /** 登出：清掉這個個人檔案的登入資料（Main 那份由 Main 刪），重新連線 → 需要登入 */
+  /**
+   * 登出：Mastra provider 原生的 clear()（Token、驗證碼、找登入伺服器的資料都清掉；動態註冊到的用戶端身分留著，下次登入不用再註冊），
+   * 清完的資料照常交給 Main 保存；重新連線 → 需要登入
+   */
   async logout(serverId: string, profileId: string): Promise<void> {
     const c = this.oauthConn(serverId, profileId);
-    await c.client?.cancelAuthentication(c.prefix).catch(() => false);
-    c.storage?.clear();
+    await this.stopLogin(c);
+    await c.provider?.clear();
     void c.client?.disconnect().catch(() => {});
     this.connect(c.cfg, c.attempt, profileId, c.storage);
   }
@@ -419,6 +467,9 @@ export class McpManager {
           id: full,
           description: String(tool.description ?? ''),
           inputSchema: tool.inputSchema as never,
+          // 給模型看的樣子（Mastra 原生，算一次就存起來，技術驗證 80）：有 outputSchema 的照 Mastra 原本的；
+          // 其他的只有圖片太大時換成縮過的
+          toModelOutput: tool.toModelOutput ?? ((r: unknown) => mcpModelOutput(r, this.shrinkImage)),
           execute: async (input: unknown, ctx: unknown) => {
             const toolCallId = toolCallIdOf(ctx);
             // 接回「填資料」的卡、而且是遠端工作：把答案交給同一個工作（Mastra 原生的接回格式），不再執行一次
@@ -743,13 +794,14 @@ export class McpManager {
     const base = { serverId: c.cfg.id, ...(c.profileId ? { profileId: c.profileId } : {}) };
     try {
       // listToolsets 連不上時不會丟錯（只印出來、回傳空的），所以用會回傳錯誤的版本
-      const { toolsets, errors } = await client.listToolsetsWithErrors();
+      const { toolsets, errors, errorDetails } = await client.listToolsetsWithErrors();
       if (this.conns.get(cid) !== c) return void client.disconnect().catch(() => {});
-      if (errors[c.prefix]) throw new Error(errors[c.prefix]);
+      // 錯誤細節（Mastra 從錯誤裡取出的 code、httpStatus）：clean 用它判斷是哪種錯
+      if (errors[c.prefix]) throw errorDetails[c.prefix] ?? new Error(errors[c.prefix]);
       c.tools = ((toolsets as Record<string, unknown>)[c.prefix] ?? {}) as Record<string, AnyTool>;
       // 要登入的伺服器：連上了不代表登入了（Google 沒登入也能列工具，技術驗證 44）。沒 Token 就是「需要登入」、不給工具
       // （工具留著給設定頁設權限；toolsFor 只給已連線的）
-      if (c.provider && !(await c.provider.tokens())) {
+      if (c.provider && !(await c.provider.hasValidTokens())) {
         if (this.conns.get(cid) !== c) return;
         // 登入過期（SDK 清掉了 Token）的保留 expired：模型呼叫時跳「需要驗證身分」的卡
         this.emit(c, { ...base, state: 'needsLogin', ...(c.loggingIn ? { loggingIn: true } : {}) });
@@ -819,31 +871,41 @@ export class McpManager {
 
   /**
    * 錯誤訊息：遮掉這個伺服器的機密（環境變數、HTTP 標頭的值）。
-   * 連線錯誤：常見的換成看得懂的話（只看第一行）。
+   * 連線錯誤：看 Mastra、MCP SDK 給的錯誤代碼（code）和 HTTP 狀態（httpStatus），常見的換成看得懂的話；
+   * 沒有代碼的照原文（只看第一行）。
    * 工具執行錯誤：保留完整訊息給模型（例如 playwright 第一行是「### Error」，原因在下一行，2026-12-04 使用者實測）
    */
   private clean(c: Conn, e: unknown, tool = false): string {
-    const full = String((e as Error)?.message ?? e);
-    const raw = full.split('\n')[0] ?? '';
+    const err = (e ?? {}) as {
+      message?: unknown;
+      id?: unknown;
+      code?: unknown;
+      httpStatus?: unknown;
+      status?: unknown;
+    };
+    const full = errText(e);
     const secrets = [...Object.values(c.cfg.env ?? {}), ...Object.values(c.cfg.headers ?? {})];
-    // 遠端工作等太久（Mastra：MCP_CLIENT_TOOL_TASK_TIMEOUT「Gave up on MCP task … after …ms」，spikes/17）
-    if ((e as { id?: string })?.id === 'MCP_CLIENT_TOOL_TASK_TIMEOUT' || /Gave up on MCP task/i.test(raw))
-      return `工作超過 ${waitText(this.taskMaxWaitMs)}沒完成，已取消`;
+    // 遠端工作等太久：Mastra 一定帶這個錯誤代碼丟出（spikes/17）
+    if (err.id === 'MCP_CLIENT_TOOL_TASK_TIMEOUT') return `工作超過 ${waitText(this.taskMaxWaitMs)}沒完成，已取消`;
     if (tool) return maskSecrets(full.trim(), secrets).slice(0, 2000);
-    // 沒填用戶端 ID、伺服器又不支援動態註冊（SDK 的訊息：Incompatible auth server: does not support dynamic client registration）
-    if (c.cfg.oauth && /dynamic client registration/i.test(raw))
-      return '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID';
-    const msg = /ENOENT|Connection closed|spawn/i.test(raw)
-      ? c.cfg.type === 'local'
-        ? '伺服器程式沒有啟動或馬上結束了：請確認指令正確，以及需要的 Node.js、Python 已經安裝'
-        : '連不上這個網址'
-      : /\b40[13]\b|unauthorized|forbidden/i.test(raw)
+    const http = typeof err.httpStatus === 'number' ? err.httpStatus : typeof err.status === 'number' ? err.status : 0;
+    const code = typeof err.code === 'string' ? err.code : '';
+    const msg =
+      http === 401 || http === 403
         ? c.cfg.oauth
           ? '登入失敗：請重新登入，或確認用戶端 ID'
           : '驗證失敗：請確認 Token 或 HTTP 標頭'
-        : /timed? ?out/i.test(raw)
-          ? '連線逾時'
-          : raw.replace(/^.*Failed to connect to MCP server [^:]*:\s*/, '');
+        : http
+          ? `伺服器回應錯誤（HTTP ${http}）`
+          : code === 'CONNECTION_CLOSED'
+            ? c.cfg.type === 'local'
+              ? '伺服器程式沒有啟動或馬上結束了：請確認指令正確，以及需要的 Node.js、Python 已經安裝'
+              : '連不上這個網址'
+            : TIMEOUT_CODES.has(code)
+              ? '連線逾時'
+              : c.cfg.type === 'url' && UNREACHABLE_CODES.has(code)
+                ? '連不上這個網址'
+                : (full.split('\n')[0] ?? '').replace(/^.*Failed to connect to MCP server [^:]*:\s*/, '');
     return maskSecrets(msg, secrets).slice(0, 300);
   }
 

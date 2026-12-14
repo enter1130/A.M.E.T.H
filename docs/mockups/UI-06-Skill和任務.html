@@ -61,6 +61,18 @@
 .card2 .sumr span{width:84px;flex:none;color:var(--ink-3)}
 .card2 .chks{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 2px}
 .card2 .note2{font-size:11.5px;color:var(--ink-3);margin:2px 0 10px}
+/* 2026-12-14 修改、刪除任務：跟 App 現在的「建立任務」卡同一個表單（標籤在左、控制項在右，一列一條細線） */
+.tkf{margin:6px 0 4px}
+.tkf .r{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:.5px solid var(--line-soft);font-size:13px}
+.tkf .r>span:first-child{flex:1;color:var(--ink-2)}
+.tkf .r .v{height:30px;min-width:200px;display:flex;align-items:center;padding:0 10px;border-radius:8px;background:var(--fill);color:var(--ink)}
+.tkf .r .v.tm{min-width:0;font-variant-numeric:tabular-nums}
+.tkf .r .was{font-size:11.5px;color:var(--ink-3)}
+.tkf .r .chg{box-shadow:0 0 0 2px var(--accent)}
+.tkf .sg{display:inline-flex;background:var(--fill);border-radius:9px;padding:2px}
+.tkf .sg b{font-weight:500;height:28px;padding:0 12px;display:grid;place-items:center;border-radius:7px;color:var(--ink-2)}
+.tkf .sg b.on{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.mknew{box-shadow:0 0 0 2px var(--accent);border-radius:8px}
 .cmp{position:relative;margin:0 20px 12px}
 .cmp .composer{margin:0;align-items:center}
 .cmp .composer textarea{flex:1;min-width:0;resize:none;border:0;background:transparent;color:var(--ink);font:14px/20px var(--sans);padding:7px 4px;height:34px;outline:0}
@@ -115,8 +127,13 @@
   <h2 style="margin-top:32px">⑤-2 對話裡</h2>
   <div class="bar">
     <span class="lab">情境</span>
-    <div class="seg" id="cSeg"><button data-v="slash" class="on">打 / 選</button><button data-v="chip">選了 Skill（沒有欄位）</button><button data-v="form">選了 Skill（有欄位：表單）</button><button data-v="used">使用了 Skill</button><button data-v="taskcard">手動執行任務卡</button><button data-v="saveskill">存成 Skill</button><button data-v="saved">存成 Skill（存好後）</button><button data-v="mktask">建立任務</button><button data-v="taskrun">任務執行的對話</button><button data-v="wait">任務等你確認</button></div>
+    <div class="seg" id="cSeg"><button data-v="slash" class="on">打 / 選</button><button data-v="chip">選了 Skill（沒有欄位）</button><button data-v="form">選了 Skill（有欄位：表單）</button><button data-v="used">使用了 Skill</button><button data-v="taskcard">手動執行任務卡</button><button data-v="saveskill">存成 Skill</button><button data-v="saved">存成 Skill（存好後）</button><button data-v="mktask">建立任務</button><button data-v="edtask">修改任務</button><button data-v="deltask">刪除任務</button><button data-v="tkdone">改好、刪好後</button><button data-v="taskrun">任務執行的對話</button><button data-v="wait">任務等你確認</button></div>
   </div>
+  <p class="gnote" style="max-width:900px">【已確認 2026-12-14】新增「修改任務」「刪除任務」「改好、刪好後」：
+    <b>修改</b>：助理先查（查看提醒和任務），再跳出跟建立時同一張卡，帶入原本的內容加上助理的修改；助理改的欄位標藍框、旁邊小字「原本 08:30」；可以再改，按「儲存變更」才存。單次提醒也用這張卡。
+    <b>刪除</b>：一般的確認卡（橘色「需要確認」），標題寫名稱和時間；只有拒絕、允許，沒有「一律允許」。單次提醒的標題是「刪除提醒「開會」· 12/15（二）15:00」。
+    <b>取消</b>：建立任務、新增 Skill、修改任務的「取消」改成跟「拒絕」一樣：放最左邊、紅字（藍框是這次改的）。
+    卡片外觀照 App 現在的樣子（表單），「建立任務」那個情境還是舊的摘要樣子，只改了取消。</p>
   <div class="desk desk2" id="desk2">
     <div class="win win2">
       <div class="ostitle"><span class="osicon"></span><span class="osname">projectA</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
@@ -318,7 +335,7 @@ const SC2={
    '<div class="fl">什麼時候用</div><textarea rows="2">使用者要寫週報、整理這週做了什麼時使用。</textarea>'+
    '<div class="fl">做法</div><textarea rows="4">1. 讀「文件／週報」裡上週的週報，照同樣格式。&#10;2. 整理這週對話和檔案裡的重點：完成事項、進行中、下週計畫。&#10;3. 寫成草稿，存成「週報_日期.md」。</textarea>'+
    '<p class="note2" style="color:var(--warn-ink,#B25000)">已經有同名的 Skill「整理週報」，儲存會另外新增一個。</p>'+
-   '<p class="note2">所有個人檔案共用，會在目前的個人檔案啟用。使用時要填的欄位和參考檔，存好後到 設定 → Skill 加。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">儲存</button></div></div>'},
+   '<p class="note2">所有個人檔案共用，會在目前的個人檔案啟用。使用時要填的欄位和參考檔，存好後到 設定 → Skill 加。</p><div class="acts"><button class="btn txt mknew">取消</button><button class="btn pri">儲存</button></div></div>'},
  saved:{t:'週報',h:'<div class="u">把剛才寫週報的做法存成 Skill</div>'+
    '<span class="line" data-x>執行了 1 個步驟 · 18 秒 '+CH2+'</span><div class="tdetail" hidden>新增 Skill：整理週報 · 已儲存</div>'+
    '<div class="a"><p>已經存成 Skill「整理週報」，在目前的個人檔案啟用了。之後輸入欄打 / 就能選。</p></div>'},
@@ -326,7 +343,21 @@ const SC2={
    '<div class="card card2"><span class="k info">建立任務</span><b>週報草稿</b>'+
    '<div class="sumr"><span>什麼時候</span>每週五 16:00</div><div class="sumr"><span>做什麼</span>讓助理做事：整理這週的週報</div><div class="sumr"><span>使用 Skill</span>整理週報</div><div class="sumr"><span>做完通知</span>開</div>'+
    '<div class="fl">不用問就可以做的操作（你不在電腦前時）</div><div class="chks"><label class="chk"><input type="checkbox" checked>寫入檔案</label><label class="chk"><input type="checkbox">搬移 / 改名</label></div>'+
-   '<p class="note2">沒勾的操作會暫停等你確認；之後可以在設定的「任務」修改。</p><div class="acts"><button class="btn">取消</button><button class="btn pri">建立</button></div></div>'},
+   '<p class="note2">沒勾的操作會暫停等你確認；之後可以在設定的「任務」修改。</p><div class="acts"><button class="btn txt mknew">取消</button><button class="btn pri">建立</button></div></div>'},
+ edtask:{t:'丟垃圾',h:'<div class="u">丟垃圾的提醒改成 9 點</div>'+
+   '<span class="line" data-x>執行了 2 個步驟 · 0.1 秒 '+CH2+'</span><div class="tdetail" hidden>查看提醒和任務 · 2 個等待中<br>修改任務：丟垃圾 · 等待你確認</div>'+
+   '<div class="card card2"><span class="k info">修改任務</span><b>確認要修改的任務，可以直接改</b>'+
+   '<div class="tkf"><div class="r"><span>名稱</span><span class="v">丟垃圾</span></div><div class="r"><span>什麼時候</span><span class="sg"><b>單次</b><b class="on">重複</b><b>手動</b></span></div><div class="r"><span>重複</span><span class="sg"><b class="on">每天</b><b>工作日</b><b>每週</b><b>每月</b></span></div><div class="r"><span>時間</span><span class="was">原本 08:30</span><span class="v tm chg">09:00</span></div><div class="r"><span>做什麼</span><span class="sg"><b class="on">只提醒</b><b>讓助理做事</b></span></div><div class="r"><span>提醒內容</span><span class="v">丟垃圾</span></div></div>'+
+   '<div class="acts"><button class="btn txt">取消</button><button class="btn pri">儲存變更</button></div></div>'},
+ deltask:{t:'丟垃圾',h:'<div class="u">丟垃圾的提醒不用了，刪掉</div>'+
+   '<span class="line">等待你確認 · 第 2 步 '+CH2+'</span>'+
+   '<div class="card card2"><span class="k">需要確認</span><b>刪除任務「丟垃圾」· 每天 08:30</b><div class="acts"><button class="btn txt">拒絕</button><button class="btn pri">允許</button></div></div>'},
+ tkdone:{t:'丟垃圾',h:'<div class="u">丟垃圾的提醒改成 9 點</div>'+
+   '<span class="line" data-x>執行了 2 個步驟 · 6.4 秒 '+CH2+'</span><div class="tdetail">查看提醒和任務 · 2 個等待中<br>修改任務：丟垃圾 · 已儲存</div>'+
+   '<div class="a"><p>改好了：「丟垃圾」改成每天 09:00 提醒。</p></div>'+
+   '<div class="u">不用了，刪掉</div>'+
+   '<span class="line" data-x>執行了 1 個步驟 · 3.1 秒 '+CH2+'</span><div class="tdetail">刪除任務：丟垃圾 · 已允許這一次</div>'+
+   '<div class="a"><p>已經刪掉「丟垃圾」，之後不會再提醒。</p></div>'},
  taskrun:{t:'週報草稿（11/29）',cur:'週報草稿（11/29）',h:'<span class="line" style="cursor:default">'+SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')+'任務「週報草稿」· 11/29（五）16:00 自動執行</span>'+
    '<span class="line" data-x>執行任務：週報草稿 '+CH2+'</span><div class="tdetail" hidden>任務的指令：用「整理週報」，這週多寫一段客戶拜訪。</div>'+
    '<span class="line">使用了 Skill：整理週報 '+CH2+'</span><span class="line">執行了 3 個步驟 · 5.1 秒 '+CH2+'</span><div class="a"><p>週報草稿寫好了：</p><button class="fchip">'+I_FILE+'週報_11-29.md</button></div>',

@@ -10,7 +10,7 @@ interface Rect {
   right: number;
   bottom: number;
 }
-export interface FullscreenState {
+interface FullscreenState {
   full: boolean;
   /** 前景視窗所在的螢幕（實際像素） */
   monitor?: Rect;

@@ -6,11 +6,13 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   dialog,
   net,
   protocol,
   ipcMain,
   Menu,
+  nativeImage,
   nativeTheme,
   Notification,
   powerMonitor,
@@ -22,33 +24,31 @@ import {
 import {
   ATTACHMENT_SCHEME,
   CHANNELS,
+  DAY_MS,
+  errText,
   PRODUCT,
   RENDERER_FUNCTIONS,
-  fmtTaskTime,
-  fmtTrigger,
-  isReminder,
   taskName,
-  type Reminder,
+  type AgentToMainFn,
   type AppInfo,
+  type BallSkin,
   type ChatEvent,
   type ChatEventBody,
   type ChatSent,
   type McpStatus,
   type NavigateTo,
-  type SkillDraft,
   type SuspendedRun,
-  type BallSkin,
   type Task,
-  type TaskDraft,
   type ThreadMessage,
 } from '@projecta/shared';
-import { checkAccess, createLogger, mcpWorkDir, pasteDir } from '@projecta/shared/node';
+import { attachmentsDir, createLogger, mcpWorkDir, pasteDir, THREAD_ID_RE } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
-import { attachmentsDir, THREAD_ID_RE } from './attachments.js';
+import { createAgentRequests } from './agent-requests.js';
 import { createHandlers } from './handlers.js';
-import { runSelftest } from './selftest.js';
-import { cleanOldFiles, DAY_MS, MCP_TMP_KEEP_DAYS } from './tmp-cleanup.js';
+import { runSelftest } from './selftest/index.js';
+import { cleanOldFiles, MCP_TMP_KEEP_DAYS } from './tmp-cleanup.js';
 import { ConfigStore, UserError } from './store/config.js';
+import { takeBrokenFiles } from './store/json-file.js';
 import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
@@ -59,18 +59,21 @@ import { createTray, skinTrayOk, trayIcon } from './tray.js';
 import { loadSkins, skinsView, type SkinLoad } from './skins.js';
 import { Ball } from './ball.js';
 import { createDetector, onBallScreen } from './fullscreen.js';
+import { shrinkImage } from './image-shrink.js';
+import { lockDownWebContents, secureWebPreferences } from './window-security.js';
 
 // --selftest：自動測試；跑完會自己用 --selftest-restart 再開一次，檢查重開後還在
 const SELFTEST = process.argv.includes('--selftest') || process.argv.includes('--selftest-restart');
 const DEV = !app.isPackaged;
+/** 跟著 App 一起帶的檔案：打包後在 resources/<packaged>，開發時在原始碼的位置 */
+const resourceDir = (packaged: string, dev: string): string =>
+  DEV ? path.resolve(import.meta.dirname, dev) : path.join(process.resourcesPath, packaged);
 
 // ---- 產品名稱設定：名稱、App ID、資料夾名稱都從 product.json 讀（09 §5） ----
 app.setName(PRODUCT.name);
 // 資料夾名稱自己指定：之後改顯示名稱，資料也不會搬家
 // 開發時可以用 --data-dir=<資料夾> 指定別的資料夾（畫面測試用，不碰使用者真正的資料）；打包後不接受
-const devDataDir = !app.isPackaged
-  ? process.argv.find((a) => a.startsWith('--data-dir='))?.slice('--data-dir='.length)
-  : undefined;
+const devDataDir = DEV ? process.argv.find((a) => a.startsWith('--data-dir='))?.slice('--data-dir='.length) : undefined;
 app.setPath(
   'userData',
   devDataDir || path.join(app.getPath('appData'), PRODUCT.dataDir + (SELFTEST ? '-selftest' : '')),
@@ -80,6 +83,8 @@ if (process.platform === 'win32') app.setAppUserModelId(PRODUCT.appId);
 // 只開一個 App（09 §9）：關掉視窗後 App 還在系統匣，再開一次就打開原本的視窗。
 // 鎖是跟著資料夾的：--data-dir 的畫面測試不受影響；自動測試會自己再開一次 App，不加鎖
 if (!SELFTEST && !app.requestSingleInstanceLock()) app.exit(0);
+// 所有視窗不跳網址、不開新視窗（08 §1）：要在建任何視窗之前
+lockDownWebContents();
 /** 開機自動啟動時只出現在系統匣，不打開主視窗（09 §9 決定 ③） */
 const START_HIDDEN =
   process.argv.includes('--hidden') || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
@@ -98,11 +103,9 @@ protocol.registerSchemesAsPrivileged([
 
 // ---- Agent ----
 /** pdf.js 的 CMap 檔（字型沒內嵌的中文 PDF，spikes/12）：打包後在 resources/pdf-cmaps，開發時在 node_modules */
-const pdfCmaps = app.isPackaged
-  ? path.join(process.resourcesPath, 'pdf-cmaps')
-  : path.resolve(import.meta.dirname, '../../../../node_modules/pdfjs-dist/cmaps');
+const pdfCmaps = resourceDir('pdf-cmaps', '../../../../node_modules/pdfjs-dist/cmaps');
 /** Agent 向 Main 發的請求（03 §3.7）；app ready 後才設定 */
-let agentRequests: (fn: string, args: unknown) => Promise<unknown> = async () => {
+let agentRequests: (fn: AgentToMainFn, args: unknown) => Promise<unknown> = async () => {
   throw new Error('App 還沒準備好');
 };
 const host = new AgentHost({
@@ -283,9 +286,7 @@ let ball: Ball | null = null;
 /** 換系統匣圖示（09 §22 造型）：系統匣建立後才有；設定的 handler 比系統匣早建立，所以經過這裡 */
 let setTraySkin: (skin: BallSkin) => void = () => {};
 /** 懸浮球的造型包（09 §22）：內建的（打包後在 resources/skins）＋自己做的（<userData>/skins） */
-const BUILTIN_SKINS = app.isPackaged
-  ? path.join(process.resourcesPath, 'skins')
-  : path.resolve(import.meta.dirname, '../../skins');
+const BUILTIN_SKINS = resourceDir('skins', '../../skins');
 const USER_SKINS = path.join(userData, 'skins');
 let skinLoad: SkinLoad = { packs: [], skins: new Map(), problems: [] };
 const reloadSkins = () => {
@@ -373,7 +374,7 @@ async function quitApp(): Promise<void> {
 app.on('second-instance', () => showMain());
 
 // ---- 系統通知（07 §5.5、§5.6）：自動測試時記下來，不真的跳出 ----
-export interface Note {
+interface Note {
   title: string;
   body: string;
   click: () => void;
@@ -381,11 +382,7 @@ export interface Note {
 const selftestNotes: Note[] = [];
 /** 留著通知物件，點了才收得到（Windows 通知中心裡的也算）；最多留 50 個 */
 const liveNotes = new Set<Notification>();
-function showNote(title: string, body: string, click: () => void): void {
-  if (SELFTEST) {
-    selftestNotes.push({ title, body, click });
-    return;
-  }
+function systemNote(title: string, body: string, click: () => void): void {
   const n = new Notification({ title, body });
   n.on('click', () => {
     liveNotes.delete(n);
@@ -395,6 +392,26 @@ function showNote(title: string, body: string, click: () => void): void {
   if (liveNotes.size > 50) liveNotes.delete(liveNotes.values().next().value as Notification);
   n.show();
 }
+/** 選一個檔案或資料夾；父視窗固定用主視窗（選檔是從設定頁開的；不能拿到懸浮球或小面板的視窗） */
+async function pickOne(opts: Electron.OpenDialogOptions): Promise<string | null> {
+  const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null;
+  const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+}
+
+/** 啟動時選一次：正式用系統通知；自動測試記下來 */
+const showNote = SELFTEST
+  ? (title: string, body: string, click: () => void) => void selftestNotes.push({ title, body, click })
+  : systemNote;
+
+/** MCP 登入網址（啟動時選一次）：正式用系統瀏覽器打開；自動測試不開真的瀏覽器，用程式代替使用者按同意 */
+const openLoginPage = SELFTEST
+  ? async (u: URL) => {
+      const r = await fetch(u, { redirect: 'manual' });
+      const loc = r.headers.get('location');
+      if (loc) await fetch(loc);
+    }
+  : (u: URL) => shell.openExternal(u.href);
 
 ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
   if (!isOwnPage(e)) {
@@ -417,7 +434,7 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
     const code = err instanceof IpcError ? err.code : 'failed';
     if (!(err instanceof IpcError) && !(err instanceof UserError))
       log.error('處理請求時出錯', { fn, name: (err as Error)?.name });
-    return { ok: false, error: { code, message: String((err as Error)?.message ?? err) } };
+    return { ok: false, error: { code, message: errText(err) } };
   }
 });
 
@@ -428,16 +445,8 @@ function createWindow(show: boolean): BrowserWindow {
     height: 680,
     title: PRODUCT.name,
     show,
-    webPreferences: {
-      preload: path.join(import.meta.dirname, '../preload/index.cjs'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
+    webPreferences: secureWebPreferences(),
   });
-  // 不讓頁面跳到別的網址、不開新視窗（08 §1）
-  win.webContents.on('will-navigate', (ev) => ev.preventDefault());
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('did-finish-load', () => {
     win.webContents.send(CHANNELS.agentStatus, host.status);
     if (pendingNav) win.webContents.send(CHANNELS.navigate, pendingNav);
@@ -483,6 +492,8 @@ app.whenReady().then(async () => {
   const secrets = new SecretStore(path.join(userData, 'secrets.bin'), safeStorage);
   const loaded = await secrets.load();
   const cfg = new ConfigStore(userData, secrets);
+  // 設定只要存檔就通知所有視窗重讀（不靠每個按鈕自己重讀）
+  cfg.onChanged = () => broadcast(CHANNELS.configChanged, null);
   reloadSkins();
   const clearedNames = cfg.markClearedSecrets(loaded.cleared);
   if (clearedNames.length) log.warn('API Key 解不開，已清除，需要重新輸入', { providers: clearedNames });
@@ -499,9 +510,21 @@ app.whenReady().then(async () => {
 
   // ---- 任務（07 §5）：保存、計時、通知 ----
   const tasks = new TaskStore(userData);
+  // 設定檔都讀完了：讀不出來、改名留著的跳一次通知，點了打開留著的位置（08 §2）
+  const broken = takeBrokenFiles();
+  if (broken.length) {
+    log.warn('設定檔讀不出來，原檔改名留著，用預設值開啟', {
+      files: broken.map((b) => `${path.basename(b.file)} → ${path.basename(b.kept)}`),
+    });
+    showNote(
+      '設定檔讀不出來',
+      `已經另存成 ${broken.map((b) => path.basename(b.kept)).join('、')}，先用預設值開啟`,
+      () => shell.showItemInFolder(broken[0]!.kept),
+    );
+  }
   const tasksChanged = () => {
     broadcast(CHANNELS.tasksChanged, null);
-    broadcast(CHANNELS.profilesChanged, null); // 選單的紅點
+    broadcast(CHANNELS.configChanged, null); // 個人檔案清單的紅點（hasMissed）
   };
   /** 點提醒的通知：打開主視窗 → 切到那個個人檔案 → 打開建立提醒的對話（對話刪掉了就不換） */
   let lastAlert: Task | null = null;
@@ -513,6 +536,12 @@ app.whenReady().then(async () => {
     const list = (await host.request('threads.list', { resourceId: t.profileId }).catch(() => [])) as { id: string }[];
     if (list.some((x) => x.id === t.threadId)) await handlers['threads.setCurrent']?.(t.threadId);
   };
+  /** 任務通知的標題：不是目前個人檔案的，加上名稱，例如「提醒（私人）」 */
+  const titleFor = (title: string, profileId: string) => {
+    const other =
+      profileId !== cfg.currentProfileId ? cfg.listProfiles().find((p) => p.id === profileId)?.name : undefined;
+    return other ? `${title}（${other}）` : title;
+  };
   const openTask = async (t: Task) => {
     showMain();
     navigate({ page: 'chat' });
@@ -520,12 +549,7 @@ app.whenReady().then(async () => {
   };
   const scheduler = new TaskScheduler(tasks, {
     notify: (due) => {
-      const names = new Map(cfg.listProfiles().map((p) => [p.id, p.name]));
-      for (const t of due) {
-        // 不是目前個人檔案的：加上名稱「提醒（私人）」
-        const other = t.profileId !== cfg.currentProfileId ? names.get(t.profileId) : undefined;
-        showNote(other ? `提醒（${other}）` : '提醒', taskName(t), () => void openTask(t));
-      }
+      for (const t of due) showNote(titleFor('提醒', t.profileId), taskName(t), () => void openTask(t));
       // 懸浮球一直跳，直到點球或 1 分鐘（提案-懸浮球 §4）；點球打開最後到點的那個
       lastAlert = due.at(-1) ?? null;
       ball?.alert();
@@ -546,17 +570,12 @@ app.whenReady().then(async () => {
     store: tasks,
     start: (o) => handlers['tasks.startRun']!(o) as Promise<{ runId: string; threadId: string }>,
     stop: (runId) => host.request('chat.stop', { runId }),
-    notify: (title, body, open) => {
-      const other =
-        open.profileId !== cfg.currentProfileId
-          ? cfg.listProfiles().find((p) => p.id === open.profileId)?.name
-          : undefined;
+    notify: (title, body, open) =>
       showNote(
-        other ? `${title}（${other}）` : title,
+        titleFor(title, open.profileId),
         body,
         () => void openTask({ profileId: open.profileId, threadId: open.threadId ?? null } as Task),
-      );
-    },
+      ),
     onChanged: tasksChanged,
     suspended: () => host.request('chat.suspended') as Promise<SuspendedRun[]>,
     log,
@@ -583,15 +602,13 @@ app.whenReady().then(async () => {
     trackTaskCard: (t, runId, threadId) => runner.trackCard(t, runId, threadId),
     mcp,
     mcpStatus: (id, profileId) =>
-      (profileId ? mcpStatuses.get(`${id}|${profileId}`) : undefined) ?? mcpStatuses.get(id),
+      (profileId ? mcpStatuses.get(statusKey({ serverId: id, profileId })) : undefined) ?? mcpStatuses.get(id),
     configureMcp: () => configureMcp(),
     log,
     userData,
     onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id),
-    onProfilesChanged: () => broadcast(CHANNELS.profilesChanged, null),
     applyAppearance: (a) => {
       nativeTheme.themeSource = a;
-      broadcast(CHANNELS.appearance, a);
     },
     applyBallSkin: (skin) => {
       setTraySkin(skin);
@@ -600,27 +617,29 @@ app.whenReady().then(async () => {
     skins: () => skinLoad,
     skinsFolder: USER_SKINS,
     reloadSkins,
-    pickFolder: async () => {
-      // 父視窗固定用主視窗（選檔是從設定頁開的；不能拿到懸浮球或小面板的視窗）
-      const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null;
-      const opts = { title: '選擇要授權的資料夾', properties: ['openDirectory' as const] };
-      const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
-      return r.canceled ? null : (r.filePaths[0] ?? null);
-    },
-    pickSkillFile: async () => {
-      // 父視窗固定用主視窗（選檔是從設定頁開的；不能拿到懸浮球或小面板的視窗）
-      const parent = mainWin && !mainWin.isDestroyed() ? mainWin : null;
-      const opts = {
+    pickFolder: () => pickOne({ title: '選擇要授權的資料夾', properties: ['openDirectory'] }),
+    pickSkillFile: () =>
+      pickOne({
         title: '選擇要匯入的 SKILL.md',
-        properties: ['openFile' as const],
+        properties: ['openFile'],
         filters: [{ name: 'SKILL.md', extensions: ['md'] }],
-      };
-      const r = parent ? await dialog.showOpenDialog(parent, opts) : await dialog.showOpenDialog(opts);
-      return r.canceled ? null : (r.filePaths[0] ?? null);
-    },
+      }),
     allowFolderArg: DEV || SELFTEST,
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
+    pickSavePath: async (defaultName) => {
+      const parent = BrowserWindow.getFocusedWindow();
+      const opts = { defaultPath: path.join(app.getPath('downloads'), defaultName) };
+      const r = parent ? await dialog.showSaveDialog(parent, opts) : await dialog.showSaveDialog(opts);
+      return r.canceled || !r.filePath ? null : r.filePath;
+    },
+    writeClipboardImage: async (p) => {
+      const png = nativeImage.createFromPath(p).toPNG();
+      if (!png.length) throw new UserError('讀不到這張圖片');
+      await clipboard.write([
+        new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) }),
+      ]);
+    },
     // Electron 45 的剪貼簿是非同步、照 W3C 的 read()：找 PNG 那一項
     readClipboardImage: async () => {
       for (const item of await clipboard.read()) {
@@ -655,7 +674,7 @@ app.whenReady().then(async () => {
     onTasksChanged,
     applyLaunchAtLogin: (on) => {
       // dev 模式不寫進系統的開機項目（不然會把開發用的 Electron 設成開機執行），只存設定（09 §9）
-      if (!app.isPackaged) return log.info('開發模式：開機自動啟動只存設定');
+      if (DEV) return log.info('開發模式：開機自動啟動只存設定');
       app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
     },
   });
@@ -666,107 +685,20 @@ app.whenReady().then(async () => {
     if (!THREAD_ID_RE.test(threadId) || !file || file !== path.basename(file)) return new Response('', { status: 404 });
     return net.fetch(pathToFileURL(path.join(attachmentsDir(userData, threadId), file)).toString());
   });
-  // Agent 要 Main 代做的事（白名單見 AGENT_TO_MAIN_ALLOWED）：提醒和任務（tasks.*）、存 Skill、MCP 的登入資料和打開登入網址、
-  // 移到資源回收筒（再檢查一次：送出訊息那個個人檔案的白名單）。都只動送出訊息那個個人檔案的
-  agentRequests = async (fn, args) => {
-    // 提醒的工具（07 §5.3、§5.4）：只能動送出訊息那個個人檔案的
-    if (fn.startsWith('tasks.')) {
-      const ta = args as { resourceId?: string; threadId?: string; at?: unknown; text?: unknown; id?: string };
-      const rid = String(ta?.resourceId ?? '');
-      if (!cfg.listProfiles().some((p) => p.id === rid)) throw new Error('找不到這個個人檔案');
-      if (fn === 'tasks.create') {
-        const t = tasks.create({ profileId: rid, threadId: ta.threadId ?? null, at: ta.at, text: ta.text });
-        onTasksChanged();
-        log.info('建立提醒');
-        return { id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
-      }
-      // 對話中建立提醒只建單次提醒（重複的、讓助理做事的用 createTask，09 §19 決定 ①）
-      // 查看：等待中的單次提醒和任務（重複的、手動的、讓助理做事的；2026-12-01 使用者問「有哪些任務」時只看得到提醒）
-      if (fn === 'tasks.list')
-        return tasks
-          .listFor(rid)
-          .filter((t) => t.status === 'pending')
-          .map((t) =>
-            isReminder(t)
-              ? { id: t.id, type: '提醒', time: fmtTaskTime(t.trigger.at), text: t.action.text }
-              : {
-                  id: t.id,
-                  type: '任務',
-                  time: fmtTrigger(t.trigger) + (t.paused ? '（已暫停）' : ''),
-                  text: taskName(t),
-                  what: t.action.kind === 'remind' ? '只提醒' : '讓助理做事',
-                },
-          );
-      // 「建立任務」卡片按了「建立」（09 §21 決定 ③）：工具用改好的內容存，屬於那次回答的個人檔案和對話（預先允許在 TaskStore 檢查）
-      if (fn === 'tasks.save') {
-        const draft = (args as { draft?: TaskDraft })?.draft;
-        if (!draft || typeof draft !== 'object') throw new Error('任務的內容不正確');
-        const t = tasks.save(rid, ta.threadId ?? null, draft);
-        onTasksChanged();
-        log.info('新增任務');
-        return t.id;
-      }
-      if (fn === 'tasks.cancel') {
-        const id = String(ta?.id ?? '');
-        const r = tasks.get(id);
-        if (r && !isReminder(r)) throw new Error('這是任務不是提醒，請使用者到設定頁「任務」刪除或暫停');
-        const t = tasks.cancel(id, rid) as Reminder;
-        onTasksChanged();
-        log.info('取消提醒');
-        return { cancelled: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
-      }
-    }
-    // 「新增 Skill」卡片按了「儲存」（09 §21 決定 ③）：工具用改好的內容存，在那次回答的個人檔案啟用（09 §17 決定 ④）
-    if (fn === 'skills.save') {
-      const a = args as { draft?: SkillDraft; resourceId?: string };
-      const rid = String(a?.resourceId ?? '');
-      if (!cfg.listProfiles().some((p) => p.id === rid)) throw new Error('找不到這個個人檔案');
-      if (!a.draft || typeof a.draft !== 'object') throw new Error('Skill 的內容不正確');
-      // 參考檔沒給時由 SkillStore 補成空的（跟設定頁同一個 save）
-      const id = skills.save(a.draft);
-      cfg.setSkillEnabled(id, true, rid);
-      // 設定頁開著的話要重新讀 Skill 清單（設定頁自己存的不用：它自己會重新讀）
-      broadcast(CHANNELS.profilesChanged, null);
-      log.info('新增 Skill'); // 不記名稱和內容
-      return id;
-    }
-    // MCP 的 OAuth（09 §13）：Agent 交來登入資料（Mastra 換到、更新 Token 時），Main 加密保存；不記內容
-    if (fn === 'mcp.saveAuth') {
-      const a = args as { serverId?: string; profileId?: string; data?: unknown };
-      const sid = String(a?.serverId ?? '');
-      const pid = String(a?.profileId ?? '');
-      if (!mcp.isOAuth(sid) || !cfg.listProfiles().some((p) => p.id === pid))
-        throw new Error('找不到這個伺服器或個人檔案');
-      const data = Object.fromEntries(
-        Object.entries((a.data ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
-      );
-      await mcp.saveAuth(sid, pid, data);
-      return null;
-    }
-    // 用系統瀏覽器打開登入網址：只接受 https（本機 127.0.0.1、localhost 可以 http）；自動測試不開真的瀏覽器，用程式代替
-    if (fn === 'mcp.openAuthUrl') {
-      const u = new URL(String((args as { url?: unknown })?.url ?? ''));
-      const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
-      if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local))) throw new Error('登入網址不正確');
-      if (SELFTEST) {
-        const r = await fetch(u, { redirect: 'manual' });
-        const loc = r.headers.get('location');
-        if (loc) await fetch(loc);
-      } else await shell.openExternal(u.href);
-      log.info('打開 MCP 登入網址'); // 不記網址
-      return null;
-    }
-    if (fn !== 'files.trash') throw new Error('不允許的功能');
-    const a = args as { paths?: unknown; resourceId?: string };
-    const paths = Array.isArray(a?.paths) ? a.paths.map(String) : [];
-    for (const p of paths) {
-      const r = checkAccess(p, cfg.folders(String(a?.resourceId ?? '')), userData);
-      if (!r.ok) throw new Error(r.reason);
-      await shell.trashItem(r.real);
-    }
-    log.info('移到資源回收筒', { count: paths.length });
-    return { trashed: paths.length };
-  };
+  // Agent 要 Main 代做的事（03 §3.7）：白名單已在 AgentHost 檢查過
+  const agentTable = createAgentRequests({
+    cfg,
+    log,
+    tasks,
+    skills,
+    mcp,
+    userData,
+    onTasksChanged,
+    openLoginPage,
+    shrinkImage,
+    trashItem: (p) => shell.trashItem(p),
+  });
+  agentRequests = async (fn, args) => agentTable[fn](args);
   // MCP 設定、Agent 的請求都準備好了：Agent 已經在運作的話，現在送 MCP 設定、找回暫停中的回答
   mainReady = true;
   syncAgent();
@@ -786,14 +718,11 @@ app.whenReady().then(async () => {
   mainWin = win;
 
   // 系統匣（09 §9 決定 ①④）；圖示打包後在 resources/tray
-  const iconDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'tray')
-    : path.resolve(import.meta.dirname, '../../resources');
+  const iconDir = resourceDir('tray', '../../resources');
   // 懸浮球（09 §10）：主視窗開著時去邊緣偷看
   ball = new Ball({
     cfg,
     log,
-    preload: path.join(import.meta.dirname, '../preload/index.cjs'),
     load: (w, page) => {
       if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, `/${page}.html`));
       else void w.loadFile(page === 'ball' ? ballFile : panelFile);
@@ -837,7 +766,7 @@ app.whenReady().then(async () => {
     (e: unknown) =>
       log.warn('全螢幕偵測載入失敗，懸浮球不會自動隱藏', {
         name: (e as Error)?.name,
-        message: String((e as Error)?.message ?? e).slice(0, 300),
+        message: errText(e).slice(0, 300),
       }),
   );
 

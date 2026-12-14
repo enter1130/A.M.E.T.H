@@ -1,19 +1,25 @@
 // 工具步驟（10 §2、§6.3、UI-02）：一行灰色小字「執行了 N 個步驟 · X 秒 ›」，展開是時間軸
 // 需要確認時，確認卡出現在那一步底下（拒絕在左邊、紅色）；回覆後收成一行小字
 import { useEffect, useState } from 'react';
-import type { ApprovalLogin } from '@projecta/shared';
+import type { ApprovalLogin, AttachmentInfo } from '@projecta/shared';
 import { api, type LiveStep } from '../state';
-import { IcChev } from './icons';
+import { useErr } from './useErr';
+import { Fold } from './Fold';
+import { IcStepBad, IcStepOk, IcStepStop, IcStepWait } from './icons';
 import { InputCard } from './InputCard';
 import { SkillDraftCard } from './SkillDraftCard';
 import { TaskDraftCard } from './TaskDraftCard';
+import { ToolImages } from './ToolImages';
 import { approvalItems, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
 
 /** 有自己的確認卡（內容可以改）的工具 */
-const OWN_CARD = ['skill_create', 'createTask'];
+const OWN_CARD = ['skill_create', 'createTask', 'updateTask'];
 
-/** 畫面顯示的一步：跟進行中的一樣，只是時間換成花了幾秒（存好的紀錄沒有開始、結束時間） */
-export type StepView = Omit<LiveStep, 'from' | 'to'> & { sec?: number };
+/**
+ * 畫面顯示的一步：跟進行中的一樣，只是時間換成花了幾秒（存好的紀錄沒有開始、結束時間）；
+ * images：MCP 工具產生的圖片（存好的紀錄才有，UI-20）
+ */
+export type StepView = Omit<LiveStep, 'from' | 'to'> & { sec?: number; images?: AttachmentInfo[] };
 
 /** 經過時間：「45 秒」「3 分 12 秒」 */
 const elapsed = (ms: number) => {
@@ -31,18 +37,12 @@ function RemoteLine({ since }: { since: number }) {
   return <div className="note">遠端工作進行中 · {elapsed(now - since)}</div>;
 }
 
-const ln = (color: string, inner: React.ReactNode) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="9" />
-    {inner}
-  </svg>
-);
-const ICON: Record<StepView['state'], React.ReactNode> = {
-  ok: ln('var(--ok)', <path d="M8 12.5l2.7 2.7L16 9.8" />),
-  bad: ln('var(--danger)', <path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" />),
-  wait: ln('var(--warn-ink)', <path d="M12 7.5v5.5M12 16.3v.2" />),
-  stop: ln('var(--ink-3)', <rect x="9" y="9" width="6" height="6" rx="1" />),
-  run: <span className="spin" />,
+const ICON: Record<StepView['state'], { icon: React.ReactNode; color?: string }> = {
+  ok: { icon: <IcStepOk />, color: 'var(--ok)' },
+  bad: { icon: <IcStepBad />, color: 'var(--danger)' },
+  wait: { icon: <IcStepWait />, color: 'var(--warn-ink)' },
+  stop: { icon: <IcStepStop />, color: 'var(--ink-3)' },
+  run: { icon: <span className="spin" /> },
 };
 
 export function Steps(props: {
@@ -55,9 +55,6 @@ export function Steps(props: {
 }) {
   const waiting = props.steps.find((s) => s.state === 'wait');
   const running = props.steps.some((s) => s.state === 'run');
-  const [open, setOpen] = useState(props.live);
-  useEffect(() => setOpen(props.live), [props.live]);
-  const show = open || !!waiting;
   const total = props.steps.reduce((a, s) => a + (s.sec ?? 0), 0);
   const stopped = props.steps.some((s) => s.state === 'stop');
   const n = props.steps.length;
@@ -73,24 +70,22 @@ export function Steps(props: {
         ? `已停止 · ${n} 個步驟`
         : `執行了 ${n} 個步驟${total ? ` · ${total.toFixed(1)} 秒` : ''}`;
   return (
-    <div className={'think tsteps' + (show ? ' open' : '')}>
-      <div className="th0" onClick={() => !waiting && setOpen(!open)}>
-        <span>{title}</span>
-        {!waiting && <IcChev />}
-      </div>
-      {show && (
-        <div className="sl">
-          {props.steps.map((s) => (
-            <Step
-              key={s.toolCallId}
-              s={s}
-              usedTools={props.usedTools ?? []}
-              {...(props.onRespond ? { onRespond: props.onRespond } : {})}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    <Fold title={title} className="tsteps" live={props.live} pinned={!!waiting}>
+      {(show) =>
+        show && (
+          <div className="sl">
+            {props.steps.map((s) => (
+              <Step
+                key={s.toolCallId}
+                s={s}
+                usedTools={props.usedTools ?? []}
+                {...(props.onRespond ? { onRespond: props.onRespond } : {})}
+              />
+            ))}
+          </div>
+        )
+      }
+    </Fold>
   );
 }
 
@@ -104,15 +99,16 @@ function Step({
   usedTools: readonly string[];
 }) {
   const [showRes, setShowRes] = useState(false);
-  const res =
-    s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result, s.truncated) : null;
+  const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
   const items = s.approval ? approvalItems(s.args) : [];
   const decided = s.approval?.decided;
   const login = s.approval?.login;
   const input = s.approval?.input;
   return (
     <div className={'st' + (showRes ? ' show' : '')}>
-      <span className="ic">{ICON[s.state]}</span>
+      <span className="ic" style={{ color: ICON[s.state].color }}>
+        {ICON[s.state].icon}
+      </span>
       <div className="row" onClick={() => res && setShowRes(!showRes)}>
         <span className="nm">{toolLabel(s.toolName)}</span>
         {toolSource(s.toolName) && <span className="src">{toolSource(s.toolName)}</span>}
@@ -127,6 +123,8 @@ function Step({
           {res.cut && <span className="cut">{res.cut}</span>}
         </div>
       )}
+      {/* MCP 工具產生的圖片（UI-20）：結果的文字下面，點開那一步才有 */}
+      {showRes && s.images && <ToolImages items={s.images} />}
       {s.state === 'run' && s.remote?.status === 'working' && <RemoteLine since={s.remote.since} />}
       {s.state === 'bad' && !decided && <div className="note">已交給助理處理</div>}
       {/* 回覆後：一行結果小字（10 §2） */}
@@ -140,7 +138,9 @@ function Step({
                 ? '已取消，沒有存'
                 : s.toolName === 'createTask'
                   ? '已取消，沒有建立'
-                  : '你拒絕了這個操作'}
+                  : s.toolName === 'updateTask'
+                    ? '已取消，沒有修改'
+                    : '你拒絕了這個操作'}
         </span>
       )}
       {decided === 'allow' && (
@@ -149,7 +149,7 @@ function Step({
             ? '已重新驗證身分'
             : input
               ? '已回答'
-              : s.toolName === 'skill_create'
+              : s.toolName === 'skill_create' || s.toolName === 'updateTask'
                 ? '已儲存'
                 : s.toolName === 'createTask'
                   ? '已建立'
@@ -165,9 +165,17 @@ function Step({
         />
       )}
       {/* 建立任務（09 §19 步驟 4）：可以改的確認卡，按「建立」把改好的內容回覆給助理，由工具經 Main 存（09 §21 決定 ③） */}
-      {s.state === 'wait' && s.approval && onRespond && s.toolName === 'createTask' && (
-        <TaskDraftCard args={s.approval.args} onDone={(d, content) => onRespond(s.toolCallId, d, content)} />
-      )}
+      {/* 修改任務（09 §29）：同一張卡，帶入原本的內容加上助理的修改，改過的欄位標出原本的 */}
+      {s.state === 'wait' &&
+        s.approval &&
+        onRespond &&
+        (s.toolName === 'createTask' || s.toolName === 'updateTask') && (
+          <TaskDraftCard
+            args={s.approval.args}
+            edit={s.toolName === 'updateTask'}
+            onDone={(d, content) => onRespond(s.toolCallId, d, content)}
+          />
+        )}
       {decided === 'allowAlways' && <span className="result">已一律允許（這個對話）</span>}
       {/* MCP 伺服器的登入過期（UI-14）：在瀏覽器驗證，驗證完 Main 自動接回 */}
       {s.state === 'wait' && login && onRespond && (
@@ -232,7 +240,7 @@ function Step({
  */
 function LoginCard(props: { toolCallId: string; login: ApprovalLogin; reason: string; onCancel: () => void }) {
   const [waiting, setWaiting] = useState(false);
-  const [err, setErr] = useState('');
+  const { err, setErr, run } = useErr();
   const { serverId, profileId } = props.login;
   useEffect(() => {
     if (!waiting) return;
@@ -244,12 +252,8 @@ function LoginCard(props: { toolCallId: string; login: ApprovalLogin; reason: st
     });
   }, [waiting, serverId, profileId]);
   const verify = (reopen = false) => {
-    setErr('');
     setWaiting(true);
-    api.chat.verifyLogin(props.toolCallId, reopen).catch((e: unknown) => {
-      setWaiting(false);
-      setErr(String((e as Error)?.message ?? e));
-    });
+    void run(() => api.chat.verifyLogin(props.toolCallId, reopen)).then((ok) => ok || setWaiting(false));
   };
   return (
     <div className="card">

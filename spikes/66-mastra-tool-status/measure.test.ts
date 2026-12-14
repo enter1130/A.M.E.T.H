@@ -17,7 +17,7 @@ import { LibSQLStore } from '@mastra/libsql';
 import { Memory } from '@mastra/memory';
 import { z } from 'zod';
 import { startFakeLlm, type FakeLlm } from '../../packages/shared/src/node/index.js';
-import { createModel } from '../../packages/core/src/mastra-service.js';
+import { createModel } from '../../packages/core/src/model.js';
 import { toolGuard } from '../../packages/core/src/approval.js';
 
 const DIR = 'spikes/66-mastra-tool-status';

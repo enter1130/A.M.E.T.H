@@ -2,12 +2,12 @@
 // 需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { fmtTrigger, type SkillSummary, type TaskInfo } from '@projecta/shared';
 import { api } from '../state';
 import { IcSkill, IcTasks } from './icons';
 import { McpMissingTag } from './McpNeeds';
-import { setSkillNames } from './toolText';
+import { useSkills } from './useSkills';
+import { Alert } from './Alert';
 
 /** 提問的內容：你寫的；沒寫就是「使用「名稱」」（Skill 要的資料由助理在對話裡問，2026-12-08 拿掉欄位表單，技術驗證 47） */
 function compose(skill: SkillSummary, extra: string): string {
@@ -19,7 +19,9 @@ function compose(skill: SkillSummary, extra: string): string {
  * clearText：選了清單裡的一項就清空輸入欄（拿掉打的「/…」）；按 Enter 和用滑鼠點都一樣（2026-12-09 滑鼠點的會留下「/」）
  */
 export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
-  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  // 這個個人檔案啟用的 Skill
+  const sk = useSkills();
+  const skills = sk.list?.filter((x) => x.enabled) ?? [];
   const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
   const [chosen, setChosen] = useState<SkillSummary | null>(null);
   /** 選了的任務卡 */
@@ -29,24 +31,12 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
   /** 選到缺 MCP 伺服器的 Skill：跳出的提示 */
   const [need, setNeed] = useState<SkillSummary | null>(null);
 
-  // 這個個人檔案啟用的 Skill；步驟顯示中文名稱也用這份
-  const load = () =>
-    void api.skills.list().then(
-      (l) => {
-        setSkillNames(l.map((x) => ({ id: x.id, name: x.name })));
-        setSkills(l.filter((x) => x.enabled));
-      },
-      () => {},
-    );
   const loadTasks = () =>
     void api.tasks.list().then(
       (l) => setTasks(l.filter((t) => t.status === 'pending' && t.task.action.kind === 'run')),
       () => {},
     );
-  useEffect(() => {
-    load();
-    loadTasks();
-  }, []);
+  useEffect(loadTasks, []);
 
   const q = menu?.q.toLowerCase() ?? '';
   const skillItems = menu ? skills.filter((x) => !q || (x.name + x.description).toLowerCase().includes(q)) : [];
@@ -73,7 +63,7 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
   const onText = (v: string) => {
     if (!chosen && !card && v.startsWith('/') && !v.includes('\n')) {
       if (!menu) {
-        load();
+        sk.load();
         loadTasks();
       }
       setMenu({ q: v.slice(1).trim(), i: 0 });
@@ -201,36 +191,29 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
     )
   );
 
-  const needEl =
-    need &&
-    createPortal(
-      <div className="alert-bg on" onKeyDown={(e) => e.key === 'Escape' && setNeed(null)}>
-        <div className="alert skneed" role="alertdialog" aria-label="這個 Skill 現在不能用">
-          <b>這個 Skill 現在不能用</b>
-          <p>「{need.name}」需要的 MCP 伺服器，這個個人檔案還沒開啟：</p>
-          <ul>
-            {need.missingMcp.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-          <div className="row">
-            <button autoFocus onClick={() => setNeed(null)}>
-              取消
-            </button>
-            <button
-              className="ok"
-              onClick={() => {
-                setNeed(null);
-                onGoMcp();
-              }}
-            >
-              前往設定
-            </button>
-          </div>
-        </div>
-      </div>,
-      document.body,
-    );
+  const needEl = (
+    <Alert open={!!need} onClose={() => setNeed(null)} className="skneed" label="這個 Skill 現在不能用">
+      <b>這個 Skill 現在不能用</b>
+      <p>「{need?.name}」需要的 MCP 伺服器，這個個人檔案還沒開啟：</p>
+      <ul>
+        {need?.missingMcp.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
+      <div className="row">
+        <button onClick={() => setNeed(null)}>取消</button>
+        <button
+          className="ok"
+          onClick={() => {
+            setNeed(null);
+            onGoMcp();
+          }}
+        >
+          前往設定
+        </button>
+      </div>
+    </Alert>
+  );
 
   return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, needEl };
 }

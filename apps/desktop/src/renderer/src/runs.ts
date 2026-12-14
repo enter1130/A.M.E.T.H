@@ -29,7 +29,6 @@ export function withSent(runs: LiveRun[], s: ChatSent, now: number): LiveRun[] {
       queued: false,
       started: false,
       answer: '',
-      reasoning: '',
       parts: [],
       toolSteps: 0,
       provider: '',

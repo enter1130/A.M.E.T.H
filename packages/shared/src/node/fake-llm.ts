@@ -119,6 +119,8 @@ export async function startFakeLlm(
       let i = 0;
       while (i < steps.length && done >= steps[i]!.length) done -= steps[i++]!.length;
       const next = steps[i];
+      // 有 THINK：每一步前面先想一段（照順序的好幾段思考，UI-21）
+      if (lastText.includes('THINK')) send({ role: 'assistant', reasoning_content: `第 ${i + 1} 段思考` });
       if (next) {
         send({
           role: 'assistant',

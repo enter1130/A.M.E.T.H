@@ -1,38 +1,31 @@
 // 設定頁「長期記憶」（10 §4.5、UI-03）：顯示、就地編輯、清除；作用在目前的個人檔案（07 §6.2）
 import { useEffect, useState } from 'react';
 import { api, type AppState } from '../state';
+import { useErr } from './useErr';
+import { Confirm, DangerRow } from './Alert';
+import { useSaved } from './controls';
 
 export function MemoryPage({ s }: { s: AppState }) {
   const [mem, setMem] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState('');
-  const [saved, setSaved] = useState(false);
-  const [err, setErr] = useState('');
+  const [saved, setSaved] = useSaved();
+  const { err, run } = useErr();
   const [askClear, setAskClear] = useState(false);
 
   // Agent 運作中才讀得到；換個人檔案時重讀
   useEffect(() => {
     if (s.status !== 'running') return;
-    api.memory
-      .get()
-      .then((m) => {
-        setMem(m);
-        setErr('');
-      })
-      .catch((e: Error) => setErr(e.message));
+    void run(async () => setMem(await api.memory.get()));
   }, [s.status, s.profile?.id]);
 
-  const save = async (text: string) => {
-    try {
+  const save = (text: string) =>
+    run(async () => {
       await api.memory.update(text);
       setMem(text.trim());
       setEdit(false);
       setSaved(!!text.trim());
-      setErr('');
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
+    });
 
   if (mem === null) return err ? <p className="gnote">{err}</p> : null;
 
@@ -78,9 +71,7 @@ export function MemoryPage({ s }: { s: AppState }) {
             </div>
           </div>
           <div className="group">
-            <div className="gr danger" onClick={() => setAskClear(true)}>
-              清除記憶…
-            </div>
+            <DangerRow label="清除記憶…" onClick={() => setAskClear(true)} />
           </div>
         </>
       ) : (
@@ -103,27 +94,17 @@ export function MemoryPage({ s }: { s: AppState }) {
       )}
       {saved && !edit && <p className="gnote okt">已儲存</p>}
       {err && <p className="gnote">{err}</p>}
-      <div className={'alert-bg' + (askClear ? ' on' : '')} onKeyDown={(e) => e.key === 'Escape' && setAskClear(false)}>
-        <div className="alert" role="alertdialog">
-          <b>清除「{s.profile?.name}」的記憶？</b>
-          <p>助理會忘記所有記住的事，無法復原。</p>
-          <div className="row">
-            <button autoFocus onClick={() => setAskClear(false)}>
-              取消
-            </button>
-            <button
-              className="del"
-              onClick={async () => {
-                setAskClear(false);
-                setSaved(false);
-                await save('');
-              }}
-            >
-              清除
-            </button>
-          </div>
-        </div>
-      </div>
+      <Confirm
+        open={askClear}
+        onClose={() => setAskClear(false)}
+        title={`清除「${s.profile?.name}」的記憶？`}
+        text="助理會忘記所有記住的事，無法復原。"
+        action="清除"
+        onConfirm={async () => {
+          setSaved(false);
+          await save('');
+        }}
+      />
     </>
   );
 }

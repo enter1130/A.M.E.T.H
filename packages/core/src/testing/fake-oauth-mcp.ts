@@ -44,6 +44,11 @@ export async function startFakeOAuthMcp(
      * 執行工具才檢查：401＝照 MCP 標準回 401＋WWW-Authenticate；403＝像 Google 回 403「Permission denied on the service.」
      */
     openDiscovery?: 401 | 403;
+    /**
+     * 找登入伺服器只能靠 401 的 WWW-Authenticate（固定網址 /.well-known/... 都是 404），
+     * 登入伺服器在別的路徑（issuer＝<base>/as）
+     */
+    headerOnlyDiscovery?: boolean;
   } = {},
 ): Promise<FakeOAuthMcp> {
   const life = opts.tokenLifeMs ?? 60_000;
@@ -69,11 +74,15 @@ export async function startFakeOAuthMcp(
       res.writeHead(code, { 'content-type': 'application/json', ...headers });
       res.end(JSON.stringify(obj));
     };
-    if (u.pathname.startsWith('/.well-known/oauth-protected-resource'))
-      return json(200, { resource: `${base}/mcp`, authorization_servers: [base] });
-    if (u.pathname === '/.well-known/oauth-authorization-server' || u.pathname === '/.well-known/openid-configuration')
+    const issuer = opts.headerOnlyDiscovery ? `${base}/as` : base;
+    const prm = opts.headerOnlyDiscovery ? '/prm' : '/.well-known/oauth-protected-resource';
+    const asMeta = opts.headerOnlyDiscovery
+      ? ['/.well-known/oauth-authorization-server/as', '/.well-known/openid-configuration/as']
+      : ['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'];
+    if (u.pathname.startsWith(prm)) return json(200, { resource: `${base}/mcp`, authorization_servers: [issuer] });
+    if (asMeta.includes(u.pathname))
       return json(200, {
-        issuer: base,
+        issuer,
         authorization_endpoint: `${base}/authorize`,
         token_endpoint: `${base}/token`,
         ...(opts.dynamicRegistration ? { registration_endpoint: `${base}/register` } : {}),
@@ -110,7 +119,7 @@ export async function startFakeOAuthMcp(
       const to = new URL(p.redirect_uri ?? '');
       to.searchParams.set('code', code);
       to.searchParams.set('state', p.state ?? '');
-      to.searchParams.set('iss', base);
+      to.searchParams.set('iss', issuer);
       res.writeHead(302, { location: to.href });
       return res.end();
     }
@@ -173,7 +182,7 @@ export async function startFakeOAuthMcp(
           );
         }
         res.writeHead(401, {
-          'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp"`,
+          'www-authenticate': `Bearer resource_metadata="${base}${opts.headerOnlyDiscovery ? '/prm' : '/.well-known/oauth-protected-resource/mcp'}"`,
         });
         return res.end();
       }

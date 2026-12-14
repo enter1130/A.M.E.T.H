@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, it, vi } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, LlmConfig } from '@projecta/shared';
-import { makePdf } from '../../packages/tools/src/test-pdf.js';
+import { makePdf } from '../../packages/shared/src/node/test-pdf.js';
 
 const G = vi.hoisted(() => ({ mode: 'CUR' as 'CUR' | 'WIDE', wide: '', readDocument: undefined as unknown }));
 

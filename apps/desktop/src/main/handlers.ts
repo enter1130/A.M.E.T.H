@@ -5,7 +5,6 @@ import type {
   ChatSendArgs,
   ChatSendResult,
   ChatSent,
-  SkillDraft,
   LiveRunEvents,
   ModelChoice,
   ProfileUpdate,
@@ -23,16 +22,25 @@ import {
   dueAt,
   isExecutable,
   localPath,
+  pad2,
   taskName,
   webLink,
+  ymd,
   type Task,
-  type TaskDraft,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
 import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
-import { checkAccess, checkFolderToAdd, isInside, pasteDir } from '@projecta/shared/node';
+import {
+  attachmentsDir,
+  attachmentsRoot,
+  checkAccess,
+  checkFolderToAdd,
+  isInside,
+  pasteDir,
+  THREAD_ID_RE,
+} from '@projecta/shared/node';
 import {
   attachmentUrl,
   type McpPermission,
@@ -44,14 +52,8 @@ import { authOf, type McpStore } from './store/mcp.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
 import { taskPrompt } from './task-runner.js';
-import {
-  AttachmentError,
-  attachmentsDir,
-  newThreadId,
-  prepareAttachments,
-  removeAttachments,
-  THREAD_ID_RE,
-} from './attachments.js';
+import { saveSkill, saveTask } from './actions.js';
+import { AttachmentError, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -84,9 +86,7 @@ export interface HandlerDeps {
   liveRuns: () => LiveRunEvents[];
   /** 目前的對話改變時通知所有視窗（03 §7） */
   onCurrentThreadChanged: (threadId: string | null) => void;
-  /** 個人檔案清單或目前的個人檔案改變時通知所有視窗（profiles.onChanged） */
-  onProfilesChanged: () => void;
-  /** 套用外觀（Electron nativeTheme）並通知所有視窗 */
+  /** 套用外觀（Electron nativeTheme）；畫面重讀設定靠 ConfigStore 存檔時的通知 */
   applyAppearance: (a: Appearance) => void;
   /** 懸浮球的角色換了（09 §22）：換系統匣圖示並通知所有視窗 */
   applyBallSkin: (skin: BallSkin) => void;
@@ -107,6 +107,10 @@ export interface HandlerDeps {
   /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
+  /** 系統的存檔視窗（預設檔名）；取消回 null */
+  pickSavePath: (defaultName: string) => Promise<string | null>;
+  /** 圖片檔放進剪貼簿（Electron 的 clipboard.write，轉成 PNG） */
+  writeClipboardImage: (p: string) => Promise<void>;
   /** 剪貼簿裡的圖片（Electron clipboard.readImage）轉成 PNG；沒有圖片回傳 null */
   readClipboardImage: () => Promise<Buffer | null>;
   openExternal: (url: string) => Promise<void>;
@@ -145,7 +149,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const allowedFile = async (p: unknown): Promise<string> => {
     if (typeof p !== 'string') throw new UserError('找不到檔案');
     // 對話的附件（App 保存的複本）：要在 attachments/<對話ID>/ 裡，而且是目前個人檔案的對話（03 §2.3，2026-11-26）
-    const attRoot = path.join(d.userData, 'attachments');
+    const attRoot = attachmentsRoot(d.userData);
     if (isInside(path.resolve(p), attRoot)) {
       const real = fs.existsSync(p) ? fs.realpathSync.native(p) : '';
       const rel = real ? path.relative(fs.realpathSync.native(attRoot), real).split(path.sep) : [];
@@ -237,9 +241,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'chat.send': async (args) => {
       const a = args as ChatSendArgs;
       // 任務卡（09 §19 決定 ⑤）：打 / 選的任務，在目前的對話裡跑；補充的話可以空白（提問氣泡寫「執行「名稱」」）
-      const card = a?.task ? d.tasks.get(String(a.task)) : undefined;
-      if (a?.task && (!card || card.profileId !== cfg.currentProfile().id || card.status !== 'pending'))
-        throw new UserError('找不到這個任務，可能已經刪除了');
+      const card = a?.task ? d.tasks.pendingOf(String(a.task), cfg.currentProfile().id) : undefined;
       if (card && card.action.kind !== 'run') throw new UserError('只提醒的任務不能在對話裡執行');
       const typed = typeof a?.text === 'string' ? a.text : '';
       const text = card && !typed.trim() ? `執行「${taskName(card)}」` : typed;
@@ -373,6 +375,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (err) throw new UserError('沒有程式可以開啟這個檔案');
     },
     'app.showInFolder': async (p) => d.showInFolder(await allowedFile(p)),
+    // 工具產生的圖片的右鍵（UI-20）：另存到使用者在存檔視窗選的地方、複製圖片
+    'app.saveCopyAs': async (p) => {
+      const real = await allowedFile(p);
+      const dest = await d.pickSavePath(`圖片${path.extname(real)}`);
+      if (!dest) return false;
+      fs.copyFileSync(real, dest);
+      return true;
+    },
+    'app.copyImage': async (p) => d.writeClipboardImage(await allowedFile(p)),
     // 貼上圖片（Ctrl+V，2026-12-08）：截圖這類沒有檔案的，讀剪貼簿存成 PNG，當一般附件用（送出時照常檢查、複製）
     'app.pasteImage': async () => {
       const png = await d.readClipboardImage();
@@ -380,8 +391,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const dir = pasteDir(d.userData);
       fs.mkdirSync(dir, { recursive: true });
       const n = new Date();
-      const two = (x: number) => String(x).padStart(2, '0');
-      const base = `貼上的圖片 ${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())} ${two(n.getHours())}-${two(n.getMinutes())}-${two(n.getSeconds())}`;
+      const base = `貼上的圖片 ${ymd(n)} ${pad2(n.getHours())}-${pad2(n.getMinutes())}-${pad2(n.getSeconds())}`;
       let name = `${base}.png`;
       for (let i = 2; fs.existsSync(path.join(dir, name)); i++) name = `${base} (${i}).png`;
       const file = path.join(dir, name);
@@ -416,7 +426,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'threads.get': async (threadId) => {
       const id = str(threadId, '對話');
       const msgs = (await host.request('threads.get', { resourceId: resourceId(), threadId: id })) as ThreadMessage[];
-      // 附件補上複本的完整路徑（點檔案標籤開啟用）
+      // 附件、MCP 工具的圖片補上在附件資料夾的完整路徑（點檔案標籤、圖片開啟用）
       if (!THREAD_ID_RE.test(id)) return msgs;
       const dir = attachmentsDir(d.userData, id);
       const withPath = (list: AttachmentInfo[]) =>
@@ -424,6 +434,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       return msgs.map((m) => ({
         ...m,
         ...(m.attachments?.length ? { attachments: withPath(m.attachments) } : {}),
+        ...(m.parts?.some((p) => p.type === 'tool' && p.images)
+          ? { parts: m.parts.map((p) => (p.type === 'tool' && p.images ? { ...p, images: withPath(p.images) } : p)) }
+          : {}),
         // 被打斷的回答（技術驗證 49）：重試時再送一次這些附件
         ...(m.interrupted?.attachments?.length
           ? { interrupted: { ...m.interrupted, attachments: withPath(m.interrupted.attachments) } }
@@ -521,14 +534,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'skills.get': (id) => d.skills.get(str(id, 'Skill')),
     'skills.save': (a) => {
-      const x = (a ?? {}) as { draft?: SkillDraft; id?: unknown };
-      if (!x.draft || typeof x.draft !== 'object') throw new UserError('Skill 的內容不正確');
-      const isNew = typeof x.id !== 'string' || !x.id;
-      const id = d.skills.save(x.draft, isNew ? undefined : String(x.id));
-      // 新增的在建立它的個人檔案自動啟用，其他個人檔案預設關閉（09 §17 決定 ④）
-      if (isNew) cfg.setSkillEnabled(id, true);
-      log.info(isNew ? '新增 Skill' : '修改 Skill'); // 不記名稱和內容
-      return id;
+      const x = (a ?? {}) as { draft?: unknown; id?: unknown };
+      return saveSkill(d, resourceId(), x.draft, x.id);
     },
     'skills.delete': (id) => {
       const sid = str(id, 'Skill');
@@ -573,13 +580,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       });
     },
     // 設定頁新增或修改任務（09 §19）：目前的個人檔案。不屬於任何對話（2026-12-08：原本記成當時剛好開著的對話，
-    // 點提醒通知會跳到不相干的對話）；對話中建立的走 Agent 那條（index.ts），記下那次回答的對話
+    // 點提醒通知會跳到不相干的對話）；對話中建立的走 Agent 那條（agent-requests.ts），記下那次回答的對話
     'tasks.save': (arg) => {
-      const o = (arg ?? {}) as { draft?: TaskDraft; id?: unknown };
-      const t = d.tasks.save(resourceId(), null, o.draft as TaskDraft, typeof o.id === 'string' ? o.id : undefined);
-      d.onTasksChanged();
-      log.info(o.id ? '修改任務' : '新增任務');
-      return t.id;
+      const o = (arg ?? {}) as { draft?: unknown; id?: unknown };
+      return saveTask(d, resourceId(), null, o.draft, o.id);
     },
     'tasks.setPaused': (arg) => {
       const o = (arg ?? {}) as { id?: unknown; paused?: unknown };
@@ -593,9 +597,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     // 馬上執行一次（不影響排程）：只有讓助理做事的，開新對話跟時間到一樣；手動的任務卡在對話裡跑（步驟 6）
     'tasks.runNow': (id) => {
-      const t = d.tasks.get(str(id, '任務'));
-      if (!t || t.profileId !== resourceId() || t.status !== 'pending')
-        throw new UserError('找不到這個任務，可能已經刪除了');
+      const t = d.tasks.pendingOf(str(id, '任務'), resourceId());
       if (t.action.kind !== 'run') throw new UserError('只提醒的任務不能馬上執行');
       d.runTask(t);
     },
@@ -641,20 +643,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const skin = cfg.ballSkin();
       cfg.setCurrentProfile(str(id, '個人檔案'));
       // 換成這個個人檔案的設定和上次開著的對話；正在回答的不受影響（送出時就決定了，10 §5.2）
-      d.onProfilesChanged();
       onCurrentThreadChanged(cfg.currentThread);
       skinFollowsProfile(skin);
     },
     'profiles.create': (input) => {
       const id = cfg.createProfile(input as ProfileInput);
       log.info('新增個人檔案');
-      d.onProfilesChanged();
       return id;
     },
-    'profiles.update': (u) => {
-      cfg.updateProfile(u as ProfileUpdate);
-      d.onProfilesChanged();
-    },
+    'profiles.update': (u) => cfg.updateProfile(u as ProfileUpdate),
     'profiles.delete': async (id) => {
       const pid = str(id, '個人檔案');
       if (cfg.listProfiles().length <= 1) throw new UserError('至少要保留一個個人檔案');
@@ -669,7 +666,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       // 它的任務一起刪掉、停掉計時（10 §5.3）
       if (d.tasks.removeProfile(pid)) d.onTasksChanged();
       log.info('刪除個人檔案', { threads: r?.threadIds?.length ?? 0 });
-      d.onProfilesChanged();
       if (wasCurrent) {
         onCurrentThreadChanged(cfg.currentThread);
         skinFollowsProfile(skin);

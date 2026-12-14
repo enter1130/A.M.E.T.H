@@ -158,6 +158,36 @@ describe('MCP 伺服器的登入（OAuth，09 §13）', () => {
     expect(mcp.configs([id], () => ['work'])[0]?.oauth?.profiles.work).toEqual({ tokens: 't' });
   });
 
+  it('改了網址、用戶端 ID、用戶端密鑰：每個個人檔案的登入資料都清掉；只改名稱、重送同樣的不清（07 §7.2，2026-12-11）', async () => {
+    const { mcp } = await open();
+    const id = await mcp.save({ ...oauthServer, oauthClientId: 'c', oauthClientSecret: 's' });
+    const login = async () => {
+      for (const p of ['work', 'home']) await mcp.saveAuth(id, p, { tokens: `tok-${p}` });
+    };
+    const profiles = () => mcp.configs([id], () => ['work', 'home'])[0]?.oauth?.profiles;
+    const loggedIn = { work: { tokens: 'tok-work' }, home: { tokens: 'tok-home' } };
+    const cleared = { work: {}, home: {} };
+    await login();
+    // 不清：改名稱、重送同樣的網址／ID／密鑰
+    await mcp.save({ id, ...oauthServer, name: 'Notion 2' });
+    await mcp.save({ id, ...oauthServer, oauthClientId: 'c', oauthClientSecret: 's' });
+    expect(profiles()).toEqual(loggedIn);
+    // 清：網址、用戶端 ID、用戶端密鑰（換值、刪掉）各改一次
+    for (const change of [
+      { url: 'https://other.example.com/mcp' },
+      { oauthClientId: 'c2' },
+      { oauthClientSecret: 's2' },
+      { oauthClientSecret: '' },
+    ]) {
+      await login();
+      expect(profiles()).toEqual(loggedIn);
+      await mcp.save({ id, ...oauthServer, ...change });
+      expect(profiles(), JSON.stringify(change)).toEqual(cleared);
+      // 改回原本的設定，下一輪從同一個狀態開始
+      await mcp.save({ id, ...oauthServer, oauthClientId: 'c', oauthClientSecret: 's' });
+    }
+  });
+
   it('用戶端密鑰（2026-12-08）：加密、只能寫入；沒給不動、空字串刪掉；離開 oauth、刪伺服器時刪掉', async () => {
     const { mcp } = await open();
     const id = await mcp.save({ ...oauthServer, oauthClientId: 'g', oauthClientSecret: 'GOCSPX-SECRET9' });

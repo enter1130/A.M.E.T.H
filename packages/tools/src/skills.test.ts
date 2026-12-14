@@ -55,7 +55,10 @@ describe('skill_create', () => {
 
   it('按取消：回報沒有存（一般的結果，不是失敗）', async () => {
     const { r, saved } = await run({ decision: 'deny' });
-    expect(r).toBe('使用者取消了，沒有存成 Skill');
+    // 取消：比照建立任務（技術驗證 77）
+    expect(r).toBe(
+      '使用者在確認卡上按了取消，Skill 沒有存。照實跟使用者說沒有存；使用者沒有再要求就不要再呼叫 skill_create。',
+    );
     expect(saved).toEqual([]);
   });
 

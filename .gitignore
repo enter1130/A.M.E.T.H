@@ -29,3 +29,5 @@ spikes/13-gemma-template/completion-*.json
 .playwright-mcp/
 # 只給自己看的文件和 mockup（不公開）
 docs/private/
+# 使用者試用的公司資料（不公開）
+docs/資訊系統維護申請單取號.xlsx

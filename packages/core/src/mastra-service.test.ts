@@ -8,6 +8,7 @@ import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/sh
 import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
+import { codeModeInstructions } from '@projecta/tools';
 import { blankPdf, makePdf } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import type { McpManager } from './mcp.js';
@@ -583,7 +584,8 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     // 沒有授權資料夾也沒有附件：不掛 Workspace，沒有檔案工具
     expect(toolsOf(plain).filter(isWs)).toEqual([]);
     expect(toolsOf(plain)).not.toContain('moveFiles');
-    expect(systemOf(plain)).not.toContain('/附件');
+    // 掛載清單沒有 /附件（計算說明的例子裡有 /附件，是固定的文字，技術驗證 83）
+    expect(systemOf(plain)).not.toContain('- /附件:');
 
     const threadId = tid();
     const files = [attIn(threadId, '規章.txt', BIG)];
@@ -664,7 +666,10 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     expect(system()).toContain('小明');
     // 授權資料夾：Workspace 原生的掛載清單（09 §24），只有掛載名稱
     expect(system()).toContain('- /Docs: local (read-write)');
-    for (const x of ['授權', JSON.stringify(docs).slice(1, -1), '規則']) expect(system()).not.toContain(x);
+    // App 自己的指示不放（計算說明是 Mastra 產生的固定內容，例子裡提到「授權資料夾」，技術驗證 83）
+    const own = system().replace(JSON.stringify(codeModeInstructions()).slice(1, -1), '');
+    expect(own).not.toBe(system());
+    for (const x of ['授權', JSON.stringify(docs).slice(1, -1), '規則']) expect(own).not.toContain(x);
     // 看圖片：開或關都只有一句，在最上面的指示裡；使用者的訊息不加東西
     expect(system()).toContain('目前的設定不能看圖片');
     expect(lastUser()).not.toContain('看圖片（');

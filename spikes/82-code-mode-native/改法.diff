@@ -1,0 +1,84 @@
+diff --git a/packages/core/src/tool-output.ts b/packages/core/src/tool-output.ts
+index 11c625c..8ec5b0b 100644
+--- a/packages/core/src/tool-output.ts
++++ b/packages/core/src/tool-output.ts
+@@ -128,9 +128,10 @@ export function shapePrompt(prompt: Prompt, opts: { vision: boolean }): Prompt {
+         return { ...part, output: { type: isError ? 'error-text' : 'text', value } };
+       }
+       const s = o.type === 'text' || o.type === 'error-text' ? String(o.value ?? '') : JSON.stringify(o.value ?? null);
+-      if (s.length <= OTHER_RESULT_MAX) return part;
++      const max = part.toolName === 'execute_typescript' ? 20_000 : OTHER_RESULT_MAX;
++      if (s.length <= max) return part;
+       const isError = o.type.startsWith('error');
+-      return { ...part, output: { type: isError ? 'error-text' : 'text', value: cutText(s, OTHER_RESULT_MAX) } };
++      return { ...part, output: { type: isError ? 'error-text' : 'text', value: cutText(s, max) } };
+     });
+     out.push({ ...m, content } as Message);
+     if (attach.length)
+diff --git a/packages/tools/src/files.ts b/packages/tools/src/files.ts
+index 5af772b..9e8b68d 100644
+--- a/packages/tools/src/files.ts
++++ b/packages/tools/src/files.ts
+@@ -65,6 +65,13 @@ export const readDocumentSpec = {
+     page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),
+     offset: z.number().int().min(0).optional().describe('一頁太長、結果叫你接著讀同一頁時才用：從那一頁的第幾個字開始'),
+   }),
++  outputSchema: z.object({
++    path: z.string(),
++    pages: z.number(),
++    next: z.string().optional(),
++    content: z.string(),
++    images: z.array(z.string()).optional(),
++  }),
+ };
+ 
+ class ToolFail extends Error {}
+diff --git a/packages/tools/src/table.ts b/packages/tools/src/table.ts
+index 693f2ae..70a0448 100644
+--- a/packages/tools/src/table.ts
++++ b/packages/tools/src/table.ts
+@@ -16,7 +16,7 @@ import type {} from './webassembly.js';
+ /** 一個工作表：欄位（含各欄的統計）和每一列（欄位名稱 → 值） */
+ interface Sheet {
+   name: string;
+-  columns: { name: string; filled: number; distinct: number }[];
++  columns: { name: string; filled: number; distinct: number; examples: string[] }[];
+   rows: Record<string, string>[];
+ }
+ 
+@@ -70,7 +70,7 @@ export async function readTable(file: string): Promise<{ sheets: Sheet[] }> {
+     });
+     const columns = names.map((n) => {
+       const values = rows.flatMap((r) => (n in r ? [r[n]!] : []));
+-      return { name: n, filled: values.length, distinct: new Set(values).size };
++      return { name: n, filled: values.length, distinct: new Set(values).size, examples: [...new Set(values)].slice(0, 3) };
+     });
+     sheets.push({ name, columns, rows });
+   }
+@@ -88,7 +88,7 @@ const TableOut = z.object({
+   sheets: z.array(
+     z.object({
+       name: z.string(),
+-      columns: z.array(z.object({ name: z.string(), filled: z.number(), distinct: z.number() })),
++      columns: z.array(z.object({ name: z.string(), filled: z.number(), distinct: z.number(), examples: z.array(z.string()) })),
+       rows: z.array(z.record(z.string(), z.string())),
+     }),
+   ),
+@@ -98,7 +98,7 @@ const TableOut = z.object({
+ const readTableSpec = {
+   id: 'readTable' as const,
+   description:
+-    '讀 Excel 試算表（xlsx）。每個工作表：columns 是每一欄的名稱、幾列有值（filled）、幾種不同的值（distinct）；' +
++    '讀 Excel 試算表（xlsx）。每個工作表：columns 是每一欄的名稱、幾列有值（filled）、幾種不同的值（distinct）、前幾個不同的值（examples）；' +
+     'rows 是每一列（欄位名稱 → 值，值都是文字，空的不列）。第一個有內容的列當欄位名稱',
+   inputSchema: z.object({ path: z.string() }),
+   outputSchema: TableOut,
+@@ -209,7 +209,7 @@ export function createCodeTools(env: CodeToolEnv): Record<string, AnyTool> {
+       })
+     : unavailable(readTextSpec);
+   const { tool } = createCodeMode(
+-    { tools: { readTable: tableTool, readDocument: documentTool, readText: textTool }, timeout: CODE_TIMEOUT_MS },
++    { tools: { readTable: tableTool, readDocument: documentTool, readText: textTool }, timeout: CODE_TIMEOUT_MS, maxLogBytes: 8_000 },
+     codeTransport,
+   );
+   return { [tool.id]: tool };

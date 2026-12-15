@@ -1,0 +1,352 @@
+{
+  "改法": "現況",
+  "每次": [
+    {
+      "題": "R1",
+      "次": 1,
+      "秒": 55,
+      "結束": "complete",
+      "答對": true,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 96,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": true,
+      "正確": "943/1168=80.7%"
+    },
+    {
+      "題": "R1",
+      "次": 2,
+      "秒": 39,
+      "結束": "complete",
+      "答對": true,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 79,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false,
+      "正確": "943/1168=80.7%"
+    },
+    {
+      "題": "R1",
+      "次": 3,
+      "秒": 29,
+      "結束": "complete",
+      "答對": false,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 100,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": true,
+      "正確": "943/1168=80.7%"
+    },
+    {
+      "題": "M1",
+      "次": 1,
+      "秒": 56,
+      "結束": "complete",
+      "答對": true,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 668,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "M2",
+      "次": 1,
+      "秒": 12,
+      "結束": "complete",
+      "答對": true,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 40,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false,
+      "提到空白列": false
+    },
+    {
+      "題": "M1",
+      "次": 2,
+      "秒": 49,
+      "結束": "complete",
+      "答對": true,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 692,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "M2",
+      "次": 2,
+      "秒": 16,
+      "結束": "complete",
+      "答對": true,
+      "步數": 0,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 0,
+      "程式裡用了": [],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false,
+      "提到空白列": false
+    },
+    {
+      "題": "M1",
+      "次": 3,
+      "秒": 58,
+      "結束": "complete",
+      "答對": true,
+      "步數": 3,
+      "失敗的步驟": 1,
+      "計算最大回傳字數": 314,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [
+        "list_files"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "M2",
+      "次": 3,
+      "秒": 11,
+      "結束": "complete",
+      "答對": true,
+      "步數": 1,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 54,
+      "程式裡用了": [
+        "readTable"
+      ],
+      "外面叫的工具": [],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false,
+      "提到空白列": false
+    },
+    {
+      "題": "F0",
+      "次": 1,
+      "秒": 372,
+      "結束": "complete",
+      "答對": true,
+      "步數": 3,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 43,
+      "程式裡用了": [
+        "readText"
+      ],
+      "外面叫的工具": [
+        "list_files",
+        "list_files"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "F0",
+      "次": 2,
+      "秒": 70,
+      "結束": "complete",
+      "答對": true,
+      "步數": 5,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 43,
+      "程式裡用了": [
+        "readText"
+      ],
+      "外面叫的工具": [
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "F0",
+      "次": 3,
+      "秒": 88,
+      "結束": "complete",
+      "答對": true,
+      "步數": 8,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 43,
+      "程式裡用了": [
+        "readText"
+      ],
+      "外面叫的工具": [
+        "list_files",
+        "list_files",
+        "list_files",
+        "read_file",
+        "list_files",
+        "list_files",
+        "list_files"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "K0",
+      "次": 1,
+      "秒": 48,
+      "結束": "complete",
+      "答對": true,
+      "步數": 3,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 96,
+      "程式裡用了": [
+        "readText"
+      ],
+      "外面叫的工具": [
+        "list_files",
+        "grep"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "K0",
+      "次": 2,
+      "秒": 46,
+      "結束": "complete",
+      "答對": true,
+      "步數": 2,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 92,
+      "程式裡用了": [
+        "readTable",
+        "readDocument",
+        "readText"
+      ],
+      "外面叫的工具": [
+        "list_files"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "K0",
+      "次": 3,
+      "秒": 81,
+      "結束": "complete",
+      "答對": true,
+      "步數": 5,
+      "失敗的步驟": 1,
+      "計算最大回傳字數": 1189,
+      "程式裡用了": [
+        "readText"
+      ],
+      "外面叫的工具": [
+        "list_files",
+        "grep",
+        "list_files"
+      ],
+      "寫了require": true,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "P0",
+      "次": 1,
+      "秒": 76,
+      "結束": "complete",
+      "答對": true,
+      "步數": 4,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 446,
+      "程式裡用了": [
+        "readDocument"
+      ],
+      "外面叫的工具": [
+        "list_files"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "P0",
+      "次": 2,
+      "秒": 37,
+      "結束": "complete",
+      "答對": true,
+      "步數": 3,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 2126,
+      "程式裡用了": [
+        "readDocument"
+      ],
+      "外面叫的工具": [
+        "list_files"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    },
+    {
+      "題": "P0",
+      "次": 3,
+      "秒": 45,
+      "結束": "complete",
+      "答對": true,
+      "步數": 4,
+      "失敗的步驟": 0,
+      "計算最大回傳字數": 112,
+      "程式裡用了": [
+        "readDocument"
+      ],
+      "外面叫的工具": [
+        "list_files",
+        "readDocument",
+        "readDocument"
+      ],
+      "寫了require": false,
+      "在外面叫external": false,
+      "程式用到每月統計欄": false
+    }
+  ]
+}

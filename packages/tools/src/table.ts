@@ -137,17 +137,31 @@ const unavailable = <T extends { id: string; description: string; inputSchema: z
   });
 
 /**
- * 計算的說明（Mastra 產生：用法和每個 external_* 的型別，約 1,600 字，2026-12-11 量）。內容固定，放在每次的指示裡，不影響前綴快取（spikes/23）
+ * 計算說明最後的例子（技術驗證 83）：完整的樹裡路徑、程式裡只用 external_*。題目跟常見的問法無關（中立），
+ * 沒有例子時模型常寫錯路徑、寫 require、在外面叫 external_，再自己改（失敗步驟 7 → 2，時間少約三成）
+ */
+const CODE_EXAMPLE = `
+
+例子（「附件的訂單.xlsx，每個類別的金額合計」）：路徑用完整的樹裡路徑（附件在 /附件/，授權資料夾的檔案先在外面用 Workspace 的工具找到），程式裡只用上面的 external_* 讀：
+const { sheets } = await external_readTable({ path: '/附件/1-0-訂單.xlsx' });
+const sum: Record<string, number> = {};
+for (const row of sheets[0].rows) sum[row['類別']] = (sum[row['類別']] ?? 0) + (Number(row['金額']) || 0);
+return sum;`;
+
+/**
+ * 計算的說明（Mastra 產生：用法和每個 external_* 的型別，約 1,600 字，2026-12-11 量；加上例子約 330 字）。
+ * 內容固定，放在每次的指示裡，不影響前綴快取（spikes/23）
  */
 let instructions: string | undefined;
 export function codeModeInstructions(): string {
-  instructions ??= createCodeModeInstructions({
-    tools: {
-      readTable: unavailable(readTableSpec),
-      readDocument: unavailable(readDocumentSpec),
-      readText: unavailable(readTextSpec),
-    },
-  });
+  instructions ??=
+    createCodeModeInstructions({
+      tools: {
+        readTable: unavailable(readTableSpec),
+        readDocument: unavailable(readDocumentSpec),
+        readText: unavailable(readTextSpec),
+      },
+    }) + CODE_EXAMPLE;
   return instructions;
 }
 

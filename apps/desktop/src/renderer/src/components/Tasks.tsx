@@ -142,11 +142,12 @@ export function TasksPage({ s, onBack }: { s: AppState; onBack: () => void }) {
 }
 
 function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDone: () => void }) {
-  const form = useTaskForm(task ?? {});
+  const isNew = !task;
+  const title = isNew ? '新增任務' : (task.name ?? '');
+  const form = useTaskForm(task ?? {}, title);
   const { err, run } = useErr();
   const [note, setNote] = useState('');
   const [askDel, setAskDel] = useState(false);
-  const isNew = !task;
   const save = () => void run(() => api.tasks.save(form.draft(), task?.id)).then((ok) => ok && onDone());
   const runNow = () =>
     void run(() => api.tasks.runNow(task!.id)).then(
@@ -158,12 +159,14 @@ function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDon
     s.setView({ page: 'chat' });
   };
   const canRunNow = !!task && task.action.kind === 'run' && task.trigger.kind !== 'manual';
+  // 點進了 MCP 伺服器（UI-22）：整頁換成那個伺服器的工具清單，左上返回這個任務
+  if (form.sub) return form.el;
   return (
     <>
       <PageHead
         back="任務"
         onBack={onDone}
-        title={isNew ? '新增任務' : task.name}
+        title={title}
         hint={`屬於目前的個人檔案「${s.profile?.name ?? ''}」，用它的模型、授權資料夾和 MCP 執行。`}
       />
       {form.el}

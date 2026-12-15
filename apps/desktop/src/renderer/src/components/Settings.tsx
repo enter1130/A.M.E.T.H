@@ -85,13 +85,13 @@ export function Settings({ s }: { s: AppState }) {
           <IcMcp />
           MCP 伺服器
         </button>
-        <button className={'item' + (v.cat === 'skills' ? ' on' : '')} onClick={() => go('skills')}>
-          <IcSkill />
-          Skill
-        </button>
         <button className={'item' + (v.cat === 'memory' ? ' on' : '')} onClick={() => go('memory')}>
           <IcBulb />
           長期記憶
+        </button>
+        <button className={'item' + (v.cat === 'skills' ? ' on' : '')} onClick={() => go('skills')}>
+          <IcSkill />
+          Skill
         </button>
         <button className={'item' + (v.cat === 'tasks' ? ' on' : '')} onClick={() => go('tasks')}>
           <IcTasks />

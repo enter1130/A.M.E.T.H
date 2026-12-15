@@ -509,7 +509,7 @@ app.whenReady().then(async () => {
   };
 
   // ---- 任務（07 §5）：保存、計時、通知 ----
-  const tasks = new TaskStore(userData);
+  const tasks = new TaskStore(userData, (id, tool) => mcp.asks(id, tool));
   // 設定檔都讀完了：讀不出來、改名留著的跳一次通知，點了打開留著的位置（08 §2）
   const broken = takeBrokenFiles();
   if (broken.length) {

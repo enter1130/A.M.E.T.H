@@ -26,7 +26,7 @@ const draft = (over: Partial<TaskDraft> = {}): TaskDraft => ({
 const log = { info: () => {}, warn: () => {}, error: () => {} } as never;
 
 const setup = (o: { fail?: string; ready?: boolean } = {}) => {
-  const store = new TaskStore(dir);
+  const store = new TaskStore(dir, () => false);
   const started: StartTaskRun[] = [];
   const stopped: string[] = [];
   const notes: string[] = [];

@@ -17,6 +17,8 @@ export interface Ask {
   reason: string;
   /** 確認卡要顯示的參數跟工具呼叫的不一樣時（例如修改任務：加上原本的內容） */
   args?: unknown;
+  /** 任務預先允許清單裡的名稱，跟工具名稱不一樣時才寫（MCP 工具：mcpPreallowKey，09 §34） */
+  allowKey?: string;
 }
 /** 這個工具呼叫要不要先問（工具名稱＋參數 → 等級和標題）；不是自己的工具、不用問的回 undefined */
 export type Describe = (toolName: string, args: unknown) => Ask | undefined | Promise<Ask | undefined>;

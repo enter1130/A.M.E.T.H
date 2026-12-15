@@ -3,6 +3,7 @@
 import path from 'node:path';
 import {
   MCP_ALL_TOOLS,
+  mcpPermissionOf,
   type McpAuth,
   type McpPermission,
   type McpServerConfig,
@@ -148,6 +149,12 @@ export class McpStore {
     this.secrets.delete(clientSecretKey(id));
     this.secrets.deletePrefix(authPrefix(id));
     this.write();
+  }
+
+  /** 這個伺服器的工具權限是「詢問」：任務可以預先允許的（09 §34；只看設定，沒連線也算得出來） */
+  asks(id: string, tool: string): boolean {
+    const s = this.servers.find((x) => x.id === id);
+    return !!s && mcpPermissionOf(s.permissions, tool) === 'ask';
   }
 
   /** 某個工具（或「全部工具」）的權限；設「全部工具」時，個別的設定一起清掉 */

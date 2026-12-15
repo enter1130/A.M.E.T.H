@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { McpServerConfig, McpStatus } from '@projecta/shared';
+import { mcpPreallowKey, type McpServerConfig, type McpStatus } from '@projecta/shared';
+import { Confirmations } from './approval.js';
 import { McpManager, type McpToolEnv } from './mcp.js';
 
 const FAKE = path.join(import.meta.dirname, 'testing', 'fake-mcp-server.ts');
@@ -64,9 +65,18 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     expect(JSON.stringify(add)).toContain('5');
     // 執行前要不要問（Mastra 那一層問，approval.ts）：詢問的是需確認，確認卡的標題是「伺服器：工具」；允許的、不是 MCP 的不問
     const ask = mgr.ask();
-    expect(ask('fake_echo', { text: '你好' })).toEqual({ level: 'confirm', reason: 'Fake：echo' });
+    // 任務的預先允許用伺服器 ID＋工具名稱（allowKey，09 §34），前綴會變
+    expect(ask('fake_echo', { text: '你好' })).toEqual({
+      level: 'confirm',
+      reason: 'Fake：echo',
+      allowKey: 'mcp:mcp-1/echo',
+    });
     expect(ask('fake_add', { a: 2, b: 3 })).toBeUndefined();
     expect(ask('moveFiles', {})).toBeUndefined();
+    // 畫面存的（伺服器 ID＋工具清單上的名稱）在執行前的確認對得到：預先允許了就不問
+    const key = mcpPreallowKey('mcp-1', mgr.listTools('mcp-1')[0]!.name);
+    expect(await new Confirmations().gate('t', [key], ask)({ toolName: 'fake_echo', args: {} })).toBe(false);
+    expect(await new Confirmations().gate('t', [], ask)({ toolName: 'fake_echo', args: {} })).toBe(true);
     // 只看設定，不用等連線；一個前綴是另一個的開頭時，符合的都看，有一個要問就問（不能漏問）
     const m2 = new McpManager(() => {});
     m2.configure([
@@ -78,6 +88,7 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     expect(m2.ask()('currency_conversion_convert', {})).toEqual({
       level: 'confirm',
       reason: 'Currency Conversion：convert',
+      allowKey: 'mcp:b/convert',
     });
     expect(m2.ask()('currency_rates', {})).toBeUndefined();
     await m2.closeAll();

@@ -24,6 +24,8 @@
   --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 10px 30px rgba(0, 0, 0, 0.16);
   /* 選單、下拉清單的底色：不透明（2026-12-08，UI-15；原本是磨砂半透明） */
   --menu-bg: #ffffff;
+  /* 對話裡的卡片（確認卡、新增 Skill、建立任務…）：深色比對話的底色亮一階，看得出卡片的範圍（UI-22） */
+  --card-bg: #ffffff;
   --warn-bg: #fff4e5;
   --warn-ink: #b25000;
   --info-bg: #e8f2ff;
@@ -59,6 +61,7 @@
   --card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.5);
   --menu-bg: #2c2c2e;
+  --card-bg: #2c2c2e;
   --warn-bg: rgba(255, 159, 10, 0.16);
   --warn-ink: #ffb340;
   --info-bg: rgba(10, 132, 255, 0.18);
@@ -310,6 +313,8 @@ button:focus-visible {
   padding: 8px 13px;
   border-radius: var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble);
   font-size: 14px;
+  /* 很長的網址沒有空白可以斷：在泡泡裡換行，不要超出去 */
+  overflow-wrap: anywhere;
 }
 .a {
   align-self: flex-start;
@@ -325,7 +330,7 @@ button:focus-visible {
 .card {
   align-self: flex-start;
   width: min(440px, 92%);
-  background: var(--surface);
+  background: var(--card-bg);
   border-radius: var(--r-card);
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.08),
@@ -455,7 +460,10 @@ button:focus-visible {
     transform: translateY(-3px);
   }
 }
+/* 對話區裡有定位的元素（卡片裡的開關等）不能畫到輸入框的外框上面 */
 .composer {
+  position: relative;
+  z-index: 1;
   margin: 0 20px 12px;
   display: flex;
   align-items: flex-end;
@@ -772,7 +780,8 @@ button:focus-visible {
   width: 18px;
   height: 18px;
 }
-.scon h3 {
+.scon h3,
+.tkform h3 {
   font-size: 20px;
   font-weight: 700;
   margin: 0 0 2px;
@@ -781,7 +790,8 @@ button:focus-visible {
 .scon .group + .group {
   margin-top: 12px;
 }
-.scon .hint {
+.scon .hint,
+.tkform .hint {
   font-size: 12px;
   color: var(--ink-3);
   margin: 0 0 16px;
@@ -949,7 +959,8 @@ button:focus-visible {
   width: 19px;
   height: 19px;
 }
-.st .row {
+/* 只套步驟自己的標題列（直接的那一層）：卡片裡可以點的列也叫 row，不能被改成照基線對齊 */
+.st > .row {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -1140,8 +1151,10 @@ dialog.alert .row .del:hover {
 .gr.row {
   cursor: pointer;
 }
+/* 滑過的反白是圓角矩形（跟輸入框、按鈕同一個圓角），不是整列的方塊 */
 .gr.row:hover {
   background: var(--fill);
+  border-radius: var(--r-ctl);
 }
 .gr .ck {
   width: 14px;
@@ -1151,9 +1164,6 @@ dialog.alert .row .del:hover {
 }
 .gr .ck.no {
   visibility: hidden;
-}
-.gr .sp {
-  flex: 1;
 }
 .lnk {
   border: 0;

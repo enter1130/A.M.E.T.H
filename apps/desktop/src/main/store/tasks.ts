@@ -7,6 +7,7 @@ import {
   nextRun,
   TASK_KEEP_DAYS,
   TASK_NAME_MAX,
+  parseMcpPreallowKey,
   TASK_PREALLOW,
   TASK_PROMPT_MAX,
   TASK_RUNS_KEEP,
@@ -32,8 +33,12 @@ export class TaskStore {
   private readonly file: string;
   private tasks: Task[];
 
+  /**
+   * mcpAsks：MCP 伺服器的這個工具權限是不是「詢問」（預先允許只收這些，09 §34）
+   */
   constructor(
     dir: string,
+    private readonly mcpAsks: (serverId: string, tool: string) => boolean,
     private readonly now: () => number = Date.now,
   ) {
     this.file = path.join(dir, 'tasks.json');
@@ -72,9 +77,8 @@ export class TaskStore {
     if (name.length > TASK_NAME_MAX) throw new UserError(`任務名稱最多 ${TASK_NAME_MAX} 個字`);
     const trigger = cleanTrigger(draft?.trigger, this.now());
     const action = cleanAction(draft?.action);
-    // 預先允許只收清單上的（需確認等級，09 §19）：設定頁、對話卡兩條路都在這裡檢查
-    const preallow = new Set(TASK_PREALLOW.map((x) => x.tool));
-    const allow = [...new Set((Array.isArray(draft?.allow) ? draft.allow : []).filter((x) => preallow.has(x)))];
+    // 預先允許只收需確認等級的（09 §19、§34）：設定頁、對話卡兩條路都在這裡檢查
+    const allow = [...new Set((Array.isArray(draft?.allow) ? draft.allow : []).filter((x) => this.preallowed(x)))];
     const iso = new Date(this.now()).toISOString();
     const task: Task = {
       id: old?.id ?? newId('task'),
@@ -96,6 +100,14 @@ export class TaskStore {
     else this.tasks.push(task);
     this.save_();
     return task;
+  }
+
+  /** 可以預先允許的：內建的需確認工具（TASK_PREALLOW），或 MCP 伺服器上權限是「詢問」的工具 */
+  private preallowed(key: unknown): boolean {
+    if (typeof key !== 'string') return false;
+    if (TASK_PREALLOW.some((x) => x.tool === key)) return true;
+    const m = parseMcpPreallowKey(key);
+    return !!m && this.mcpAsks(m.serverId, m.tool);
   }
 
   /** 刪除（設定頁）：只能刪自己個人檔案的 */

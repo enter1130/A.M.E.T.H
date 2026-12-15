@@ -21,6 +21,7 @@ import { auth, UnauthorizedError } from '@modelcontextprotocol/client';
 import {
   errText,
   mcpPermissionOf,
+  mcpPreallowKey,
   PRODUCT,
   type McpServerConfig,
   type McpStatus,
@@ -589,7 +590,14 @@ export class McpManager {
         .sort((x, y) => y.prefix.length - x.prefix.length);
       const known = hits.filter((c) => nameIn(c) in c.tools);
       const asks = (known.length ? known : hits).find((c) => mcpPermissionOf(c.cfg.permissions, nameIn(c)) !== 'allow');
-      return asks ? { level: 'confirm', reason: `${asks.cfg.name}：${nameIn(asks)}` } : undefined;
+      // 任務的預先允許用伺服器 ID＋工具名稱比對（前綴會變，09 §34）
+      return asks
+        ? {
+            level: 'confirm',
+            reason: `${asks.cfg.name}：${nameIn(asks)}`,
+            allowKey: mcpPreallowKey(asks.cfg.id, nameIn(asks)),
+          }
+        : undefined;
     };
   }
 

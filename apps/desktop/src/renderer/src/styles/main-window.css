@@ -1513,6 +1513,7 @@ img.thumb {
 }
 .gr.mcpneed:hover {
   background: var(--fill);
+  border-radius: var(--r-ctl);
 }
 .gr.mcpneed:focus-visible {
   outline: 0;
@@ -1642,19 +1643,40 @@ img.thumb {
   box-shadow: 0 0 0 3px var(--focus);
   outline: 0;
 }
-.gr.dis,
-.gr.dis .chk {
+/* MCP 伺服器沒有連線：灰色、點不進去 */
+.tkform .gr.off .lbl {
   color: var(--ink-3);
-  cursor: default;
 }
-.gr .act2 {
-  color: var(--ink-3);
-  font-size: 12px;
+/* 群組標題右邊的文字按鈕（全部打開 / 全部關閉） */
+.ghead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 18px 4px 6px;
+}
+.ghead .gtitle {
+  margin: 0;
+}
+.ghead .tbtn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 400 12.5px var(--sans);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.ghead .tbtn:hover {
+  background: var(--accent-soft);
 }
 /* 對話裡的「建立任務」卡：卡片本身就是一張卡，裡面的分組改成扁平（不要卡片裡再一層卡片），只留細線分隔 */
 .card.tkdraft {
   width: min(520px, 100%);
   max-width: 520px;
+}
+/* 表單和下面的按鈕（或橘字的原因）之間留空 */
+.card.tkdraft .tkform {
+  margin-bottom: 12px;
 }
 .card.tkdraft .tkform .group {
   background: transparent;
@@ -1668,6 +1690,12 @@ img.thumb {
 .card.tkdraft .tkform .gr {
   padding-left: 0;
   padding-right: 0;
+}
+/* 卡片裡的列左右沒有內距：分組標題跟列對齊 */
+.card.tkdraft .tkform .gtitle,
+.card.tkdraft .tkform .ghead {
+  margin-left: 0;
+  margin-right: 0;
 }
 .card.tkdraft .tkform .gr input.wide {
   width: auto;

@@ -42,7 +42,10 @@ export interface Task {
   name?: string;
   trigger: TaskTrigger;
   action: TaskAction;
-  /** 你不在電腦前時不用問就可以做的工具（只能選需確認等級的，09 §19 決定 ③） */
+  /**
+   * 你不在電腦前時不用問就可以做的工具（只能選需確認等級的，09 §19 決定 ③）：
+   * 內建的存工具名稱（TASK_PREALLOW），MCP 的存 mcpPreallowKey（09 §34）
+   */
   allow?: string[];
   /** 讓助理做事：做完要不要通知（失敗一律通知；預設要） */
   notify?: boolean;
@@ -68,8 +71,8 @@ export interface TaskDraft {
 }
 
 /**
- * 「不用問就可以做的操作」可以選的（09 §19 決定 ③）：只有需確認等級的內建工具（07 §3.2）；
- * 刪除是危險等級，一律會問，不能選
+ * 「不用問就可以做的操作」可以選的內建工具（09 §19 決定 ③）：只有需確認等級的（07 §3.2）；
+ * 刪除是危險等級，一律會問，不能選。另外可以選 MCP 伺服器上權限是「詢問」的工具（mcpPreallowKey，09 §34）
  */
 export const TASK_PREALLOW: readonly { tool: string; label: string }[] = [
   // 寫入、修改、建資料夾是 Mastra Workspace 的工具（09 §24）
@@ -79,6 +82,21 @@ export const TASK_PREALLOW: readonly { tool: string; label: string }[] = [
   { tool: 'moveFiles', label: '搬移 / 改名' },
   { tool: 'copyFiles', label: '複製' },
 ];
+
+/**
+ * MCP 工具在預先允許清單裡的名稱（09 §34）：用伺服器的 ID＋工具在伺服器上的名稱。
+ * 不用 Agent 裡的工具名稱：那個前置詞會因為伺服器改名、名稱撞到而變
+ */
+export const mcpPreallowKey = (serverId: string, tool: string) => `mcp:${serverId}/${tool}`;
+
+/** mcpPreallowKey 拆回伺服器 ID 和工具名稱；不是 MCP 的回 null */
+export function parseMcpPreallowKey(key: string): { serverId: string; tool: string } | null {
+  if (!key.startsWith('mcp:')) return null;
+  const rest = key.slice(4);
+  const slash = rest.indexOf('/');
+  if (slash <= 0 || slash === rest.length - 1) return null;
+  return { serverId: rest.slice(0, slash), tool: rest.slice(slash + 1) };
+}
 
 /** 對話中的 createTask 工具的參數（攤平，gemma 比較好填，技術驗證 20） */
 export interface CreateTaskArgs {

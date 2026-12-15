@@ -38,7 +38,7 @@ const setup = async () => {
   const secrets = new SecretStore(path.join(dir, 'secrets.bin'), crypto);
   await secrets.load();
   const cfg = new ConfigStore(dir, secrets);
-  const tasks = new TaskStore(dir);
+  const tasks = new TaskStore(dir, () => false);
   const skills = new SkillStore(dir);
   const me = cfg.currentProfile().id;
   const other = cfg.createProfile({ name: '私人', type: 'other', color: 'blue' });

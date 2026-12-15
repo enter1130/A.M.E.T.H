@@ -43,6 +43,15 @@ describe('要不要問', () => {
     expect(await gate(c, 't', ['moveFiles'])('moveFiles')).toBe(false);
     expect(await gate(c, 't', ['mastra_workspace_write_file'])('moveFiles')).toBe(true);
   });
+
+  it('預先允許 MCP 工具（09 §34）：用說明給的 allowKey 比對，不用 Agent 裡的工具名稱', async () => {
+    const mcp: Describe = () => ({ level: 'confirm', reason: 'GitHub：create_issue', allowKey: 'mcp:s1/create_issue' });
+    const g = (allow: string[]) =>
+      new Confirmations().gate('t', allow, mcp)({ toolName: 'github_create_issue', args: {} });
+    expect(await g(['mcp:s1/create_issue'])).toBe(false);
+    expect(await g(['github_create_issue'])).toBe(true);
+    expect(await g(['mcp:s2/create_issue'])).toBe(true);
+  });
 });
 
 describe('確認卡的內容', () => {

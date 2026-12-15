@@ -117,7 +117,11 @@ describe('MCP 登入過期 → 需要驗證身分', { timeout: 60_000 }, () => {
   it('「詢問」的工具：執行前先確認（Mastra 那一層問）、執行時過期再跳驗證身分的卡', async () => {
     mgr.configure([server('ask')]);
     await until(() => last()?.state === 'connected');
-    expect(mgr.ask('work')('hr_whoami', {})).toEqual({ level: 'confirm', reason: 'HR：whoami' });
+    expect(mgr.ask('work')('hr_whoami', {})).toEqual({
+      level: 'confirm',
+      reason: 'HR：whoami',
+      allowKey: 'mcp:hr/whoami',
+    });
     await sleep(LIFE + 300);
     const { r, asked } = await call('hr_whoami');
     expect(r).toBeUndefined();

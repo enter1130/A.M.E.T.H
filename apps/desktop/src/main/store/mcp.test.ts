@@ -77,6 +77,13 @@ describe('MCP 伺服器設定', () => {
     mcp.setPermission(id, 'create_issue', 'allow');
     mcp.setPermission(id, 'delete_repo', 'deny');
     expect(mcp.configs([id])[0]?.permissions).toEqual({ create_issue: 'allow', delete_repo: 'deny' });
+    // 任務可以預先允許的：權限是「詢問」的（沒設定的預設詢問，09 §34）；沒有這個伺服器的不算
+    expect([mcp.asks(id, 'create_issue'), mcp.asks(id, 'delete_repo'), mcp.asks(id, 'list')]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(mcp.asks('nope', 'list')).toBe(false);
     mcp.setPermission(id, '*', 'ask');
     expect(mcp.configs([id])[0]?.permissions).toEqual({ '*': 'ask' });
     expect(() => mcp.setPermission(id, 'x', 'maybe' as never)).toThrow('權限');

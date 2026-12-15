@@ -507,7 +507,7 @@ export interface AgentChatSendArgs {
   skills?: string[];
   /** 使用者打 / 指定的 Skill（內部名稱、中文名稱）：這次附上的資訊（runContext）多一句請它啟用（09 §17 決定 ① A） */
   skill?: { id: string; name: string };
-  /** 任務執行（09 §19 決定 ③）：你不在電腦前時不用問就可以做的工具（只對需確認等級的有用，危險的照樣問） */
+  /** 任務執行（09 §19 決定 ③）：你不在電腦前時不用問就可以做的工具（只對需確認等級的有用，危險的照樣問；MCP 工具是 mcpPreallowKey，09 §34） */
   allow?: string[];
   /** 任務卡（09 §19 決定 ⑤）：在目前的對話裡跑；這次附上的資訊（runContext）多一句任務的指令，回答記著是哪個任務 */
   taskCard?: TaskCardInfo;

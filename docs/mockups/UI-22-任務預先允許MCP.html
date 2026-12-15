@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：任務的預先允許加上 MCP 工具</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 系統原生標題列（mockup 模擬，同 UI-04、UI-06） */
+.ostitle{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:#F3F3F3;color:#1F1F1F;font:12px "Segoe UI",var(--sans);border-radius:var(--r-win) var(--r-win) 0 0;border-bottom:.5px solid var(--line)}
+[data-theme="dark"] .ostitle{background:#202020;color:#FFFFFF}
+.ostitle .sp{flex:1}
+.osicon{width:16px;height:16px;border-radius:4px;background:var(--accent)}
+.wctl{display:flex;align-self:stretch}
+.wctl span{width:46px;display:grid;place-items:center;font-size:12px}
+.win.set{height:640px}
+.win .settings{display:flex}
+.scon{padding-bottom:40px}
+/* 點進去的那一行：一般文字＋灰色的值＋› */
+.gr.nav{cursor:pointer}
+.gr.nav:hover{background:var(--fill)}
+.gr.nav.off{cursor:default}
+.gr.nav.off:hover{background:transparent}
+.gr.nav.off .lbl{color:var(--ink-3)}
+/* 群組標題右邊的文字按鈕（全部打開／全部關閉） */
+.ghead{display:flex;align-items:baseline;justify-content:space-between;margin:18px 4px 6px}
+.ghead .gtitle{margin:0}
+.ghead .tbtn{border:0;background:transparent;color:var(--accent);font:400 12.5px var(--sans);cursor:pointer;padding:2px 4px;border-radius:6px}
+.ghead .tbtn:hover{background:var(--accent-soft)}
+.gr textarea.sm{min-height:56px;font:13px/1.5 var(--sans)}
+/* 卡片底色：淺色白色；深色比對話的底色亮一階（#2C2C2E，跟選單同一個顏色），浮在對話上面看得出來 */
+:root{--card-bg:#FFFFFF}
+[data-theme="dark"]{--card-bg:#2C2C2E}
+.card{background:var(--card-bg)}
+/* 對話視窗（只畫對話區） */
+.win.chatwin{height:auto;min-height:560px}
+.win.chatwin .msgs{padding:18px 24px}
+.uq{align-self:flex-end;background:var(--accent);color:#fff;border-radius:var(--r-bubble);padding:8px 14px;font-size:13px;max-width:70%}
+/* 卡片裡的表單：分組扁平，只留細線分隔（同 App 的 .card.tkdraft） */
+.card.tk{width:min(520px,100%)}
+.card.tk .group{background:transparent;border-radius:0}
+.card.tk .group + .group{border-top:.5px solid var(--line-soft)}
+.card.tk .gr{padding-left:0;padding-right:0}
+.card.tk .gtitle,.card.tk .ghead{margin-left:0;margin-right:0}
+.card.tk h3{font-size:17px;font-weight:700;margin:0 0 2px}
+.card.tk .hint{font-size:12px;color:var(--ink-3);margin:0 0 8px}
+.card.tk .acts{display:flex;justify-content:space-between;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>任務的預先允許加上 MCP 工具</h1>
+  <p class="sub">【已確認 2026-12-15】README 待辦：任務的「不用問就可以做的操作」只能選內建的 5 種，用到 MCP 工具的任務自動執行時會停下來等確認。
+    改成 Apple 設定的寫法：「不用問就可以做的操作」用開關；下面多一組「MCP 工具」，每個伺服器一行，點進去選哪些工具不用問，「工具」標題右邊「全部打開」／「全部關閉」。
+    同一天使用者試用後：拿掉多的說明（設定頁和對話裡的卡片都是），深色模式的卡片換成亮一階的底色。點「Notion」看裡面。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light">淺色</button><button data-v="dark" class="on">深色</button></div>
+  </div>
+  <div class="desk">
+    <div class="win set">
+      <div class="ostitle"><span class="osicon"></span><span class="osname">Ameth</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="settings">
+        <nav class="scat" id="scat"></nav>
+        <div class="scon" id="scon"></div>
+      </div>
+    </div>
+  </div>
+  <h2 style="font-size:15px;margin:28px 0 10px">對話裡的「建立任務」卡</h2>
+  <div class="desk">
+    <div class="win chatwin">
+      <div class="ostitle"><span class="osicon"></span><span class="osname">Ameth</span><span class="sp"></span><span class="wctl"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="chat"><div class="msgs">
+        <div class="uq">每週五下午四點幫我把這週的會議紀錄整理到 Notion</div>
+        <div class="card tk" id="card"></div>
+      </div></div>
+    </div>
+  </div>
+  <p class="gnote" style="max-width:900px;line-height:1.7">
+    <b>拿掉的說明</b>：「你不在電腦前時…24 小時沒回應就停止。刪除一律會問。」（24 小時的規則在「任務等你確認」的通知裡會說）、「只列權限是「詢問」的工具。」（兩處）、做完通知的「失敗時一律通知」、卡片最下面的「之後可以在設定的「任務」修改。」。<br>
+    <b>MCP 工具列出哪些</b>：這個個人檔案啟用的伺服器，權限是「詢問」的工具；伺服器沒有就不列，一個都沒有時整組不出現；沒連上的灰色「沒有連線」、點不進去，之前打開的保留。<br>
+    <b>對話裡的卡片</b>：同一個表單；點伺服器那一行，卡片裡換成工具清單，左上「‹ 建立任務」回去。<br>
+    <b>卡片底色</b>：深色模式改成 #2C2C2E（比對話的底色亮一階，跟選單同一個顏色），所有對話裡的卡片一起換；輸入框的外框不會被卡片蓋住。
+  </p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+const IC={
+  model:'<path d="M4 6h16v10H8l-4 4z"/>',folders:'<path d="M3 7h6l2 2h10v10H3z"/>',mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  skills:'<path d="M10 6c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7z"/>',
+  memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',tasks:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  providers:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',general:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'};
+const CATS=[['model','模型'],['folders','授權資料夾'],['mcp','MCP 伺服器'],['memory','長期記憶'],['skills','Skill'],['tasks','任務'],['providers','LLM 提供者'],['general','一般']];
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const BACK=t=>'<button class="back" data-back="1">'+SV('<path d="M15 18l-6-6 6-6"/>')+t+'</button>';
+// 內建的 5 種：跟 App 的 TASK_PREALLOW 一樣
+const BUILTIN=['寫入檔案','修改檔案','建立資料夾','搬移 / 改名','複製'];
+// 權限是「詢問」的 MCP 工具（假資料）；Gmail 沒連上
+const SERVERS=[
+  {id:'notion',n:'Notion',tools:['notion-create-pages','notion-update-page','notion-move-pages','notion-duplicate-page']},
+  {id:'gmail',n:'Gmail',off:true},
+];
+// 設定頁、卡片各自的狀態：page 是 form / 伺服器 ID
+const ST={
+  set:{page:'form',pre:['寫入檔案'],mcp:['notion-create-pages'],name:'每週整理會議紀錄'},
+  card:{page:'form',pre:[],mcp:[],name:'建立任務'},
+};
+const sw=(on,attr)=>'<button class="switch'+(on?' on':'')+'" '+attr+'></button>';
+
+function form(S,inCard){
+  let h=inCard?'<span class="k info">建立任務</span><b>確認要建立的任務，可以直接改</b>'
+    :BACK('任務')+'<h3>'+S.name+'</h3><p class="hint">屬於目前的個人檔案「工作」，用它的模型、授權資料夾和 MCP 執行。</p>';
+  h+='<div class="group"><div class="gr"><span class="lbl">什麼時候</span><span class="val">每週五 16:00</span></div>'+
+     '<div class="gr"><span class="lbl">做什麼</span><span class="val">讓助理做事</span></div>'+
+     '<div class="gr col"><span>指令</span><textarea class="sm">把這週的會議紀錄整理成重點，建一頁 Notion 頁面</textarea></div></div>';
+  h+='<div class="gtitle">不用問就可以做的操作</div><div class="group">'+
+     BUILTIN.map(n=>'<div class="gr"><span class="lbl">'+n+'</span>'+sw(S.pre.includes(n),'data-pre="'+n+'" aria-label="'+n+'"')+'</div>').join('')+'</div>';
+  h+='<div class="gtitle">MCP 工具</div><div class="group">'+
+     SERVERS.map(s=>{
+       if(s.off)return '<div class="gr cap nav off">'+SV(IC.mcp)+'<span class="lbl">'+s.n+'</span><span class="val">沒有連線</span></div>';
+       const n=s.tools.filter(t=>S.mcp.includes(t)).length;
+       return '<div class="gr cap nav" data-go="'+s.id+'">'+SV(IC.mcp)+'<span class="lbl">'+s.n+'</span><span class="val">'+(n?n+' 個不用問':'都要問')+'</span>'+CHEV+'</div>';
+     }).join('')+'</div>';
+  h+='<div class="group" style="margin-top:12px"><div class="gr"><span class="lbl">做完通知</span>'+sw(true,'aria-label="做完通知"')+'</div></div>';
+  if(inCard)h+='<div class="acts"><button class="btn txt">取消</button><button class="btn pri">建立</button></div>';
+  return h;
+}
+function server(S,s){
+  const all=s.tools.every(t=>S.mcp.includes(t));
+  let h=BACK(S.name)+'<h3>'+s.n+'</h3><p class="hint">打開的工具，這個任務執行時不用問你。</p>';
+  h+='<div class="ghead"><span class="gtitle">工具</span><button class="tbtn" data-all="'+s.id+'">'+(all?'全部關閉':'全部打開')+'</button></div><div class="group">'+
+     s.tools.map(t=>'<div class="gr"><span class="lbl">'+t+'</span>'+sw(S.mcp.includes(t),'data-t="'+t+'" aria-label="'+t+'"')+'</div>').join('')+'</div>';
+  return h;
+}
+function view(S,inCard){
+  const s=SERVERS.find(x=>x.id===S.page);
+  return s?server(S,s):form(S,inCard);
+}
+function render(){
+  $('scat').innerHTML='<button class="item acct"><span class="av" style="background:#0071E3">工</span><span class="who"><b>工作</b><small>個人檔案</small></span></button>'+
+    CATS.map(c=>(c[0]==='providers'?'<div class="sep"></div>':'')+'<button class="item'+(c[0]==='tasks'?' on':'')+'">'+SV(IC[c[0]])+c[1]+'</button>').join('');
+  $('scon').innerHTML=view(ST.set,false);
+  $('card').innerHTML=view(ST.card,true);
+}
+function onClick(S){
+  return e=>{
+    const t=e.target;
+    const go=t.closest('[data-go]');
+    if(go){S.page=go.dataset.go;render();return}
+    if(t.closest('[data-back]')&&S.page!=='form'){S.page='form';render();return}
+    const al=t.closest('[data-all]');
+    if(al){const sv=SERVERS.find(x=>x.id===al.dataset.all);const on=sv.tools.every(x=>S.mcp.includes(x));S.mcp=on?S.mcp.filter(x=>!sv.tools.includes(x)):[...new Set([...S.mcp,...sv.tools])];render();return}
+    const a=t.closest('.switch[data-t]');
+    if(a){const n=a.dataset.t;S.mcp=S.mcp.includes(n)?S.mcp.filter(x=>x!==n):[...S.mcp,n];render();return}
+    const p=t.closest('.switch[data-pre]');
+    if(p){const n=p.dataset.pre;S.pre=S.pre.includes(n)?S.pre.filter(x=>x!==n):[...S.pre,n];render();return}
+  };
+}
+$('scon').addEventListener('click',onClick(ST.set));
+$('card').addEventListener('click',onClick(ST.card));
+$('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.documentElement.dataset.theme=b.dataset.v;
+  $('themeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+});
+render();
+</script>
+</body>
+</html>

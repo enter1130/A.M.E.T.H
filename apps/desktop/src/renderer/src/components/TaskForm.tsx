@@ -1,8 +1,10 @@
 // 任務的表單（09 §19、10 §8、UI-06 任務編輯）：設定頁的新增 / 編輯、對話中的「建立任務」確認卡共用；版面是 Apple 設定頁的分組列
 // 什麼時候：單次 / 重複 / 手動（重複再分每天 / 工作日 / 每週 / 每月）；做什麼：只提醒 / 讓助理做事（手動只能讓助理做事）；
 // 讓助理做事：指令、使用 Skill（Skill 要的資料寫在補充說明裡；欄位 2026-12-08 拿掉，技術驗證 47）、不用問就可以做的操作、做完通知
+// 不用問就可以做的操作（UI-22、09 §34）：內建的用開關；MCP 工具每個伺服器一列，點進去（設定頁整頁、對話裡整張卡換成那個伺服器的工具清單）選
 import { useState, type ReactNode } from 'react';
 import {
+  mcpPreallowKey,
   pad2,
   TASK_PREALLOW,
   WEEK_NAMES,
@@ -13,7 +15,9 @@ import {
   type TaskTrigger,
 } from '@projecta/shared';
 import { DateField, DayField, TimeField } from './Pickers';
-import { Seg, Switch } from './controls';
+import { PageHead, Seg, Switch } from './controls';
+import { IcChev, IcMcp } from './icons';
+import { useMcpAsk } from './useMcpAsk';
 import { useSkills } from './useSkills';
 
 type Mode = 'once' | 'repeat' | 'manual';
@@ -57,14 +61,18 @@ const KIND_L: Record<TaskAction['kind'], string> = { remind: '只提醒', run: '
 const short = (s: string) => (s.length > 12 ? `${s.slice(0, 12)}…` : s || '空白');
 
 /**
+ * back：點進 MCP 伺服器後，左上返回鍵的文字（回到這個表單，例如任務名稱、「建立任務」）。
  * before：對話中「修改任務」卡（09 §29、UI-06「修改任務」）傳原本的任務內容；
  * 跟原本不一樣的欄位標藍框，旁邊小字「原本 X」
  */
 export function useTaskForm(
   init: Partial<TaskDraft>,
+  back: string,
   before?: Partial<TaskDraft>,
 ): {
   el: ReactNode;
+  /** 點進了 MCP 伺服器（el 是那個伺服器的工具清單）：外面只放 el，其他的（標題、按鈕）先收起來 */
+  sub: boolean;
   draft: () => TaskDraft;
   /** 還不能建立的原因（沒填時間、Skill 對不到啟用中的等）；可以建立是 null */
   problem: string | null;
@@ -82,6 +90,16 @@ export function useTaskForm(
   const [skill, setSkill] = useState(f0.skill);
   const [notify, setNotify] = useState(f0.notify);
   const [allow, setAllow] = useState<string[]>(f0.allow);
+  /** 點進去的 MCP 伺服器 */
+  const [srvId, setSrvId] = useState<string | null>(null);
+  const mcp = useMcpAsk();
+  // 只列有「詢問」工具的伺服器；沒連上的不知道有哪些工具，照樣列（點不進去）
+  const mcpRows = mcp.filter((m) => m.tools === null || m.tools.length > 0);
+  const srv = mcpRows.find((m) => m.id === srvId && m.tools);
+  // 點進去後斷線、權限改掉（沒有工具可選了）：回到表單，重新連上時不會又跑進去（React 在畫面算的時候調整狀態的做法）
+  if (srvId && !srv) setSrvId(null);
+  const keysOf = (id: string, tools: string[]) => tools.map((t) => mcpPreallowKey(id, t));
+  const toggle = (key: string, on: boolean) => setAllow(on ? [...allow, key] : allow.filter((x) => x !== key));
   const all = useSkills().list;
   const skills = all?.filter((x) => x.enabled) ?? [];
   /** 啟用中的 Skill 讀到了沒（讀不到就不判斷 Skill 對不對） */
@@ -324,39 +342,40 @@ export function useTaskForm(
       </div>
       {kind === 'run' && (
         <>
+          <div className="gtitle">不用問就可以做的操作</div>
           <div className="group">
-            <div className="gr col">
-              <span>不用問就可以做的操作</span>
-              <small>你不在電腦前時，沒勾的操作會暫停等你確認，24 小時沒回應就停止。</small>
-            </div>
             {TASK_PREALLOW.map((x) => (
               <div key={x.tool} className="gr">
-                <label className="chk">
-                  <input
-                    type="checkbox"
-                    checked={allow.includes(x.tool)}
-                    onChange={(e) =>
-                      setAllow(e.target.checked ? [...allow, x.tool] : allow.filter((y) => y !== x.tool))
-                    }
-                  />
-                  {x.label}
-                </label>
+                <span className="lbl">{x.label}</span>
+                <Switch on={allow.includes(x.tool)} label={x.label} onChange={(on) => toggle(x.tool, on)} />
               </div>
             ))}
-            <div className="gr dis">
-              <label className="chk">
-                <input type="checkbox" disabled />
-                刪除（移到資源回收筒）
-              </label>
-              <span className="sp" />
-              <small className="act2">危險操作一律會問</small>
-            </div>
           </div>
+          {!!mcpRows.length && (
+            <>
+              <div className="gtitle">MCP 工具</div>
+              <div className="group">
+                {mcpRows.map((m) => {
+                  const n = m.tools ? keysOf(m.id, m.tools).filter((k) => allow.includes(k)).length : 0;
+                  return (
+                    <div
+                      key={m.id}
+                      className={'gr cap' + (m.tools ? ' row' : ' off')}
+                      onClick={m.tools ? () => setSrvId(m.id) : undefined}
+                    >
+                      <IcMcp />
+                      <span className="lbl">{m.name}</span>
+                      <span className="val">{!m.tools ? '沒有連線' : n ? `${n} 個不用問` : '都要問'}</span>
+                      {m.tools && <IcChev />}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <div className="group">
             <div className={c.notify.cls}>
-              <span className="lbl">
-                做完通知<small>失敗時一律通知</small>
-              </span>
+              <span className="lbl">做完通知</span>
               {c.notify.note}
               <Switch on={notify} label="做完通知" onChange={setNotify} />
             </div>
@@ -365,5 +384,44 @@ export function useTaskForm(
       )}
     </div>
   );
-  return { el, draft, problem };
+  if (srv?.tools) {
+    const keys = keysOf(srv.id, srv.tools);
+    const allOn = keys.every((k) => allow.includes(k));
+    return {
+      el: (
+        <div className="tkform">
+          <PageHead
+            back={back}
+            onBack={() => setSrvId(null)}
+            title={srv.name}
+            hint="打開的工具，這個任務執行時不用問你。"
+          />
+          <div className="ghead">
+            <span className="gtitle">工具</span>
+            <button
+              type="button"
+              className="tbtn"
+              onClick={() =>
+                setAllow(allOn ? allow.filter((x) => !keys.includes(x)) : [...new Set([...allow, ...keys])])
+              }
+            >
+              {allOn ? '全部關閉' : '全部打開'}
+            </button>
+          </div>
+          <div className="group">
+            {srv.tools.map((t, i) => (
+              <div key={t} className="gr">
+                <span className="lbl">{t}</span>
+                <Switch on={allow.includes(keys[i]!)} label={t} onChange={(on) => toggle(keys[i]!, on)} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ),
+      sub: true,
+      draft,
+      problem,
+    };
+  }
+  return { el, sub: false, draft, problem };
 }

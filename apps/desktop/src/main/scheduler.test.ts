@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const setup = () => {
-  const store = new TaskStore(dir);
+  const store = new TaskStore(dir, () => false);
   const fired: string[] = [];
   let changed = 0;
   const ran: string[] = [];
@@ -39,7 +39,7 @@ describe('任務的保存', () => {
     expect(() => store.create({ profileId: 'p', threadId: null, at: at(5), text: ' ' })).toThrow('不能空白');
     const t = store.create({ profileId: 'p', threadId: 't1', at: at(5), text: ' 開會 ' });
     expect(t).toMatchObject({ status: 'pending', action: { kind: 'remind', text: '開會' }, trigger: { kind: 'once' } });
-    expect(new TaskStore(dir).pending()).toHaveLength(1);
+    expect(new TaskStore(dir, () => false).pending()).toHaveLength(1);
   });
 
   it('取消：只能取消自己個人檔案、等待中或錯過的', () => {
@@ -66,7 +66,7 @@ describe('任務的保存', () => {
     store.setStatus([a.id], 'notified');
     store.setStatus([b.id], 'missed');
     vi.setSystemTime(T0 + 31 * 864e5);
-    const again = new TaskStore(dir);
+    const again = new TaskStore(dir, () => false);
     expect(again.get(a.id)).toBeUndefined();
     expect(again.get(b.id)?.status).toBe('missed');
   });
@@ -99,7 +99,7 @@ describe('計時', () => {
     const { store } = setup();
     store.create({ profileId: 'p', threadId: null, at: at(1), text: '關著的時候到點' });
     vi.setSystemTime(T0 + 5 * 60_000);
-    const s2 = new TaskStore(dir);
+    const s2 = new TaskStore(dir, () => false);
     const fired: string[] = [];
     let changed = 0;
     const sch = new TaskScheduler(s2, {
@@ -194,6 +194,13 @@ describe('任務（第二版）', () => {
     // 預先允許只收清單上的（刪除是危險等級、不在清單上）：設定頁、對話卡兩條路都在這裡擋
     const a = store.save('p', null, { ...weekly, allow: ['moveFiles', 'deleteFiles', 'moveFiles', 'x'] });
     expect(a.allow).toEqual(['moveFiles']);
+    // MCP 工具（09 §34）：伺服器還在、權限是「詢問」的才收（存檔的人看設定，不看連線）
+    const asks = new TaskStore(dir, (id, tool) => id === 's1' && tool === 'create_issue');
+    const b = asks.save('p', null, {
+      ...weekly,
+      allow: ['mcp:s1/create_issue', 'mcp:s1/delete_repo', 'mcp:s2/create_issue', 'mcp:s1/', 'mcp:/x', 'copyFiles'],
+    });
+    expect(b.allow).toEqual(['mcp:s1/create_issue', 'copyFiles']);
   });
 
   it('修改：保留執行紀錄和暫停；改了時間就重算下一次；別的個人檔案動不了；刪除', () => {
@@ -270,7 +277,7 @@ describe('任務（第二版）', () => {
     store.create({ profileId: 'p', threadId: null, at: new Date(L0 + 60_000).toISOString(), text: '開會' });
     // 關了三天
     vi.setSystemTime(new Date(2026, 10, 30, 12, 0).getTime());
-    const s2 = new TaskStore(dir);
+    const s2 = new TaskStore(dir, () => false);
     const fired: string[] = [];
     const ran: string[] = [];
     const sch = new TaskScheduler(s2, {

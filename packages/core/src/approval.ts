@@ -68,13 +68,16 @@ export class Confirmations {
 
   /**
    * Mastra 的 requireToolApproval（函式）：這個工具呼叫要不要先問。
-   * allow：任務預先允許的工具（只對需確認等級有用，09 §19 決定 ③）
+   * allow：任務預先允許的工具（只對需確認等級有用，09 §19 決定 ③）；MCP 工具用 Ask 的 allowKey 比對（09 §34）
    */
   gate(threadId: string, allow: readonly string[], describe: Describe) {
     return async ({ toolName, args }: { toolName: string; args: unknown }): Promise<boolean> => {
       const ask = await describe(toolName, args);
       if (!ask) return false;
-      return !(ask.level === 'confirm' && (this.always.get(threadId)?.has(toolName) || allow.includes(toolName)));
+      return !(
+        ask.level === 'confirm' &&
+        (this.always.get(threadId)?.has(toolName) || allow.includes(ask.allowKey ?? toolName))
+      );
     };
   }
 

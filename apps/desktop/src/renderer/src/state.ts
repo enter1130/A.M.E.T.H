@@ -2,6 +2,7 @@
 // 對話內容 ＝ 存好的訊息（threads.get）＋ 還在進行或排隊中的回答（事件即時組出來）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  askedOf,
   getApi,
   ballPhraseCandidate,
   isCustomKind,
@@ -10,6 +11,7 @@ import {
   type ApprovalInput,
   type ApprovalLevel,
   type ApprovalLogin,
+  type AskedWith,
   type AttachmentInfo,
   type CatalogProvider,
   type McpServerInfo,
@@ -58,7 +60,7 @@ export interface LiveStep {
 }
 
 /** 回答裡照順序的內容：中間沒有文字、連續的工具合成一組（10 §2） */
-type LivePart =
+export type LivePart =
   | { kind: 'text'; text: string }
   /** 一段思考（UI-21）：開始、想完的時間（後面接了文字、工具或整理就算想完） */
   | { kind: 'reasoning'; text: string; from: number; to?: number }
@@ -97,9 +99,10 @@ export interface LiveRun {
 /** 回答出錯時，這個 App 開著時才有的細節（提供者、模型）。思考秒數、步驟秒數、步數上限記在紀錄裡（ThreadMessage.timing，2026-12-02） */
 export interface AnswerNote {
   error?: LiveRun['error'] & { provider: string; model: string };
-  /** 接在對話最後的錯誤：那則提問（紀錄裡沒存到時要顯示出來，重試也送它） */
+  /** 接在對話最後的錯誤：那則提問（紀錄裡沒存到時要顯示出來，重試也送它，連同 Skill、任務卡） */
   userText?: string;
   attachments?: AttachmentInfo[];
+  asked?: AskedWith;
 }
 
 /** 設定頁的分類：model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁 */
@@ -426,7 +429,12 @@ export function useAppState() {
         else
           setTailNotes((n) => ({
             ...n,
-            [threadId]: { ...note, userText: r.userText, ...(r.attachments ? { attachments: r.attachments } : {}) },
+            [threadId]: {
+              ...note,
+              userText: r.userText,
+              ...(r.attachments ? { attachments: r.attachments } : {}),
+              ...(askedOf(r) ? { asked: askedOf(r)! } : {}),
+            },
           }));
       }
       return rs.filter((x) => !(x.threadId === threadId && x.finished));

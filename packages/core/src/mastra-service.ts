@@ -13,7 +13,9 @@ import { LibSQLStore } from '@mastra/libsql';
 import { z } from 'zod';
 import { attachmentsDir } from '@projecta/shared/node';
 import {
+  askedOf,
   type AgentChatSendArgs,
+  type AskedWith,
   type ChatEventBody,
   type LlmConfig,
   type ThreadMessage,
@@ -39,7 +41,7 @@ import {
 } from '@projecta/tools';
 import { buildWorkspace, workspaceToolAsk, type FilesWorkspace } from './workspace.js';
 import { approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
-import { RunningAnswers } from './running-answers.js';
+import { RunningAnswers, StepParts } from './running-answers.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
 import { toolResultForScreen, Translator, type RunOutcome } from './translate.js';
@@ -183,6 +185,13 @@ function runContext(
 }
 
 /** 測試用工具：只有 AGENT_DEBUG 時才有，讓自動測試能觸發「步數上限」 */
+/** 接回：使用者實際的決定（一律允許可能降成允許這一次）和暫停在哪個工具呼叫（Mastra 的 listSuspendedRuns） */
+type Decided = {
+  toolCallId: string;
+  reply: Reply;
+  call: Awaited<ReturnType<Agent['listSuspendedRuns']>>['runs'][number]['toolCalls'][number] | undefined;
+};
+
 const PING_TOOL = createTool({
   id: 'ping',
   description: '測試用：回傳 pong',
@@ -282,23 +291,36 @@ export class MastraService {
 
   /** 跑一段：第一段（resume 是 null）或接回。工具、模型、指示每次依 args 重建（App 重開後接回也一樣） */
   private async segment(
-    { runId, args, threadId, signal, out }: Parameters<Runner<AgentChatSendArgs>>[0],
+    { runId, args: sent, threadId, signal, out }: Parameters<Runner<AgentChatSendArgs>>[0],
     resume: { toolCallId: string; reply: Reply } | null,
   ): Promise<RunOutcome> {
     const startedAt = Date.now();
-    const { llm } = args;
+    const { llm } = sent;
     const t = translatorFor(llm);
     const providerOptions = reasoningOptions(llm);
-    // 任務執行的新對話（09 §19）：先建好（固定標題、metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20）
-    if (!resume && args.task && !(await this.memory.getThreadById({ threadId }))) {
-      const { title, ...task } = args.task;
-      await this.memory.createThread({ threadId, resourceId: args.resourceId, title, metadata: { task } });
+    // 新對話先建好，記第一則提問的文字（清單沒有標題時顯示它）：回答開始時就記，第一步還沒做完 App 就被關掉，清單也不會是空白一列
+    // （2026-12-15；Mastra 自動產生的標題在回答收尾時才有，沒有標題時才產生）。
+    // 任務執行的新對話（09 §19）：固定標題、metadata 記任務，Mastra 自動產生的標題不會蓋掉（技術驗證 20）
+    if (!resume && !(await this.memory.getThreadById({ threadId }))) {
+      const { title = '', ...task } = sent.task ?? {};
+      await this.memory.createThread({
+        threadId,
+        resourceId: sent.resourceId,
+        title,
+        metadata: { firstText: sent.text.slice(0, 40), ...(sent.task ? { task } : {}) },
+      });
     }
     // 回答的時間：照送給畫面的事件記（確認的決定也是）；App 重開後接回時，從對話 metadata 暫存的接著記
     const timing =
       this.timings.get(runId) ?? new RunTiming(resume ? await this.pendingTiming(threadId, runId) : undefined);
     this.timings.set(runId, timing);
     if (!resume) timing.state.startedAt = startedAt;
+    // 這個回答的提問：第一段是送來的；接回時 Main 不帶提問，從紀錄裡這個回答的那則提問取（打 / 指定的 Skill、任務卡記在它的 metadata）。
+    // 接回的這一段也照它記「正在回答」、收尾時標任務卡（模型那邊 Mastra 從暫停時的快照接著做，本來就看得到第一段附上的資訊）
+    const q = resume
+      ? await this.questionOf(threadId, sent.resourceId, timing.state.startedAt)
+      : { text: sent.text, attachments: sent.attachments ?? [], asked: askedOf(sent) };
+    const args: AgentChatSendArgs = resume ? { ...sent, ...q.asked } : sent;
     // 收尾時只讀這個回答的訊息（技術驗證 41）：run 從第一段開始（含使用者那則）、segment 是這一段新增的
     const since = { run: timing.state.startedAt, segment: startedAt };
     const send = (body: ChatEventBody) => {
@@ -320,10 +342,14 @@ export class MastraService {
       );
       return tracked;
     };
+    // 執行前要不要問、確認卡的等級和標題：全部的工具同一張表（07 §3.2）
+    const describe = this.askFor(args.resourceId, threadId);
+    // 接回：先送出「使用者已回覆」，再等 MCP 連線、建工具（不然按了允許，卡片要等 MCP 連完才有反應）
+    const decided = resume ? await this.decide(runId, threadId, args, resume, describe, send) : undefined;
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套「等工具真的結束」
-    const mcpTools = this.mcp?.toolsFor(args.mcpServers ?? [], { signal, track }, args.resourceId) ?? {};
+    const mcpTools = (await this.mcp?.toolsFor(args.mcpServers ?? [], { signal, track }, args.resourceId)) ?? {};
     // 這次的附件放進 /附件（第一段才放；接回時已經在了）：要在建 Workspace 之前，/附件 才掛得上
-    const start = resume ?? { input: await buildUserInput(args.text, args.attachments) };
+    const start = decided ?? { input: await buildUserInput(args.text, args.attachments, q.asked) };
     // 本機檔案和附件的 Workspace（09 §24）：授權資料夾、這段對話的 /附件；
     // 這次有 MCP 工具時加上 MCP 的工作資料夾 /MCP輸出（技術驗證 27）；都沒有就不掛
     const attDir = attachmentsDir(args.appDataDir, threadId);
@@ -383,8 +409,6 @@ export class MastraService {
     });
     const requestContext = new RequestContext();
     requestContext.set(RUN_ID, runId);
-    // 執行前要不要問、確認卡的等級和標題：全部的工具同一張表（07 §3.2）
-    const describe = this.askFor(args.resourceId, threadId);
     const options = {
       // 回答 ID 就是 Mastra 的 runId：暫停後用它找回來、接回（技術驗證 21 A）
       runId,
@@ -439,8 +463,7 @@ export class MastraService {
       ...(providerOptions ? { providerOptions } : {}),
     };
     // 記「正在回答」：這一段結束就拿掉；App 被關掉時留著，重開後標「App 關掉時還沒回答完」（技術驗證 49）。
-    // 記的是這個回答的提問（重試時再送一次）：接回時 Main 不帶提問，從紀錄裡這個回答的那則提問取
-    const q = resume ? await this.questionOf(threadId, args.resourceId, timing.state.startedAt) : args;
+    // 記的是這個回答的提問（重試時再送一次，連同 Skill、任務卡）
     this.running.start({
       runId,
       threadId,
@@ -449,11 +472,12 @@ export class MastraService {
       ...(q.attachments?.length
         ? { attachments: q.attachments.map((a) => ({ name: a.name, kind: a.kind, file: a.file })) }
         : {}),
+      ...(q.asked ? { asked: q.asked } : {}),
       at: new Date(startedAt).toISOString(),
     });
     let outcome: RunOutcome | undefined;
     try {
-      const open = () => this.openStream(runId, threadId, args, start, options, t, describe, send);
+      const open = () => this.openStream(runId, args, start, options, t);
       outcome = await this.drainSegment(
         runId,
         threadId,
@@ -483,23 +507,17 @@ export class MastraService {
     return saved?.steps ? saved : undefined;
   }
   /**
-   * 這一段的串流：第一段是送出使用者那則；接回看暫停在哪一種（Mastra 的 listSuspendedRuns）：
-   * 執行前的確認 → approveToolCall / declineToolCall（拒絕的原因交給模型；等的時候按停止也是拒絕，原因是「使用者已停止」）；
-   * 工具執行中的卡（suspend）→ resumeStream 把回覆交給工具
+   * 接回：看暫停在哪一種（Mastra 的 listSuspendedRuns）、實際的決定，送出「使用者已回覆」。
+   * 在建工具之前做：建工具可能要等 MCP 連線（toolsFor），畫面不用等它才知道按到了
    */
-  private async openStream(
+  private async decide(
     runId: string,
     threadId: string,
     args: AgentChatSendArgs,
-    /** 第一段：使用者那則（附件標記＋使用者的話）；接回：使用者的決定 */
-    start: { input: Awaited<ReturnType<typeof buildUserInput>> } | { toolCallId: string; reply: Reply },
-    options: Record<string, unknown>,
-    t: Translator,
+    { toolCallId, reply }: { toolCallId: string; reply: Reply },
     describe: Describe,
     out: (body: ChatEventBody) => void,
-  ) {
-    if (!('reply' in start)) return this.assistant.stream(start.input, options as never);
-    const { toolCallId, reply } = start;
+  ): Promise<Decided> {
     const { runs } = await this.assistant.listSuspendedRuns({ threadId, resourceId: args.resourceId });
     const call = runs.find((r) => r.runId === runId)?.toolCalls.find((c) => c.toolCallId === toolCallId);
     const toolName = String(call?.toolName ?? '');
@@ -512,11 +530,30 @@ export class MastraService {
       out({ type: 'userResponded', toolCallId, decision });
       if (decision !== 'deny') out({ type: 'state', state: 'usingTool' });
     }
+    return { toolCallId, reply: { ...reply, decision }, call };
+  }
+
+  /**
+   * 這一段的串流：第一段是送出使用者那則；接回照暫停在哪一種（decide）：
+   * 執行前的確認 → approveToolCall / declineToolCall（拒絕的原因交給模型；等的時候按停止也是拒絕，原因是「使用者已停止」）；
+   * 工具執行中的卡（suspend）→ resumeStream 把回覆交給工具
+   */
+  private async openStream(
+    runId: string,
+    args: AgentChatSendArgs,
+    /** 第一段：使用者那則（附件標記＋使用者的話）；接回：使用者的決定 */
+    start: { input: Awaited<ReturnType<typeof buildUserInput>> } | Decided,
+    options: Record<string, unknown>,
+    t: Translator,
+  ) {
+    if (!('reply' in start)) return this.assistant.stream(start.input, options as never);
+    const { toolCallId, reply, call } = start;
+    const { decision } = reply;
     // 工具執行中的卡：把回覆交給工具（Mastra 再執行一次工具）。等的時候按了停止：工具不會再執行（beforeToolCall 擋下來），
     // MCP 伺服器上等答案的遠端工作在這裡取消
     if (!call?.requiresApproval) {
       if (decision === 'stopped') this.mcp?.cancelParked(call?.suspendPayload, args.resourceId);
-      return this.assistant.resumeStream({ ...reply, decision }, { ...options, toolCallId } as never);
+      return this.assistant.resumeStream(reply, { ...options, toolCallId } as never);
     }
     if (decision === 'allow' || decision === 'allowAlways')
       return this.assistant.approveToolCall({ ...options, runId, toolCallId } as never);
@@ -568,6 +605,8 @@ export class MastraService {
     let stepText = '';
     let stepTools: string[] = [];
     let stepThinks = 0;
+    // 還沒做完的這一步已經顯示的內容：記進「正在回答」，App 被關掉時重開後還看得到（Mastra 只在一步做完時存，2026-12-15）
+    let soFar = new StepParts(timing, 0);
     for await (const chunk of stream.fullStream) {
       const c = chunk as {
         type: string;
@@ -578,6 +617,7 @@ export class MastraService {
         stepText = '';
         stepTools = [];
         stepThinks = timing?.state.thinks?.length ?? 0;
+        soFar = new StepParts(timing, stepThinks);
       }
       if (c.type === 'reasoning-delta') stepReasoning += String(c.payload?.text ?? '');
       if (c.type === 'text-delta' && c.payload?.text) {
@@ -621,7 +661,10 @@ export class MastraService {
       for (const body of t.push(chunk as never)) {
         if (body.type === 'organize') this.onOrganize?.(body.phase);
         out(body);
+        soFar.see(body);
       }
+      if (c.type === 'step-finish') this.running.stepDone(runId);
+      else if (soFar.parts.length) this.running.progress(runId, soFar);
     }
     // 按停止時：Mastra 不等工具結束就結束串流；等工具真的做完，再把真正做到哪裡送給畫面
     await Promise.allSettled([...inflight]);
@@ -677,7 +720,8 @@ export class MastraService {
 
   /**
    * 暫停中、等使用者確認的回答，含確認卡要的內容（Main 用它還原確認卡，09 §21 決定 ④）。
-   * 執行前的確認：卡片從工具呼叫算（要 MCP 設定、Main 查提醒）；工具執行中的卡：暫停時存的（suspendPayload）
+   * 執行前的確認：卡片從工具呼叫算（要 MCP 設定、Main 查提醒）；工具執行中的卡：暫停時存的（suspendPayload）。
+   * 附上暫停前的秒數和確認的決定（暫停時存在對話的 metadata），Main 還原畫面時接著顯示
    */
   async suspendedRuns(): Promise<SuspendedRun[]> {
     return Promise.all(
@@ -685,7 +729,10 @@ export class MastraService {
         const card = call.requiresApproval
           ? askCard(await this.askFor(r.resourceId, r.threadId)(String(call.toolName ?? ''), call.args), call)
           : approvalCard(call.suspendPayload, call);
-        return { ...r, ...card };
+        // 在等確認的那一步還沒結束（畫面另外補上），不算
+        const pending = await this.pendingTiming(r.threadId, r.runId);
+        const steps = Object.fromEntries(Object.entries(pending?.steps ?? {}).filter(([id]) => id !== r.toolCallId));
+        return { ...r, ...card, ...(pending ? { timing: new RunTiming({ ...pending, steps }).result() } : {}) };
       }),
     );
   }
@@ -703,10 +750,12 @@ export class MastraService {
   /** 整理之前的對話開始、結束、失敗（agent.log；技術驗證 52） */
   onOrganize?: (phase: 'start' | 'end' | 'failed') => void;
 
-  /** 這個回答的提問（接回時用）：回答開始之後的第一則使用者訊息，拆出使用者打的字和附件 */
+  /** 這個回答的提問（接回時用）：回答開始之後的第一則使用者訊息，拆出使用者打的字和附件，帶上 metadata 記的 Skill、任務卡 */
   private async questionOf(threadId: string, resourceId: string, from?: number) {
     const m = (await messagesSince(this.memory, threadId, resourceId, from)).find((x) => x.role === 'user');
-    return m ? splitAttachments(threadId, textOf(m)) : { text: '', attachments: [] };
+    if (!m) return { text: '', attachments: [] };
+    const asked = m.content.metadata?.asked as AskedWith | undefined;
+    return { ...splitAttachments(threadId, textOf(m)), ...(asked ? { asked } : {}) };
   }
 
   // ---- 長期記憶（07 §6.2）：設定頁查看、修改、清除；作用在送出請求那個個人檔案 ----
@@ -761,7 +810,13 @@ export class MastraService {
       role: 'assistant',
       text: '',
       createdAt: r.at,
-      interrupted: { text: r.text, ...(r.attachments?.length ? { attachments: r.attachments } : {}) },
+      interrupted: {
+        text: r.text,
+        ...(r.attachments?.length ? { attachments: r.attachments } : {}),
+        ...(r.asked ? { asked: r.asked } : {}),
+      },
+      // 還沒做完的那一步已經顯示的內容（思考、文字、工具）
+      ...(r.step ? { parts: r.step.parts, ...(r.step.timing ? { timing: r.step.timing } : {}) } : {}),
     }));
     return [...list, ...cut];
   }

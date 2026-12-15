@@ -138,7 +138,7 @@ interface Conn {
   loginStopped?: boolean;
   /** OAuth：使用者按了「在瀏覽器登入…」（只有這時候才開瀏覽器；一般連線遇到 401，Mastra 也會要求開，spikes/14） */
   loggingIn?: boolean;
-  /** 連線、取得工具做完（expire 等這個） */
+  /** 連線、取得工具做完（expire、toolsFor 等這個） */
   ready?: Promise<void>;
   /**
    * OAuth：登入過期才變成「需要登入」的（不是登出、不是剛開 App）：沿用過期前的工具，
@@ -451,13 +451,26 @@ export class McpManager {
 
   /**
    * 這次回答的 MCP 工具：只有這個個人檔案啟用、已連線（或登入過期）的伺服器；「拒絕」的不給，「詢問」的先跳確認卡。
-   * 登入過期（技術驗證 40）：跳「需要驗證身分」的卡（Mastra 原生的 suspend），使用者在瀏覽器驗證完，Main 接回這次回答
+   * 登入過期（技術驗證 40）：跳「需要驗證身分」的卡（Mastra 原生的 suspend），使用者在瀏覽器驗證完，Main 接回這次回答。
+   * 還在連線的（剛開 App、改了設定重新連線）先等它連完再給，最久就是連線逾時（CONNECT_TIMEOUT_MS），按停止就不等：
+   * 不等的話這次回答少了它的工具，App 重開後馬上按確認卡，Mastra 找不到要執行的工具（2026-12-15）
    */
-  toolsFor(serverIds: readonly string[], env: McpToolEnv, profileId?: string): Record<string, unknown> {
+  async toolsFor(serverIds: readonly string[], env: McpToolEnv, profileId?: string): Promise<Record<string, unknown>> {
+    // OAuth 伺服器用這個個人檔案自己登入的那條連線
+    const connOf = (id: string) =>
+      (profileId ? this.conns.get(connIdOf(id, profileId)) : undefined) ?? this.conns.get(id);
+    const connecting = serverIds.flatMap((id) => {
+      const c = connOf(id);
+      return c?.status.state === 'connecting' && c.ready ? [c.ready] : [];
+    });
+    if (connecting.length && !env.signal.aborted)
+      await Promise.race([
+        Promise.all(connecting),
+        new Promise((r) => env.signal.addEventListener('abort', r, { once: true })),
+      ]);
     const out: Record<string, unknown> = {};
     for (const id of serverIds) {
-      // OAuth 伺服器用這個個人檔案自己登入的那條連線
-      const c = (profileId ? this.conns.get(connIdOf(id, profileId)) : undefined) ?? this.conns.get(id);
+      const c = connOf(id);
       if (!c || !(c.status.state === 'connected' || (c.expired && c.status.state === 'needsLogin'))) continue;
       const cid = connIdOf(c.cfg.id, c.profileId);
       for (const [name, tool] of Object.entries(c.tools)) {

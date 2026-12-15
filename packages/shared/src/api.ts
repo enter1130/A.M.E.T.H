@@ -2,6 +2,7 @@ import type { SkillDetail, SkillDraft, SkillSummary } from './skills.js';
 // 畫面用的介面 window.<PRODUCT.apiName>（docs/03 §2）
 import type { ChatEvent } from './events.js';
 import type {
+  AnswerTiming,
   Appearance,
   BallSkin,
   BallSkinsView,
@@ -18,6 +19,7 @@ import type {
   ProviderTestResult,
   TaskCardInfo,
   ThreadMessage,
+  ThreadPart,
   ThreadSummary,
 } from './models.js';
 import type { McpPermission, McpServerInfo, McpServerInput, McpStatus, McpToolInfo } from './mcp.js';
@@ -59,6 +61,11 @@ export interface ChatSent {
   taskCard?: TaskCardInfo;
   /** 提問的時間（ISO）：App 重開後補上暫停中的回答時才有（用存好的那則提問的時間，09 §21） */
   at?: string;
+  /**
+   * App 重開後補上暫停中的回答時才有：暫停前存好的內容（文字、思考、做完的步驟，不含在等確認的那一步）和秒數、確認的決定。
+   * 畫面從這裡接著顯示（原本只補等確認的那一步，前面做過的步驟看起來像不見了，2026-12-15）
+   */
+  stored?: { parts: ThreadPart[]; timing?: AnswerTiming };
 }
 
 /** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */

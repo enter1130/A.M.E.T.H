@@ -257,15 +257,18 @@ export function BallApp() {
         playOnce('reject', REJECT_MS);
         return;
       }
-      // 接著播完「吞下、回彈成笑眼」，再請 Main 展開小面板、放進附件球
+      // 直接接「吞下、回彈成笑眼」那一段（還沒吸到張嘴那一刻就放開的，跳到那一刻；原本要等整段 3.4 秒，使用者覺得慢），
+      // 播完再請 Main 展開小面板、放進附件球。跳的時間用瀏覽器原生的 Web Animations（吸氣的動畫都是 INHALE_MS 長）
+      for (const a of document.querySelector('.bot')?.getAnimations({ subtree: true }) ?? [])
+        if (a.effect?.getTiming().duration === INHALE_MS && Number(a.currentTime ?? 0) % INHALE_MS < INHALE_HOLD_MS)
+          a.currentTime = INHALE_HOLD_MS;
       dropping.current = true;
       setHold(false);
-      const left = hold ? INHALE_MS - INHALE_HOLD_MS : INHALE_MS;
       onceTimer.current = setTimeout(() => {
         dropping.current = false;
         setOnce(null);
         void api.ball.dropFiles(paths);
-      }, left);
+      }, INHALE_MS - INHALE_HOLD_MS);
     };
     const out = (e: DragEvent) => !e.relatedTarget && leave();
     window.addEventListener('dragover', over);
@@ -276,7 +279,7 @@ export function BallApp() {
       window.removeEventListener('dragleave', out);
       window.removeEventListener('drop', onDrop);
     };
-  }, [once, hold]);
+  }, [once]);
 
   // 球的狀態：提醒到點 > 播一輪的 > 送出（紙飛機射出）> 回答的狀態 > 小面板有字還沒送出（紙飛機繞圈）> 待機
   const state: BallState = v.alert

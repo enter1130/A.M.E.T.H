@@ -9,6 +9,7 @@ import {
   MAX_STEPS_DEFAULT,
   SUPPORTED_EXTS,
   unsupportedAttachment,
+  type AskedWith,
   type ErrorCategory,
   type ThreadMessage,
 } from '@projecta/shared';
@@ -143,15 +144,15 @@ export function useChatBox(
     opts.onSent?.();
     void doSend(v, picked, skillId, taskId);
   };
-  /** 重試：同一則提問的附件一起再送（只有這次開著的 App 送出的才記得） */
-  const retry = (value: string, newThread = false) =>
-    void doSend(
-      value,
-      s.lastPaths(s.current).map((p) => ({ path: p, name: '', size: 0 })),
-      undefined,
-      undefined,
-      newThread,
-    );
+  /**
+   * 重試：同一則提問連同打 / 指定的 Skill、任務卡再送一次（只送文字的話，任務卡的提問只有「執行「名稱」」，模型看不到指令）。
+   * 附件：被打斷的用記下的複本；其他的用這次開著的 App 送出時記得的
+   */
+  const retry = (
+    q: { text: string; asked?: AskedWith | undefined },
+    newThread = false,
+    picked: Picked[] = s.lastPaths(s.current).map((p) => ({ path: p, name: '', size: 0 })),
+  ) => void doSend(q.text, picked, q.asked?.skill?.id, q.asked?.taskCard?.id, newThread);
 
   /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5）；拖到懸浮球上的是路徑 */
   const addPicked = (add: Picked[], bad = '') => {
@@ -214,42 +215,59 @@ export function useChatBox(
     (m.parts ?? []).flatMap((p) => (p.type === 'tool' ? [p.toolName] : [])),
   );
 
-  const lastUserText = (before: number) =>
-    [...s.messages.slice(0, before)].reverse().find((m) => m.role === 'user')?.text ?? '';
+  /** 接在對話最後的錯誤：重試送那則提問（紀錄裡沒存到時用錯誤記下的） */
+  const tailAsked = () =>
+    s.tailNote?.userText ? { text: s.tailNote.userText, asked: s.tailNote.asked } : lastAsked(s.messages.length);
+  /** 這個位置前面最後一則提問（重試送它） */
+  const lastAsked = (before: number) => {
+    const m = [...s.messages.slice(0, before)].reverse().find((x) => x.role === 'user');
+    return { text: m?.text ?? '', asked: m?.asked };
+  };
 
   const renderStored = (m: ThreadMessage, i: number) => {
-    // App 被關掉時還沒回答完（技術驗證 49）：一行灰字「App 關掉時還沒回答完 · 重試」；
+    // App 被關掉時還沒回答完（技術驗證 49）：還沒做完的那一步已經顯示的內容（2026-12-15），最後一行灰字「App 關掉時還沒回答完 · 重試」；
     // 紀錄裡沒有這則提問（第一步還沒做完就被關掉）時先補上提問氣泡。Agent 單獨重新啟動時畫面已經有錯誤那一行，不重複
     if (m.interrupted) {
       if (s.tailNote?.error) return null;
       const q = m.interrupted;
-      const asked = lastUserText(i) === q.text;
+      const asked = lastAsked(i).text === q.text;
       const canRetry = i === s.messages.length - 1 && !busy && !!q.text.trim();
       return (
         <div key={m.id} style={{ display: 'contents' }}>
           {!asked && q.text && <div className="u">{q.text}</div>}
           {!asked && <AttachLine items={q.attachments} />}
-          <div className="a atail">
-            <div className="endnote">
-              App 關掉時還沒回答完
-              {canRetry && (
-                <>
-                  <span className="dot">·</span>
-                  <button
-                    className="lnk2"
-                    onClick={() =>
-                      void doSend(
-                        q.text,
-                        (q.attachments ?? []).flatMap((x) => (x.path ? [{ path: x.path, name: x.name, size: 0 }] : [])),
-                      )
-                    }
-                  >
-                    重試
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
+          <Answer
+            text=""
+            parts={storedParts(m)}
+            timing={m.timing}
+            onContinue={() => void doSend('繼續')}
+            onSettings={goProviders}
+            onModelSettings={goModel}
+            note={
+              <div className="endnote">
+                App 關掉時還沒回答完
+                {canRetry && (
+                  <>
+                    <span className="dot">·</span>
+                    <button
+                      className="lnk2"
+                      onClick={() =>
+                        retry(
+                          q,
+                          false,
+                          (q.attachments ?? []).flatMap((x) =>
+                            x.path ? [{ path: x.path, name: x.name, size: 0 }] : [],
+                          ),
+                        )
+                      }
+                    >
+                      重試
+                    </button>
+                  </>
+                )}
+              </div>
+            }
+          />
         </div>
       );
     }
@@ -285,7 +303,7 @@ export function useChatBox(
         maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
         onContinue={() => void doSend('繼續')}
         {...(isLast && !busy
-          ? { onRetry: () => retry(lastUserText(i)), onNewThread: () => retry(lastUserText(i), true) }
+          ? { onRetry: () => retry(lastAsked(i)), onNewThread: () => retry(lastAsked(i), true) }
           : {})}
         onSettings={goProviders}
         onModelSettings={goModel}
@@ -433,8 +451,8 @@ export function useChatBox(
               )}
             <ErrorLine
               e={s.tailNote.error}
-              onRetry={() => retry(s.tailNote?.userText || lastUserText(s.messages.length))}
-              onNewThread={() => retry(s.tailNote?.userText || lastUserText(s.messages.length), true)}
+              onRetry={() => retry(tailAsked())}
+              onNewThread={() => retry(tailAsked(), true)}
               onSettings={goProviders}
               onModelSettings={goModel}
             />

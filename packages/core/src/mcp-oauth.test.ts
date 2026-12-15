@@ -59,7 +59,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     expect(t.last('work')?.state).toBe('needsLogin');
     expect(t.last('home')?.state).toBe('needsLogin');
     expect(t.opened).toEqual([]);
-    expect(Object.keys(t.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
+    expect(Object.keys(await t.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
   });
 
   it('在「工作」登入：開一次瀏覽器 → 已連線、顯示帳號、登入資料交給 Main；「私人」不受影響', async () => {
@@ -78,16 +78,16 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     // 「私人」只會存到找登入伺服器的資料（不是機密），不會有 Token
     expect(t.saved.filter((x) => x.profileId === 'home').some((x) => 'tokens' in x.data)).toBe(false);
     // 這次回答的工具：「工作」有，「私人」沒有
-    const tools = t.mgr.toolsFor(['mcp-o'], env, 'work');
+    const tools = await t.mgr.toolsFor(['mcp-o'], env, 'work');
     expect(Object.keys(tools)).toEqual(['notion_whoami']);
-    expect(Object.keys(t.mgr.toolsFor(['mcp-o'], env, 'home'))).toEqual([]);
+    expect(Object.keys(await t.mgr.toolsFor(['mcp-o'], env, 'home'))).toEqual([]);
   });
 
   it('Token 過期：Mastra 自己更新，工具照常可用，新的登入資料交給 Main', async () => {
     const before = fake.seen.token.filter((g) => g === 'refresh_token').length;
     const n = t.saved.length;
     await new Promise((r) => setTimeout(r, 2500));
-    const tool = t.mgr.toolsFor(['mcp-o'], env, 'work').notion_whoami as Exec;
+    const tool = (await t.mgr.toolsFor(['mcp-o'], env, 'work')).notion_whoami as Exec;
     const r = await tool.execute({}, { agent: { toolCallId: 'c1' } });
     expect(textOf(r)).toMatch(/@example\.com$/);
     expect(fake.seen.token.filter((g) => g === 'refresh_token').length).toBeGreaterThan(before);
@@ -133,7 +133,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     r.mgr.configure([server({ work: {} }, 'other-client')]);
     await r.until(() => r.last('work')?.state === 'needsLogin');
     expect(r.last('work')?.state).toBe('needsLogin');
-    expect(Object.keys(r.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
+    expect(Object.keys(await r.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
     expect(r.opened).toEqual([]);
     await r.mgr.closeAll();
   });
@@ -268,7 +268,7 @@ describe('用戶端密鑰（像 Google：換 Token 一定要帶，2026-12-08）'
       i++
     )
       await new Promise((r) => setTimeout(r, 50));
-    const out = { state: last()?.state, tools: Object.keys(mgr.toolsFor(['mcp-g'], env, 'work')) };
+    const out = { state: last()?.state, tools: Object.keys(await mgr.toolsFor(['mcp-g'], env, 'work')) };
     await mgr.closeAll();
     return out;
   };
@@ -312,14 +312,14 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
       ]);
       for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
       expect(last()?.state).toBe('needsLogin');
-      expect(Object.keys(mgr.toolsFor(['mcp-g'], env, 'work'))).toEqual([]);
+      expect(Object.keys(await mgr.toolsFor(['mcp-g'], env, 'work'))).toEqual([]);
       expect(mgr.listTools('mcp-g').length).toBeGreaterThan(0);
 
       mgr.login('mcp-g', 'work');
       for (let i = 0; i < 400 && last()?.state !== 'connected'; i++) await new Promise((r) => setTimeout(r, 50));
       expect(last()?.state).toBe('connected');
       expect(opened.length).toBe(1);
-      const tools = mgr.toolsFor(['mcp-g'], env, 'work') as Record<
+      const tools = (await mgr.toolsFor(['mcp-g'], env, 'work')) as Record<
         string,
         { execute: (i: unknown, c: unknown) => Promise<unknown> }
       >;

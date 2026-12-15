@@ -148,8 +148,6 @@ export async function afterRun(
       ...meta,
       pendingTiming: pending,
       preview,
-      // 提問一定有文字（Main、Agent 都擋掉只有附件的，10 §6.4）
-      firstText: meta.firstText ?? args.text.slice(0, 40),
       provider: meta.provider ?? args.llm.providerName,
       model: meta.model ?? args.llm.model,
     },

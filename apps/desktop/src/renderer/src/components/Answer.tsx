@@ -1,5 +1,5 @@
 // 對話裡一則回答的顯示（10 §6.3）：思考、步驟、回答內容、出錯行、附件和 Skill、任務卡
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ERROR_INFO,
   fmtTaskTime,
@@ -173,6 +173,8 @@ export function Answer(props: {
   taskCard?: TaskCardInfo | undefined;
   /** 回答完成的時間（存好的紀錄才有；出錯時放在錯誤那一行） */
   at?: string | undefined;
+  /** 底下那一列的其他提示（App 關掉時還沒回答完 · 重試） */
+  note?: ReactNode;
 }) {
   const n = props.timing;
   const showAt = !props.live && !!props.at && !props.error;
@@ -209,7 +211,13 @@ export function Answer(props: {
     ...parts.flatMap((p) => (p.kind === 'tools' ? p.steps.map((x) => x.toolName) : [])),
   ];
   const tail =
-    n?.reason || props.stopped || images.length || files.length || (!props.live && props.text) || showAt ? (
+    n?.reason ||
+    props.stopped ||
+    props.note ||
+    images.length ||
+    files.length ||
+    (!props.live && props.text) ||
+    showAt ? (
       <>
         <ToolImages items={images} />
         {files.length > 0 && (
@@ -246,6 +254,7 @@ export function Answer(props: {
         )}
         {n?.reason === 'contentFilter' && <div className="endnote">回答被模型的內容過濾擋下，沒有說完</div>}
         {props.stopped && <div className="endnote">已停止</div>}
+        {props.note}
         {/* 最下面一行：「複製」和完成時間（最右邊）都是滑過回答才出現（UI-04，2026-12-02） */}
         {!props.live && (props.text || showAt) && (
           <div className="mact">

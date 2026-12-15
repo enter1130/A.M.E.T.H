@@ -154,7 +154,7 @@ describe('設定（profiles、providers、settings）', () => {
     expect(cfg.llmForChat()).toMatchObject({ kind: 'anthropic', model: 'claude-x', apiKey: 'k', vision: true });
   });
 
-  it('自訂網址：要填網址；Key 可以不填；標頭加密、只能寫入', async () => {
+  it('自訂網址：要填網址；Key 可以不填', async () => {
     const { cfg } = await open();
     await expect(cfg.saveProvider({ kind: 'openai-compatible', name: 'X' })).rejects.toThrow('請填網址');
     await expect(cfg.saveProvider({ kind: 'openai-compatible', name: 'X', url: 'ftp://x' })).rejects.toThrow(
@@ -164,14 +164,10 @@ describe('設定（profiles、providers、settings）', () => {
       kind: 'openai-compatible',
       name: '公司',
       url: 'http://h:8001/v1',
-      headers: { 'X-Token': 'tok-1' },
     });
     cfg.setModel({ providerId: id, model: 'gemma4-26b', vision: false, reasoning: false });
-    expect(cfg.llmForChat()).toMatchObject({ url: 'http://h:8001/v1', headers: { 'X-Token': 'tok-1' } });
+    expect(cfg.llmForChat()).toMatchObject({ url: 'http://h:8001/v1' });
     expect(cfg.llmForChat().apiKey).toBeUndefined();
-    expect(cfg.listProviders()[0]).toMatchObject({ hasHeaders: true });
-    expect(JSON.stringify(cfg.listProviders())).not.toContain('tok-1');
-    expect(fs.readFileSync(path.join(dir, 'providers.json'), 'utf8')).not.toContain('tok-1');
   });
 
   it('上下文長度（2026-12-08）：存在模型選擇裡、交給 Agent；超出範圍或不是整數擋下；沒填就不帶', async () => {

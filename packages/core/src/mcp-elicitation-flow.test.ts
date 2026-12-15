@@ -380,13 +380,13 @@ describe('伺服器的工具清單變了（tools/list_changed）', { timeout: 60
       signal: new AbortController().signal,
       track: <T>(_: string, p: Promise<T>) => p,
     };
-    const tools = m.toolsFor(['old2'], env) as Record<
+    const tools = (await m.toolsFor(['old2'], env)) as Record<
       string,
       { execute: (i: unknown, c: unknown) => Promise<unknown> }
     >;
     expect(JSON.stringify(await tools.old2_add_tool!.execute({}, {}))).toContain('added');
     expect(await until(() => m.listTools('old2').some((t) => t.name === 'extra'))).toBe(true);
     expect(statuses.at(-1)).toMatchObject({ serverId: 'old2', state: 'connected', toolCount: 3 });
-    expect(Object.keys(m.toolsFor(['old2'], env))).toContain('old2_extra');
+    expect(Object.keys(await m.toolsFor(['old2'], env))).toContain('old2_extra');
   });
 });

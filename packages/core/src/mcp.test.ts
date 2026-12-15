@@ -49,7 +49,7 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
       ['add', 'ask'],
       ['slow', 'ask'],
     ]);
-    expect(Object.keys(mgr.toolsFor(['mcp-1'], env().e))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
   });
 
   it('權限：詢問的先問、允許的不問、拒絕的不給；沒啟用的伺服器不給', async () => {
@@ -58,7 +58,7 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     mgr.configure([server({ permissions: { add: 'allow', echo: 'ask' } })]);
     await connected();
     const { e } = env();
-    const tools = mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>;
+    const tools = (await mgr.toolsFor(['mcp-1'], e)) as Record<string, Exec>;
     const echo = await tools.fake_echo!.execute({ text: '你好' }, ctx);
     const add = await tools.fake_add!.execute({ a: 2, b: 3 }, ctx);
     expect(JSON.stringify(echo)).toContain('echo: 你好');
@@ -94,10 +94,24 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     await m2.closeAll();
     // 權限「拒絕」：不交給模型；只改權限不用重新連線
     mgr.configure([server({ permissions: { add: 'deny' } })]);
-    expect(Object.keys(mgr.toolsFor(['mcp-1'], e))).toEqual(['fake_echo', 'fake_slow']);
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], e))).toEqual(['fake_echo', 'fake_slow']);
     expect(statuses.filter((s) => s.state === 'connecting').length).toBe(1);
     // 這個個人檔案沒啟用
-    expect(mgr.toolsFor([], e)).toEqual({});
+    expect(await mgr.toolsFor([], e)).toEqual({});
+  });
+
+  it('還在連線：拿工具時等它連完再給（App 重開後馬上按確認卡，2026-12-15）；按了停止就不等', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server()]);
+    expect(statuses.at(-1)?.state).toBe('connecting');
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
+    expect(statuses.at(-1)?.state).toBe('connected');
+    mgr.configure([server({ name: 'Files' })]);
+    expect(statuses.at(-1)?.state).toBe('connecting');
+    const ac = new AbortController();
+    ac.abort();
+    expect(await mgr.toolsFor(['mcp-1'], { signal: ac.signal, track: (_id, p) => p })).toEqual({});
   });
 
   it('改名：模型看到的工具名稱跟著換（重新連線）；前綴沒變的改名不重新連線（2026-12-04 使用者回報）', async () => {
@@ -108,12 +122,12 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     mgr.configure([server({ name: 'Files' })]);
     await until(() => statuses.at(-1)?.state === 'connected' && statuses.at(-1)?.prefix === 'files');
     expect(statuses.at(-1)?.prefix).toBe('files');
-    expect(Object.keys(mgr.toolsFor(['mcp-1'], env().e))).toEqual(['files_echo', 'files_add', 'files_slow']);
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toEqual(['files_echo', 'files_add', 'files_slow']);
     // 只改大小寫：前綴一樣是 files，不用重新連線
     const n = statuses.filter((s) => s.state === 'connecting').length;
     mgr.configure([server({ name: 'FILES' })]);
     expect(statuses.filter((s) => s.state === 'connecting').length).toBe(n);
-    expect(Object.keys(mgr.toolsFor(['mcp-1'], env().e))).toEqual(['files_echo', 'files_add', 'files_slow']);
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toEqual(['files_echo', 'files_add', 'files_slow']);
   });
 
   it('連不上：狀態「錯誤」，原因裡沒有機密；移除後狀態「關」', async () => {
@@ -167,7 +181,7 @@ describe('MCP 的工作資料夾和錯誤（技術驗證 27）', { timeout: 30_0
       server({ env: { FAKE_TOKEN: 'tok-SECRET-9', FAKE_EXTRA: '1' }, permissions: { cwd: 'allow', fail: 'allow' } }),
     ]);
     await connected();
-    const tools = mgr.toolsFor(['mcp-1'], env().e) as Record<string, Exec>;
+    const tools = (await mgr.toolsFor(['mcp-1'], env().e)) as Record<string, Exec>;
     const cwd = (await tools.fake_cwd!.execute({}, ctx)) as { content: { text: string }[] };
     const real = (p: string) => fs.realpathSync.native(p);
     expect(real(cwd.content[0]!.text)).toBe(real(path.join(workDir, 'fake')));
@@ -185,7 +199,7 @@ describe('MCP 的工作資料夾和錯誤（技術驗證 27）', { timeout: 30_0
     mgr.workDir = workDir;
     mgr.configure([server({ env: { FAKE_EXTRA: '1' }, permissions: { cwd: 'allow', save: 'allow' } })]);
     await connected();
-    const tools = mgr.toolsFor(['mcp-1'], env().e) as Record<string, Exec>;
+    const tools = (await mgr.toolsFor(['mcp-1'], env().e)) as Record<string, Exec>;
     type R = { content: { type: string; text: string }[] };
     const saved = (await tools.fake_save!.execute({ filename: 'Downloads/測試資料夾/weather.png' }, ctx)) as R;
     expect(saved.content[0]!.text).toContain('存好了');
@@ -208,7 +222,7 @@ describe('MCP 工具執行中按停止（05）', { timeout: 30_000 }, () => {
     await connected();
     const ac = new AbortController();
     const e: McpToolEnv = { signal: ac.signal, track: (_id, p) => p };
-    const slow = (mgr.toolsFor(['mcp-1'], e) as Record<string, Exec>).fake_slow!;
+    const slow = ((await mgr.toolsFor(['mcp-1'], e)) as Record<string, Exec>).fake_slow!;
     const t0 = Date.now();
     const p = slow.execute({}, ctx);
     setTimeout(() => ac.abort(), 300);

@@ -168,7 +168,8 @@ const onChatEvent = (e: ChatEvent) => {
 host.on('event', onChatEvent);
 /**
  * Agent 運作時：暫停中、等使用者確認的回答（09 §21 決定 ④）。App 重開後 Main 手上沒有它們的事件，
- * 補上提問（用存好的那則提問）、開始、那一步、等待確認，畫面就看得到確認卡；Agent 重新啟動的話 Main 本來就有，不重複
+ * 補上提問（用存好的那則提問，連同 Skill、任務卡）、暫停前存好的內容和秒數（Mastra 每一步都存）、開始、那一步、等待確認，
+ * 畫面就跟沒重開時一樣；Agent 重新啟動的話 Main 本來就有，不重複
  */
 const restoreSuspended = async () => {
   const list = (await host.request('chat.suspended')) as SuspendedRun[];
@@ -178,13 +179,22 @@ const restoreSuspended = async () => {
     const msgs = (await host
       .request('threads.get', { threadId: s.threadId, resourceId: s.resourceId })
       .catch(() => [])) as ThreadMessage[];
-    const asked = msgs.filter((m) => m.role === 'user').at(-1);
+    // 同一個對話一次只跑一個回答：最後一則提問之後的回答都是這個回答暫停前存好的；在等確認的那一步下面另外補
+    const at = msgs.map((m) => m.role).lastIndexOf('user');
+    const asked = msgs[at];
+    const parts = msgs
+      .slice(at + 1)
+      .flatMap((m) => (m.role === 'assistant' && !m.interrupted ? (m.parts ?? []) : []))
+      .filter((p) => !(p.type === 'tool' && p.toolCallId === s.toolCallId));
     const sent: ChatSent = {
       runId: s.runId,
       threadId: s.threadId,
       text: asked?.text ?? '',
       ...(asked?.attachments?.length ? { attachments: asked.attachments } : {}),
+      ...(asked?.asked?.skill ? { skill: asked.asked.skill } : {}),
+      ...(asked?.asked?.taskCard ? { taskCard: asked.asked.taskCard } : {}),
       ...(asked ? { at: asked.createdAt } : {}),
+      ...(parts.length ? { stored: { parts, ...(s.timing ? { timing: s.timing } : {}) } } : {}),
     };
     liveRuns.set(s.runId, { sent, events: [] });
     broadcast(CHANNELS.chatSent, sent);

@@ -15,7 +15,6 @@ export function modelConfig(llm: LlmConfig) {
       id: `custom/${llm.model}` as const,
       url,
       apiKey: llm.apiKey || 'none',
-      ...(llm.headers ? { headers: llm.headers } : {}),
     };
   }
   return { id: `${llm.kind}/${llm.model}` as `${string}/${string}`, ...(llm.apiKey ? { apiKey: llm.apiKey } : {}) };
@@ -63,9 +62,9 @@ export function stepFinishInfo(chunk: unknown): StepFinishInfo {
   return info;
 }
 
-/** 錯誤訊息裡要遮掉的值：API Key 和自訂 HTTP 標頭的值（標頭裡也可能放機密） */
+/** 錯誤訊息裡要遮掉的值：API Key */
 export function secretsOf(llm: LlmConfig): (string | undefined)[] {
-  return [llm.apiKey, ...Object.values(llm.headers ?? {})];
+  return [llm.apiKey];
 }
 
 /** 把 Mastra 的串流翻成事件（回答、測試連線共用）：遮掉機密；自訂網址的錯誤訊息會提到網址 */

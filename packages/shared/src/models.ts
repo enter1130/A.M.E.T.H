@@ -126,14 +126,32 @@ export interface ThreadMessage {
   error?: { category: string; message: string };
   /** 這則回答是任務卡執行的（回答最上面一行「執行任務：名稱 ›」，09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo;
+  /** 提問打 / 指定的 Skill、執行的任務卡（記在提問的 metadata，重試時一起再送，2026-12-15） */
+  asked?: AskedWith;
   /** 回答的時間和結果：思考秒數、每一步的秒數和確認的決定、步數上限（Agent 記在回答的 metadata，重開 App 後還在；2026-12-02） */
   timing?: AnswerTiming;
   /**
-   * App 被關掉時還沒回答完的回答（技術驗證 49，2026-12-08）：接在對話最後的一則，只有這個欄位；
-   * 畫面顯示「App 關掉時還沒回答完 · 重試」，重試時再送一次這則提問（紀錄裡沒有這則提問時，畫面也用它補上提問氣泡）
+   * App 被關掉時還沒回答完的回答（技術驗證 49，2026-12-08）：接在對話最後的一則，有這個欄位，
+   * 還有還沒做完的那一步已經顯示的內容（parts、timing，2026-12-15）；
+   * 畫面先顯示那些內容，再顯示「App 關掉時還沒回答完 · 重試」，重試時再送一次這則提問（紀錄裡沒有這則提問時，畫面也用它補上提問氣泡）
    */
-  interrupted?: { text: string; attachments?: AttachmentInfo[] };
+  interrupted?: { text: string; attachments?: AttachmentInfo[]; asked?: AskedWith };
 }
+
+/**
+ * 提問打 / 指定的 Skill、執行的任務卡（2026-12-15）：Agent 記在提問的 metadata（Mastra 原生的訊息 metadata）。
+ * 重試時一起再送（只送提問文字的話，任務卡的提問只有「執行「名稱」」，模型看不到指令）；確認卡接回時也從這裡拿
+ */
+export interface AskedWith {
+  skill?: { id: string; name: string };
+  taskCard?: TaskCardInfo;
+}
+
+/** 送出的設定裡的 Skill、任務卡；都沒有就是 undefined */
+export const askedOf = (a: AskedWith): AskedWith | undefined =>
+  a.skill || a.taskCard
+    ? { ...(a.skill ? { skill: a.skill } : {}), ...(a.taskCard ? { taskCard: a.taskCard } : {}) }
+    : undefined;
 
 /** 回答的時間和結果（Agent 照送出的事件記；等確認時暫存在對話的 metadata，App 重開接回後接著記） */
 export interface AnswerTiming {
@@ -167,7 +185,7 @@ const CUSTOM_KINDS = ['openai-compatible', 'ollama'] as const;
 export const OLLAMA_DEFAULT_URL = 'http://localhost:11434/v1';
 export const isCustomKind = (k: ProviderKind) => (CUSTOM_KINDS as readonly string[]).includes(k);
 
-/** 畫面看得到的提供者：沒有 Key 和 HTTP 標頭，只有「已設定 / 未設定」 */
+/** 畫面看得到的提供者：沒有 Key，只有「已設定 / 未設定」 */
 export interface ProviderInfo {
   id: string;
   kind: ProviderKind;
@@ -176,21 +194,18 @@ export interface ProviderInfo {
   hasKey: boolean;
   /** Key 解不開，已清除，要重新輸入（08 §5） */
   keyNeedsReentry: boolean;
-  hasHeaders: boolean;
   /** 自訂網址：上次測試連線查到的伺服器模型（助理設定頁的模型下拉清單用） */
   models?: string[];
   /** 自訂網址：伺服器回報的各模型上下文長度（token；沒回報的模型沒有） */
   modelContext?: Record<string, number>;
 }
 
-/** providers.save 的參數：Key 另外用 setApiKey；標頭只能寫入 */
+/** providers.save 的參數：Key 另外用 setApiKey */
 export interface ProviderInput {
   id?: string;
   kind: ProviderKind;
   name: string;
   url?: string;
-  /** 只有自訂網址才用；給了就整組取代，不給就不動 */
-  headers?: Record<string, string>;
 }
 
 /** 個人檔案選的模型（06 §3） */
@@ -450,7 +465,6 @@ export interface LlmConfig {
   model: string;
   url?: string;
   apiKey?: string;
-  headers?: Record<string, string>;
   vision: boolean;
   reasoning: boolean;
   /** 上下文長度：使用者填的（ModelChoice.contextTokens），沒填用伺服器回報的 */
@@ -479,6 +493,8 @@ export interface SuspendedRun {
   input?: ApprovalInput;
   /** 什麼時候暫停的（ISO） */
   suspendedAt: string;
+  /** 暫停前做完的步驟的秒數、確認的決定、每段思考的秒數（暫停時存在對話的 metadata；App 重開後還原畫面用，2026-12-15） */
+  timing?: AnswerTiming;
 }
 
 export interface AgentChatSendArgs {

@@ -58,4 +58,55 @@ describe('withSent', () => {
     expect(rs[0]).toBe(other);
     expect(rs[1]!.attachments).toEqual(att);
   });
+
+  it('App 重開後補上的暫停中回答（2026-12-15）：暫停前存好的內容放在前面，秒數、確認的決定照存好的；收到兩次不重複', () => {
+    const stored = {
+      parts: [
+        { type: 'reasoning' as const, text: '想一下' },
+        { type: 'tool' as const, toolCallId: 'c1', toolName: 'ping', args: {}, result: { pong: true } },
+        { type: 'tool' as const, toolCallId: 'c2', toolName: 'moveFiles', args: {}, result: { ok: 1 } },
+        { type: 'text' as const, text: '接著做' },
+      ],
+      timing: { thinkSecs: [3], steps: { c1: { sec: 1.5 }, c2: { sec: 4, decided: 'allow' as const } } },
+    };
+    const s = { ...sent, at: '2026-12-15T01:00:00.000Z', taskCard: { id: 'task-1', name: '新聞', prompt: '附上連結' } };
+    const once = withSent([], { ...s, stored }, 900);
+    const twice = withSent(once, { ...s, stored }, 950);
+    expect(twice).toHaveLength(1);
+    const r = twice[0]!;
+    expect(r).toMatchObject({ sentAt: Date.parse(s.at), taskCard: s.taskCard, answer: '接著做', toolSteps: 2 });
+    expect(r.parts).toEqual([
+      { kind: 'reasoning', text: '想一下', from: 0, to: 3000 },
+      {
+        kind: 'tools',
+        steps: [
+          { toolCallId: 'c1', toolName: 'ping', args: {}, result: { pong: true }, state: 'ok', from: 0, to: 1500 },
+          {
+            toolCallId: 'c2',
+            toolName: 'moveFiles',
+            args: {},
+            result: { ok: 1 },
+            state: 'ok',
+            from: 0,
+            to: 4000,
+            approval: { reason: '', decided: 'allow' },
+          },
+        ],
+      },
+      { kind: 'text', text: '接著做' },
+    ]);
+    // 事件先到（等確認的那一步）：存好的內容放在前面，前後的工具步驟合成一組
+    const wait = { toolCallId: 'c3', toolName: 'mkdir', args: {}, state: 'wait' as const, from: 5 };
+    const noText = { ...stored, parts: stored.parts.slice(0, 3) };
+    const early = withSent(
+      [{ ...started, answer: '', parts: [{ kind: 'tools', steps: [wait] }] }],
+      { ...s, stored: noText },
+      900,
+    );
+    expect(early[0]!.parts).toHaveLength(2);
+    expect(early[0]!.parts[1]).toMatchObject({
+      kind: 'tools',
+      steps: [{ toolCallId: 'c1' }, { toolCallId: 'c2' }, wait],
+    });
+  });
 });

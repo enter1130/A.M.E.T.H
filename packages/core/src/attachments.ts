@@ -9,6 +9,7 @@ import {
   mcpImages,
   SUPPORTED_EXTS,
   type AgentChatSendArgs,
+  type AskedWith,
   type AttachmentInfo,
 } from '@projecta/shared';
 import { readFullText, renderPdfPages, SCANNED_PAGES_SHOWN, type ReadResult } from '@projecta/tools';
@@ -96,14 +97,18 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
 
 /**
  * 這次的使用者訊息（07 §4.9，技術驗證 37）：附件不分大小、種類，都放進 /附件，也都放進這則訊息，
- * 模型不用自己決定要不要讀（對話有前文時 gemma 常常不讀，技術驗證 35～37）。存進對話紀錄，之後幾輪也看得到
+ * 模型不用自己決定要不要讀（對話有前文時 gemma 常常不讀，技術驗證 35～37）。存進對話紀錄，之後幾輪也看得到。
+ * 打 / 指定的 Skill、任務卡記在這則訊息的 metadata（Mastra 原生，跟著訊息存；模型看不到），重試、接回時從紀錄讀回來
  */
-export async function buildUserInput(text: string, attachments: AgentChatSendArgs['attachments'] = []) {
-  if (!attachments.length) return text;
+export async function buildUserInput(
+  text: string,
+  attachments: AgentChatSendArgs['attachments'] = [],
+  asked?: AskedWith,
+) {
   const content: UserPart[] = [];
   for (const a of attachments) content.push(...(await placeAttachment(a)));
   if (text.trim()) content.push({ type: 'text', text });
-  return [{ role: 'user' as const, content }];
+  return [{ role: 'user' as const, content, ...(asked ? { metadata: { asked } } : {}) }];
 }
 
 /**

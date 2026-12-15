@@ -212,6 +212,8 @@ describe('暫停等確認、接回（09 §21）', () => {
         // 卡片的種類跟著存（App 重開還原的卡也知道有沒有「一律允許」）
         level: 'confirm',
         suspendedAt: expect.any(String),
+        // 暫停前的秒數（App 重開後還原畫面用）：在等確認的那一步還沒結束，不算；這次沒有別的步驟
+        timing: {},
       },
     ]);
     // 跟 App 一樣：Agent 啟動時 adopt（不知道流水號），使用者回覆時 Main 帶上手上最後的流水號

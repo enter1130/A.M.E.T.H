@@ -9,7 +9,7 @@
 
 - **使用者自己接 API**，不綁定任何 LLM 廠商。
 - 設定頁可以：新增 **LLM 提供者**（選提供者、填 API Key 和網址）、測試連線；**提供者所有個人檔案共用**，每個**個人檔案只選要用的模型**（2026-11-25 調整，見 §7）。
-- API Key **加密保存**（使用 Electron 的 `safeStorage`，Windows 和 macOS 都會用系統的保護機制），不存明文。LLM 提供者存在 `providers.json`（不含機密，所有個人檔案共用），Key 和 HTTP 標頭存在加密的 `secrets.bin`（見 [08](08-資料與安全.md) 已確認 §2）。
+- API Key **加密保存**（使用 Electron 的 `safeStorage`，Windows 和 macOS 都會用系統的保護機制），不存明文。LLM 提供者存在 `providers.json`（不含機密，所有個人檔案共用），Key 存在加密的 `secrets.bin`（見 [08](08-資料與安全.md) 已確認 §2）。
 - LLM 設定和加密的 Key 由 **Main** 保管；只有「測試連線」交給 Agent 執行，因為要實際呼叫 LLM（見 [03](03-程序間串接.md) 已確認 §3.3）。
 - Agent 需要 Key 時，由 Main **在每次請求時附上**（解密後放進 `chat.send`、`providers.test` 的請求裡）；回答結束後 Agent 就丟掉，不存檔（見 [03](03-程序間串接.md) 已確認 §4）。
 - 畫面**只能寫入 Key，不能讀回**，只會知道「已設定 / 未設定」。設定頁用到的功能是 [03](03-程序間串接.md) 已確認 §2.3 的 `providers` 一組。
@@ -21,7 +21,7 @@
 | Mastra 內建 | 說明 |
 |---|---|
 | **模型路由**：內建約 300 家提供者 | 用「提供者/模型」的格式（例如 `anthropic/claude-sonnet-4-5`）加上 API Key 就能用，包括 OpenAI、Anthropic、Google、OpenRouter、Groq、DeepSeek、xAI、Mistral、LM Studio 等 |
-| **OpenAI 相容的自訂網址** | 填網址、API Key、HTTP 標頭就能用。**Ollama 不在內建清單裡**，但它提供 OpenAI 相容的網址（`http://localhost:11434/v1`），走這條路 |
+| **OpenAI 相容的自訂網址** | 填網址、API Key 就能用。**Ollama 不在內建清單裡**，但它提供 OpenAI 相容的網址（`http://localhost:11434/v1`），走這條路 |
 | **判斷模型能不能看圖** | `modelSupportsAttachments()` 回答「能 / 不能 / 不知道」；自訂網址的模型（例如 Ollama）會是「不知道」 |
 
 ### 3. 欄位（2026-11-24，2026-11-25 調整）
@@ -34,7 +34,7 @@
 | 名稱 | LLM 提供者 | ✅ | 預設是提供者的名稱，例如「Anthropic」「本機 Ollama」 |
 | 網址 | LLM 提供者 | 只有 Ollama 和 OpenAI 相容要填 | 例如 Ollama 的 `http://localhost:11434/v1` |
 | API Key | LLM 提供者 | 已知的提供者必填；OpenAI 相容可以不填 | Ollama 這類本機模型不需要 Key；換提供者時 Key 清空 |
-| 額外 HTTP 標頭 | LLM 提供者 | 選填（進階），**只有 OpenAI 相容才顯示** | 接公司內部服務時可能需要；**比照 API Key 加密、只能寫入**。**畫面第一版不做**（[09](09-開發階段.md) §6），後端（`providers.save`、加密保存、送出時帶上）已支援 |
+| ~~額外 HTTP 標頭~~ | LLM 提供者 | ~~選填（進階），只有 OpenAI 相容才顯示~~ | ~~接公司內部服務時可能需要；比照 API Key 加密、只能寫入~~ → **不做**（2026-12-15 拿掉：API Key 已涵蓋一般驗證，用不到，後端的支援一起拿掉；遇到要額外標頭的閘道器再做，[UI-23](mockups/UI-23-LLM提供者HTTP標頭.html)） |
 | 模型 | 個人檔案 | ✅ | 從所有已設定提供者的模型清單**下拉選擇**（`providers.catalog`，見 §5） |
 | 看圖片 | 個人檔案 | 開關 | 模型支援時預設開；不支援時不能開；判斷不出來時預設關，使用者可以自己打開 |
 | 深度思考 | 個人檔案 | 開關 | 模型支援時預設關；不支援時不能開；判斷不出來時預設關，使用者可以自己打開（2026-11-25 新增） |
@@ -75,11 +75,11 @@ Mastra 內建約 300 家，技術上全部都能用，設定頁這樣呈現：
    └─ OpenAI 相容 → 要填網址（選 Ollama 會預先填好）
    │
    ▼
-② 填名稱、API Key（OpenAI 相容的進階 HTTP 標頭：畫面第一版不做，見 §3）
+② 填名稱、API Key
    │
    ▼
 ③ 畫面呼叫 providers.save(設定)、providers.setApiKey(ID, Key)
-   │  Main 保存設定；Key 和 HTTP 標頭用 safeStorage 加密
+   │  Main 保存設定；Key 用 safeStorage 加密
    ▼
 ④ 使用者按 API Key 旁邊的「測試連線」→ providers.test(ID)
    │  Main 解密 Key，附在請求裡交給 Agent（見 03 已確認 §4）
@@ -150,7 +150,7 @@ Mastra 內建約 300 家，技術上全部都能用，設定頁這樣呈現：
 
 | 部分 | 屬於 | 存在哪裡 |
 |---|---|---|
-| **LLM 提供者**：提供者、名稱、網址、API Key、額外 HTTP 標頭 | 所有個人檔案共用 | `providers.json`（不含機密）、`secrets.bin`（Key、標頭） |
+| **LLM 提供者**：提供者、名稱、網址、API Key | 所有個人檔案共用 | `providers.json`（不含機密）、`secrets.bin`（Key） |
 | **模型選擇**：用哪個提供者的哪個模型、看圖片開關、深度思考開關、上下文長度（選填，2026-12-08） | 每個個人檔案各自 | `profiles.json`，各個人檔案底下（2026-11-25 決定，見 [08](08-資料與安全.md) §2、[10](10-UI設計.md) §5） |
 
 - API Key 只要填一次；不同個人檔案可以用同一個提供者、同一個模型。

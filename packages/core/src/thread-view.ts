@@ -4,6 +4,7 @@ import {
   attachmentUrl,
   protectCurrency,
   type AnswerTiming,
+  type AskedWith,
   type AttachmentInfo,
   type TaskCardInfo,
   type ThreadMessage,
@@ -89,6 +90,8 @@ export function toThreadMessages(threadId: string, messages: DbMessage[]): Threa
         createdAt: new Date(m.createdAt).toISOString(),
       };
       if (att?.attachments.length) msg.attachments = att.attachments;
+      const asked = m.content.metadata?.asked as AskedWith | undefined;
+      if (m.role === 'user' && asked) msg.asked = asked;
       if (stopped) msg.stopped = true;
       const tc = m.content.metadata?.taskCard as TaskCardInfo | undefined;
       if (m.role === 'assistant' && tc?.name) msg.taskCard = tc;

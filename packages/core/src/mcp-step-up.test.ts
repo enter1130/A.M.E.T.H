@@ -49,7 +49,7 @@ const env: McpToolEnv = { signal: new AbortController().signal, track: (_id, p) 
 /** 呼叫工具。login：接回「驗證身分」的卡時使用者的回覆（沒有＝第一次執行）；asked：這次暫停時存的卡 */
 const call = async (tool: string, login?: Reply) => {
   const asked: CardRequest[] = [];
-  const t = (mgr.toolsFor(['hr'], env, 'work') as Record<string, Exec>)[tool];
+  const t = ((await mgr.toolsFor(['hr'], env, 'work')) as Record<string, Exec>)[tool];
   const r = t
     ? await t.execute(
         {},
@@ -92,7 +92,7 @@ describe('MCP 登入過期 → 需要驗證身分', { timeout: 60_000 }, () => {
     // 不會自己開瀏覽器（要使用者按卡片上的按鈕）
     expect(opened.length).toBe(before);
     // 暫停的回答接回時（取消也是）工具要還在
-    expect(Object.keys(mgr.toolsFor(['hr'], env, 'work'))).toContain('hr_whoami');
+    expect(Object.keys(await mgr.toolsFor(['hr'], env, 'work'))).toContain('hr_whoami');
   });
 
   it('取消：回「沒有驗證身分」，不執行', async () => {
@@ -131,6 +131,6 @@ describe('MCP 登入過期 → 需要驗證身分', { timeout: 60_000 }, () => {
   it('登出：不留舊的工具（不是過期）', async () => {
     await mgr.logout('hr', 'work');
     await until(() => last()?.state === 'needsLogin');
-    expect(Object.keys(mgr.toolsFor(['hr'], env, 'work'))).toEqual([]);
+    expect(Object.keys(await mgr.toolsFor(['hr'], env, 'work'))).toEqual([]);
   });
 });

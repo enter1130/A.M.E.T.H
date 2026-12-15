@@ -59,7 +59,6 @@ interface StoredProvider {
 export class UserError extends Error {}
 
 const keyName = (id: string) => `provider:${id}:key`;
-const headersName = (id: string) => `provider:${id}:headers`;
 /** 設定、任務、MCP 伺服器的 ID：「前綴-8 碼」 */
 export const newId = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -334,7 +333,6 @@ export class ConfigStore {
       ...(p.url ? { url: p.url } : {}),
       hasKey: this.secrets.has(keyName(p.id)),
       keyNeedsReentry: !!p.keyNeedsReentry,
-      hasHeaders: this.secrets.has(headersName(p.id)),
       ...(p.serverModels?.length ? { models: [...p.serverModels] } : {}),
       ...(p.serverContext ? { modelContext: { ...p.serverContext } } : {}),
     }));
@@ -376,12 +374,6 @@ export class ConfigStore {
       p = { id: newId('provider'), kind, name, ...(url ? { url } : {}) };
       this.providers.push(p);
     }
-    // 額外 HTTP 標頭：只有自訂網址；只能寫入（給了就整組取代）
-    if (input.headers !== undefined) {
-      const h = custom ? sanitizeHeaders(input.headers) : {};
-      if (Object.keys(h).length) await this.secrets.set(headersName(p.id), JSON.stringify(h));
-      else this.secrets.delete(headersName(p.id));
-    } else if (!custom) this.secrets.delete(headersName(p.id));
     this.saveProviders();
     return p.id;
   }
@@ -446,14 +438,12 @@ export class ConfigStore {
 
   private llm(p: StoredProvider, m: ModelChoice): LlmConfig {
     const key = this.secrets.get(keyName(p.id));
-    const headers = this.secrets.get(headersName(p.id));
     return {
       kind: p.kind,
       providerName: p.name,
       model: m.model,
       ...(p.url ? { url: p.url } : {}),
       ...(key ? { apiKey: key } : {}),
-      ...(headers ? { headers: JSON.parse(headers) as Record<string, string> } : {}),
       vision: m.vision,
       reasoning: m.reasoning,
       ...((m.contextTokens ?? p.serverContext?.[m.model])
@@ -554,16 +544,6 @@ function checkType(t: unknown): ProfileType {
 function checkColor(c: unknown): AccentColor {
   if (!ACCENT_COLORS.some((x) => x.id === c)) throw new UserError('強調色不正確');
   return c as AccentColor;
-}
-
-function sanitizeHeaders(h: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!h || typeof h !== 'object') return out;
-  for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
-    const name = k.trim();
-    if (/^[A-Za-z0-9-]+$/.test(name) && typeof v === 'string' && v.trim()) out[name] = v.trim();
-  }
-  return out;
 }
 
 /** 造型 id（09 §22）：造型包裡的名字（小寫英文、數字、-），'ball' 是白球不記 */

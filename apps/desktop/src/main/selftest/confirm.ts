@@ -55,10 +55,23 @@ export async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   );
   await t.call(`threads.delete(${JSON.stringify(r1.threadId)})`).catch(() => {});
 
-  // 21-2. 暫停中：資料庫和設定檔裡都找不到 Key（Mastra 暫停時會存 requestContext，技術驗證 21 第 3 段）；留給重開後接回
+  // 21-2. 暫停中：資料庫和設定檔裡都找不到 Key（Mastra 暫停時會存 requestContext，技術驗證 21 第 3 段）；留給重開後接回。
+  // 用任務卡、先做一步不用問的（列出檔案）再到要問的：重開後檢查前面的步驟、任務卡都補回畫面（2026-12-15）
   await t.call('threads.setCurrent(null)');
   const b = path.join(ws, '重開後');
-  const r2 = await t.send(mkdir(b));
+  const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+  const card = ctx.tasks.save(pid, null, {
+    name: '重開測試',
+    trigger: { kind: 'manual' },
+    action: { kind: 'run', prompt: '任務卡的指令' },
+  });
+  const steps = [
+    { name: 'mastra_workspace_list_files', args: { path: `/${path.basename(ws)}` } },
+    { name: 'mastra_workspace_mkdir', args: { path: `/${path.basename(ws)}/${path.basename(b)}` } },
+  ];
+  const r2 = await t.call<{ runId: string; threadId: string }>(
+    `chat.send(${JSON.stringify({ text: `TOOLCALLS ${JSON.stringify(steps)}`, task: card.id })})`,
+  );
   const parked = await until(async () => !!(await askOf(r2.runId)));
   await wait(500);
   const hits: string[] = [];
@@ -93,7 +106,7 @@ export async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   );
   fs.writeFileSync(
     path.join(ctx.userData, PENDING_FILE),
-    JSON.stringify({ threadId: r2.threadId, runId: r2.runId, path: b }),
+    JSON.stringify({ threadId: r2.threadId, runId: r2.runId, path: b, taskId: card.id }),
   );
   await t.call(`threads.setCurrent(${JSON.stringify(prev)})`);
 }

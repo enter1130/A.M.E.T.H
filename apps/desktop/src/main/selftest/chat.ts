@@ -1,7 +1,13 @@
 // 自動測試：對話（第 1 階段、§6 第 2a 階段）和第二次啟動的「重開後還在」
 import fs from 'node:fs';
 import path from 'node:path';
-import { RENDERER_FUNCTIONS, type AgentStatus, type ChatEvent, type ThreadSummary } from '@projecta/shared';
+import {
+  RENDERER_FUNCTIONS,
+  type AgentStatus,
+  type ChatEvent,
+  type ChatSent,
+  type ThreadSummary,
+} from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm } from '@projecta/shared/node';
 import {
   type Ctx,
@@ -397,6 +403,7 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
     threadId: string;
     runId: string;
     path: string;
+    taskId: string;
   };
   const list = (await t.call<ThreadSummary[]>('threads.list()')).filter((x) => x.id !== pending.threadId);
   const cur = await t.call<string | null>('threads.getCurrent()');
@@ -415,18 +422,25 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
       profs.length === 1,
     { 對話數: list.length, 標題: list[0]?.title, 目前: cur === list[0]?.id },
   );
-  // 21-3. App 重開後：等確認的回答還在（Main 補上提問和確認卡），允許後接著完成（09 §21 決定 ④）
+  // 21-3. App 重開後：等確認的回答還在（Main 補上提問、任務卡、暫停前做完的步驟和確認卡），允許後接著完成（09 §21 決定 ④）。
+  // 畫面上看得到暫停前做完的那一步（原本只補等確認的那一步，2026-12-15）
   {
     const t0 = Date.now();
     let ask: ChatEvent | undefined;
-    let sent: { text?: string } | undefined;
+    let sent: ChatSent | undefined;
     while (Date.now() - t0 < 20_000 && !ask) {
-      const live = await t.call<{ sent?: { text?: string; runId: string }; events: ChatEvent[] }[]>('chat.live()');
+      const live = await t.call<{ sent?: ChatSent; events: ChatEvent[] }[]>('chat.live()');
       const mine = live.find((r) => r.events.some((e) => e.runId === pending.runId));
       ask = mine?.events.filter((e) => e.type === 'approvalRequired').at(-1);
       sent = mine?.sent;
       if (!ask) await wait(200);
     }
+    await t.call(`threads.setCurrent(${JSON.stringify(pending.threadId)})`);
+    await wait(500);
+    // 畫面上這個回答的步驟名稱（列出檔案、建立資料夾都在）、最上面「執行任務：名稱」
+    const shown = await t.js<{ steps: number; task: string | null }>(
+      `({ steps: document.querySelectorAll('.tsteps .st').length, task: [...document.querySelectorAll('.think .th0 span')].map((x) => x.textContent).find((x) => x.startsWith('執行任務：')) ?? null })`,
+    );
     if (ask?.type === 'approvalRequired')
       await t.call(`chat.respondApproval(${JSON.stringify(ask.toolCallId)}, 'allow')`);
     let done = false;
@@ -438,12 +452,30 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
           r.events.some((e) => e.runId === pending.runId),
         );
     }
+    const before = sent?.stored?.parts
+      .filter((p) => p.type === 'tool')
+      .map((p) => (p as { toolName: string }).toolName);
     check(
-      '21-3. App 重開後：等確認的回答還在（提問和確認卡補上），允許後接著完成',
-      ask?.type === 'approvalRequired' && !!sent?.text?.includes('mastra_workspace_mkdir') && done,
-      { 確認卡: ask?.type, 提問: sent?.text?.slice(0, 20), 完成: done },
+      '21-3. App 重開後：等確認的回答還在（提問、任務卡、暫停前做完的步驟、確認卡補上），允許後接著完成',
+      ask?.type === 'approvalRequired' &&
+        !!sent?.text?.includes('mastra_workspace_mkdir') &&
+        sent?.taskCard?.name === '重開測試' &&
+        JSON.stringify(before) === JSON.stringify(['mastra_workspace_list_files']) &&
+        shown.steps === 2 &&
+        shown.task === '執行任務：重開測試' &&
+        done,
+      {
+        確認卡: ask?.type,
+        提問: sent?.text?.slice(0, 20),
+        任務卡: sent?.taskCard?.name,
+        前面的步驟: before,
+        畫面: shown,
+        完成: done,
+      },
     );
     await t.call(`threads.delete(${JSON.stringify(pending.threadId)})`).catch(() => {});
+    const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    ctx.tasks.remove(pending.taskId, pid);
   }
   // 第 5 階段：上一次關掉時還沒到點的提醒 → 錯過（09 §9）
   const missedNote = ctx.notes.find((n) => n.body.includes('錯過的提醒'));

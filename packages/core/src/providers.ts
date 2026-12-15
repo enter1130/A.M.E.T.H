@@ -125,7 +125,7 @@ async function listServerModels(
   if (!base) return undefined;
   try {
     const r = await fetch(base + '/models', {
-      headers: { ...(llm.apiKey ? { authorization: `Bearer ${llm.apiKey}` } : {}), ...(llm.headers ?? {}) },
+      headers: llm.apiKey ? { authorization: `Bearer ${llm.apiKey}` } : {},
       signal: AbortSignal.timeout(MODELS_LOOKUP_MS),
     });
     if (!r.ok) return undefined;

@@ -249,23 +249,95 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect((await svc.getThread(old, 'think')).at(-1)?.timing).toEqual({ thinkSecs: [5] });
   });
 
-  it('App 被關掉時還沒回答完（技術驗證 49）：重開後對話最後多一則「被打斷」，帶提問；開始新的回答後就沒有', async () => {
+  it('App 被關掉時還沒回答完（技術驗證 49）：重開後對話最後多一則「被打斷」，帶提問、Skill、任務卡；開始新的回答後就沒有', async () => {
     const { send } = makeQueue();
     const r = await send('先問一題');
     // 模擬：另一個回答開始後 App 被關掉，留下「正在回答」的紀錄
     // 同一個資料夾開第二個（像 App 重開），讀到這個紀錄
     const d2 = dir;
     const at = new Date().toISOString();
+    const asked = { taskCard: { id: 'task-1', name: '新聞', prompt: '附上連結' } };
     fs.writeFileSync(
       path.join(d2, 'running-answers.json'),
-      JSON.stringify([{ runId: 'run-cut', threadId: r.threadId, resourceId: 'me', text: '被打斷的提問', at }]),
+      JSON.stringify([{ runId: 'run-cut', threadId: r.threadId, resourceId: 'me', text: '被打斷的提問', asked, at }]),
     );
     const svc2 = new MastraService({ dataDir: d2 });
     const last = (await svc2.getThread(r.threadId, 'me')).at(-1);
-    expect(last).toMatchObject({ role: 'assistant', interrupted: { text: '被打斷的提問' } });
+    expect(last).toMatchObject({ role: 'assistant', interrupted: { text: '被打斷的提問', asked } });
     // 刪除對話時一起拿掉
     await svc2.deleteThread(r.threadId, 'me');
     expect(JSON.parse(fs.readFileSync(path.join(d2, 'running-answers.json'), 'utf8'))).toEqual([]);
+  });
+
+  it('新對話的第一步還沒做完（2026-12-15）：清單已經有這則對話，沒有標題時顯示第一則提問的文字', async () => {
+    const { send } = makeQueue();
+    let release!: () => void;
+    const hold = new Promise<void>((r) => (release = r));
+    let holding = false;
+    const oldBridge = svc.bridge;
+    svc.bridge = {
+      request: async () => {
+        holding = true;
+        await hold;
+        return [];
+      },
+    } as never;
+    try {
+      const text = `TOOLCALLS ${JSON.stringify([{ name: 'listReminders', args: {} }])}`;
+      const done = send(text, { resourceId: 'first' });
+      for (let i = 0; i < 200 && !holding; i++) await new Promise((x) => setTimeout(x, 25));
+      const list = await svc.listThreads('first');
+      expect(list).toHaveLength(1);
+      expect(list[0]!.title).toBe(text.slice(0, 40));
+      release();
+      await done;
+    } finally {
+      release();
+      svc.bridge = oldBridge;
+    }
+  });
+
+  it('還沒做完的那一步（2026-12-15）：已經顯示的思考、工具記進「正在回答」，App 重開後接在「被打斷」那一則；做完就清掉', async () => {
+    const { send } = makeQueue();
+    let release!: () => void;
+    const hold = new Promise<void>((r) => (release = r));
+    let holding = false;
+    const oldBridge = svc.bridge;
+    svc.bridge = {
+      request: async () => {
+        holding = true;
+        await hold;
+        return [];
+      },
+    } as never;
+    const file = path.join(dir, 'running-answers.json');
+    try {
+      // 思考 → 呼叫工具（卡在工具裡：這一步還沒做完，Mastra 還沒存）
+      const done = send(`THINK TOOLCALLS ${JSON.stringify([{ name: 'listReminders', args: {} }])}`, {
+        resourceId: 'cut',
+      });
+      for (let i = 0; i < 200 && !holding; i++) await new Promise((x) => setTimeout(x, 25));
+      // 最多每秒寫一次檔
+      await new Promise((x) => setTimeout(x, 1200));
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { threadId: string }[];
+      const threadId = saved.find((x) => x.threadId)!.threadId;
+      // 同一個資料夾開第二個（像 App 重開）
+      const svc2 = new MastraService({ dataDir: dir });
+      const last = (await svc2.getThread(threadId, 'cut')).at(-1)!;
+      expect(last.interrupted).toBeTruthy();
+      expect(last.parts?.map((p) => p.type)).toEqual(['reasoning', 'tool']);
+      const tool = last.parts![1]!;
+      expect(tool).toMatchObject({ type: 'tool', toolName: 'listReminders' });
+      expect(last.timing?.thinkSecs).toHaveLength(1);
+      expect(last.timing?.steps?.[tool.type === 'tool' ? tool.toolCallId : '']).toMatchObject({ stopped: true });
+      release();
+      await done;
+      // 回答結束：紀錄拿掉
+      expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([]);
+    } finally {
+      release();
+      svc.bridge = oldBridge;
+    }
   });
 
   it('測試連線：成功時回傳伺服器上的模型清單和回報的上下文長度', async () => {
@@ -333,12 +405,6 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(JSON.stringify(r.ev)).not.toContain(wrong);
     expect(JSON.stringify(await svc.getThread(r.threadId, 'me'))).not.toContain(wrong);
     for (const f of fs.readdirSync(dir)) expect(fs.readFileSync(path.join(dir, f)).includes(wrong), f).toBe(false);
-  });
-
-  it('自訂網址的額外 HTTP 標頭真的有送到伺服器', async () => {
-    const { send } = makeQueue();
-    await send('你好', { llm: cfg({ headers: { 'X-Team': 'team-42' } }) });
-    expect(llm.requests.filter((x) => x.body.stream).at(-1)?.headers['x-team']).toBe('team-42');
   });
 
   it('每次請求都帶輸出上限；不帶重複懲罰（2026-12-09 拿掉，技術驗證 54）', async () => {
@@ -546,7 +612,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     );
   });
 
-  it('圖片檔案不見了：標記寫原因；沒有附件就是原本的話', async () => {
+  it('圖片檔案不見了：標記寫原因；沒有附件就只有原本的話；Skill、任務卡記在 metadata', async () => {
     const input = await buildUserInput('問', [
       { path: path.join(dir, '沒有.png'), name: '沒有.png', kind: 'image', file: '沒有.png' },
     ]);
@@ -559,7 +625,11 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
         ],
       },
     ]);
-    expect(await buildUserInput('問')).toBe('問');
+    expect(await buildUserInput('問')).toEqual([{ role: 'user', content: [{ type: 'text', text: '問' }] }]);
+    const asked = { taskCard: { id: 'task-1', name: '新聞', prompt: '附上連結' } };
+    expect(await buildUserInput('問', [], asked)).toEqual([
+      { role: 'user', content: [{ type: 'text', text: '問' }], metadata: { asked } },
+    ]);
   });
 
   it('附在訊息裡的內容：開啟對話照樣拆回附件小卡；內容裡的結尾標記不會打斷', () => {
@@ -1077,6 +1147,89 @@ describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確�
       svc.mcp = old;
     }
   });
+
+  it('App 重開後按允許（2026-12-15）：MCP 還沒給工具時 Mastra 找不到要執行的工具；工具在就照常執行（載入過的從對話紀錄判斷）', async () => {
+    const ran: string[] = [];
+    const tools = Object.fromEntries(
+      Array.from({ length: TOOL_SEARCH_THRESHOLD + 5 }, (_, i) => {
+        const id = i === 0 ? 'fake_echo' : `fake_tool${i}`;
+        return [
+          id,
+          createTool({
+            id,
+            description: i === 0 ? '回聲：把收到的文字原樣回傳（echo）' : `第 ${i} 個工具`,
+            inputSchema: z.object({ text: z.string().optional() }),
+            execute: async (input: { text?: string }) => (ran.push(id), { echo: input.text }),
+          }),
+        ];
+      }),
+    );
+    const mcpWith = (t: Record<string, unknown>, onTools = () => {}) =>
+      ({
+        toolsFor: () => (onTools(), t),
+        ask: () => (toolName: string) =>
+          toolName === 'fake_echo' ? { level: 'confirm', reason: '假的：echo' } : undefined,
+      }) as unknown as McpManager;
+    const script = `TOOLCALLS ${JSON.stringify([
+      { name: 'search_tools', args: { query: 'echo 回聲' } },
+      { name: 'load_tool', args: { toolName: 'fake_echo' } },
+      { name: 'fake_echo', args: { text: '你好' } },
+    ])}`;
+    const over = { mcpServers: ['x'], resourceId: 'rs' } as Partial<AgentChatSendArgs>;
+    const old = svc.mcp;
+    try {
+      for (const connected of [false, true]) {
+        ran.length = 0;
+        svc.mcp = mcpWith(tools);
+        const { send, events } = makeQueue();
+        void send(script, over);
+        for (let i = 0; i < 200 && !events.some((e) => e.type === 'approvalRequired'); i++)
+          await new Promise((x) => setTimeout(x, 25));
+        const asked = events.find((e) => e.type === 'approvalRequired')!;
+        // 重開：新的 MastraService 從資料庫找回暫停中的回答
+        const again = new MastraService({ dataDir: dir, debugTools: true });
+        const evs: ChatEvent[] = [];
+        // 拿 MCP 工具（可能要等連線）之前，「使用者已回覆」已經送出：按了允許畫面馬上有反應
+        let respondedFirst = false;
+        again.mcp = mcpWith(
+          connected ? tools : {},
+          () => (respondedFirst = evs.some((e) => e.type === 'userResponded')),
+        );
+        const q = new ChatQueue<AgentChatSendArgs>((e) => evs.push(e), {
+          runner: again.runner,
+          resumer: again.resumer,
+          describe: () => ({ provider: '', model: '' }),
+        });
+        q.adopt({ runId: asked.runId, threadId: asked.threadId, toolCallId: asked.toolCallId });
+        q.respond(asked.runId, { decision: 'allow' }, {
+          threadId: asked.threadId,
+          text: '',
+          resourceId: 'rs',
+          llm: cfg(),
+          maxSteps: 20,
+          nickname: '',
+          assistantName: '',
+          folders: [],
+          appDataDir: dir,
+          mcpServers: ['x'],
+        } as AgentChatSendArgs);
+        for (let i = 0; i < 200 && !evs.some((e) => e.type === 'finish'); i++)
+          await new Promise((x) => setTimeout(x, 25));
+        const result = evs.find((e) => e.type === 'toolResult');
+        expect(respondedFirst).toBe(true);
+        if (connected) {
+          expect(ran).toEqual(['fake_echo']);
+          expect(JSON.stringify(result)).toContain('你好');
+        } else {
+          expect(ran).toEqual([]);
+          // 跟使用者看到的一樣：Tool "playwright_browser_close" not found
+          expect(JSON.stringify(result)).toContain('Tool \\"fake_echo\\" not found');
+        }
+      }
+    } finally {
+      svc.mcp = old;
+    }
+  });
 });
 
 describe('Skill（第二版，09 §17）', () => {
@@ -1143,6 +1296,41 @@ describe('Skill（第二版，09 §17）', () => {
     expect(thread.map((m) => m.text).join()).not.toContain('把下載資料夾依類型分類');
     await send('你好', { threadId: r.threadId, resourceId: 'tc' } as Partial<AgentChatSendArgs>);
     expect(ctx()).not.toContain('使用者這次執行任務');
+  });
+
+  it('提問指定的 Skill、任務卡（2026-12-15）：記在提問的 metadata（重試時再送）；確認卡接回的那一段也記「正在回答」、回答標任務卡', async () => {
+    const { send, events, respond } = makeQueue();
+    const skill = { id: 'skill-7f3a', name: '整理' };
+    const taskCard = { id: 'task-n1', name: '新聞', prompt: '整理新聞，附上連結' };
+    const running: unknown[] = [];
+    const oldBridge = svc.bridge;
+    // 接回的那一段執行工具時看「正在回答」記了什麼
+    svc.bridge = {
+      request: async () => {
+        running.push(...JSON.parse(fs.readFileSync(path.join(dir, 'running-answers.json'), 'utf8')));
+        return 'skill-1';
+      },
+    } as never;
+    const t = setInterval(() => {
+      const a = events.find((e) => e.type === 'approvalRequired');
+      if (a?.type === 'approvalRequired' && respond(a.toolCallId, 'allow')) clearInterval(t);
+    }, 20);
+    try {
+      const draft = { name: 'n', description: 'd', instructions: 'i' };
+      const r = await send(`TOOLCALLS ${JSON.stringify([{ name: 'skill_create', args: draft }])}`, {
+        resourceId: 'ask',
+        skill,
+        taskCard,
+      } as Partial<AgentChatSendArgs>);
+      expect(r.ev.some((e) => e.type === 'approvalRequired')).toBe(true);
+      const msgs = await svc.getThread(r.threadId, 'ask');
+      expect(msgs.find((m) => m.role === 'user')?.asked).toEqual({ skill, taskCard });
+      expect(msgs.find((m) => m.role === 'assistant')?.taskCard).toEqual(taskCard);
+      expect(running).toEqual([expect.objectContaining({ runId: r.runId, asked: { skill, taskCard } })]);
+    } finally {
+      clearInterval(t);
+      svc.bridge = oldBridge;
+    }
   });
 
   it('任務執行的對話（09 §19）：先建好，固定標題不被蓋掉，清單帶著任務', async () => {

@@ -68,13 +68,14 @@ export const TOOL_SEARCH_THRESHOLD = 60;
 
 /**
  * 長期記憶（07 §6、09 §7 3b 決定 ①）：儲存和 updateWorkingMemory 工具用 Mastra 的，
- * 但每次附上的指示換成我們自己的——Mastra 預設是約 2,100 字的英文規則和英文範本（05「三層」：指示只放事實）
+ * 但每次附上的指示換成我們自己的——Mastra 預設是約 2,100 字的英文規則和英文範本（05「三層」：指示只放事實）。
+ * 最後一句（技術驗證 99、100）：使用者說「記錄到長期記憶」時，沒那句 5/5 把每次附上的現在時間也記進去，有那句 0/5
  */
 class AssistantMemory extends Memory {
   protected override getWorkingMemoryToolInstruction({ data }: { data: string | null }): string {
     return [
       `你記得的事（這個使用者的長期記憶）：\n${data?.trim() || '（還沒有）'}`,
-      '使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。',
+      '使用者告訴你關於他自己、之後用得到的事（例如住哪裡、偏好）時，用 updateWorkingMemory 記下來；傳入完整的條列（原本的加上新的）。現在時間每次都會給，不要記；已經記過的不用重複記。',
     ].join('\n');
   }
 }

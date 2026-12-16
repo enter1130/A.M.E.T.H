@@ -119,7 +119,7 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(sys).toContain('小明');
     // 現在時間：這次的提問前面另一則（不在最前面的指示裡，spikes/23）
     const users = (req.body.messages as { role: string }[]).filter((m) => m.role === 'user');
-    expect(JSON.stringify(users.at(-2))).toContain('現在時間');
+    expect(JSON.stringify(users.at(-2))).toContain('現在時間：');
   });
 
   it('同一個對話接著問：LLM 看得到前面的內容', async () => {
@@ -733,7 +733,7 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     const docs = path.join(dir, 'Docs');
     fs.mkdirSync(docs, { recursive: true });
     await send('你能看圖片嗎？', { llm: cfg({ vision: false }), folders: [docs] });
-    expect(system()).not.toContain('現在時間');
+    expect(system()).not.toContain('現在時間：');
     expect(system()).toContain('小明');
     // 授權資料夾：Workspace 原生的掛載清單（09 §24），掛載名稱和說明（displayName，技術驗證 95）
     expect(system()).toContain('- /Docs: 使用者授權的資料夾，存檔放這裡 (read-write)');
@@ -769,14 +769,14 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     expect(system()).toBe(sys1);
     // 順序：指示 → 第一句 → 回答 → 這次附上的資訊（現在時間）→ 第二句
     const at = (s: string) => msgs.findIndex(([, c]) => c!.includes(s));
-    expect(at('第一句')).toBeLessThan(at('現在時間'));
-    expect(at('現在時間')).toBe(msgs.length - 2);
+    expect(at('第一句')).toBeLessThan(at('現在時間：'));
+    expect(at('現在時間：')).toBe(msgs.length - 2);
     expect(msgs[msgs.length - 2]![0]).toBe('user');
     expect(msgs[msgs.length - 1]![1]).toContain('第二句');
     // 上一次附上的時間不會留在對話紀錄裡（只有這一次的一則）
-    expect(msgs.filter(([, c]) => c!.includes('現在時間'))).toHaveLength(1);
+    expect(msgs.filter(([, c]) => c!.includes('現在時間：'))).toHaveLength(1);
     const saved = await svc.getThread(a.threadId, 'me');
-    expect(JSON.stringify(saved)).not.toContain('現在時間');
+    expect(JSON.stringify(saved)).not.toContain('現在時間：');
   });
 
   it('角色設定（UI-10）：沒改過用預設；改過用改的；跟 App 加的合成同一則 system 訊息（不多一則，gemma 的樣板只把第一則放進系統區）', async () => {
@@ -915,6 +915,8 @@ describe('長期記憶（3b-1，07 §6）', () => {
     await send('今天天氣如何？', { resourceId: 'mem-a' } as Partial<AgentChatSendArgs>);
     expect(sysOf()).toContain('你記得的事');
     expect(sysOf()).toContain('住台北');
+    // 現在時間不要記（技術驗證 100）
+    expect(sysOf()).toContain('現在時間每次都會給，不要記；已經記過的不用重複記。');
     expect(sysOf()).not.toContain('WORKING_MEMORY_SYSTEM_INSTRUCTION');
     expect(sysOf()).not.toContain('First Name');
 

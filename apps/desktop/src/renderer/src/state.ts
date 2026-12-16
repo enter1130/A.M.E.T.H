@@ -49,6 +49,8 @@ export interface LiveStep {
     args?: unknown;
     /** 卡片的種類：危險的沒有「一律允許」 */
     level?: ApprovalLevel;
+    /** 標題下面的說明（讀過外部內容後，UI-27） */
+    note?: string;
     decided?: 'allow' | 'allowAlways' | 'deny';
     /** MCP 伺服器的登入過期，要重新驗證身分（UI-14）；同一步先確認、再要求驗證時，後來的蓋掉前面的 */
     login?: ApprovalLogin;
@@ -366,6 +368,7 @@ export function useAppState() {
               reason: e.reason,
               args: e.args,
               level: e.level,
+              ...(e.note ? { note: e.note } : {}),
               ...(e.login ? { login: e.login } : {}),
               ...(e.input ? { input: e.input } : {}),
             };

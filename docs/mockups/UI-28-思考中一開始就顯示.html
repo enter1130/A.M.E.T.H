@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：回答一開始就顯示「思考中…」</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:20px;margin:0;flex:1}
+.intro{color:var(--ink-3);font-size:12.5px;margin:0 0 14px;max-width:960px;line-height:1.7}
+.intro b,.note b{color:var(--ink-2)}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section{margin:0 0 36px}
+section>h2{font-size:16px;margin:0 0 4px}
+.cols{display:flex;gap:22px;flex-wrap:wrap}
+.col{flex:1;min-width:300px;max-width:440px}
+.col h3{font-size:14px;margin:0 0 4px}
+.col p.d{color:var(--ink-3);font-size:12px;margin:0 0 10px;line-height:1.6;min-height:40px}
+.win{border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);padding:16px 18px;min-height:150px}
+.note{color:var(--ink-3);font-size:12px;margin-top:16px;max-width:960px;line-height:1.7}
+.play{display:flex;align-items:center;gap:10px;margin:0 0 18px}
+.play .clock{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+
+/* 跟 App 的訊息區一樣（main-window.css 的 .think、apple.css 的 .typing） */
+.msgs{--msg-gap:14px;display:flex;flex-direction:column;gap:var(--msg-gap)}
+.u{align-self:flex-end;max-width:80%;background:var(--accent);color:#fff;border-radius:16px;padding:8px 13px;font-size:13.5px;line-height:1.6}
+.ans{display:flex;flex-direction:column;gap:var(--msg-gap);width:100%}
+.think{align-self:stretch;font-size:12px;color:var(--ink-3)}
+.think .th0{display:inline-flex;align-items:center;gap:4px;user-select:none}
+.think .th0 .chev{width:12px;height:12px}
+.think.live .th0 span{animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.45}}
+.typing{align-self:flex-start;display:flex;gap:4px;padding:4px 0}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--ink-3);animation:td .9s infinite}
+.typing i:nth-child(2){animation-delay:.15s}
+.typing i:nth-child(3){animation-delay:.3s}
+@keyframes td{0%,60%,100%{opacity:.4;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.think.live .th0 span,.typing i{animation:none}}
+.txt{font-size:13.5px;line-height:1.75}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>回答一開始就顯示「思考中…」</h1>
+  <div class="seg"><button data-t="light" class="on">淺色</button><button data-t="dark">深色</button></div>
+</div>
+<p class="intro">
+  使用者試用時提出（2026-12-16）：送出後先是<b>三個跳動的點</b>，思考內容來了才換成<b>「思考中… ›」</b>，兩個長相不同，看起來像斷了一下。
+  改成一開始就是「思考中…」那一行，思考中都不能點開（原本 UI-21 可以點開看即時的最後 4 行），思考內容來了也不變。沒開深度思考也是同一行。
+  下面四個畫面同時播放，送出後的 5 秒。
+</p>
+<div class="play"><button class="btn" id="replay">重播</button><span class="clock" id="clock"></span></div>
+
+<section>
+  <h2>1. 開了深度思考</h2>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">先是三個點，大約 1 秒後換成「思考中… ›」。</p>
+      <div class="win"><div class="msgs"><div class="u">幫我整理這週的待辦</div><div class="ans" data-run="now-think"></div></div></div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <p class="d">一開始就是「思考中…」，思考內容來了也不變（思考中都不能點開）；想完收成「已思考 2 秒 ›」。</p>
+      <div class="win"><div class="msgs"><div class="u">幫我整理這週的待辦</div><div class="ans" data-run="new-think"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. 沒開深度思考</h2>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">三個點一直到回答文字出來。</p>
+      <div class="win"><div class="msgs"><div class="u">幫我整理這週的待辦</div><div class="ans" data-run="now-plain"></div></div></div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <p class="d">「思考中…」一直到回答文字出來，沒有 ›；回答完成後不留這一行（沒有思考內容可以看）。</p>
+      <div class="win"><div class="msgs"><div class="u">幫我整理這週的待辦</div><div class="ans" data-run="new-plain"></div></div></div>
+    </div>
+  </div>
+</section>
+
+<p class="note">
+  <b>其他</b>：懸浮球小面板一起改，樣子一樣。三個點的樣式整個拿掉。
+  第一個工具步驟或回答文字出來後，這一行跟現在的三個點一樣消失（開了思考的照舊收成「已思考 N 秒 ›」）；工具做完、等下一段時跟現在一樣，不另外加。
+</p>
+
+<script>
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+  document.documentElement.dataset.theme=b.dataset.t;
+  document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));
+});
+const CHEV='<svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>';
+const DOTS='<div class="typing"><i></i><i></i><i></i></div>';
+const line=(t,live,chev)=>`<div class="think${live?' live':''}"><div class="th0"><span>${t}</span>${chev?CHEV:''}</div></div>`;
+const TXT='<div class="txt">這週的待辦有 3 件：週五前交週報、週三跟廠商開會、補登出差費用。</div>';
+// 時間軸（秒）：0.0 送出、1.0 思考內容來了、3.0 想完出現回答（沒開思考的 2.0 出現回答）
+const frames={
+  'now-think':t=>t<1?DOTS:t<3?line('思考中…',1,1):line('已思考 2 秒',0,1)+TXT,
+  'new-think':t=>t<3?line('思考中…',1,0):line('已思考 2 秒',0,1)+TXT,
+  'now-plain':t=>t<2?DOTS:TXT,
+  'new-plain':t=>t<2?line('思考中…',1,0):TXT,
+};
+const last={};
+let t0=performance.now();
+function tick(){
+  const t=Math.min((performance.now()-t0)/1000,5);
+  document.getElementById('clock').textContent=`送出後 ${t.toFixed(1)} 秒`;
+  document.querySelectorAll('[data-run]').forEach(el=>{
+    const h=frames[el.dataset.run](t);
+    if(last[el.dataset.run]!==h){el.innerHTML=h;last[el.dataset.run]=h;}
+  });
+  if(t<5)requestAnimationFrame(tick);
+}
+document.getElementById('replay').onclick=()=>{t0=performance.now();requestAnimationFrame(tick);};
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

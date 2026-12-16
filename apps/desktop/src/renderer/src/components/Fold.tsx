@@ -9,8 +9,6 @@ export function Fold(p: {
   live?: boolean;
   /** 固定展開、不能收（工具步驟等你確認），不顯示箭頭 */
   pinned?: boolean;
-  /** 標題閃動（思考中：預設收起，點開看即時的內容，UI-21） */
-  blink?: boolean;
   /** 使用者點開時（要讀內容的，例如 Skill 的做法） */
   onOpen?: () => void;
   /** 內容；open：現在展開著 */
@@ -25,7 +23,7 @@ export function Fold(p: {
     setOpen(!open);
   };
   return (
-    <div className={['think', p.className, p.blink && 'live', show && 'open'].filter(Boolean).join(' ')}>
+    <div className={['think', p.className, show && 'open'].filter(Boolean).join(' ')}>
       <div className="th0" onClick={toggle}>
         <span>{p.title}</span>
         {!p.pinned && <IcChev />}

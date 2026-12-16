@@ -1,5 +1,5 @@
 // 對話裡一則回答的顯示（10 §6.3）：思考、步驟、回答內容、出錯行、附件和 Skill、任務卡
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ERROR_INFO,
   fmtTaskTime,
@@ -28,23 +28,20 @@ function holdPartialLine(text: string): string {
   return last && /^[\s*\-_+=#>|`~]*$/.test(last) ? text.slice(0, i + 1) : text;
 }
 
-/** 思考過程：思考中閃動、即時顯示；想完收合成「已思考 N 秒 ›」 */
+/**
+ * 思考過程：思考中只有一行會呼吸的「思考中…」，不能點開（UI-28，2026-12-16 使用者：回答開始和思考中同一個樣子，不要中途多出 ›；
+ * UI-21 原本思考中可以點開看即時的最後 4 行）；想完收合成「已思考 N 秒 ›」，點開看完整內容
+ */
 function Think({ text, live, sec }: { text: string; live: boolean; sec?: number }) {
-  // 思考中也收起來，只留一行會呼吸的「思考中… ›」（UI-21、2026-12-14：原本固定展開，好幾段輪流展開收起很亂）；
-  // 點開看即時的最後 4 行（新的字從下面出現，舊的往上推，2026-11-30）；想完點開看完整內容
-  const tb = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (live && tb.current) tb.current.scrollTop = tb.current.scrollHeight;
-  }, [live, text]);
-  return (
-    <Fold title={live ? '思考中…' : sec ? `已思考 ${sec} 秒` : '已思考'} blink={live}>
-      {() => (
-        <div className="tb" ref={tb}>
-          {text}
+  if (live)
+    return (
+      <div className="think plain live">
+        <div className="th0">
+          <span>思考中…</span>
         </div>
-      )}
-    </Fold>
-  );
+      </div>
+    );
+  return <Fold title={sec ? `已思考 ${sec} 秒` : '已思考'}>{() => <div className="tb">{text}</div>}</Fold>;
 }
 
 /** 回答完成的時間（UI-04，2026-12-02）：今天只寫時間，其他天加日期，例如 12/1（一）09:15 */
@@ -340,6 +337,8 @@ export function storedParts(m: ThreadMessage): ViewPart[] {
 
 /** 進行中的回答 → 照順序的內容（回答結束時還沒整理完的「正在整理」拿掉，例如按了停止） */
 export function liveParts(r: LiveRun): ViewPart[] {
+  // 還沒有內容：先放一段「思考中…」（UI-28）；開了深度思考的，思考內容來了接著是同一段，沒開的到出現步驟或回答為止
+  if (!r.parts.length && !r.finished && !r.error) return [{ kind: 'reasoning', text: '', live: true }];
   return r.parts.flatMap((p): ViewPart[] => {
     if (p.kind === 'organize')
       return p.ms !== undefined

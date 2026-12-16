@@ -40,7 +40,7 @@ import {
   type TreeFilesystem,
 } from '@projecta/tools';
 import { buildWorkspace, workspaceToolAsk, type FilesWorkspace } from './workspace.js';
-import { approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
+import { afterExternal, approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
 import { RunningAnswers, StepParts } from './running-answers.js';
 import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
@@ -138,9 +138,13 @@ interface ServiceOptions {
   debugTools?: boolean;
 }
 
+/** 工具以外的事（技術驗證 98，參考 projectChat）：每次都一樣，不影響前綴快取 */
+const CANT_DO = '工具清單以外的事（例如上網、讀網址的內容）做不到，要直接說做不到，不要假裝做過或用猜的。';
+
 /**
  * 每次呼叫 LLM 附上的指示（不存進對話紀錄）：只放不會變的——角色、稱呼、助理的名字（05「三層」，2026-11-26）；
- * 唯一的例外是「看圖片」的設定（開或關都說一句）：模型對自己能不能看圖有既定認知，實測不會去查工具。
+ * 例外是能力的兩句：「看圖片」的設定（開或關都說一句）：模型對自己能不能看圖有既定認知，實測不會去查工具；
+ * 工具以外的事做不到（技術驗證 98：沒有上網工具時問網址，沒這句時會先寫計算的程式想抓網頁，平均 42 秒才說做不到，有這句 10 秒）。
  * 已知限制：同一個對話裡先看過圖、再關掉，gemma 會相信對話紀錄而不是這句（放在問題前面也一樣，實測 2026-11-26）。
  * 授權資料夾由 Workspace 原生的掛載清單提供（09 §24）；行為的限制在程式和工具裡做，不寫成規則塞進這裡。
  * 每次都會變的（現在時間、這次的 Skill、任務卡）放在 runContext：指示在送給模型的最前面，一變伺服器的前綴快取就整段用不上（spikes/23）
@@ -161,6 +165,7 @@ function runInstructions(
   lines.push(
     vision ? '目前的設定可以看圖片。' : '目前的設定不能看圖片（使用者可以到設定頁「助理設定」打開「看圖片」）。',
   );
+  lines.push(CANT_DO);
   // 計算（Code mode，技術驗證 62～64）：Mastra 產生的用法和 external_* 的型別，內容固定
   lines.push('', codeInstructions);
   return lines.join('\n');
@@ -228,6 +233,8 @@ export class MastraService {
   private readonly timings = new Map<string, RunTiming>();
   /** 正在回答的（App 被關掉時用來找出被打斷的回答，技術驗證 49） */
   private readonly running: RunningAnswers;
+  /** 這次提問用過 MCP 工具的回答（runId；接回確認卡也算同一次，結束時拿掉，UI-27） */
+  private readonly external = new Set<string>();
   /** 確認（09 §21）：要不要問、「一律允許」記在這裡 */
   readonly confirmations = new Confirmations();
 
@@ -348,7 +355,7 @@ export class MastraService {
     };
     // 接回：先送出「使用者已回覆」，再等 MCP 連線、建工具（不然按了允許，卡片要等 MCP 連完才有反應）
     const decided = resume
-      ? await this.decide(runId, threadId, args, resume, this.askFor(args.resourceId, threadId), send)
+      ? await this.decide(runId, threadId, args, resume, this.askFor(args.resourceId, threadId, runId), send)
       : undefined;
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套「等工具真的結束」
     const mcpTools = (await this.mcp?.toolsFor(args.mcpServers ?? [], { signal, track }, args.resourceId)) ?? {};
@@ -363,7 +370,7 @@ export class MastraService {
       ...(Object.keys(mcpTools).length && this.mcp?.workDir ? { mcpDir: this.mcp.workDir } : {}),
     });
     // 執行前要不要問、確認卡的等級和標題：全部的工具同一張表（07 §3.2）；Workspace 的寫入看這次的掛載樹
-    const describe = this.askFor(args.resourceId, threadId, workspace?.filesystem);
+    const describe = this.askFor(args.resourceId, threadId, runId, workspace?.filesystem);
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = workspace
       ? createFileTools({
@@ -502,7 +509,10 @@ export class MastraService {
       this.running.end(runId);
       this.live.delete(runId);
       // 暫停中的回答留著，接回時接著記
-      if (outcome?.state !== 'suspended') this.timings.delete(runId);
+      if (outcome?.state !== 'suspended') {
+        this.timings.delete(runId);
+        this.external.delete(runId);
+      }
     }
   }
 
@@ -571,17 +581,21 @@ export class MastraService {
    * 執行前要不要問、確認卡的等級和標題：全部的工具同一個地方（07 §3.2），從工具名稱＋參數算出來，不另外存
    * （App 重開後還原確認卡也用這個）。檔案、Workspace 的寫入、刪除提醒和任務、權限是「詢問」的 MCP 工具；其他的不問
    */
-  private askFor(resourceId: string, threadId: string, tree?: FilesWorkspace['filesystem']): Describe {
+  private askFor(resourceId: string, threadId: string, runId?: string, tree?: FilesWorkspace['filesystem']): Describe {
     const request = async (fn: string, a: Record<string, unknown>) => {
       if (!this.bridge) throw new Error('目前無法使用提醒');
       return this.bridge.request(fn, { ...a, resourceId, threadId });
     };
-    return describeWith([
-      fileToolAsk,
-      workspaceToolAsk(tree),
-      taskToolAsk(request),
-      ...(this.mcp ? [this.mcp.ask(resourceId)] : []),
-    ]);
+    // 這次提問用過 MCP 工具之後，需確認的每次都問（UI-27）；用過沒有記在記憶體，Agent 重新啟動後還原的卡照工具算
+    return afterExternal(
+      describeWith([
+        fileToolAsk,
+        workspaceToolAsk(tree),
+        taskToolAsk(request),
+        ...(this.mcp ? [this.mcp.ask(resourceId)] : []),
+      ]),
+      () => !!runId && this.external.has(runId),
+    );
   }
 
   /** 跑這一段的串流、收尾（停止時等工具真的做完、存好的訊息修正）；回傳這一段怎麼結束 */
@@ -646,6 +660,8 @@ export class MastraService {
       if (c.type === 'tool-result') {
         const h = hidden.find((x) => x.toolCallId === String(c.payload?.toolCallId));
         if (h) h.result = c.payload?.result;
+        // 讀了外部內容（MCP 工具的結果）：這次提問之後需確認的每次都問（UI-27）
+        if (this.mcp?.owns(String(c.payload?.toolName ?? ''), args.resourceId)) this.external.add(runId);
       }
       if (
         c.type === 'tool-result' &&
@@ -733,7 +749,7 @@ export class MastraService {
     return Promise.all(
       (await this.parked()).map(async ({ call, ...r }): Promise<SuspendedRun> => {
         const card = call.requiresApproval
-          ? askCard(await this.askFor(r.resourceId, r.threadId)(String(call.toolName ?? ''), call.args), call)
+          ? askCard(await this.askFor(r.resourceId, r.threadId, r.runId)(String(call.toolName ?? ''), call.args), call)
           : approvalCard(call.suspendPayload, call);
         // 在等確認的那一步還沒結束（畫面另外補上），不算
         const pending = await this.pendingTiming(r.threadId, r.runId);

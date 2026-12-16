@@ -86,6 +86,8 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     });
     expect(ask('fake_add', { a: 2, b: 3 })).toBeUndefined();
     expect(ask('moveFiles', {})).toBeUndefined();
+    // 結果是外部內容的工具（UI-27）：MCP 伺服器的，不管權限；不是 MCP 的不算
+    expect([mgr.owns('fake_echo'), mgr.owns('fake_add'), mgr.owns('moveFiles')]).toEqual([true, true, false]);
     // 畫面存的（伺服器 ID＋工具清單上的名稱）在執行前的確認對得到：預先允許了就不問
     const key = mcpPreallowKey('mcp-1', mgr.listTools('mcp-1')[0]!.name);
     expect(await new Confirmations().gate('t', [key], ask)({ toolName: 'fake_echo', args: {} })).toBe(false);

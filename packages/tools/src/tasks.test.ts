@@ -70,7 +70,8 @@ describe('createTask', () => {
     expect(p.r).toBeUndefined();
     expect(p.requests).toEqual([]);
     const a = await run(weekly, { decision: 'allow' });
-    expect((a.r as { ok: string }).ok).toContain('已建立任務');
+    // 沒改：只有存好的名稱和時間
+    expect(a.r).toEqual({ ok: '已建立任務「整理週報」：每週五 16:00。', name: '整理週報', time: '每週五 16:00' });
     expect(a.requests).toEqual([['tasks.save', { draft: draftFromArgs(weekly) }]]);
     const no = await run(weekly, { decision: 'deny' });
     // 取消：講清楚是使用者按的、要照實說（技術驗證 77）
@@ -80,11 +81,17 @@ describe('createTask', () => {
     expect(no.requests).toEqual([]);
   });
 
-  it('按建立：用卡片上改好的內容存（09 §21 決定 ③），回報實際存的名稱', async () => {
-    const edited = { ...draftFromArgs(weekly), name: '週報（改過）' };
+  it('按建立：用卡片上改好的內容存（09 §21 決定 ③），回報存好的、寫出使用者改了哪些（技術驗證 96）', async () => {
+    const edited = {
+      ...draftFromArgs(weekly),
+      name: '週報（改過）',
+      trigger: { kind: 'daily' as const, time: '09:30' },
+    };
     const a = await run(weekly, { decision: 'allow', content: edited });
     expect(a.requests).toEqual([['tasks.save', { draft: edited }]]);
-    expect((a.r as { ok: string }).ok).toContain('週報（改過）');
+    expect((a.r as { ok: string }).ok).toBe(
+      '已建立任務「週報（改過）」：每天 09:30。使用者在確認卡上改過：名稱「整理週報」→「週報（改過）」；時間 每週五 16:00 → 每天 09:30。跟使用者說的時候照存好的這張說，不要照你原本填的。',
+    );
   });
 });
 
@@ -159,6 +166,8 @@ describe('updateTask', () => {
     const a = await edit({ id: 't1', time: '08:30' }, { decision: 'allow', content: changed });
     expect(a.log.at(-1)).toEqual(['tasks.save', { draft: changed, id: 't1' }]);
     expect(a.r).toMatchObject({ name: '整理週報', time: '每天 09:00' });
+    // 助理改成 08:30，使用者在卡上又改成每天 09:00：照存好的說
+    expect((a.r as { ok: string }).ok).toContain('使用者在確認卡上改過：時間 每週五 08:30 → 每天 09:00。');
     const no = await edit({ id: 't1', time: '08:30' }, { decision: 'deny' });
     expect(no.r).toBe(TASK_UPDATE_CANCELLED);
     expect(no.log.map(([fn]) => fn)).not.toContain('tasks.save');

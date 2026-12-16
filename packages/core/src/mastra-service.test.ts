@@ -728,7 +728,7 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
   const lastUser = () =>
     JSON.stringify((lastBody().messages as { role: string }[]).filter((m) => m.role === 'user').at(-1));
 
-  it('指示只有角色、稱呼，加上看圖片設定一句；不放授權資料夾、使用規則；時間不在指示裡（spikes/23）', async () => {
+  it('指示只有角色、稱呼，加上能力的兩句（看圖片、工具以外做不到）；不放授權資料夾、使用規則；時間不在指示裡（spikes/23）', async () => {
     const { send } = makeQueue();
     const docs = path.join(dir, 'Docs');
     fs.mkdirSync(docs, { recursive: true });
@@ -746,6 +746,8 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     for (const x of ['授權', JSON.stringify(docs).slice(1, -1), '規則']) expect(own).not.toContain(x);
     // 看圖片：開或關都只有一句，在最上面的指示裡；使用者的訊息不加東西
     expect(system()).toContain('目前的設定不能看圖片');
+    // 工具以外的事做不到（技術驗證 98）
+    expect(system()).toContain('工具清單以外的事（例如上網、讀網址的內容）做不到');
     expect(lastUser()).not.toContain('看圖片（');
     await send('那現在呢？', { llm: cfg({ vision: true }) });
     expect(system()).toContain('目前的設定可以看圖片。');
@@ -1024,6 +1026,7 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
     ({
       // 都是不用問的工具（要問的在下面另一組測試）
       ask: () => () => undefined,
+      owns: (n: string) => n.startsWith('fake_'),
       toolsFor: () =>
         Object.fromEntries(
           Array.from({ length: n }, (_, i) => {
@@ -1140,6 +1143,7 @@ describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確�
     const old = svc.mcp;
     svc.mcp = {
       toolsFor: () => tools,
+      owns: (n: string) => n.startsWith('fake_'),
       ask: () => (toolName: string) =>
         toolName === 'fake_echo' ? { level: 'confirm', reason: '假的：echo' } : undefined,
     } as unknown as McpManager;
@@ -1195,6 +1199,7 @@ describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確�
     const mcpWith = (t: Record<string, unknown>, onTools = () => {}) =>
       ({
         toolsFor: () => (onTools(), t),
+        owns: (n: string) => n.startsWith('fake_'),
         ask: () => (toolName: string) =>
           toolName === 'fake_echo' ? { level: 'confirm', reason: '假的：echo' } : undefined,
       }) as unknown as McpManager;

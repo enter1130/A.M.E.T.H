@@ -1,7 +1,15 @@
 // 執行前的確認（09 §21）：要不要問（Mastra 的 requireToolApproval）、一律允許、預先允許；確認卡的內容
 import { describe, expect, it } from 'vitest';
 import type { Describe } from '@projecta/tools';
-import { approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
+import {
+  afterExternal,
+  approvalCard,
+  askCard,
+  Confirmations,
+  describeWith,
+  EXTERNAL_NOTE,
+  toolGuard,
+} from './approval.js';
 
 /** 搬移是需確認、刪除是危險，其他不問 */
 const describeTool: Describe = (toolName) =>
@@ -54,6 +62,23 @@ describe('要不要問', () => {
   });
 });
 
+describe('讀過外部內容之後（UI-27、技術驗證 97）', () => {
+  it('讀過：需確認的改成危險、卡上說原因；一律允許、預先允許這次不算；危險、不問的不變', async () => {
+    let read = false;
+    const d = afterExternal(describeTool, () => read);
+    expect(await d('moveFiles', {})).toEqual({ level: 'confirm', reason: '搬移' });
+    read = true;
+    expect(await d('moveFiles', {})).toEqual({ level: 'danger', reason: '搬移', note: EXTERNAL_NOTE });
+    expect(await d('deleteFiles', {})).toEqual({ level: 'danger', reason: '刪除' });
+    expect(await d('readDocument', {})).toBeUndefined();
+    const c = new Confirmations();
+    c.remember('t', 'moveFiles');
+    expect(await c.gate('t', ['moveFiles'], d)({ toolName: 'moveFiles', args: {} })).toBe(true);
+    read = false;
+    expect(await c.gate('t', [], d)({ toolName: 'moveFiles', args: {} })).toBe(false);
+  });
+});
+
 describe('確認卡的內容', () => {
   it('好幾種工具的說明：照順序，第一個認得的算', async () => {
     const d = describeWith([() => undefined, describeTool, () => ({ level: 'danger', reason: '不會到這裡' })]);
@@ -74,6 +99,8 @@ describe('確認卡的內容', () => {
       name: '開會',
     });
     expect(askCard(undefined, call)).toEqual({ ...call, reason: '', level: 'danger' });
+    // 讀過外部內容的卡帶著原因（UI-27）
+    expect(askCard({ level: 'danger', reason: 'x', note: EXTERNAL_NOTE }, call).note).toBe(EXTERNAL_NOTE);
   });
 
   it('工具執行中的卡：從暫停時存的內容取（驗證身分、填資料的也帶著）；沒寫等級的當成危險', () => {

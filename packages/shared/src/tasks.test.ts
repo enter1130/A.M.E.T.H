@@ -1,6 +1,6 @@
 // 任務的「下一次」（09 §19 決定 ④）：電腦時區；測試在台灣時區的日期上算
 import { describe, expect, it } from 'vitest';
-import { dueAt, fmtTrigger, nextRun, taskName } from './tasks.js';
+import { dueAt, fmtTrigger, nextRun, taskDraftChanges, taskName, type TaskDraft } from './tasks.js';
 
 const local = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const iso = (x: Date | null) =>
@@ -51,5 +51,38 @@ describe('下一次什麼時候', () => {
     expect(fmtTrigger({ kind: 'manual' })).toBe('手動');
     expect(taskName({ action: { kind: 'remind', text: '喝水' } })).toBe('喝水');
     expect(taskName({ name: '週報', action: { kind: 'run', prompt: '整理週報' } })).toBe('週報');
+  });
+});
+
+describe('使用者在確認卡上改了哪些（技術驗證 96）', () => {
+  const filled: TaskDraft = {
+    name: '丟垃圾',
+    trigger: { kind: 'daily', time: '08:30' },
+    action: { kind: 'run', prompt: '提醒我丟垃圾' },
+    notify: true,
+    allow: [],
+  };
+  it('沒改是空的；改了的每一項各一句', () => {
+    expect(taskDraftChanges(filled, { ...filled })).toEqual([]);
+    expect(
+      taskDraftChanges(filled, {
+        name: '倒垃圾',
+        trigger: { kind: 'daily', time: '09:30' },
+        action: { kind: 'run', prompt: '提醒我倒垃圾', skill: { id: 'skill-1' } },
+        notify: false,
+        allow: ['mastra_workspace_write_file'],
+      }),
+    ).toEqual([
+      '名稱「丟垃圾」→「倒垃圾」',
+      '時間 每天 08:30 → 每天 09:30',
+      '指令改成「提醒我倒垃圾」',
+      '換了 Skill',
+      '做完不通知',
+      '不用問就可以做的操作改了',
+    ]);
+    expect(taskDraftChanges(filled, { ...filled, action: { kind: 'remind', text: '丟垃圾' } })).toEqual([
+      '改成只提醒',
+      '提醒的內容改成「丟垃圾」',
+    ]);
   });
 });

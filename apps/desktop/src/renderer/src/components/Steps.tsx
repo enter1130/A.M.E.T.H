@@ -199,6 +199,8 @@ function Step({
         <div className="card">
           <span className="k">需要確認</span>
           <b>{s.approval.reason}</b>
+          {/* 讀過外部內容後才有：為什麼這次要問、沒有「一律允許」（UI-27） */}
+          {s.approval.note && <p>{s.approval.note}</p>}
           {items.length > 0 && (
             <ul className="list">
               {items.slice(0, 8).map(([name, dir], i) => (

@@ -106,6 +106,8 @@ export type ChatEventBody =
        * 由工具的等級決定，畫面照這個顯示（2026-12-08：原本畫面自己寫死哪些工具是危險的）
        */
       level: ApprovalLevel;
+      /** 標題下面的說明：這次讀過外部內容，所以要先問（UI-27、技術驗證 97） */
+      note?: string;
       /** MCP 伺服器的登入過期，要重新驗證身分（技術驗證 40、UI-14）；沒有就是一般的確認 */
       login?: ApprovalLogin;
       /** MCP 伺服器要你填的資料（level 是 input） */

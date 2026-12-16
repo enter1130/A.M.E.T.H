@@ -226,6 +226,30 @@ export function fmtTrigger(t: TaskTrigger): string {
   }
 }
 
+/**
+ * 使用者在「建立任務」「修改任務」卡上改了哪些（filled：助理填的，saved：按「建立」「儲存變更」存的）。
+ * 工具照這個告訴模型，模型才不會照自己原本填的說（技術驗證 96：沒寫改了哪些時，卡片上 08:30 改成 09:30，5/5 還是說 08:30）
+ */
+export function taskDraftChanges(filled: TaskDraft, saved: TaskDraft): string[] {
+  const out: string[] = [];
+  if (filled.name.trim() !== saved.name.trim()) out.push(`名稱「${filled.name.trim()}」→「${saved.name.trim()}」`);
+  const t0 = fmtTrigger(filled.trigger);
+  const t1 = fmtTrigger(saved.trigger);
+  if (t0 !== t1) out.push(`時間 ${t0} → ${t1}`);
+  const a0 = filled.action;
+  const a1 = saved.action;
+  if (a0.kind !== a1.kind) out.push(a1.kind === 'remind' ? '改成只提醒' : '改成讓助理做事');
+  const text = (a: TaskAction) => (a.kind === 'remind' ? a.text : a.prompt).trim();
+  if (text(a0) !== text(a1)) out.push(`${a1.kind === 'remind' ? '提醒的內容' : '指令'}改成「${text(a1)}」`);
+  const skill = (a: TaskAction) => (a.kind === 'run' ? (a.skill?.id ?? '') : '');
+  if (skill(a0) !== skill(a1)) out.push(skill(a1) ? '換了 Skill' : '不使用 Skill');
+  if ((filled.notify ?? true) !== (saved.notify ?? true))
+    out.push(saved.notify === false ? '做完不通知' : '做完要通知');
+  const allow = (d: TaskDraft) => [...(d.allow ?? [])].sort().join();
+  if (allow(filled) !== allow(saved)) out.push('不用問就可以做的操作改了');
+  return out;
+}
+
 /** 設定頁「任務」的一列（目前個人檔案的錯過和等待中，10 §4.6） */
 export interface TaskInfo {
   id: string;

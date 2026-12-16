@@ -483,11 +483,6 @@ dialog.alert .row .pri:disabled {
 .think.open .tb {
   display: block;
 }
-/* 思考中點開時最多 4 行，舊的往上推（Chat.tsx 的 Think 會捲到最下面；2026-11-30；預設收起，UI-21）；想完點開不限高度 */
-.think.live .tb {
-  max-height: calc(1.7em * 4);
-  overflow: hidden;
-}
 
 .errl {
   align-self: stretch;

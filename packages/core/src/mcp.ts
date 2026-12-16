@@ -596,11 +596,7 @@ export class McpManager {
   ask(profileId?: string): Describe {
     return (toolName) => {
       const nameIn = (c: Conn) => toolName.slice(c.prefix.length + 1);
-      // 名稱是「前綴_工具」，一個前綴可能是另一個的開頭（currency、currency_conversion）：符合的連線都看
-      // （知道工具清單時只看真的有這個工具的），有一個不是「允許」就要問（寧可多問，不能漏問）；前綴長的優先
-      const hits = [...this.conns.values()]
-        .filter((c) => (!c.profileId || c.profileId === profileId) && toolName.startsWith(`${c.prefix}_`))
-        .sort((x, y) => y.prefix.length - x.prefix.length);
+      const hits = this.connsFor(toolName, profileId);
       const known = hits.filter((c) => nameIn(c) in c.tools);
       const asks = (known.length ? known : hits).find((c) => mcpPermissionOf(c.cfg.permissions, nameIn(c)) !== 'allow');
       // 任務的預先允許用伺服器 ID＋工具名稱比對（前綴會變，09 §34）
@@ -612,6 +608,21 @@ export class McpManager {
           }
         : undefined;
     };
+  }
+
+  /**
+   * 工具名稱是「前綴_工具」，一個前綴可能是另一個的開頭（currency、currency_conversion）：符合的連線都看
+   * （知道工具清單時只看真的有這個工具的），有一個不是「允許」就要問（寧可多問，不能漏問）；前綴長的優先
+   */
+  private connsFor(toolName: string, profileId?: string): Conn[] {
+    return [...this.conns.values()]
+      .filter((c) => (!c.profileId || c.profileId === profileId) && toolName.startsWith(`${c.prefix}_`))
+      .sort((x, y) => y.prefix.length - x.prefix.length);
+  }
+
+  /** 這個工具是不是 MCP 伺服器的（結果是外部內容，UI-27：用過之後需確認的每次都問） */
+  owns(toolName: string, profileId?: string): boolean {
+    return this.connsFor(toolName, profileId).length > 0;
   }
 
   /**

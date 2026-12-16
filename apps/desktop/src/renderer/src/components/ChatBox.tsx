@@ -325,13 +325,6 @@ export function useChatBox(
       )}
       {/* 附件：回答開始時出現（排隊中的輪到它才出現） */}
       {(r.started || r.finished) && <AttachLine items={r.attachments} />}
-      {r.started && !r.parts.length && !r.error && !r.finished && (
-        <div className="typing">
-          <i />
-          <i />
-          <i />
-        </div>
-      )}
       {(r.started || r.finished) && (
         <Answer
           text={r.answer}

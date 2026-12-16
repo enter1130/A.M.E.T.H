@@ -125,10 +125,11 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目${failed}`;
     case 'createReminder':
       return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';
-    // 修改、刪除（09 §29）：結果帶名稱和時間
+    // 建立、修改、刪除（09 §29）：結果帶存好的名稱和時間
+    case 'createTask':
     case 'updateTask':
     case 'deleteTask':
-      return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : '';
+      return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : String(a.name ?? '');
     case 'listReminders':
       return Array.isArray(r.reminders) ? `${r.reminders.length} 個等待中` : '';
     case 'skill':
@@ -137,7 +138,6 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `${skillName(a.skillName)}：${basename(a.path)}`;
     case 'skill_search':
       return `「${String(a.query ?? '')}」`;
-    case 'createTask':
     case 'skill_create':
       return String(a.name ?? '');
     case 'search_tools':

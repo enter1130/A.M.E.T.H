@@ -3,7 +3,15 @@
 // 建立、修改任務每次都跳可以改的卡，使用者按「建立」「儲存變更」後工具拿到改好的內容，經 Main 存（tasks.save）
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { argsFromDraft, draftFromArgs, fmtTrigger, ymd, type CreateTaskArgs, type TaskDraft } from '@projecta/shared';
+import {
+  argsFromDraft,
+  draftFromArgs,
+  fmtTrigger,
+  taskDraftChanges,
+  ymd,
+  type CreateTaskArgs,
+  type TaskDraft,
+} from '@projecta/shared';
 import { askUser, type Describe } from './confirm.js';
 
 interface TaskToolEnv {
@@ -91,6 +99,19 @@ export const TASK_CANCELLED =
 export const TASK_UPDATE_CANCELLED =
   '使用者在確認卡上按了取消，沒有修改。照實跟使用者說沒有修改；使用者沒有再要求就不要再呼叫 updateTask。';
 
+/**
+ * 按「建立」「儲存變更」後回給模型的結果：存好的名稱和時間；使用者在卡片上改過的話，寫出改了哪些、照存好的說
+ * （技術驗證 96：只給正確的時間，模型 5/5 還是照自己填的說；寫出「使用者在確認卡上改過…照這張說」後 5/5 說對）
+ */
+function savedResult(done: string, filled: TaskDraft, saved: TaskDraft) {
+  const time = fmtTrigger(saved.trigger);
+  const changes = taskDraftChanges(filled, saved);
+  const note = changes.length
+    ? `使用者在確認卡上改過：${changes.join('；')}。跟使用者說的時候照存好的這張說，不要照你原本填的。`
+    : '';
+  return { ok: `${done}「${saved.name}」：${time}。${note}`, name: saved.name, time };
+}
+
 export function createTaskTools(env: TaskToolEnv) {
   // 失敗就丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
   const call = env.request;
@@ -130,7 +151,7 @@ export function createTaskTools(env: TaskToolEnv) {
         if (r.decision === 'deny') return TASK_CANCELLED;
         const saved = (r.content as TaskDraft | undefined) ?? draft;
         await call('tasks.save', { draft: saved });
-        return { ok: `已建立任務「${saved.name}」`, ...(saved.name !== draft.name ? { renamedFrom: draft.name } : {}) };
+        return savedResult('已建立任務', draft, saved);
       },
     }),
     // 修改（09 §29）：跳出跟建立同一張卡，帶入原本的內容加上模型的修改；按「儲存變更」後經 Main 存（tasks.save 帶 ID）
@@ -157,8 +178,7 @@ export function createTaskTools(env: TaskToolEnv) {
         if (r.decision === 'deny') return TASK_UPDATE_CANCELLED;
         const saved = (r.content as TaskDraft | undefined) ?? draft;
         await call('tasks.save', { draft: saved, id });
-        const time = fmtTrigger(saved.trigger);
-        return { ok: `已修改${t.type}「${saved.name}」：${time}`, name: saved.name, time };
+        return savedResult(`已修改${t.type}`, draft, saved);
       },
     }),
     // 刪除（09 §29）：執行前確認（危險等級）；Main 照設定頁的做法，單次提醒取消、任務刪除

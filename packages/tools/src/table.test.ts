@@ -97,7 +97,9 @@ describe('計算（execute_typescript）', () => {
     expect(s).toContain('declare function external_readDocument(');
     expect(s.match(/declare function external_/g)).toHaveLength(3);
     // 最後是中立的例子：完整的樹裡路徑、程式裡只用 external_*（技術驗證 83）
-    expect(s).toMatch(/例子（「附件的訂單\.xlsx，每個類別的金額合計」）[\s\S]*external_readTable\(\{ path: '\/附件\/1-0-訂單\.xlsx' \}\)[\s\S]*return sum;$/);
+    expect(s).toMatch(
+      /例子（「附件的訂單\.xlsx，每個類別的金額合計」）[\s\S]*external_readTable\(\{ path: '\/附件\/1-0-訂單\.xlsx' \}\)[\s\S]*return sum;$/,
+    );
     // 找檔案（列出、搜尋、檔案資訊）在外面做（技術驗證 73）；讀檔是給模型分段讀的（會截斷，技術驗證 68）
     for (const n of ['list_files', 'grep', 'file_stat', 'read_file'])
       expect(s).not.toContain(`external_mastra_workspace_${n}`);

@@ -93,9 +93,8 @@ export function useTaskForm(
   /** 點進去的 MCP 伺服器 */
   const [srvId, setSrvId] = useState<string | null>(null);
   const mcp = useMcpAsk();
-  // 只列有「詢問」工具的伺服器；沒連上的不知道有哪些工具，照樣列（點不進去）
-  const mcpRows = mcp.filter((m) => m.tools === null || m.tools.length > 0);
-  const srv = mcpRows.find((m) => m.id === srvId && m.tools);
+  // 啟用的伺服器全部列（UI-26）：有「詢問」工具的才點得進去；全部允許的灰字「都不用問」、沒連上的「沒有連線」
+  const srv = mcp.find((m) => m.id === srvId && m.tools?.length);
   // 點進去後斷線、權限改掉（沒有工具可選了）：回到表單，重新連上時不會又跑進去（React 在畫面算的時候調整狀態的做法）
   if (srvId && !srv) setSrvId(null);
   const keysOf = (id: string, tools: string[]) => tools.map((t) => mcpPreallowKey(id, t));
@@ -166,7 +165,7 @@ export function useTaskForm(
 
   // 版面照 UI-06（Apple 設定頁的分組列）：一組一張圓角卡，每一列左邊標題、右邊控制項；開關用 switch
   const el = (
-    <div className="tkform">
+    <div className="dform">
       <div className="group">
         <div className={c.name.cls}>
           <span className="lbl">名稱</span>
@@ -330,7 +329,7 @@ export function useTaskForm(
                 {c.text.note}
               </span>
               <textarea
-                className="sm"
+                className="ta"
                 value={text}
                 placeholder={skill ? '這個 Skill 要用的資料、要特別注意的事' : '例如：把今天的對話重點整理成三點'}
                 onChange={(e) => setText(e.target.value)}
@@ -357,22 +356,25 @@ export function useTaskForm(
               </div>
             ))}
           </div>
-          {!!mcpRows.length && (
+          {!!mcp.length && (
             <>
               <div className="gtitle">MCP 工具</div>
               <div className="group">
-                {mcpRows.map((m) => {
+                {mcp.map((m) => {
+                  const open = !!m.tools?.length;
                   const n = m.tools ? keysOf(m.id, m.tools).filter((k) => allow.includes(k)).length : 0;
                   return (
                     <div
                       key={m.id}
-                      className={'gr cap' + (m.tools ? ' row' : ' off')}
-                      onClick={m.tools ? () => setSrvId(m.id) : undefined}
+                      className={'gr cap' + (open ? ' row' : ' off')}
+                      onClick={open ? () => setSrvId(m.id) : undefined}
                     >
                       <IcMcp />
                       <span className="lbl">{m.name}</span>
-                      <span className="val">{!m.tools ? '沒有連線' : n ? `${n} 個不用問` : '都要問'}</span>
-                      {m.tools && <IcChev />}
+                      <span className="val">
+                        {!m.tools ? '沒有連線' : !open ? '都不用問' : n ? `${n} 個不用問` : '都要問'}
+                      </span>
+                      {open && <IcChev />}
                     </div>
                   );
                 })}
@@ -388,7 +390,7 @@ export function useTaskForm(
     const allOn = keys.every((k) => allow.includes(k));
     return {
       el: (
-        <div className="tkform">
+        <div className="dform">
           <PageHead
             back={back}
             onBack={() => setSrvId(null)}

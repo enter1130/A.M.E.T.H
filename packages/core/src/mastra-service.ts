@@ -346,10 +346,10 @@ export class MastraService {
       );
       return tracked;
     };
-    // 執行前要不要問、確認卡的等級和標題：全部的工具同一張表（07 §3.2）
-    const describe = this.askFor(args.resourceId, threadId);
     // 接回：先送出「使用者已回覆」，再等 MCP 連線、建工具（不然按了允許，卡片要等 MCP 連完才有反應）
-    const decided = resume ? await this.decide(runId, threadId, args, resume, describe, send) : undefined;
+    const decided = resume
+      ? await this.decide(runId, threadId, args, resume, this.askFor(args.resourceId, threadId), send)
+      : undefined;
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套「等工具真的結束」
     const mcpTools = (await this.mcp?.toolsFor(args.mcpServers ?? [], { signal, track }, args.resourceId)) ?? {};
     // 這次的附件放進 /附件（第一段才放；接回時已經在了）：要在建 Workspace 之前，/附件 才掛得上
@@ -362,6 +362,8 @@ export class MastraService {
       attachmentDir: attDir,
       ...(Object.keys(mcpTools).length && this.mcp?.workDir ? { mcpDir: this.mcp.workDir } : {}),
     });
+    // 執行前要不要問、確認卡的等級和標題：全部的工具同一張表（07 §3.2）；Workspace 的寫入看這次的掛載樹
+    const describe = this.askFor(args.resourceId, threadId, workspace?.filesystem);
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = workspace
       ? createFileTools({
@@ -569,14 +571,14 @@ export class MastraService {
    * 執行前要不要問、確認卡的等級和標題：全部的工具同一個地方（07 §3.2），從工具名稱＋參數算出來，不另外存
    * （App 重開後還原確認卡也用這個）。檔案、Workspace 的寫入、刪除提醒和任務、權限是「詢問」的 MCP 工具；其他的不問
    */
-  private askFor(resourceId: string, threadId: string): Describe {
+  private askFor(resourceId: string, threadId: string, tree?: FilesWorkspace['filesystem']): Describe {
     const request = async (fn: string, a: Record<string, unknown>) => {
       if (!this.bridge) throw new Error('目前無法使用提醒');
       return this.bridge.request(fn, { ...a, resourceId, threadId });
     };
     return describeWith([
       fileToolAsk,
-      workspaceToolAsk,
+      workspaceToolAsk(tree),
       taskToolAsk(request),
       ...(this.mcp ? [this.mcp.ask(resourceId)] : []),
     ]);

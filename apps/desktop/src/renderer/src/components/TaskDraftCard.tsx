@@ -23,10 +23,10 @@ export function TaskDraftCard(props: {
   };
 
   // 點進了 MCP 伺服器（UI-22）：卡片裡換成那個伺服器的工具清單，左上返回「建立任務」
-  if (form.sub) return <div className="card skdraft tkdraft">{form.el}</div>;
+  if (form.sub) return <div className="card dcard">{form.el}</div>;
 
   return (
-    <div className="card skdraft tkdraft">
+    <div className="card dcard">
       <span className="k info">{title}</span>
       <b>{props.edit ? '確認要修改的任務，可以直接改' : '確認要建立的任務，可以直接改'}</b>
       {form.el}

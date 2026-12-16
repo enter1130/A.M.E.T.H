@@ -237,7 +237,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     let card = null as Card | null;
     while (!card && Date.now() - t0 < 10_000) {
       card = await t.js<Card | null>(`(() => {
-        const c = document.querySelector('.tkdraft');
+        const c = document.querySelector('.dcard');
         if (!c) return null;
         return {
           kind: c.querySelector('[aria-label="重複"] button.on')?.textContent,
@@ -260,7 +260,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
           u: [...document.querySelectorAll('.u')].map((x) => x.textContent).slice(-3),
         }))()`);
     const current = await t.call<string | null>('threads.getCurrent()');
-    if (card) await t.js(`document.querySelector('.tkdraft .btn.pri')?.click()`);
+    if (card) await t.js(`document.querySelector('.dcard .btn.pri')?.click()`);
     else {
       const ask = (await t.eventsOf(r.runId)).find((e) => e.type === 'approvalRequired');
       if (ask?.type === 'approvalRequired')

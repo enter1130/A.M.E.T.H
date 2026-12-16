@@ -735,10 +735,13 @@ describe('「看圖片」「深度思考」開關要真的有作用（2026-11-26
     await send('你能看圖片嗎？', { llm: cfg({ vision: false }), folders: [docs] });
     expect(system()).not.toContain('現在時間');
     expect(system()).toContain('小明');
-    // 授權資料夾：Workspace 原生的掛載清單（09 §24），只有掛載名稱
-    expect(system()).toContain('- /Docs: local (read-write)');
-    // App 自己的指示不放（計算說明是 Mastra 產生的固定內容，例子裡提到「授權資料夾」，技術驗證 83）
-    const own = system().replace(JSON.stringify(codeModeInstructions()).slice(1, -1), '');
+    // 授權資料夾：Workspace 原生的掛載清單（09 §24），掛載名稱和說明（displayName，技術驗證 95）
+    expect(system()).toContain('- /Docs: 使用者授權的資料夾，存檔放這裡 (read-write)');
+    // App 自己的指示不放（計算說明是 Mastra 產生的固定內容，例子裡提到「授權資料夾」，技術驗證 83；掛載清單那行上面驗過了）；
+    // 真實路徑一律不放（技術驗證 95：寫出完整路徑反而更差）
+    const own = system()
+      .replace(JSON.stringify(codeModeInstructions()).slice(1, -1), '')
+      .replace('使用者授權的資料夾，存檔放這裡', '');
     expect(own).not.toBe(system());
     for (const x of ['授權', JSON.stringify(docs).slice(1, -1), '規則']) expect(own).not.toContain(x);
     // 看圖片：開或關都只有一句，在最上面的指示裡；使用者的訊息不加東西
@@ -1070,7 +1073,7 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
     try {
       svc.mcp = Object.assign(fakeMcp(1), { workDir });
       await makeQueue().send('截圖', { mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
-      expect(sys()).toContain('- /MCP輸出: local (read-write)');
+      expect(sys()).toContain('- /MCP輸出: App 的暫存（只能搬出、不能存檔） (read-write)');
       expect(sys()).not.toContain(line);
       expect(toolsSent()).toContain('moveFiles');
       svc.mcp = Object.assign(fakeMcp(0), { workDir });

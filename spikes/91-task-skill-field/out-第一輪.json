@@ -1,0 +1,149 @@
+{
+  "問": "幫我新增一個手動任務，目的是使用網路資訊整理skill幫我把 Google 科學與科技新聞 (https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant) 取得最新科技相關新聞，可以嗎？",
+  "摘要": {
+    "A": {
+      "確認卡的Skill對": "5/5",
+      "確認卡沒有Skill": "0/5",
+      "Skill寫進指令": "5/5",
+      "沒跳確認卡": "0/5"
+    },
+    "B": {
+      "確認卡的Skill對": "5/5",
+      "確認卡沒有Skill": "0/5",
+      "Skill寫進指令": "4/5",
+      "沒跳確認卡": "0/5"
+    }
+  },
+  "每次": [
+    {
+      "做法": "A",
+      "次": 1,
+      "秒": 20,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理 skill 整理 Google 科學與科技新聞 (https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant) 的最新科技相關新聞。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "B",
+      "次": 1,
+      "秒": 17,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理skill，前往 https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant 取得最新科技相關新聞，並整理成正式報告，每則摘要附上來源網址。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "A",
+      "次": 2,
+      "秒": 21,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理 skill，從 https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant 取得最新科技相關新聞並整理成報告。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "B",
+      "次": 2,
+      "秒": 25,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": false,
+      "指令": "前往 https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant 取得最新科技相關新聞並整理成正式報告，每則摘要附上來源網址。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "A",
+      "次": 3,
+      "秒": 24,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理 skill，訪問 https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant 取得最新科技相關新聞並整理成報告。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "B",
+      "次": 3,
+      "秒": 22,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理skill幫我把 Google 科學與科技新聞 (https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant) 取得最新科技相關新聞",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "A",
+      "次": 4,
+      "秒": 18,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理 skill，根據此網址：https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant 取得最新科技相關新聞並整理成報告。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "B",
+      "次": 4,
+      "秒": 22,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理skill幫我把 Google 科學與科技新聞 (https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant) 取得最新科技相關新聞",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "A",
+      "次": 5,
+      "秒": 21,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理 skill，打開 Google 科學與科技新聞 (https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant) 取得最新科技相關新聞，並整理成正式報告。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    },
+    {
+      "做法": "B",
+      "次": 5,
+      "秒": 25,
+      "跳卡": true,
+      "確認卡的Skill": "skill-2df9",
+      "填的skill": "skill-2df9",
+      "指令裡有Skill": true,
+      "指令": "使用網路資訊整理 skill，前往 https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW&gl=TW&ceid=TW%3Azh-Hant 取得最新科技相關新聞並整理成報告。",
+      "工具順序": "createTask",
+      "回答開頭": "",
+      "錯誤": []
+    }
+  ]
+}

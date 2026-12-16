@@ -1,5 +1,5 @@
 // 設定頁「Skill」（第二版，10 §8、UI-06、07 §5.9 ②）：清單和啟用開關、新增和編輯、匯入確認；
-// 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：編輯時選，清單上缺的標紅色「缺少 MCP」
+// 編輯用 Skill 的表單（SkillForm，跟對話裡的「新增 Skill」卡共用，UI-26），這頁另外有參考檔和刪除；清單上缺 MCP 伺服器的標紅色「缺少 MCP」
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
 import { useRef, useState } from 'react';
 import { SKILL_LIMITS, type SkillDraft, type SkillSummary } from '@projecta/shared';
@@ -8,7 +8,8 @@ import { useErr } from './useErr';
 import { IcChev, IcFile, IcSkill, IcWarn } from './icons';
 import { PageHead, SHARED, Switch } from './controls';
 import { useSkills } from './useSkills';
-import { McpMissingTag, McpNeedRows } from './McpNeeds';
+import { McpMissingTag } from './McpNeeds';
+import { useSkillForm } from './SkillForm';
 import { Confirm } from './Alert';
 
 const EMPTY: SkillDraft = { name: '', description: '', instructions: '', references: [] };
@@ -107,18 +108,17 @@ function SkillEditor({
   onDone: () => void;
   onGoMcp: () => void;
 }) {
-  const [d, setD] = useState<SkillDraft>(() => ({
-    ...initial,
-    references: [...initial.references],
-  }));
+  const form = useSkillForm(initial, { id, onGoMcp });
+  // 參考檔只在設定頁（對話裡的卡片沒有，存好後到這裡加）
+  const [references, setReferences] = useState(() => [...initial.references]);
   const { err, setErr, run } = useErr();
   const [askDel, setAskDel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const isNew = !id;
   const imported = isNew && !!initial.importedFrom;
-  const set = (u: Partial<SkillDraft>) => setD((x) => ({ ...x, ...u }));
 
-  const save = () => void run(() => api.skills.save(d, id)).then((ok) => ok && onDone());
+  const save = () =>
+    void run(() => api.skills.save({ ...initial, ...form.fields, references }, id)).then((ok) => ok && onDone());
   // 參考檔：畫面讀文字（沙盒裡讀得到使用者選的檔案），存的時候 Main 再檢查一次
   const addRefs = async (files: FileList | null) => {
     if (!files) return;
@@ -135,7 +135,7 @@ function SkillEditor({
       }
       add.push({ file: f.name, text });
     }
-    set({ references: [...d.references.filter((r) => !add.some((a) => a.file === r.file)), ...add] });
+    setReferences((rs) => [...rs.filter((r) => !add.some((x) => x.file === r.file)), ...add]);
   };
 
   return (
@@ -158,56 +158,12 @@ function SkillEditor({
           參考檔最多 {SKILL_LIMITS.references} 個，這 {dropped.length} 個沒有帶入：{dropped.join('、')}
         </div>
       )}
-      <div className="group">
-        <div className="gr">
-          <span className="lbl">名稱</span>
-          <input
-            type="text"
-            className="wide"
-            maxLength={SKILL_LIMITS.name}
-            placeholder="例如：整理週報"
-            value={d.name}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-        </div>
-        <div className="gr col">
-          <span>什麼時候用</span>
-          <textarea
-            className="sk sm"
-            placeholder="例如：使用者要寫週報、整理這週做了什麼時使用。做法寫在下面，不要寫在這裡"
-            value={d.description}
-            onChange={(e) => set({ description: e.target.value })}
-          />
-          <Count n={d.description.length} max={SKILL_LIMITS.description}>
-            <small>助理靠這段判斷要不要自己拿來用，寫清楚適合的情況。</small>
-          </Count>
-        </div>
-        <div className="gr col">
-          <span>做法</span>
-          <textarea
-            className="sk"
-            placeholder="一步一步寫下怎麼做"
-            value={d.instructions}
-            onChange={(e) => set({ instructions: e.target.value })}
-          />
-          <Count n={d.instructions.length} max={SKILL_LIMITS.instructions}>
-            <small>可以用 Markdown；太長的內容可以移到參考檔，助理需要時才讀。</small>
-          </Count>
-        </div>
-      </div>
+      {form.el}
 
-      {/* 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：存在 SKILL.md 標準的 compatibility */}
+      <div className="gtitle">參考檔</div>
       <div className="group">
-        <div className="gr col">
-          <span>需要的 MCP 伺服器</span>
-          <small>選填。個人檔案沒開啟選取的伺服器時，助理不會用這個 Skill。</small>
-        </div>
-        <McpNeedRows value={d.mcp ?? []} onChange={(mcp) => set({ mcp })} onGoMcp={onGoMcp} />
-      </div>
-
-      <div className="group">
-        {d.references.length ? (
-          d.references.map((r) => (
+        {references.length ? (
+          references.map((r) => (
             <div key={r.file} className="gr cap">
               <IcFile />
               <span className="lbl">
@@ -220,7 +176,7 @@ function SkillEditor({
                   <small>{r.text.length.toLocaleString()} 字</small>
                 )}
               </span>
-              <button className="act" onClick={() => set({ references: d.references.filter((x) => x !== r) })}>
+              <button className="act" onClick={() => setReferences(references.filter((x) => x !== r))}>
                 移除
               </button>
             </div>
@@ -274,21 +230,5 @@ function SkillEditor({
         onConfirm={() => id && run(() => api.skills.delete(id)).then((ok) => ok && onDone())}
       />
     </>
-  );
-}
-
-/**
- * 文字區下面那一行（Skill 編輯器、「新增 Skill」卡、角色設定）：左邊說明、右邊「字數 / 上限」；快到上限變橘色，超過變紅色（匯入的可能超過，存的時候 Main 會擋）
- */
-export function Count({ n, max, children }: { n: number; max: number; children?: React.ReactNode }) {
-  const state = n > max ? ' over' : max - n <= max * 0.05 ? ' near' : '';
-  return (
-    <div className={'cnt' + state}>
-      {children}
-      <span>
-        {n.toLocaleString()} / {max.toLocaleString()}
-        {n > max && `，超過 ${(n - max).toLocaleString()} 字`}
-      </span>
-    </div>
   );
 }

@@ -31,7 +31,8 @@ import {
 } from './icons';
 import { McpAdd, McpEditor, McpList } from './Mcp';
 import { MemoryPage } from './Memory';
-import { Count, SkillsPage } from './Skills';
+import { SkillsPage } from './Skills';
+import { Count } from './SkillForm';
 import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
 import { modelLabel, modelsFor } from './Onboarding';

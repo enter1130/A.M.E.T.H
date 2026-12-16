@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：Skill 和任務的表單統一</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+.page{max-width:none}
+.grid{display:grid;grid-template-columns:repeat(2,460px);gap:24px;align-items:start}
+.cell>h2{font-size:15px;margin:0 0 4px}
+.cell>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 10px;line-height:1.7;min-height:40px}
+section.blk{margin:0 0 40px}
+section.blk>h2{font-size:17px;margin:0 0 12px}
+/* 設定頁右邊的內容 */
+.pane{background:var(--surface);border-radius:var(--r-win);box-shadow:var(--win-shadow);height:820px;display:flex}
+.pane .scon{padding-top:14px;padding-bottom:40px}
+/* 對話區（只畫對話裡的卡片） */
+.chatbg{background:var(--bg);border-radius:var(--r-win);box-shadow:var(--win-shadow);height:820px;overflow:auto;padding:18px 20px;box-sizing:border-box}
+.uq{margin-left:auto;width:fit-content;max-width:80%;background:var(--accent);color:#fff;border-radius:var(--r-bubble);padding:8px 14px;font-size:13px;margin-bottom:12px}
+:root{--card-bg:#FFFFFF}
+[data-theme="dark"]{--card-bg:#2C2C2E}
+.card{background:var(--card-bg)}
+/* 卡片裡的表單：分組扁平，只留細線分隔（同 App 的 .card.tkdraft；Skill 的卡片也用這個） */
+.card.fm .group{background:transparent;border-radius:0}
+.card.fm .group + .group{border-top:.5px solid var(--line-soft)}
+.card.fm .gr{padding-left:0;padding-right:0}
+.card.fm .gtitle{margin-left:0;margin-right:0}
+.card.fm .acts{display:flex;justify-content:space-between;margin-top:10px}
+/* 共用的文字框：一般字體、跟著內容長高（Skill 和任務同一種） */
+.gr textarea.ta{width:100%;box-sizing:border-box;font:13px/1.6 var(--sans);field-sizing:content;min-height:72px;max-height:240px;resize:vertical}
+.gr textarea.ta.big{min-height:160px;max-height:360px}
+/* 文字框下面一行：左邊說明、右邊字數 */
+.cnt{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;color:var(--ink-3);margin-top:4px}
+.cnt span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* MCP 那一組的列：圖示、名稱＋灰字、右邊（Skill 打勾／任務灰字和 ›） */
+.gr.mrow{cursor:pointer}
+.gr.mrow.off{cursor:default}
+.gr.mrow.off .lbl{color:var(--ink-3)}
+.gr .ck{width:16px;height:16px;color:var(--accent);flex:none}
+.gr .ck.no{visibility:hidden}
+.gr textarea.ta,.gr select.sm{margin:0}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Skill 和任務的表單統一【已確認 2026-12-16】</h1>
+  <p class="sub">使用者：Skill 和任務要統一設計，不要每次長相不一樣。原因：任務的設定頁和「建立任務」卡共用一個表單；Skill 的設定頁和「新增 Skill」卡是兩份各寫各的。改法：
+    ① Skill 也做成一份表單，設定頁和卡片共用（跟任務一樣）；
+    ② 同一種排法：分組的列，左標題右控制項，長文字用同一種文字框（一般字體、跟著內容長高）；分組標題一律寫在組的上方；
+    ③ 卡片下面不放說明段落（「新增 Skill」卡最下面那段拿掉）；
+    ④ MCP 那一組的列同一個樣子：伺服器圖示、名稱、灰字；Skill 是打勾選「需要哪些伺服器」，任務是點進去選「哪些工具不用問」。
+    任務的 MCP 工具：啟用的伺服器全部列出，全部允許的（playwright）灰字「都不用問」、不能點（原本藏起來）。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light">淺色</button><button data-v="dark" class="on">深色</button></div>
+  </div>
+
+  <section class="blk">
+    <h2>Skill</h2>
+    <div class="grid">
+      <div class="cell">
+        <h2>設定 → Skill → 編輯</h2>
+        <p class="d">表單＋設定頁才有的：參考檔、刪除 / 取消 / 儲存。</p>
+        <div class="pane"><div class="scon" id="skSet"></div></div>
+      </div>
+      <div class="cell">
+        <h2>對話裡的「新增 Skill」卡</h2>
+        <p class="d">同一個表單；沒有參考檔（存好後到設定頁加），最下面不放說明。</p>
+        <div class="chatbg"><div class="uq">把剛剛整理新聞的做法存成 Skill</div><div class="card fm" id="skCard"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>任務</h2>
+    <div class="grid">
+      <div class="cell">
+        <h2>設定 → 任務 → 編輯</h2>
+        <p class="d">表單＋設定頁才有的：馬上執行一次、最近執行、刪除 / 取消 / 儲存。</p>
+        <div class="pane"><div class="scon" id="tkSet"></div></div>
+      </div>
+      <div class="cell">
+        <h2>對話裡的「建立任務」卡</h2>
+        <p class="d">同一個表單（現在就是）。</p>
+        <div class="chatbg"><div class="uq">幫我新增一個手動任務，用網路資訊整理 skill 整理 Google 科技新聞</div><div class="card fm" id="tkCard"></div></div>
+      </div>
+    </div>
+  </section>
+  <p class="fine">頁面元件都用 apple.css（UI-01）。</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SV=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+const MCP=SV('<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>');
+const FILE=SV('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>');
+const CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const CHECK=on=>'<svg class="ck'+(on?'':' no')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+const BACK=t=>'<button class="back">'+SV('<path d="M15 18l-6-6 6-6"/>')+t+'</button>';
+const sw=on=>'<button class="switch'+(on?' on':'')+'" aria-label="開關"></button>';
+
+/* ---- Skill 的表單（設定頁和卡片共用） ---- */
+const SK={name:'網路資訊整理',when:'使用者要上網搜尋或打開指定網頁，把資訊整理成報告時使用',how:'1. 打開使用者給的網址，或用搜尋找到相關網頁\n2. 每則資訊寫一段摘要\n3. 每段摘要後面附上來源網址\n4. 最後整理成一份正式報告'};
+const SK_MCP=[['playwright','這個個人檔案已開啟',true],['filesystem','這個個人檔案已開啟',false]];
+function skillForm(){
+  return '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="'+SK.name+'"></div></div>'+
+  '<div class="group">'+
+    '<div class="gr col"><span>什麼時候用</span><textarea class="ta">'+SK.when+'</textarea><div class="cnt"><span>助理靠這段判斷要不要自己拿來用</span><span>'+SK.when.length+' / 1,024</span></div></div>'+
+    '<div class="gr col"><span>做法</span><textarea class="ta big">'+SK.how+'</textarea><div class="cnt"><span>可以用 Markdown</span><span>'+SK.how.length+' / 30,000</span></div></div>'+
+  '</div>'+
+  '<div class="gtitle">需要的 MCP 伺服器</div><div class="group">'+
+    SK_MCP.map(([n,s,on])=>'<div class="gr cap mrow">'+MCP+'<span class="lbl">'+n+'<small>'+s+'</small></span>'+CHECK(on)+'</div>').join('')+
+  '</div>';
+}
+function skillSet(){
+  return BACK('Skill')+'<h3>'+SK.name+'</h3><p class="hint">所有個人檔案共用。</p>'+skillForm()+
+  '<div class="gtitle">參考檔</div><div class="group">'+
+    '<div class="gr cap">'+FILE+'<span class="lbl">報告範本.md<small>820 字</small></span><button class="act">移除</button></div>'+
+    '<div class="gr link">加入參考檔…</div></div>'+
+  '<div class="frm" style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn txt del" style="margin-right:auto">刪除這個 Skill…</button><button class="btn">取消</button><button class="btn pri">儲存</button></div>';
+}
+function skillCard(){
+  return '<span class="k info">新增 Skill</span><b>確認要存的內容，可以直接改</b>'+skillForm()+
+  '<div class="acts"><button class="btn txt">取消</button><button class="btn pri">儲存</button></div>';
+}
+
+/* ---- 任務的表單（設定頁和卡片共用，現在就是） ---- */
+const BUILTIN=['寫入檔案','修改檔案','建立資料夾','搬移 / 改名','複製'];
+function taskForm(){
+  return '<div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="Google 科技新聞整理"></div></div>'+
+  '<div class="group"><div class="gr"><span class="lbl">什麼時候</span><span class="seg sm"><button>單次</button><button>重複</button><button class="on">手動</button></span></div></div>'+
+  '<div class="group">'+
+    '<div class="gr"><span class="lbl">做什麼</span><span class="seg sm"><button class="on">讓助理做事</button></span></div>'+
+    '<div class="gr"><span class="lbl">使用 Skill</span><select class="sm"><option>網路資訊整理</option></select></div>'+
+    '<div class="gr col"><span>補充說明（選填）</span><textarea class="ta">整理 Google 科學與科技新聞 https://news.google.com/topics/CAAqLAgKIiZDQkFTRmdvSkwyMHZNR1ptZHpWU0VnVjZhQzFVVnhvQ1ZGY29BQVAB?hl=zh-TW 的最新科技新聞</textarea></div>'+
+    '<div class="gr"><span class="lbl">做完通知</span>'+sw(true)+'</div>'+
+  '</div>'+
+  '<div class="gtitle">不用問就可以做的操作</div><div class="group">'+BUILTIN.map((n,i)=>'<div class="gr"><span class="lbl">'+n+'</span>'+sw(i===0)+'</div>').join('')+'</div>'+
+  '<div class="gtitle">MCP 工具</div><div class="group">'+
+    '<div class="gr cap mrow off">'+MCP+'<span class="lbl">playwright</span><span class="val">都不用問</span></div>'+
+    '<div class="gr cap mrow">'+MCP+'<span class="lbl">filesystem</span><span class="val">都要問</span>'+CHEV+'</div>'+
+  '</div>';
+}
+function taskSet(){
+  return BACK('任務')+'<h3>Google 科技新聞整理</h3><p class="hint">屬於目前的個人檔案「我的」，用它的模型、授權資料夾和 MCP 執行。</p>'+taskForm()+
+  '<div class="gtitle">最近執行</div><div class="group"><div class="gr cap mrow"><span class="lbl">12/16（二）12:44</span><span class="val">完成</span>'+CHEV+'</div></div>'+
+  '<div class="frm" style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button class="btn txt del" style="margin-right:auto">刪除這個任務…</button><button class="btn">取消</button><button class="btn pri">儲存</button></div>';
+}
+function taskCard(){
+  return '<span class="k info">建立任務</span><b>確認要建立的任務，可以直接改</b>'+taskForm()+
+  '<div class="acts"><button class="btn txt">取消</button><button class="btn pri">建立</button></div>';
+}
+
+$('skSet').innerHTML=skillSet();
+$('skCard').innerHTML=skillCard();
+$('tkSet').innerHTML=taskSet();
+$('tkCard').innerHTML=taskCard();
+document.querySelectorAll('.gr.mrow:not(.off)').forEach(r=>{const ck=r.querySelector('.ck');if(ck)r.addEventListener('click',()=>ck.classList.toggle('no'))});
+$('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.documentElement.dataset.theme=b.dataset.v;
+  $('themeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+});
+</script>
+</body>
+</html>

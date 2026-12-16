@@ -1221,9 +1221,8 @@ dialog.alert .row .pri:disabled {
   margin: -4px 0 10px;
   cursor: pointer;
 }
-/* 確認卡裡的欄位（MCP 要填的資料 .infld、存成 Skill 的 .skfld）：同一個樣子 */
-.card.incard .infld,
-.skfld {
+/* MCP 伺服器要你填資料的卡裡的欄位 */
+.card.incard .infld {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1237,9 +1236,7 @@ dialog.alert .row .pri:disabled {
   color: var(--ink-3);
 }
 .card.incard .infld input:not([type='checkbox']):not([type='radio']),
-.card.incard .infld select,
-.skfld > input,
-.skfld > textarea {
+.card.incard .infld select {
   height: 32px;
   border: 0;
   border-radius: 8px;
@@ -1255,9 +1252,7 @@ dialog.alert .row .pri:disabled {
   font-variant-numeric: tabular-nums;
 }
 .card.incard .infld input:focus-visible,
-.card.incard .infld select:focus-visible,
-.skfld > input:focus,
-.skfld > textarea:focus {
+.card.incard .infld select:focus-visible {
   box-shadow: 0 0 0 3px var(--focus);
 }
 .card.incard .infld.chk {
@@ -1453,39 +1448,12 @@ img.thumb {
   font-size: 12px;
   padding: 0 4px;
 }
-.skfld > textarea {
-  padding: 8px 10px;
-  resize: vertical;
-}
-
 /* 「使用了 Skill：名稱 ›」點開的做法（10 §8） */
 .think .tb.skdoc {
   white-space: pre-wrap;
 }
 .think .tb.skdoc > div + div {
   margin-top: 8px;
-}
-
-/* 存成 Skill 的確認卡（09 §17 步驟 6、UI-06）：名稱、什麼時候用、做法都可以改 */
-.tsteps .st .card.skdraft {
-  width: min(480px, 100%);
-  max-width: 480px;
-  margin-top: 6px;
-}
-.card.skdraft b {
-  margin-bottom: 10px;
-}
-.card.skdraft .skfld textarea {
-  height: 140px;
-}
-.card.skdraft .skfld textarea.sm {
-  height: 52px;
-}
-.card.skdraft p {
-  margin: 0 0 8px;
-}
-.card.skdraft p.warnt {
-  color: var(--warn-ink);
 }
 
 /* ---------- Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11） ---------- */
@@ -1506,32 +1474,10 @@ img.thumb {
   flex: none;
   margin-left: 0;
 }
-/* 選取清單：整列點一下選取，選中的右邊藍色 ✓；第二行是狀態，選了但沒開的紅字 */
-.gr.mcpneed {
-  gap: 10px;
-  cursor: pointer;
-}
-.gr.mcpneed:hover {
-  background: var(--fill);
-  border-radius: var(--r-ctl);
-}
+/* 選取清單：列的樣子跟任務的「MCP 工具」一樣（UI-26），整列點一下選取，選中的右邊藍色 ✓；第二行是狀態，選了但沒開的紅字 */
 .gr.mcpneed:focus-visible {
   outline: 0;
   box-shadow: inset 0 0 0 2px var(--focus);
-}
-.gr.mcpneed .mi {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: 7px;
-  background: var(--fill);
-  color: var(--ink-2);
-}
-.gr.mcpneed .mi svg {
-  width: 15px;
-  height: 15px;
 }
 .gr.mcpneed .lbl small {
   display: flex;
@@ -1549,25 +1495,7 @@ img.thumb {
 .gr.mcpneed > .ck {
   width: 18px;
   height: 18px;
-  flex: none;
   color: var(--accent);
-  opacity: 0;
-}
-.gr.mcpneed.on > .ck {
-  opacity: 1;
-}
-/* 存成 Skill 的確認卡裡：同一種清單，放在一個填色的小群組 */
-.card.skdraft .mlist {
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--fill);
-}
-.card.skdraft .mlist .gr.mcpneed {
-  padding: 7px 10px;
-  min-height: 0;
-}
-.card.skdraft .mlist .gr.mcpneed .mi {
-  background: var(--surface);
 }
 /* 打 / 選到缺伺服器的 Skill：提示框，列出缺的伺服器 */
 .alert.skneed ul {
@@ -1605,19 +1533,13 @@ img.thumb {
   flex: none;
 }
 
-/* 任務的表單（09 §19、UI-06）：Apple 設定頁的分組列；設定頁和對話中的「建立任務」卡共用 */
-.tkform .group + .group,
-.tkform + .group {
+/* Skill 和任務的表單（09 §19、UI-06、UI-26）：Apple 設定頁的分組列；設定頁和對話中的「新增 Skill」「建立任務」卡共用 */
+.dform .group + .group,
+.dform + .group {
   margin-top: 12px;
 }
-.tkform .gr textarea.sm {
-  width: 100%;
-  /* 指令 / 補充說明：三行高就好（2026-12-01 使用者覺得太大） */
-  height: 60px;
-  min-height: 60px;
-}
-.tkform .gr select.sm,
-.tkform .gr .pkfld {
+.dform .gr select.sm,
+.dform .gr .pkfld {
   flex: none;
 }
 .days {
@@ -1644,7 +1566,7 @@ img.thumb {
   outline: 0;
 }
 /* MCP 伺服器沒有連線：灰色、點不進去 */
-.tkform .gr.off .lbl {
+.dform .gr.off .lbl {
   color: var(--ink-3);
 }
 /* 群組標題右邊的文字按鈕（全部打開 / 全部關閉） */
@@ -1669,35 +1591,39 @@ img.thumb {
 .ghead .tbtn:hover {
   background: var(--accent-soft);
 }
-/* 對話裡的「建立任務」卡：卡片本身就是一張卡，裡面的分組改成扁平（不要卡片裡再一層卡片），只留細線分隔 */
-.card.tkdraft {
-  width: min(520px, 100%);
-  max-width: 520px;
+/* 對話裡的「新增 Skill」「建立任務」卡：卡片本身就是一張卡，裡面的分組改成扁平（不要卡片裡再一層卡片），只留細線分隔 */
+.tsteps .st .card.dcard {
+  width: min(480px, 100%);
+  max-width: 480px;
+  margin-top: 6px;
+}
+.card.dcard b {
+  margin-bottom: 10px;
 }
 /* 表單和下面的按鈕（或橘字的原因）之間留空 */
-.card.tkdraft .tkform {
+.card.dcard .dform {
   margin-bottom: 12px;
 }
-.card.tkdraft .tkform .group {
+.card.dcard .dform .group {
   background: transparent;
   border-radius: 0;
   overflow: visible;
 }
-.card.tkdraft .tkform .group + .group {
+.card.dcard .dform .group + .group {
   margin-top: 0;
   border-top: 0.5px solid var(--line-soft);
 }
-.card.tkdraft .tkform .gr {
+.card.dcard .dform .gr {
   padding-left: 0;
   padding-right: 0;
 }
 /* 卡片裡的列左右沒有內距：分組標題跟列對齊 */
-.card.tkdraft .tkform .gtitle,
-.card.tkdraft .tkform .ghead {
+.card.dcard .dform .gtitle,
+.card.dcard .dform .ghead {
   margin-left: 0;
   margin-right: 0;
 }
-.card.tkdraft .tkform .gr input.wide {
+.card.dcard .dform .gr input.wide {
   width: auto;
   flex: 1;
   min-width: 0;
@@ -1942,15 +1868,15 @@ img.thumb {
 }
 
 /* 對話中「修改任務」卡（09 §29、UI-06「修改任務」）：改過的欄位控制項標藍框，前面小字「原本 X」 */
-.tkform .gr .was {
+.dform .gr .was {
   flex: none;
   color: var(--ink-3);
   font-size: 11.5px;
 }
-.tkform .gr.col .was {
+.dform .gr.col .was {
   margin-left: 8px;
 }
-.tkform .gr.chg > :last-child {
+.dform .gr.chg > :last-child {
   box-shadow: 0 0 0 2px var(--accent);
   border-radius: 8px;
 }

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createWorkspaceTools } from '@mastra/core/workspace';
 import { createCodeTools, createFileTools, type TreeFilesystem } from '@projecta/tools';
 import { makePdf } from '@projecta/shared/node';
-import { buildWorkspace, READABLE_DIR, folderMounts, MCP_MOUNT } from './workspace.js';
+import { buildWorkspace, READABLE_DIR, folderMounts, MCP_MOUNT, workspaceToolAsk } from './workspace.js';
 
 const W = process.platform === 'win32';
 
@@ -156,6 +156,25 @@ describe('buildWorkspace', () => {
     await expect(err(ws.filesystem!.copyFile('/private/a.txt', '/文件/a.txt'))).resolves.toBe(note('/文件/a.txt'));
     expect(String(await tools.mastra_workspace_list_files!.execute({ path: '.' }, ctx))).toContain('private');
     expect(fs.readdirSync(root).sort()).toEqual(['private']);
+  });
+
+  it('存檔、改檔、建資料夾：路徑對到資料夾才問；對不到的不問（一定失敗，技術驗證 93）；沒有掛載樹照工具問', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const docs = path.join(root, 'private');
+    fs.mkdirSync(docs);
+    const ws = buildWorkspace({ folders: [docs], attachmentDir: path.join(root, 'att') })!;
+    const ask = workspaceToolAsk(ws.filesystem);
+    expect(await ask('mastra_workspace_write_file', { path: '/private/餐廳.csv' })).toEqual({
+      level: 'confirm',
+      reason: '寫入「餐廳.csv」',
+    });
+    expect(await ask('mastra_workspace_mkdir', { path: '/private/報告' })).toMatchObject({ level: 'confirm' });
+    expect(await ask('mastra_workspace_write_file', { path: 'restaurants.csv' })).toBeUndefined();
+    expect(await ask('mastra_workspace_edit_file', { path: '/文件/待辦.txt' })).toBeUndefined();
+    expect(await ask('mastra_workspace_read_file', { path: '/private/a.txt' })).toBeUndefined();
+    expect(await workspaceToolAsk()('mastra_workspace_write_file', { path: 'restaurants.csv' })).toMatchObject({
+      level: 'confirm',
+    });
   });
 
   it('/MCP輸出 的錯誤：沒有授權資料夾時說沒有', async () => {

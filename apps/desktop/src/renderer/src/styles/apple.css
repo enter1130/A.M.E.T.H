@@ -781,7 +781,7 @@ button:focus-visible {
   height: 18px;
 }
 .scon h3,
-.tkform h3 {
+.dform h3 {
   font-size: 20px;
   font-weight: 700;
   margin: 0 0 2px;
@@ -791,7 +791,7 @@ button:focus-visible {
   margin-top: 12px;
 }
 .scon .hint,
-.tkform .hint {
+.dform .hint {
   font-size: 12px;
   color: var(--ink-3);
   margin: 0 0 16px;
@@ -1430,16 +1430,20 @@ dialog.alert .row .ok:hover {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.gr textarea.sk {
+/* 表單裡的長文字（Skill 的什麼時候用、做法，任務的指令，UI-26）：一般字體，跟著內容變高；至少約 5 行、最多約 12 行
+   （2026-12-16 長網址太擠；2026-12-01 原本 150px 使用者覺得太大）；做法比較長，高一些 */
+.gr textarea.ta {
   font: 13px/1.6 var(--sans);
+  field-sizing: content;
+  min-height: 108px;
+  max-height: 240px;
+}
+.gr textarea.ta.big {
   min-height: 200px;
+  max-height: 420px;
 }
-.gr textarea.sk.sm {
-  min-height: 64px;
-}
-/* 文字區下面那一行（Count）：左邊說明（或角色設定的「還原預設」）、右邊字數；Skill 編輯器、「新增 Skill」卡、角色設定共用 */
+/* 文字區下面那一行（Count）：左邊說明（或角色設定的「還原預設」）、右邊字數；Skill 的表單、角色設定共用 */
 .gr.col .cnt,
-.skdraft .cnt,
 .role .cnt {
   display: flex;
   justify-content: flex-end;
@@ -1452,28 +1456,27 @@ dialog.alert .row .ok:hover {
   margin-right: auto;
 }
 .gr.col .cnt > span:last-child,
-.skdraft .cnt > span:last-child,
 .role .cnt > span:last-child {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
 .gr.col .cnt.near > span:last-child,
-.skdraft .cnt.near > span:last-child,
 .role .cnt.near > span:last-child {
   color: #b25000;
 }
 [data-theme='dark'] .gr.col .cnt.near > span:last-child,
-[data-theme='dark'] .skdraft .cnt.near > span:last-child,
 [data-theme='dark'] .role .cnt.near > span:last-child {
   color: #ffb340;
 }
 .gr.col .cnt.over > span:last-child,
-.skdraft .cnt.over > span:last-child,
 .gr .lbl small.over {
   color: var(--danger);
 }
 .gnote.err {
   color: var(--danger);
+}
+.gnote.warnt {
+  color: var(--warn-ink);
 }
 
 /* ---------- 下拉選單（2026-12-08，UI-15 A）：Chromium 的 base-select，打開的清單跟選單同一種樣子 ----------

@@ -5,10 +5,11 @@
 //                 附的那一則訊息裡也有（圖片、文件前面一段，技術驗證 37），之後要再看、看後面的從這裡讀
 //   /下載、/文件… 授權資料夾（各掛一支 LocalFilesystem）
 //   /MCP輸出      本機 MCP 程式的工作資料夾 tmp/mcp/（MCP 存的檔案，例如截圖；搬得走、複製得走，不能在裡面存檔，McpOutputFilesystem）
-// Workspace 自己在系統指示加掛載清單（原生的），模型靠它知道有哪些資料夾
+// Workspace 自己在系統指示加掛載清單（原生的），模型靠它知道有哪些資料夾；授權資料夾、/MCP輸出 用 Mastra 原生的 displayName 說清楚是什麼
+//   （原本只寫「local」，gemma 存檔第一次常只給檔名，技術驗證 93～95）
 // CSV 開頭補 BOM：授權資料夾用 CsvBomFilesystem（Mastra 自訂 filesystem 的擴充點）
 // 不在任何資料夾裡的路徑：錯誤說授權資料夾在哪（FolderTree，技術驗證 88）
-// 確認：寫入、修改、建資料夾先問，跟其他工具同一套 Mastra 原生的執行前確認（approval.ts，09 §21）
+// 確認：寫入、修改、建資料夾先問，跟其他工具同一套 Mastra 原生的執行前確認（approval.ts，09 §21）；路徑對不到任何資料夾的不問（一定失敗）
 import fs from 'node:fs';
 import path from 'node:path';
 import { CompositeFilesystem, LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
@@ -89,12 +90,20 @@ export function folderMounts(folders: readonly string[]): Record<string, string>
 const F = WORKSPACE_TOOLS.FILESYSTEM;
 /** 會改東西的 Workspace 工具要先問（07 §3.2；寫入照 Mastra 原生的：需確認、會覆寫，09 §24 ⑪）：確認卡的標題 */
 const REASONS: Record<string, string> = { [F.WRITE_FILE]: '寫入', [F.EDIT_FILE]: '修改', [F.MKDIR]: '建立資料夾' };
-export const workspaceToolAsk: Describe = (toolName, args) => {
-  const verb = REASONS[toolName];
-  if (!verb) return undefined;
-  const p = String((args as { path?: unknown } | null)?.path ?? '');
-  return { level: 'confirm', reason: `${verb}「${path.posix.basename(p) || p}」` };
-};
+/**
+ * tree：這次回答的掛載樹。路徑對不到任何資料夾（例如只給檔名 restaurants.csv）時不問：一定會失敗，
+ * 不用讓使用者先按一次允許，錯誤直接回給模型改路徑（2026-12-16，技術驗證 93）。用 Mastra 原生的 getMountPathForPath 判斷，跟實際寫入同一套對法。
+ * 沒有掛載樹（接回時算確認卡的等級，卡片已經跳出來了）照工具問
+ */
+export const workspaceToolAsk =
+  (tree?: Pick<CompositeFilesystem, 'getMountPathForPath'>): Describe =>
+  (toolName, args) => {
+    const verb = REASONS[toolName];
+    if (!verb) return undefined;
+    const p = String((args as { path?: unknown } | null)?.path ?? '');
+    if (tree && !tree.getMountPathForPath(p)) return undefined;
+    return { level: 'confirm', reason: `${verb}「${path.posix.basename(p) || p}」` };
+  };
 
 interface WorkspaceArgs {
   /** 這個個人檔案的授權資料夾 */
@@ -119,6 +128,8 @@ function hasEntries(dir: string): boolean {
  * 用原生的擴充點（自訂 filesystem），寫檔、改檔都經過這裡。只補文字內容：複製（內容是 Buffer）照原樣；已經有的不重複補
  */
 export class CsvBomFilesystem extends LocalFilesystem {
+  /** 掛載清單裡這個資料夾的說明（技術驗證 95：原本的「local」第一次就寫對 0/5，換成這句 4/5） */
+  readonly displayName = '使用者授權的資料夾，存檔放這裡';
   override writeFile(...[p, content, options]: Parameters<LocalFilesystem['writeFile']>) {
     const bom = typeof content === 'string' && /\.csv$/i.test(p) && !content.startsWith('\uFEFF');
     return super.writeFile(p, bom ? `\uFEFF${content}` : content, options);
@@ -135,6 +146,8 @@ const foldersNote = (folders: readonly string[]) =>
  * 讀、列出、刪除照原生：搬出去（複製到授權資料夾再刪掉原檔）、複製出去都可以（技術驗證 27：Mastra 的 readOnly 連刪除也擋，搬不走）
  */
 export class McpOutputFilesystem extends LocalFilesystem {
+  /** 掛載清單裡的說明（原本是「local (read-write)」，看起來可以存檔；技術驗證 93、95） */
+  readonly displayName = 'App 的暫存（只能搬出、不能存檔）';
   constructor(
     basePath: string,
     /** 授權資料夾在樹裡的名稱（錯誤訊息用） */

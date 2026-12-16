@@ -1,4 +1,4 @@
-// Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：設定頁的編輯 Skill、從對話存成的確認卡共用同一種選取清單；
+// Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：Skill 的表單（設定頁、對話裡的「新增 Skill」卡共用）裡的選取清單，列的樣子跟任務的「MCP 工具」一樣（UI-26）；
 // 清單和「/」用的紅色標籤「缺少 MCP」（不寫伺服器名稱，可能好幾個；滑鼠移上去才列出）
 import { useEffect, useState } from 'react';
 import type { McpServerInfo, SkillMcpNeed } from '@projecta/shared';
@@ -53,7 +53,7 @@ export function McpNeedRows(props: {
     return (
       <div
         key={id}
-        className={'gr mcpneed' + (on ? ' on' : '')}
+        className="gr cap row mcpneed"
         role="checkbox"
         aria-checked={on}
         tabIndex={0}
@@ -65,9 +65,7 @@ export function McpNeedRows(props: {
           }
         }}
       >
-        <span className="mi">
-          <IcMcp />
-        </span>
+        <IcMcp />
         <span className="lbl">
           {name}
           <small className={warn ? 'warnt' : undefined}>
@@ -81,7 +79,7 @@ export function McpNeedRows(props: {
                   : '這個個人檔案沒開啟'}
           </small>
         </span>
-        <IcCheck />
+        <IcCheck hidden={!on} />
       </div>
     );
   };

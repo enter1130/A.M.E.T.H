@@ -1,6 +1,6 @@
 // 任務的表單（09 §19、10 §8、UI-06 任務編輯）：設定頁的新增 / 編輯、對話中的「建立任務」確認卡共用；版面是 Apple 設定頁的分組列
 // 什麼時候：單次 / 重複 / 手動（重複再分每天 / 工作日 / 每週 / 每月）；做什麼：只提醒 / 讓助理做事（手動只能讓助理做事）；
-// 讓助理做事：指令、使用 Skill（Skill 要的資料寫在補充說明裡；欄位 2026-12-08 拿掉，技術驗證 47）、不用問就可以做的操作、做完通知
+// 讓助理做事：指令、使用 Skill（Skill 要的資料寫在補充說明裡；欄位 2026-12-08 拿掉，技術驗證 47）、做完通知（指令下面，UI-25）、不用問就可以做的操作
 // 不用問就可以做的操作（UI-22、09 §34）：內建的用開關；MCP 工具每個伺服器一列，點進去（設定頁整頁、對話裡整張卡換成那個伺服器的工具清單）選
 import { useState, type ReactNode } from 'react';
 import {
@@ -337,6 +337,12 @@ export function useTaskForm(
                 aria-label={skill ? '補充說明' : '指令'}
               />
             </div>
+            {/* 做完要不要通知跟「做什麼」放在一起，權限的兩組留在最後（UI-25） */}
+            <div className={c.notify.cls}>
+              <span className="lbl">做完通知</span>
+              {c.notify.note}
+              <Switch on={notify} label="做完通知" onChange={setNotify} />
+            </div>
           </>
         )}
       </div>
@@ -373,13 +379,6 @@ export function useTaskForm(
               </div>
             </>
           )}
-          <div className="group">
-            <div className={c.notify.cls}>
-              <span className="lbl">做完通知</span>
-              {c.notify.note}
-              <Switch on={notify} label="做完通知" onChange={setNotify} />
-            </div>
-          </div>
         </>
       )}
     </div>

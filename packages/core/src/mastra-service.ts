@@ -60,8 +60,11 @@ import { messagesSince, textOf, toThreadMessages, type DbMessage, type HiddenToo
 
 /** 長期記憶最多幾個字（設定頁手動編輯的上限；模型自己記的不會這麼長） */
 const MEMORY_MAX_CHARS = 20_000;
-/** MCP 工具超過這個數量就改用 Mastra 的工具搜尋（09 §14 決定 ②；之後可以調） */
-export const TOOL_SEARCH_THRESHOLD = 20;
+/**
+ * MCP 工具超過這個數量就改用 Mastra 的工具搜尋（09 §14 決定 ②）。2026-12-16 由 20 改成 60（技術驗證 90）：
+ * 前綴快取用得到，57 個工具直接送也在 0.3 秒內開始回答、不會選錯；工具搜尋時常先呼叫還沒載入的工具、失敗一次
+ */
+export const TOOL_SEARCH_THRESHOLD = 60;
 
 /**
  * 長期記憶（07 §6、09 §7 3b 決定 ①）：儲存和 updateWorkingMemory 工具用 Mastra 的，
@@ -175,7 +178,8 @@ function runContext(
 ): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(now);
-  const lines = [`（App 附上的資訊，不是使用者說的）現在時間：${time}（時區 ${tz}）。`];
+  // 不加「App 附上的資訊」這類標記：gemma 會以為使用者附了圖或檔案，到處找（技術驗證 85）
+  const lines = [`現在時間：${time}（時區 ${tz}）。`];
   // 使用者打 / 指定的 Skill：只有這次加一句（09 §17 決定 ① A，技術驗證 18：gemma 照做）
   if (skill)
     lines.push(`使用者這次指定了 Skill「${skill.name}」（${skill.id}）：請先用 skill 工具啟用它，照它的做法回答。`);

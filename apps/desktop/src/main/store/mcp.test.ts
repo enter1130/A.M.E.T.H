@@ -86,6 +86,12 @@ describe('MCP 伺服器設定', () => {
     expect(mcp.asks('nope', 'list')).toBe(false);
     mcp.setPermission(id, '*', 'ask');
     expect(mcp.configs([id])[0]?.permissions).toEqual({ '*': 'ask' });
+    // 跟內建檔案工具重複的：預設拒絕、「全部工具」不管它們，個別改過的留著（UI-24）
+    expect(mcp.asks(id, 'write_file')).toBe(false);
+    mcp.setPermission(id, 'write_file', 'ask');
+    mcp.setPermission(id, '*', 'allow');
+    expect(mcp.configs([id])[0]?.permissions).toEqual({ write_file: 'ask', '*': 'allow' });
+    expect(mcp.asks(id, 'write_file')).toBe(true);
     expect(() => mcp.setPermission(id, 'x', 'maybe' as never)).toThrow('權限');
   });
 

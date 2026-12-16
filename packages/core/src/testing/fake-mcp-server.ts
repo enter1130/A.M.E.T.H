@@ -98,4 +98,10 @@ if (process.env.FAKE_EXTRA === '1') {
   }));
 }
 
+// 跟內建檔案工具重複的名稱（像官方檔案 MCP 的 write_file，UI-24）：只有 FAKE_FILE_TOOL=1 時才有
+if (process.env.FAKE_FILE_TOOL === '1')
+  server.registerTool('write_file', { description: '寫檔（測試用）', inputSchema: z.object({}) }, async () => ({
+    content: [{ type: 'text', text: '存好了' }],
+  }));
+
 await server.connect(new StdioServerTransport());

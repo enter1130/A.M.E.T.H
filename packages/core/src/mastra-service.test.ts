@@ -697,7 +697,8 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     await makeQueue().send(q, { threadId, attachments: files } as Partial<AgentChatSendArgs>);
     const last = streams().at(-1)!;
     expect(toolText(last)).not.toContain('NEEDLE-185');
-    expect(toolText(last)).toContain('No mount for path');
+    // 跑出掛載樹的路徑：錯誤說不在授權資料夾裡（技術驗證 88；這裡沒有授權資料夾）
+    expect(toolText(last)).toContain('不在授權資料夾裡。目前沒有授權資料夾');
     // 只有唯讀的 /附件：沒有任何會改東西的工具（Mastra 看 filesystem.readOnly，App 的搬移、複製、刪除跟著）
     for (const n of [
       'mastra_workspace_write_file',
@@ -967,6 +968,28 @@ describe('工具失敗重開對話後還是失敗（bug，2026-12-08）', () => 
     expect(step).toMatchObject({ toolName: 'hr_salary', isError: true });
     expect(String(step?.type === 'tool' ? step.result : '')).toContain('not found');
   });
+
+  it('計算的程式出錯（Mastra 回 success: false、不丟錯）：當下和重開對話都是失敗，模型收到的照原樣（2026-12-16）', async () => {
+    const { send } = makeQueue();
+    const code = "const fs = require('fs'); return fs.readFileSync('/a.txt', 'utf-8');";
+    const r = await send(`TOOLCALLS ${JSON.stringify([{ name: 'execute_typescript', args: { code } }])}`, {
+      resourceId: 'calc-err',
+    });
+    const live = r.ev.find((e) => e.type === 'toolResult');
+    expect(live).toMatchObject({ isError: true, result: { success: false, error: { name: 'ReferenceError' } } });
+    const [, answer] = await svc.getThread(r.threadId, 'calc-err');
+    expect(answer?.parts?.find((p) => p.type === 'tool')).toMatchObject({
+      toolName: 'execute_typescript',
+      isError: true,
+    });
+    // 模型收到的是原本的結果（不是錯誤）：最後一次請求裡有 success: false 和錯誤訊息
+    const lastReq = llm.requests.filter((x) => x.body.stream).at(-1)!;
+    const toolMsg = (lastReq.body.messages as { role: string; content: string }[]).find((m) => m.role === 'tool')!;
+    expect(JSON.parse(toolMsg.content)).toMatchObject({
+      success: false,
+      error: { message: "'require' is not defined" },
+    });
+  });
 });
 
 describe('每次呼叫模型的計時（2026-11-30 查「送出到開始思考很慢」）', () => {
@@ -1019,13 +1042,15 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
       (t) => t.function.name,
     );
 
-  it(`MCP 工具 ${TOOL_SEARCH_THRESHOLD} 個以內：照舊直接送，沒有搜尋工具`, async () => {
+  it(`MCP 工具 ${TOOL_SEARCH_THRESHOLD} 個以內：照舊直接送，沒有搜尋工具；playwright 的 25 個也是（技術驗證 90）`, async () => {
     const old = svc.mcp;
-    svc.mcp = fakeMcp(5);
     try {
-      await makeQueue().send('工具少', { mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
-      expect(toolsSent()).toContain('fake_echo');
-      expect(toolsSent()).not.toContain('search_tools');
+      for (const n of [5, 25, TOOL_SEARCH_THRESHOLD]) {
+        svc.mcp = fakeMcp(n);
+        await makeQueue().send('工具少', { mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
+        expect(toolsSent()).toContain('fake_echo');
+        expect(toolsSent()).not.toContain('search_tools');
+      }
     } finally {
       svc.mcp = old;
     }

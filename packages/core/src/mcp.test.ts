@@ -52,6 +52,19 @@ describe('MCP（假伺服器）', { timeout: 30_000 }, () => {
     expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
   });
 
+  it('跟內建檔案工具重複的（write_file）預設拒絕、不交給模型；「全部工具」允許也一樣；個別改回就給（UI-24）', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    const files = (permissions: McpServerConfig['permissions']) =>
+      server({ env: { FAKE_TOKEN: 'tok-SECRET-9', FAKE_FILE_TOOL: '1' }, permissions });
+    mgr.configure([files({ '*': 'allow' })]);
+    await connected();
+    expect(mgr.listTools('mcp-1').find((t) => t.name === 'write_file')?.permission).toBe('deny');
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
+    mgr.configure([files({ '*': 'allow', write_file: 'ask' })]);
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e))).toContain('fake_write_file');
+  });
+
   it('權限：詢問的先問、允許的不問、拒絕的不給；沒啟用的伺服器不給', async () => {
     statuses = [];
     mgr = new McpManager((s) => statuses.push(s));

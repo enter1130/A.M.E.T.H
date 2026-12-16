@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   errText,
+  isBuiltinFileDuplicate,
   MCP_ALL_TOOLS,
   parseMcpConfig,
   parseMcpJson,
@@ -551,6 +552,26 @@ function LoginRow({ s, m }: { s: AppState; m: McpServerInfo }) {
 /** 伺服器頁的工具先顯示幾個（UI-18） */
 const TOOLS_SHOWN = 5;
 
+/** 一組工具的權限：超過 TOOLS_SHOWN 個時先顯示前幾個，按「顯示全部」展開（UI-18；兩組各自展開，UI-24） */
+function ToolRows({ tools, onPick }: { tools: McpToolInfo[]; onPick: (tool: string, p: McpPermission) => void }) {
+  const [more, setMore] = useState(false);
+  return (
+    <>
+      {(more ? tools : tools.slice(0, TOOLS_SHOWN)).map((t) => (
+        <div key={t.name} className="gr tool">
+          <span className="lbl">{t.name}</span>
+          <PermSeg value={t.permission} onPick={(p) => onPick(t.name, p)} />
+        </div>
+      ))}
+      {tools.length > TOOLS_SHOWN && (
+        <div className="gr link" onClick={() => setMore(!more)}>
+          {more ? `只顯示 ${TOOLS_SHOWN} 個` : `顯示全部 ${tools.length} 個工具`}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** 編輯（共用）：改了就存；機密只能寫入；狀態和「重新連線」；工具權限；刪除 */
 export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: () => void }) {
   const m = s.mcp.find((x) => x.id === id);
@@ -566,8 +587,6 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
   const { err, run } = useErr();
   const [tools, setTools] = useState<McpToolInfo[]>([]);
   const [askDel, setAskDel] = useState(false);
-  /** 工具超過 TOOLS_SHOWN 個時先顯示前幾個，按「顯示全部」展開（UI-18） */
-  const [allTools, setAllTools] = useState(false);
   const connected = m?.status.state === 'connected';
 
   // 連上之後讀工具清單；狀態改變（重新連線）時重讀
@@ -605,7 +624,10 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
     await api.mcp.setToolPermission(id, tool, p).catch(() => {});
     setTools(await api.mcp.listTools(id).catch(() => tools));
   };
-  const all = tools.length && tools.every((x) => x.permission === tools[0]!.permission) ? tools[0]!.permission : '';
+  // 跟內建檔案工具重複的另外一組（UI-24）；「全部工具」只管其他的
+  const dup = tools.filter((t) => isBuiltinFileDuplicate(t.name));
+  const rest = tools.filter((t) => !isBuiltinFileDuplicate(t.name));
+  const all = rest.length && rest.every((x) => x.permission === rest[0]!.permission) ? rest[0]!.permission : '';
 
   return (
     <>
@@ -712,7 +734,7 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
           </>
         )}
       </div>
-      {connected && tools.length > 0 && (
+      {connected && rest.length > 0 && (
         <div className="group">
           <div className="gr">
             <span className="lbl">
@@ -721,18 +743,19 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
             </span>
             <PermSeg value={all} onPick={(p) => void setPerm(MCP_ALL_TOOLS, p)} />
           </div>
-          {(allTools ? tools : tools.slice(0, TOOLS_SHOWN)).map((t) => (
-            <div key={t.name} className="gr tool">
-              <span className="lbl">{t.name}</span>
-              <PermSeg value={t.permission} onPick={(p) => void setPerm(t.name, p)} />
-            </div>
-          ))}
-          {tools.length > TOOLS_SHOWN && (
-            <div className="gr link" onClick={() => setAllTools(!allTools)}>
-              {allTools ? `只顯示 ${TOOLS_SHOWN} 個` : `顯示全部 ${tools.length} 個工具`}
-            </div>
-          )}
+          <ToolRows tools={rest} onPick={(t, p) => void setPerm(t, p)} />
         </div>
+      )}
+      {connected && dup.length > 0 && (
+        <>
+          <div className="gtitle">跟內建檔案工具重複的工具</div>
+          <p className="gnote">
+            App 已經有一樣的檔案工具，這些預設拒絕：助理一律用內建的，只存到授權資料夾，存檔前也會先問你。
+          </p>
+          <div className="group">
+            <ToolRows tools={dup} onPick={(t, p) => void setPerm(t, p)} />
+          </div>
+        </>
       )}
       <div className="group">
         <DangerRow label="刪除這個伺服器…" onClick={() => setAskDel(true)} />

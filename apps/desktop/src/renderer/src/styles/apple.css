@@ -1344,6 +1344,10 @@ dialog.alert .row .del:hover {
   color: var(--ink-3);
   margin: 10px 4px 0;
 }
+/* 分組標題下面的說明（UI-24） */
+.gtitle + .gnote {
+  margin: 0 4px 8px;
+}
 /* 長期記憶 */
 .gr.memtxt {
   white-space: pre-wrap;

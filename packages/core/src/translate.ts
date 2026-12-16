@@ -43,10 +43,15 @@ type ToolOutcome = { ok: unknown } | { error: string } | { declined: string };
 
 /**
  * 工具結果給畫面的樣子（回答中、重開對話、停止後補送都用這一個）：做完的拿掉圖片本身；失敗的是錯誤那句話；
- * 拒絕的是失敗、結果是給模型的原因；等確認時按停止的是「已停止」，不算失敗
+ * 拒絕的是失敗、結果是給模型的原因；等確認時按停止的是「已停止」，不算失敗。
+ * 結果寫著 success: false 的也是失敗（2026-12-16）：Mastra 的計算（code mode）程式出錯時不丟錯，回 success: false 讓模型自己改，
+ * 畫面原本打綠勾；load_tool 這類也一樣。只影響畫面，模型收到的照原樣
  */
 export function toolResultForScreen(o: ToolOutcome): { result: unknown; isError: boolean } {
-  if ('ok' in o) return { result: withoutImageData(o.ok), isError: false };
+  if ('ok' in o) {
+    const failed = typeof o.ok === 'object' && o.ok !== null && (o.ok as { success?: unknown }).success === false;
+    return { result: withoutImageData(o.ok), isError: failed };
+  }
   if ('error' in o) return { result: o.error, isError: true };
   return o.declined === STOP_REASON
     ? { result: STOPPED_RESULT, isError: false }

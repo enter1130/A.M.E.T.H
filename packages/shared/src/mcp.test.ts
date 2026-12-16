@@ -1,6 +1,6 @@
 // 「貼上 JSON」的解析（07 §7.2）
 import { describe, expect, it } from 'vitest';
-import { parseMcpConfig, parseMcpJson } from './mcp.js';
+import { MCP_ALL_TOOLS, mcpPermissionOf, parseMcpConfig, parseMcpJson } from './mcp.js';
 
 describe('parseMcpJson', () => {
   it('Claude Desktop 的 mcpServers 格式：本機程式和網址；畫面只拿到機密的名稱', () => {
@@ -94,5 +94,16 @@ describe('parseMcpJson', () => {
   it('格式錯誤', () => {
     expect(parseMcpJson('{不是 json')).toEqual({ ok: false, reason: '不是正確的 JSON' });
     expect(parseMcpJson('[1]')).toEqual({ ok: false, reason: '格式要是 {"mcpServers": {"名稱": {…}}}' });
+  });
+});
+
+describe('mcpPermissionOf', () => {
+  it('跟內建檔案工具重複的預設拒絕；「全部工具」不影響它；個別設定為準（UI-24，技術驗證 90）', () => {
+    expect(mcpPermissionOf({}, 'write_file')).toBe('deny');
+    expect(mcpPermissionOf({}, 'browser_click')).toBe('ask');
+    expect(mcpPermissionOf({ [MCP_ALL_TOOLS]: 'allow' }, 'write_file')).toBe('deny');
+    expect(mcpPermissionOf({ [MCP_ALL_TOOLS]: 'allow' }, 'browser_click')).toBe('allow');
+    expect(mcpPermissionOf({ write_file: 'ask' }, 'write_file')).toBe('ask');
+    expect(mcpPermissionOf({ write_file: 'allow' }, 'write_file')).toBe('allow');
   });
 });

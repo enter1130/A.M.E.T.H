@@ -25,6 +25,14 @@ it('工具結果給畫面：做完的不算失敗、失敗是那句話、拒絕�
     isError: true,
   });
   expect(toolResultForScreen({ declined: STOP_REASON })).toEqual({ result: STOPPED_RESULT, isError: false });
+  // 結果寫著 success: false 的算失敗（計算的程式出錯、load_tool 失敗）；true、沒有這一欄的照舊
+  const bad = { success: false, logs: [], error: { message: "'require' is not defined", name: 'ReferenceError' } };
+  expect(toolResultForScreen({ ok: bad })).toEqual({ result: bad, isError: true });
+  expect(toolResultForScreen({ ok: { success: true, result: 3 } })).toEqual({
+    result: { success: true, result: 3 },
+    isError: false,
+  });
+  expect(toolResultForScreen({ ok: 'success: false' }).isError).toBe(false);
 });
 
 describe('Translator（真實 chunk 順序）', () => {

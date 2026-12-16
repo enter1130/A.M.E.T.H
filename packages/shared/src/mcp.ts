@@ -109,9 +109,37 @@ export interface McpServerConfig {
   oauth?: { clientId?: string; clientSecret?: string; profiles: Record<string, Record<string, string>> };
 }
 
-/** 某個工具的權限：個別設定 → 「全部工具」→ 預設「詢問」 */
+/**
+ * 跟內建檔案工具做一樣事情的 MCP 工具名稱（官方檔案 MCP、Desktop Commander、mark3labs 檔案 MCP 的說明，2026-12-16 查）：
+ * 開著的話模型會改用它們，檔案存到授權資料夾以外（技術驗證 90），所以預設拒絕（UI-24）。只能比對名稱
+ */
+const BUILTIN_FILE_DUPLICATES = new Set([
+  'read_file',
+  'read_text_file',
+  'read_media_file',
+  'read_multiple_files',
+  'write_file',
+  'append_file',
+  'edit_file',
+  'edit_block',
+  'modify_file',
+  'create_directory',
+  'list_directory',
+  'list_directory_with_sizes',
+  'directory_tree',
+  'tree',
+  'move_file',
+  'copy_file',
+  'delete_file',
+  'search_files',
+  'search_within_files',
+  'get_file_info',
+]);
+export const isBuiltinFileDuplicate = (tool: string): boolean => BUILTIN_FILE_DUPLICATES.has(tool);
+
+/** 某個工具的權限：個別設定 → 跟內建檔案工具重複的「拒絕」→ 「全部工具」→ 預設「詢問」 */
 export const mcpPermissionOf = (perms: Record<string, McpPermission>, tool: string): McpPermission =>
-  perms[tool] ?? perms[MCP_ALL_TOOLS] ?? 'ask';
+  perms[tool] ?? (isBuiltinFileDuplicate(tool) ? 'deny' : undefined) ?? perms[MCP_ALL_TOOLS] ?? 'ask';
 
 /** 本機程式、網址各自可以有的欄位（照 mcpServers 的寫法；type 可以不寫） */
 const LOCAL_KEYS = ['type', 'command', 'args', 'env'];

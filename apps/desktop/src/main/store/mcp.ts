@@ -2,6 +2,7 @@
 // 伺服器和工具權限所有個人檔案共用；每個個人檔案啟用哪些記在 profiles.json（ConfigStore）
 import path from 'node:path';
 import {
+  isBuiltinFileDuplicate,
   MCP_ALL_TOOLS,
   mcpPermissionOf,
   type McpAuth,
@@ -157,14 +158,23 @@ export class McpStore {
     return !!s && mcpPermissionOf(s.permissions, tool) === 'ask';
   }
 
-  /** 某個工具（或「全部工具」）的權限；設「全部工具」時，個別的設定一起清掉 */
+  /**
+   * 某個工具（或「全部工具」）的權限；設「全部工具」時，個別的設定一起清掉，
+   * 跟內建檔案工具重複的除外（「全部工具」不管它們，UI-24）
+   */
   setPermission(id: string, tool: string, permission: McpPermission): void {
     const s = this.servers.find((x) => x.id === id);
     if (!s) throw new UserError('找不到這個伺服器');
     if (!PERMISSIONS.includes(permission)) throw new UserError('權限不正確');
     const t = String(tool ?? '').trim();
     if (!t) throw new UserError('請指定工具');
-    s.permissions = t === MCP_ALL_TOOLS ? { [MCP_ALL_TOOLS]: permission } : { ...s.permissions, [t]: permission };
+    s.permissions =
+      t === MCP_ALL_TOOLS
+        ? {
+            ...Object.fromEntries(Object.entries(s.permissions).filter(([k]) => isBuiltinFileDuplicate(k))),
+            [MCP_ALL_TOOLS]: permission,
+          }
+        : { ...s.permissions, [t]: permission };
     this.write();
   }
 

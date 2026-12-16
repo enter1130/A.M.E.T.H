@@ -85,6 +85,47 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
     expect(fs.readdirSync(path.join(docs, '備份'))).toHaveLength(4);
   });
 
+  it('整個資料夾跨授權資料夾（2026-12-15）：複製、搬移含子資料夾的內容；搬移後原本的拿掉', async () => {
+    fs.mkdirSync(path.join(docs, '下載', '子', '孫'), { recursive: true });
+    fs.writeFileSync(path.join(docs, '下載', '子', '孫', '深.txt'), '深');
+    const t = createFileTools(env());
+    const c = await call(t, 'copyFiles', { items: [{ from: '/Docs/下載', to: '/Work' }] });
+    expect(c.errors).toEqual([]);
+    expect(c.done).toEqual([{ from: '/Docs/下載', to: '/Work/下載' }]);
+    expect(fs.readdirSync(path.join(work, '下載')).sort()).toEqual(fs.readdirSync(path.join(docs, '下載')).sort());
+    expect(fs.readFileSync(path.join(work, '下載', '子', '孫', '深.txt'), 'utf8')).toBe('深');
+    const m = await call(t, 'moveFiles', { items: [{ from: '/Docs/下載', to: '/Work/搬來的' }] });
+    expect(m.errors).toEqual([]);
+    expect(fs.existsSync(path.join(docs, '下載'))).toBe(false);
+    expect(fs.readFileSync(path.join(work, '搬來的', '筆記.txt'), 'utf8')).toBe('報價單總金額 128400');
+    expect(fs.readFileSync(path.join(work, '搬來的', '子', '孫', '深.txt'), 'utf8')).toBe('深');
+  });
+
+  it('整個資料夾跨授權資料夾搬到一半按停止：原本的資料夾還在，回報複製了幾個', async () => {
+    let n = 0;
+    // 複製了 2 個檔案後按停止
+    const spy = new Proxy(tree, {
+      get(t, k, recv) {
+        if (k === 'copyFile')
+          return async (...a: Parameters<TreeFilesystem['copyFile']>) => {
+            await t.copyFile(...a);
+            if (++n === 2) ac.abort();
+          };
+        const v = Reflect.get(t, k, recv);
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+    const r = await call(createFileTools(env({ fs: spy })), 'moveFiles', {
+      items: [{ from: '/Docs/下載', to: '/Work' }],
+    });
+    expect(r.stopped).toBe(true);
+    expect(String(r.note)).toBe(
+      '使用者停止：「/Docs/下載」搬到一半，已複製 2 個檔案到「/Work/下載」，原本的資料夾還在',
+    );
+    expect(fs.readdirSync(path.join(docs, '下載'))).toHaveLength(5);
+    expect(fs.readdirSync(path.join(work, '下載'))).toHaveLength(2);
+  });
+
   it('搬到一半按停止：做完目前這個就停，回報做到哪裡', async () => {
     fs.mkdirSync(path.join(docs, '發票'));
     let n = 0;

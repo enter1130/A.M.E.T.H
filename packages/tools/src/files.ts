@@ -68,6 +68,12 @@ export const readDocumentSpec = {
 };
 
 class ToolFail extends Error {}
+/** 整個資料夾一層一層複製到一半被停止：複製了幾個檔案 */
+class Stopped extends Error {
+  constructor(readonly files: number) {
+    super('stopped');
+  }
+}
 const fail = (reason: string): never => {
   throw new ToolFail(reason);
 };
@@ -231,7 +237,29 @@ export function createFileTools(env: FileToolEnv) {
     };
   }
 
-  /** 搬移 / 複製：一個一個來，每做完一個就檢查停止；用 Workspace 原生的 moveFile / copyFile（整個資料夾跨授權資料夾不支援，照 Mastra 回錯誤） */
+  /**
+   * 整個資料夾跨授權資料夾（Mastra 的 copyFile 跨資料夾只讀寫一個檔，遇到資料夾失敗；1.87、1.89 都一樣，2026-12-15 使用者決定補上）：
+   * 用 Workspace 原生的 readdir、mkdir、copyFile 一層一層複製，每複製一個檔案就檢查停止。回傳複製了幾個檔案
+   */
+  async function copyTree(from: string, to: string, files = { n: 0 }): Promise<number> {
+    await fs.mkdir(to, { recursive: true });
+    for (const e of await fs.readdir(from)) {
+      if (env.signal.aborted) throw new Stopped(files.n);
+      const a = path.posix.join(from, e.name);
+      const b = path.posix.join(to, e.name);
+      if (e.type === 'directory') await copyTree(a, b, files);
+      else {
+        await fs.copyFile(a, b, { overwrite: false });
+        files.n++;
+      }
+    }
+    return files.n;
+  }
+
+  /**
+   * 搬移 / 複製：一個一個來，每做完一個就檢查停止；用 Workspace 原生的 moveFile / copyFile。
+   * 整個資料夾跨授權資料夾用 copyTree；搬移是全部複製完才刪掉原本的（中途停止、失敗時原本的都還在）
+   */
   async function eachItem(items: { from: string; to: string }[], mode: 'move' | 'copy') {
     const verb = mode === 'move' ? '搬' : '複製';
     const done: { from: string; to: string }[] = [];
@@ -244,14 +272,31 @@ export function createFileTools(env: FileToolEnv) {
           stopped: true,
           note: `使用者停止：已${verb} ${done.length} 個，剩 ${items.length - i} 個沒${verb}`,
         };
+      // 實際的目的地（to 是資料夾時放進去）：停止時的說明也用
+      let to = it.to;
       try {
         if (!(await fs.exists(it.from))) fail(`找不到：${it.from}`);
-        const to = (await fs.isDirectory(it.to)) ? path.posix.join(it.to, path.posix.basename(it.from)) : it.to;
+        to = (await fs.isDirectory(it.to)) ? path.posix.join(it.to, path.posix.basename(it.from)) : it.to;
         if (await fs.exists(to)) fail(`「${to}」已經存在，沒有覆蓋`);
-        if (mode === 'copy') await fs.copyFile(it.from, to, { overwrite: false, recursive: true });
+        const across = fs.getFilesystemForPath?.(it.from) !== fs.getFilesystemForPath?.(to);
+        if (across && (await fs.isDirectory(it.from))) {
+          if (mode === 'move' && fs.getFilesystemForPath?.(it.from)?.readOnly) fail(`唯讀，不能搬移：${it.from}`);
+          await copyTree(it.from, to);
+          if (mode === 'move') await fs.rmdir(it.from, { recursive: true });
+        } else if (mode === 'copy') await fs.copyFile(it.from, to, { overwrite: false, recursive: true });
         else await fs.moveFile(it.from, to, { overwrite: false });
         done.push({ from: it.from, to });
       } catch (e) {
+        if (e instanceof Stopped)
+          return {
+            done,
+            errors,
+            stopped: true,
+            note:
+              `使用者停止：「${it.from}」${verb}到一半，已複製 ${e.files} 個檔案到「${to}」` +
+              (mode === 'move' ? '，原本的資料夾還在' : '') +
+              (items.length - i - 1 ? `；剩 ${items.length - i - 1} 個沒${verb}` : ''),
+          };
         errors.push(`${it.from}：${errText(e)}`);
       }
     }

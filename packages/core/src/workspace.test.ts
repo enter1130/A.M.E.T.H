@@ -51,7 +51,7 @@ describe('buildWorkspace', () => {
     expect((await ws.filesystem!.readdir('/')).map((e) => e.name)).not.toContain('已刪除');
   });
 
-  it('MCP 的工作資料夾：裡面有東西才掛成 /MCP輸出，可寫（搬得走，技術驗證 27）', async () => {
+  it('MCP 的工作資料夾：裡面有東西才掛成 /MCP輸出（技術驗證 27）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const mcpDir = path.join(root, 'tmp', 'mcp');
     const args = {
@@ -63,8 +63,142 @@ describe('buildWorkspace', () => {
     fs.writeFileSync(path.join(mcpDir, 'playwright', 'a.png'), 'x');
     const ws = buildWorkspace({ ...args, mcpDir })!;
     expect((ws.filesystem as unknown as { mountPaths: string[] }).mountPaths).toEqual([MCP_MOUNT]);
-    expect(ws.filesystem!.readOnly).toBeFalsy();
     expect(await ws.filesystem!.exists(`${MCP_MOUNT}/playwright/a.png`)).toBe(true);
+  });
+
+  it('/MCP輸出 不能存檔、改檔、建資料夾、複製或搬進來，錯誤說授權資料夾在哪；搬出去、複製出去照舊（技術驗證 86）', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const mcpDir = path.join(root, 'tmp', 'mcp');
+    const docs = path.join(root, '文件');
+    fs.mkdirSync(docs);
+    fs.writeFileSync(path.join(docs, '表.csv'), 'a,b\n');
+    for (const f of ['a.png', 'b.png', '整批/1.png', '整批/子/2.png']) {
+      fs.mkdirSync(path.dirname(path.join(mcpDir, 'playwright', f)), { recursive: true });
+      fs.writeFileSync(path.join(mcpDir, 'playwright', f), f);
+    }
+    const ws = buildWorkspace({ folders: [docs], attachmentDir: path.join(root, 'att'), mcpDir })!;
+    await ws.init();
+    type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
+    const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
+    const ctx = { workspace: ws };
+    const refused =
+      /^\/MCP輸出 是 App 的暫存資料夾，不能在這裡存檔或建資料夾（只能把裡面的檔案搬出去、複製出去）。授權資料夾：\/文件$/;
+    const err = (p: Promise<unknown>) =>
+      p.then(
+        () => 'ok',
+        (e: Error) => e.message,
+      );
+    await expect(
+      err(tools.mastra_workspace_write_file!.execute({ path: '/MCP輸出/文件/餐廳.csv', content: 'x' }, ctx)),
+    ).resolves.toMatch(refused);
+    await expect(err(tools.mastra_workspace_mkdir!.execute({ path: '/MCP輸出/文件' }, ctx))).resolves.toMatch(refused);
+    await tools.mastra_workspace_read_file!.execute({ path: '/MCP輸出/playwright/a.png' }, ctx);
+    await expect(
+      err(
+        tools.mastra_workspace_edit_file!.execute(
+          { path: '/MCP輸出/playwright/a.png', old_string: 'a.png', new_string: 'x' },
+          ctx,
+        ),
+      ),
+    ).resolves.toMatch(refused);
+    // 複製進來、在裡面複製或改名都不行
+    const fsys = ws.filesystem!;
+    await expect(err(fsys.copyFile('/文件/表.csv', '/MCP輸出/表.csv'))).resolves.toMatch(refused);
+    await expect(err(fsys.copyFile('/MCP輸出/playwright/a.png', '/MCP輸出/c.png'))).resolves.toMatch(refused);
+    await expect(err(fsys.moveFile('/MCP輸出/playwright/a.png', '/MCP輸出/c.png'))).resolves.toMatch(refused);
+    expect(fs.readdirSync(mcpDir)).toEqual(['playwright']);
+    expect(fs.readFileSync(path.join(mcpDir, 'playwright', 'a.png'), 'utf8')).toBe('a.png');
+
+    // 搬出去、複製出去（檔案和整個資料夾）：用 App 的搬移、複製
+    const files = createFileTools({
+      fs: fsys as unknown as TreeFilesystem,
+      signal: new AbortController().signal,
+      trash: async () => {},
+      track: (_id, p) => p,
+    });
+    const use = (name: 'moveFiles' | 'copyFiles', items: { from: string; to: string }[]) =>
+      (files[name] as unknown as Tool).execute({ items }, {});
+    expect(await use('moveFiles', [{ from: '/MCP輸出/playwright/a.png', to: '/文件/a.png' }])).toMatchObject({
+      errors: [],
+    });
+    expect(await use('copyFiles', [{ from: '/MCP輸出/playwright/b.png', to: '/文件/b.png' }])).toMatchObject({
+      errors: [],
+    });
+    expect(await use('moveFiles', [{ from: '/MCP輸出/playwright/整批', to: '/文件/整批' }])).toMatchObject({
+      errors: [],
+    });
+    expect(fs.readFileSync(path.join(docs, 'a.png'), 'utf8')).toBe('a.png');
+    expect(fs.readFileSync(path.join(docs, 'b.png'), 'utf8')).toBe('b.png');
+    expect(fs.readFileSync(path.join(docs, '整批', '子', '2.png'), 'utf8')).toBe('整批/子/2.png');
+    expect(fs.readdirSync(path.join(mcpDir, 'playwright')).sort()).toEqual(['b.png']);
+  });
+
+  it('路徑不在任何資料夾裡：錯誤說授權資料夾在哪；列出「.」照原生的（技術驗證 88）', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const docs = path.join(root, 'private');
+    fs.mkdirSync(docs);
+    fs.writeFileSync(path.join(docs, 'a.txt'), 'a');
+    const ws = buildWorkspace({ folders: [docs], attachmentDir: path.join(root, 'att') })!;
+    await ws.init();
+    type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
+    const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
+    const ctx = { workspace: ws };
+    const err = (p: Promise<unknown>) =>
+      p.then(
+        () => 'ok',
+        (e: Error) => e.message,
+      );
+    const note = (p: string) => `「${p}」不在授權資料夾裡。授權資料夾：/private`;
+    await expect(
+      err(tools.mastra_workspace_write_file!.execute({ path: '/文件/餐廳.csv', content: 'x' }, ctx)),
+    ).resolves.toBe(note('/文件/餐廳.csv'));
+    await expect(err(tools.mastra_workspace_mkdir!.execute({ path: '文件' }, ctx))).resolves.toBe(note('文件'));
+    await expect(err(ws.filesystem!.copyFile('/private/a.txt', '/文件/a.txt'))).resolves.toBe(note('/文件/a.txt'));
+    expect(String(await tools.mastra_workspace_list_files!.execute({ path: '.' }, ctx))).toContain('private');
+    expect(fs.readdirSync(root).sort()).toEqual(['private']);
+  });
+
+  it('/MCP輸出 的錯誤：沒有授權資料夾時說沒有', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const mcpDir = path.join(root, 'tmp', 'mcp');
+    fs.mkdirSync(mcpDir, { recursive: true });
+    fs.writeFileSync(path.join(mcpDir, 'a.png'), 'x');
+    const ws = buildWorkspace({ folders: [], attachmentDir: path.join(root, 'att'), mcpDir })!;
+    await expect(ws.filesystem!.mkdir('/MCP輸出/x')).rejects.toThrow(/。目前沒有授權資料夾$/);
+  });
+});
+
+describe('CSV 開頭補 BOM（2026-12-15）', () => {
+  it('write_file 寫 CSV 補 BOM；改檔、再寫一次不重複補；別的檔案不補；複製照原樣', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const docs = path.join(root, '文件');
+    const work = path.join(root, '工作');
+    fs.mkdirSync(docs);
+    fs.mkdirSync(work);
+    const ws = buildWorkspace({ folders: [docs, work], attachmentDir: path.join(root, 'att') })!;
+    await ws.init();
+    type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
+    const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
+    const ctx = { workspace: ws };
+    const bytes = (f: string) => fs.readFileSync(f);
+    const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+    await tools.mastra_workspace_write_file!.execute({ path: '/文件/表.csv', content: '名稱,數量\n蘋果,3\n' }, ctx);
+    const csv = path.join(docs, '表.csv');
+    expect(bytes(csv).subarray(0, 3)).toEqual(BOM);
+    expect(bytes(csv).toString('utf8')).toBe('\uFEFF名稱,數量\n蘋果,3\n');
+    await tools.mastra_workspace_edit_file!.execute(
+      { path: '/文件/表.csv', old_string: '蘋果,3', new_string: '香蕉,5' },
+      ctx,
+    );
+    expect(bytes(csv).toString('utf8')).toBe('\uFEFF名稱,數量\n香蕉,5\n');
+    await tools.mastra_workspace_write_file!.execute({ path: '/文件/表.csv', content: '\uFEFFa,b\n' }, ctx);
+    expect(bytes(csv).toString('utf8')).toBe('\uFEFFa,b\n');
+    await tools.mastra_workspace_write_file!.execute({ path: '/文件/說明.txt', content: '文字' }, ctx);
+    expect(bytes(path.join(docs, '說明.txt')).toString('utf8')).toBe('文字');
+    // 跨資料夾複製：照原樣（沒有 BOM 的不會被補）
+    fs.writeFileSync(path.join(docs, '舊.csv'), 'x,y\n');
+    await ws.filesystem!.copyFile('/文件/舊.csv', '/工作/舊.csv');
+    expect(bytes(path.join(work, '舊.csv')).toString('utf8')).toBe('x,y\n');
   });
 });
 

@@ -37,6 +37,7 @@
     "@mastra/quickjs": "0.2.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@napi-rs/canvas": "1.2.1",
+    "@streamdown/code": "2.0.1",
     "ai": "5.0.293",
     "katex": "0.19.1",
     "koffi": "3.3.8",

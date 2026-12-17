@@ -375,6 +375,13 @@ dialog.alert .row .pri:disabled {
   color: var(--ink);
   overflow: auto;
 }
+/* 程式碼上色（UI-29）：Shiki 算好的兩種顏色，照 App 的主題選 */
+.code pre span {
+  color: var(--c);
+}
+[data-theme='dark'] .code pre span {
+  color: var(--cd);
+}
 .cbtn {
   display: inline-flex;
   align-items: center;

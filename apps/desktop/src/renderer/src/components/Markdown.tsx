@@ -1,10 +1,28 @@
-// 回答的 Markdown（10 §6.3）：段落、粗體、標題、清單、表格（數字靠右）、行內程式碼；程式碼區塊有語言名稱和「複製」
+// 回答的 Markdown（10 §6.3）：段落、粗體、標題、清單、表格（數字靠右）、行內程式碼；程式碼區塊有語言名稱和「複製」，照語言上色
 // 用 Streamdown（AI SDK 文件推的串流 Markdown，技術驗證 32）：回答切成一段一段，正在打的只重算最後一段；沒打完的語法先補好。
 // 只用它的功能（使用者 2026-12-08）：它自帶的元件（Tailwind 樣式、表格的英文按鈕）全部換回普通的 HTML 標籤，再用我們自己的元件和 CSS；
 // 不用它預設的 rehype 外掛（顯示 HTML、連結檢查）：跟原本一樣不顯示 HTML。不用 dangerouslySetInnerHTML；連結用預設瀏覽器開，不在 App 裡開（08 §1 不讓頁面跳走）
+// 程式碼上色（UI-29，2026-12-17）：Streamdown 官方的上色外掛（@streamdown/code，Shiki，github-light／github-dark），只拿它算的顏色，畫在我們自己的程式碼區塊
 // 中文粗體：remark-cjk-friendly（「…」**後面接中文時粗體才會生效）；數學：remark-math＋KaTeX（$…$、$…$），價格的 $ 先跳脫（2026-11-26）
-import { Children, createElement, isValidElement, memo, useState, type ReactNode } from 'react';
-import { defaultComponents, defaultUrlTransform, Streamdown, type Components, type UrlTransform } from 'streamdown';
+import {
+  Children,
+  createElement,
+  Fragment,
+  isValidElement,
+  memo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import {
+  defaultComponents,
+  defaultUrlTransform,
+  Streamdown,
+  useIsCodeFenceIncomplete,
+  type Components,
+  type UrlTransform,
+} from 'streamdown';
+import { code as shiki } from '@streamdown/code';
 import rehypeKatex from 'rehype-katex';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
@@ -57,6 +75,40 @@ const textOf = (n: ReactNode): string =>
     )
     .join('');
 
+/** 外掛認得的語言名稱（Shiki 的） */
+type Language = Parameters<typeof shiki.supportsLanguage>[0];
+
+/**
+ * 程式碼：認得的語言照 Shiki 算的顏色畫（淺色、深色各一個，CSS 照主題選）；語言第一次用到要先載入，
+ * 載好前和認不得的語言是一個顏色（外掛本來的行為：先回 null，載好再通知）。正在打的那段告訴外掛還沒完，它不快取
+ */
+function CodeText({ text, lang }: { text: string; lang: string }) {
+  const [, loaded] = useState(0);
+  const incomplete = useIsCodeFenceIncomplete();
+  const language = lang as Language;
+  const result =
+    lang && shiki.supportsLanguage(language)
+      ? shiki.highlight({ code: text, language, themes: shiki.getThemes(), isIncomplete: incomplete }, () =>
+          loaded((n) => n + 1),
+        )
+      : null;
+  if (!result) return <pre>{text}</pre>;
+  return (
+    <pre>
+      {result.tokens.map((line, i) => (
+        <Fragment key={i}>
+          {i > 0 && '\n'}
+          {line.map((t, j) => (
+            <span key={j} style={{ '--c': t.htmlStyle?.color, '--cd': t.htmlStyle?.['--shiki-dark'] } as CSSProperties}>
+              {t.content}
+            </span>
+          ))}
+        </Fragment>
+      ))}
+    </pre>
+  );
+}
+
 const NUM = /^[\s$€¥NT]*[-+]?[\d,]+(\.\d+)?\s*%?$/;
 
 /** Streamdown 自帶的元件全部換回普通的 HTML 標籤（不要它的樣式和按鈕）；node 是它給的語法樹，不放到畫面上 */
@@ -81,7 +133,7 @@ const components: Components = {
           <span className="sp" />
           <CopyButton text={text} />
         </div>
-        <pre>{text}</pre>
+        <CodeText text={text} lang={lang} />
       </div>
     );
   },

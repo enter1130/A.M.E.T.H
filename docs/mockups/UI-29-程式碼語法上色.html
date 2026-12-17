@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：程式碼區塊語法上色</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:20px;margin:0;flex:1}
+.intro{color:var(--ink-3);font-size:12.5px;margin:0 0 14px;max-width:960px;line-height:1.7}
+.intro b,.note b{color:var(--ink-2)}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section{margin:0 0 36px}
+section>h2{font-size:16px;margin:0 0 4px}
+.cols{display:flex;gap:22px;flex-wrap:wrap}
+.col{flex:1;min-width:320px;max-width:480px}
+.col h3{font-size:14px;margin:0 0 4px}
+.col p.d{color:var(--ink-3);font-size:12px;margin:0 0 10px;line-height:1.6}
+.win{border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);padding:16px 18px}
+.note{color:var(--ink-3);font-size:12px;margin-top:16px;max-width:960px;line-height:1.7}
+
+/* 跟 App 一樣（main-window.css 的 .code、.cbtn） */
+.txt{font-size:13.5px;line-height:1.75;margin:0 0 4px}
+.code{position:relative;margin:6px 0 10px;border-radius:10px;background:var(--group);overflow:hidden}
+.code .ch{display:flex;align-items:center;height:30px;padding:0 6px 0 12px;font-size:11.5px;color:var(--ink-3);border-bottom:.5px solid var(--line-soft)}
+.code .ch .sp{flex:1}
+.code pre{margin:0;padding:10px 12px;font:12.5px/1.6 var(--mono);color:var(--ink);overflow:auto}
+.cbtn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--ink-3);font:inherit;font-size:11.5px;cursor:pointer}
+.cbtn:hover{background:var(--fill);color:var(--ink)}
+.cbtn svg{width:13px;height:13px}
+
+/* Shiki 內建配色：淺色 github-light、深色 github-dark（只取字的顏色，底色用 App 的） */
+:root{--k:#D73A49;--s:#032F62;--f:#6F42C1;--c:#6A737D;--n:#005CC5;--v:#E36209;--t:#24292E}
+[data-theme="dark"]{--k:#F97583;--s:#9ECBFF;--f:#B392F0;--c:#6A737D;--n:#79B8FF;--v:#FFAB70;--t:#E1E4E8}
+.hl{color:var(--t)}
+.hl .k{color:var(--k)}.hl .s{color:var(--s)}.hl .f{color:var(--f)}.hl .c{color:var(--c)}.hl .n{color:var(--n)}.hl .v{color:var(--v)}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>程式碼區塊語法上色</h1>
+  <div class="seg"><button data-t="light" class="on">淺色</button><button data-t="dark">深色</button></div>
+</div>
+<p class="intro">
+  README 待辦「對話畫面」。現在回答裡的程式碼是純文字。改成照語言上色：用 Streamdown 官方的上色外掛（<b>@streamdown/code</b>，底下是 Shiki），
+  配色是 Shiki 內建的 <b>github-light</b>／<b>github-dark</b>，跟著 App 的淺色、深色切換。外框、底色、語言名稱、「複製」照現在的不變，只有字的顏色不同。
+</p>
+
+<section>
+  <h2>1. Python</h2>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">全部同一個顏色。</p>
+      <div class="win">
+        <p class="txt">用這段程式把資料夾裡的 CSV 合併成一個檔案：</p>
+        <div class="code"><div class="ch">Python<span class="sp"></span><button class="cbtn" data-copy>複製</button></div>
+<pre># 合併資料夾裡的 CSV
+import pandas as pd
+from pathlib import Path
+
+def merge(folder: str) -&gt; pd.DataFrame:
+    files = sorted(Path(folder).glob("*.csv"))
+    return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+
+df = merge("報表")
+df.to_csv("合併.csv", index=False, encoding="utf-8-sig")
+print(len(df), "列")</pre></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <p class="d">關鍵字、字串、函式名稱、註解、數字各有顏色。</p>
+      <div class="win">
+        <p class="txt">用這段程式把資料夾裡的 CSV 合併成一個檔案：</p>
+        <div class="code"><div class="ch">Python<span class="sp"></span><button class="cbtn" data-copy>複製</button></div>
+<pre class="hl"><span class="c"># 合併資料夾裡的 CSV</span>
+<span class="k">import</span> pandas <span class="k">as</span> pd
+<span class="k">from</span> pathlib <span class="k">import</span> Path
+
+<span class="k">def</span> <span class="f">merge</span>(<span class="v">folder</span>: <span class="n">str</span>) -&gt; pd.DataFrame:
+    files <span class="k">=</span> <span class="f">sorted</span>(<span class="f">Path</span>(folder).<span class="f">glob</span>(<span class="s">"*.csv"</span>))
+    <span class="k">return</span> pd.<span class="f">concat</span>([pd.<span class="f">read_csv</span>(f) <span class="k">for</span> f <span class="k">in</span> files], <span class="v">ignore_index</span><span class="k">=</span><span class="n">True</span>)
+
+df <span class="k">=</span> <span class="f">merge</span>(<span class="s">"報表"</span>)
+df.<span class="f">to_csv</span>(<span class="s">"合併.csv"</span>, <span class="v">index</span><span class="k">=</span><span class="n">False</span>, <span class="v">encoding</span><span class="k">=</span><span class="s">"utf-8-sig"</span>)
+<span class="f">print</span>(<span class="f">len</span>(df), <span class="s">"列"</span>)</pre></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. PowerShell</h2>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <div class="win">
+        <div class="code"><div class="ch">PowerShell<span class="sp"></span><button class="cbtn" data-copy>複製</button></div>
+<pre># 找出 30 天沒改過的檔案
+$limit = (Get-Date).AddDays(-30)
+Get-ChildItem -Path "D:\共用" -Recurse -File |
+  Where-Object { $_.LastWriteTime -lt $limit } |
+  Select-Object FullName, LastWriteTime</pre></div>
+      </div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <div class="win">
+        <div class="code"><div class="ch">PowerShell<span class="sp"></span><button class="cbtn" data-copy>複製</button></div>
+<pre class="hl"><span class="c"># 找出 30 天沒改過的檔案</span>
+<span class="v">$limit</span> <span class="k">=</span> (<span class="f">Get-Date</span>).<span class="f">AddDays</span>(<span class="k">-</span><span class="n">30</span>)
+<span class="f">Get-ChildItem</span> <span class="n">-Path</span> <span class="s">"D:\共用"</span> <span class="n">-Recurse</span> <span class="n">-File</span> <span class="k">|</span>
+  <span class="f">Where-Object</span> { <span class="v">$_</span>.LastWriteTime <span class="k">-lt</span> <span class="v">$limit</span> } <span class="k">|</span>
+  <span class="f">Select-Object</span> FullName, LastWriteTime</pre></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<p class="note">
+  <b>其他</b>：懸浮球小面板一起改，樣子一樣。語言名稱沒寫或認不得的（例如 Excel 公式、純文字）照現在一個顏色。
+  回答還在打字時，正在打的程式碼也會上色（第一次用到某個語言時，那段先是一個顏色，載入好就變色，大約一瞬間）。
+  行內的程式碼（句子裡的 <code>pd.concat</code> 這種）不上色，照現在。
+</p>
+
+<script>
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+  document.documentElement.dataset.theme=b.dataset.t;
+  document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));
+});
+const COPY='<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+document.querySelectorAll('[data-copy]').forEach(b=>{b.innerHTML=COPY+'複製';b.onclick=()=>{b.innerHTML=COPY+'已複製';setTimeout(()=>b.innerHTML=COPY+'複製',1200);};});
+</script>
+</body>
+</html>

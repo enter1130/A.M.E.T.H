@@ -5,6 +5,7 @@ import { Onboarding } from './components/Onboarding';
 import { Settings } from './components/Settings';
 import { Sidebar } from './components/Sidebar';
 import { useAccent } from './components/Profiles';
+import { LeaveAsk } from './components/leave';
 import { useAppState } from './state';
 
 /** 視窗窄於 720px：側欄自動收起（10 §6.1） */
@@ -38,6 +39,7 @@ export function App() {
           <Chat s={s} sideOpen={sideOpen} onToggleSide={() => setSideOpen(!sideOpen)} />
         </div>
       )}
+      <LeaveAsk />
     </div>
   );
 }

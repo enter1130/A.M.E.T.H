@@ -48,25 +48,62 @@ beforeEach(() => {
   for (const n of ['發票1.pdf', '發票2.pdf', '發票3.pdf', '發票4.pdf', '筆記.txt'])
     fs.writeFileSync(path.join(docs, '下載', n), n === '筆記.txt' ? '報價單總金額 128400' : 'x');
   fs.writeFileSync(path.join(att, '規章.txt'), '第 1 條');
-  tree = new Workspace({
+  // core 的 FolderTree 的兩個判斷照它的定義補上：可以寫的資料夾能存檔；路徑本來就是完整的
+  const composite = new Workspace({
     id: 'files-test',
     mounts: {
       '/附件': new LocalFilesystem({ basePath: att, readOnly: true, instructions: '' }),
       '/Docs': new LocalFilesystem({ basePath: docs, instructions: '' }),
       '/Work': new LocalFilesystem({ basePath: work, instructions: '' }),
     },
-  }).filesystem as unknown as TreeFilesystem;
+  }).filesystem as unknown as Omit<TreeFilesystem, 'canSave' | 'treePath'>;
+  tree = Object.assign(composite, {
+    canSave: (p: string) => {
+      const m = composite.getFilesystemForPath(p);
+      return !!m && !m.readOnly;
+    },
+    treePath: (p: string) => p,
+  });
   trashed = [];
   ac = new AbortController();
 });
 
 describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
-  it('搬移：搬進資料夾；執行前要問（需確認，由 Mastra 那一層問）', async () => {
+  it('搬移：搬進資料夾；執行前要問（需確認，由 Mastra 那一層問），卡上每一項寫移到哪裡（UI-33）', async () => {
     fs.mkdirSync(path.join(docs, '發票'));
     const items = [1, 2].map((i) => ({ from: `/Docs/下載/發票${i}.pdf`, to: '/Docs/發票' }));
+    const ask = fileToolAsk(tree);
+    const show = {
+      kind: 'items',
+      items: [1, 2].map((i) => ({ name: `發票${i}.pdf`, sub: '移到 Docs › 發票' })),
+    };
+    expect(await ask('moveFiles', { items })).toEqual({ level: 'confirm', reason: '搬移 2 個項目', show });
+    expect(await ask('copyFiles', { items })).toEqual({ level: 'confirm', reason: '複製 2 個項目', show });
+    // to 不是已經有的資料夾：同一個資料夾裡是改名；別的資料夾寫路徑，名稱變了加在最後
+    expect(
+      await ask('moveFiles', {
+        items: [
+          { from: '/Docs/下載/筆記.txt', to: '/Docs/下載/筆記-定稿.txt' },
+          { from: '/Docs/下載/發票3.pdf', to: '/Work/三月.pdf' },
+        ],
+      }),
+    ).toMatchObject({
+      show: {
+        items: [
+          { name: '筆記.txt', sub: '改名為 筆記-定稿.txt' },
+          { name: '發票3.pdf', sub: '移到 Work › 三月.pdf' },
+        ],
+      },
+    });
+    // 一項都做不成的不問（一定失敗）：搬進、複製進存不了的地方；從唯讀的地方搬走（複製出來可以）
+    const into = (to: string) => [{ from: '/Docs/下載/發票3.pdf', to }];
+    expect(await ask('moveFiles', { items: into('/附件') })).toBeUndefined();
+    expect(await ask('copyFiles', { items: into('/沒有/a.pdf') })).toBeUndefined();
+    expect(await ask('moveFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] })).toBeUndefined();
+    expect(await ask('copyFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] })).toMatchObject({
+      level: 'confirm',
+    });
     const r = await call(createFileTools(env()), 'moveFiles', { items });
-    expect(fileToolAsk('moveFiles', { items })).toEqual({ level: 'confirm', reason: '搬移 2 個項目' });
-    expect(fileToolAsk('copyFiles', { items })).toEqual({ level: 'confirm', reason: '複製 2 個項目' });
     expect(r.done).toEqual([
       { from: '/Docs/下載/發票1.pdf', to: '/Docs/發票/發票1.pdf' },
       { from: '/Docs/下載/發票2.pdf', to: '/Docs/發票/發票2.pdf' },
@@ -159,6 +196,56 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
     expect(fs.existsSync(path.join(att, '規章.txt'))).toBe(true);
   });
 
+  it('同一個授權資料夾裡搬資料夾：改名、搬進另一個資料夾，裡面的東西都在；已經存在的不覆蓋', async () => {
+    fs.mkdirSync(path.join(docs, '下載', '子', '孫'), { recursive: true });
+    fs.writeFileSync(path.join(docs, '下載', '子', '孫', '深.txt'), '深');
+    const t = createFileTools(env());
+    const r = await call(t, 'moveFiles', { items: [{ from: '/Docs/下載', to: '/Docs/舊下載' }] });
+    expect(r.errors).toEqual([]);
+    expect(r.done).toEqual([{ from: '/Docs/下載', to: '/Docs/舊下載' }]);
+    expect(fs.existsSync(path.join(docs, '下載'))).toBe(false);
+    expect(fs.readFileSync(path.join(docs, '舊下載', '子', '孫', '深.txt'), 'utf8')).toBe('深');
+    fs.mkdirSync(path.join(docs, '封存'));
+    const into = await call(t, 'moveFiles', { items: [{ from: '/Docs/舊下載', to: '/Docs/封存' }] });
+    expect(into.done).toEqual([{ from: '/Docs/舊下載', to: '/Docs/封存/舊下載' }]);
+    expect(fs.readFileSync(path.join(docs, '封存', '舊下載', '筆記.txt'), 'utf8')).toBe('報價單總金額 128400');
+    fs.mkdirSync(path.join(docs, '甲'));
+    fs.mkdirSync(path.join(docs, '乙'));
+    fs.writeFileSync(path.join(docs, '乙', '留著.txt'), 'x');
+    await expect(call(t, 'moveFiles', { items: [{ from: '/Docs/甲', to: '/Docs/乙' }] })).resolves.toMatchObject({
+      done: [{ to: '/Docs/乙/甲' }],
+    });
+    fs.mkdirSync(path.join(docs, '甲'));
+    await expect(call(t, 'moveFiles', { items: [{ from: '/Docs/甲', to: '/Docs/乙' }] })).rejects.toThrow('已經存在');
+    expect(fs.existsSync(path.join(docs, '乙', '留著.txt'))).toBe(true);
+  });
+
+  it('資料夾不能搬、複製到它自己裡面（結尾多一個斜線也一樣），原本的不動', async () => {
+    fs.mkdirSync(path.join(docs, '下載', '子', '孫'), { recursive: true });
+    fs.writeFileSync(path.join(docs, '下載', '子', '孫', '深.txt'), '深');
+    const t = createFileTools(env());
+    for (const tool of ['moveFiles', 'copyFiles'] as const)
+      for (const to of ['/Docs/下載/子', '/Docs/下載/子/新的', '/Docs/下載/新的/']) {
+        await expect(call(t, tool, { items: [{ from: '/Docs/下載', to }] })).rejects.toThrow('到它自己裡面');
+      }
+    expect(fs.readdirSync(path.join(docs, '下載'))).toHaveLength(6);
+    expect(fs.readdirSync(path.join(docs, '下載', '子'))).toEqual(['孫']);
+  });
+
+  it('授權資料夾本身不能搬走、不能刪（只能動它裡面的）；可以複製', async () => {
+    const t = createFileTools(env());
+    for (const from of ['/Docs', '/Docs/', '/Docs/下載/..'])
+      await expect(call(t, 'moveFiles', { items: [{ from, to: '/Work/搬走' }] })).rejects.toThrow(
+        '是資料夾本身，不能搬移',
+      );
+    await expect(call(t, 'deleteFiles', { paths: ['/Docs', '/Work/'] })).rejects.toThrow('是資料夾本身，不能刪除');
+    expect(trashed).toEqual([]);
+    expect(fs.existsSync(path.join(docs, '下載', '筆記.txt'))).toBe(true);
+    const c = await call(t, 'copyFiles', { items: [{ from: '/Docs', to: '/Work/備份' }] });
+    expect(c.errors).toEqual([]);
+    expect(fs.readFileSync(path.join(work, '備份', '下載', '筆記.txt'), 'utf8')).toBe('報價單總金額 128400');
+  });
+
   it('全部失敗就丟錯（畫面那一步是紅色）：例如 MCP 回的相對路徑（2026-12-04 使用者實測）', async () => {
     const items = [{ from: 'temp_screenshot.png', to: '/Docs/下載' }];
     await expect(call(createFileTools(env()), 'moveFiles', { items })).rejects.toThrow(
@@ -181,14 +268,27 @@ describe('刪除（進資源回收筒）', () => {
   it('危險等級、交給 Main 移到資源回收筒（真實路徑）；沒掛上去的、唯讀的、找不到的不刪', async () => {
     const paths = ['/Docs/下載/發票1.pdf', '/Outside/x.txt', '/附件/規章.txt', '/Docs/沒有.txt'];
     const r = await call(createFileTools(env()), 'deleteFiles', { paths });
-    expect(fileToolAsk('deleteFiles', { paths })).toEqual({
+    expect(await fileToolAsk(tree)('deleteFiles', { paths })).toEqual({
       level: 'danger',
       reason: '刪除 4 個項目（移到資源回收筒）',
+      show: {
+        kind: 'items',
+        items: [
+          { name: '發票1.pdf', sub: 'Docs › 下載' },
+          { name: 'x.txt', sub: 'Outside' },
+          { name: '規章.txt', sub: '附件' },
+          { name: '沒有.txt', sub: 'Docs' },
+        ],
+      },
     });
     expect(trashed).toEqual([path.join(docs, '下載', '發票1.pdf')]);
     expect(r.done).toEqual(['/Docs/下載/發票1.pdf']);
     expect(r.errors).toHaveLength(3);
+    // 存不了的地方（/附件、/MCP輸出）一開始就不刪（全面檢查 08D-30）
+    expect(r.errors).toContain('只能刪助理的資料夾、授權資料夾裡的，不能刪除：/附件/規章.txt');
     expect(fs.existsSync(path.join(att, '規章.txt'))).toBe(true);
+    // 全部都在存不了的地方：不問（一定失敗）
+    expect(await fileToolAsk(tree)('deleteFiles', { paths: ['/附件/規章.txt', '/Outside/x.txt'] })).toBeUndefined();
   });
 });
 
@@ -198,7 +298,7 @@ describe('讀文件', () => {
     const r = await call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/報價.pdf' });
     expect(r).toMatchObject({ pages: 1, content: '--- 第 1 頁 ---\nTOTAL 128400' });
     expect(r.next).toBeUndefined();
-    expect(fileToolAsk('readDocument', { path: '/Docs/下載/報價.pdf' })).toBeUndefined();
+    expect(await fileToolAsk(tree)('readDocument', { path: '/Docs/下載/報價.pdf' })).toBeUndefined();
     await expect(call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' })).rejects.toThrow(
       '這是文字檔，讀文件只讀 PDF 和 Office 檔',
     );
@@ -291,14 +391,6 @@ describe('讀文件', () => {
       expect(e.message).toBe(`找不到：${p}`);
     }
   });
-});
-
-it('整棵樹都唯讀（只有 /附件）：只有讀文件，沒有搬移、複製、刪除（跟 Mastra 的寫入工具一樣）', () => {
-  const ro = new Workspace({
-    id: 'files-ro',
-    mounts: { '/附件': new LocalFilesystem({ basePath: att, readOnly: true, instructions: '' }) },
-  }).filesystem as unknown as TreeFilesystem;
-  expect(Object.keys(createFileTools(env({ fs: ro })))).toEqual(['readDocument']);
 });
 
 it('工具說明：需確認的工具寫「直接呼叫即可」', () => {

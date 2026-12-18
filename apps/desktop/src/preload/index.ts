@@ -50,6 +50,8 @@ const api: AppApi = {
   mcp: {
     list: () => invoke('mcp.list'),
     save: (input) => invoke('mcp.save', input),
+    addMany: (inputs) => invoke('mcp.addMany', inputs),
+    usage: (serverId) => invoke('mcp.usage', serverId),
     delete: (serverId) => invoke('mcp.delete', serverId),
     setEnabled: (serverId, enabled) => invoke('mcp.setEnabled', { serverId, enabled }),
     setToolPermission: (serverId, tool, permission) => invoke('mcp.setToolPermission', { serverId, tool, permission }),
@@ -92,7 +94,7 @@ const api: AppApi = {
   },
   tasks: {
     list: () => invoke('tasks.list'),
-    cancel: (taskId) => invoke('tasks.cancel', taskId),
+    ack: (taskId) => invoke('tasks.ack', taskId),
     save: (draft, id) => invoke('tasks.save', { draft, id }),
     setPaused: (id, paused) => invoke('tasks.setPaused', { id, paused }),
     remove: (id) => invoke('tasks.remove', id),
@@ -101,6 +103,8 @@ const api: AppApi = {
   },
   folders: {
     list: () => invoke('folders.list'),
+    own: () => invoke('folders.own'),
+    openOwn: () => invoke('folders.openOwn'),
     // 參數只有開發和自動測試時 Main 才接受（畫面測試操作不了系統的選擇資料夾視窗）
     add: (...a: unknown[]) => invoke('folders.add', a[0]),
     remove: (folder) => invoke('folders.remove', folder),
@@ -118,9 +122,8 @@ const api: AppApi = {
     list: () => invoke('providers.list'),
     save: (input) => invoke('providers.save', input),
     delete: (providerId) => invoke('providers.delete', providerId),
-    setApiKey: (providerId, key) => invoke('providers.setApiKey', { providerId, key }),
     setModel: (choice) => invoke('providers.setModel', choice),
-    test: (providerId) => invoke('providers.test', providerId),
+    test: (draft) => invoke('providers.test', draft),
     catalog: () => invoke('providers.catalog'),
   },
   profiles: {

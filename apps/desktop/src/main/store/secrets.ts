@@ -1,7 +1,7 @@
 // 機密（API Key、HTTP 標頭）：safeStorage 加密後存在 secrets.bin（docs/08 §2、§5）
 // 只有 Main 能用；畫面讀不回來，只知道「已設定 / 未設定」
 // 用 Electron 的非同步版（2026-12-08，同步版已過時）；舊的同步版加密的資料一樣解得開（技術驗證 50）
-import { readJson, writeJson } from './json-file.js';
+import { isRecord, readJson, writeJson } from './json-file.js';
 
 /** Electron safeStorage 的介面（測試時換成假的） */
 export interface Crypto {
@@ -32,7 +32,7 @@ export class SecretStore {
    * 再逐筆解密。永久解不開的刪掉；暫時讀不到的不刪；Electron 說金鑰換了的重新加密存回去。
    */
   async load(): Promise<LoadResult> {
-    this.encrypted = readJson<Record<string, string>>(this.file, {});
+    this.encrypted = readJson<Record<string, string>>(this.file, {}, isRecord);
     this.plain.clear();
     if (!(await this.crypto.isAsyncEncryptionAvailable())) {
       this._unavailable = true;

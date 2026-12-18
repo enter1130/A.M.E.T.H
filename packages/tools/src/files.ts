@@ -8,12 +8,18 @@ import { z } from 'zod';
 import { toolCallIdOf, type Describe } from './confirm.js';
 import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
 import { errText } from '@projecta/shared';
+import { isInside } from '@projecta/shared/node';
 
-/** Workspace 的 filesystem（mounts 組成的 CompositeFilesystem）：這裡用到的原生方法 */
+/** Workspace 的 filesystem（core 的 FolderTree，Mastra 的 CompositeFilesystem 加上兩個判斷）：這裡用到的方法 */
 export type TreeFilesystem = WorkspaceFilesystem & {
   resolveAbsolutePath(p: string): string | undefined;
   isDirectory(p: string): Promise<boolean>;
-  getFilesystemForPath?(p: string): { readOnly?: boolean } | undefined;
+  getFilesystemForPath(p: string): { readOnly?: boolean } | undefined;
+  getMountPathForPath(p: string): string | undefined;
+  /** 這裡能不能存檔（助理的資料夾、授權資料夾才行） */
+  canSave(p: string): boolean;
+  /** 樹裡的完整路徑（只有檔名的是助理的資料夾裡） */
+  treePath(p: string): string;
 };
 
 /** 這次回答給工具用的環境（每次回答各自一份） */
@@ -41,22 +47,75 @@ export function fileLocator(fs: TreeFilesystem) {
   };
 }
 
+/** 樹裡的資料夾給人看的寫法（確認卡用，UI-33）：/文件/專案 A → 文件 › 專案 A */
+export const treeFolderLabel = (p: string): string => p.split('/').filter(Boolean).join(' › ');
+
+/** 搬移、複製實際的目的地：to 是已經存在的資料夾就放進去，不然 to 就是新的路徑（改名）。執行和確認卡用同一個判斷 */
+async function destOf(fs: Pick<TreeFilesystem, 'isDirectory'>, from: string, to: string): Promise<string> {
+  return (await fs.isDirectory(to).catch(() => false)) ? path.posix.join(to, path.posix.basename(from)) : to;
+}
+
+type AskTree = Pick<TreeFilesystem, 'isDirectory' | 'canSave' | 'treePath' | 'getFilesystemForPath'>;
+
+/** 確認卡上一項搬移、複製（UI-33）：同一個資料夾裡是改名，不然寫移到哪裡（名稱變了加在最後）；路徑用樹裡的完整路徑 */
+async function moveItem(fs: AskTree, rawFrom: string, rawTo: string) {
+  const from = fs.treePath(rawFrom);
+  const dest = await destOf(fs, from, fs.treePath(rawTo));
+  const name = path.posix.basename(from);
+  const newName = path.posix.basename(dest);
+  if (path.posix.dirname(dest) === path.posix.dirname(from)) return { name, sub: `改名為 ${newName}` };
+  const where = treeFolderLabel(path.posix.dirname(dest));
+  return { name, sub: `移到 ${newName === name ? where : `${where} › ${newName}`}` };
+}
+
+/** 確認卡上一個檔案、資料夾（刪除、建資料夾）：名稱和它在哪個資料夾 */
+export const pathItem = (p: string) => ({
+  name: path.posix.basename(p) || p,
+  sub: treeFolderLabel(path.posix.dirname(p)),
+});
+
 /**
  * 執行前要問的（07 §3.2）：搬移、複製是需確認，刪除是危險；讀文件不問。
- * 問不問、確認卡都由 Mastra 原生的 requireToolApproval 處理（core 的 approval.ts），工具自己不問
+ * 問不問、確認卡都由 Mastra 原生的 requireToolApproval 處理（core 的 approval.ts），工具自己不問。
+ * 卡上列出每一項（UI-33）：搬移、複製要看這次的樹才知道 to 是資料夾還是新名稱。
+ * 一項都做不成的不問（2026-12-18）：一定會失敗，錯誤直接回給模型改，不用使用者先按允許。
+ * 搬進、複製進的地方要能存檔；搬走的來源不能是唯讀的（/附件）；刪除要在能存檔的地方（資源回收筒由 Main 代做，只收這些地方）
  */
-export const fileToolAsk: Describe = (toolName, args) => {
-  const a = (args ?? {}) as { items?: unknown[]; paths?: unknown[] };
-  const n = (list?: unknown[]) => (Array.isArray(list) ? list.length : 0);
-  if (toolName === 'moveFiles') return { level: 'confirm', reason: `搬移 ${n(a.items)} 個項目` };
-  if (toolName === 'copyFiles') return { level: 'confirm', reason: `複製 ${n(a.items)} 個項目` };
-  if (toolName === 'deleteFiles') return { level: 'danger', reason: `刪除 ${n(a.paths)} 個項目（移到資源回收筒）` };
-  return undefined;
-};
+export const fileToolAsk =
+  (fs: AskTree): Describe =>
+  async (toolName, args) => {
+    const a = (args ?? {}) as { items?: { from?: unknown; to?: unknown }[]; paths?: unknown[] };
+    const items = (Array.isArray(a.items) ? a.items : []).map((x) => ({
+      from: String(x.from ?? ''),
+      to: String(x.to ?? ''),
+    }));
+    const paths = (Array.isArray(a.paths) ? a.paths : []).map(String);
+    const moves = async () => ({
+      kind: 'items' as const,
+      items: await Promise.all(items.map((x) => moveItem(fs, x.from, x.to))),
+    });
+    if (toolName === 'moveFiles') {
+      if (!items.some((x) => fs.canSave(x.to) && !fs.getFilesystemForPath(x.from)?.readOnly)) return undefined;
+      return { level: 'confirm', reason: `搬移 ${items.length} 個項目`, show: await moves() };
+    }
+    if (toolName === 'copyFiles') {
+      if (!items.some((x) => fs.canSave(x.to))) return undefined;
+      return { level: 'confirm', reason: `複製 ${items.length} 個項目`, show: await moves() };
+    }
+    if (toolName === 'deleteFiles') {
+      if (!paths.some((p) => fs.canSave(p))) return undefined;
+      return {
+        level: 'danger',
+        reason: `刪除 ${paths.length} 個項目（移到資源回收筒）`,
+        show: { kind: 'items', items: paths.map((p) => pathItem(fs.treePath(p))) },
+      };
+    }
+    return undefined;
+  };
 
 const PathIn = z.string().describe('Workspace 裡的路徑，例如 /下載/報價單.pdf');
 
-/** 讀文件的定義（名稱、說明、輸入）：計算的說明、沒有檔案時的同名工具也用這一份（不另外建 Workspace） */
+/** 讀文件的定義（名稱、說明、輸入）：計算的說明也用這一份 */
 export const readDocumentSpec = {
   id: 'readDocument' as const,
   description: `讀 PDF 和 Office 檔（docx、xlsx、pptx），文字檔不用這個讀。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。`,
@@ -67,7 +126,6 @@ export const readDocumentSpec = {
   }),
 };
 
-class ToolFail extends Error {}
 /** 整個資料夾一層一層複製到一半被停止：複製了幾個檔案 */
 class Stopped extends Error {
   constructor(readonly files: number) {
@@ -75,7 +133,7 @@ class Stopped extends Error {
   }
 }
 const fail = (reason: string): never => {
-  throw new ToolFail(reason);
+  throw new Error(reason);
 };
 
 /**
@@ -95,14 +153,21 @@ export function createFileTools(env: FileToolEnv) {
    */
   const run = <T>(ctx: unknown, body: () => Promise<T>) => env.track(toolCallIdOf(ctx), body());
   /** 樹裡的路徑 → 真實路徑（Mastra 原生的 resolveAbsolutePath；沒掛上去、跑出去的是 undefined） */
-  const real = (p: string) => fs.resolveAbsolutePath(p) ?? fail(`不在授權資料夾裡：${p}`);
+  const real = (p: string) => fs.resolveAbsolutePath(p) ?? fail(`不在任何資料夾裡：${p}`);
   const locate = fileLocator(fs);
+  /** 唯讀的（/附件）不能刪、不能搬走：跟 Mastra 自己的寫入檢查看同一個屬性 */
+  const readOnly = (p: string) => !!fs.getFilesystemForPath(p)?.readOnly;
+  /** 是不是掛上去的資料夾本身（/下載、/助理的資料夾，不是它裡面的）：不能刪、不能搬走，不然整個資料夾就不見了 */
+  const isMount = (p: string) => {
+    const m = fs.getMountPathForPath(p);
+    return !!m && fs.resolveAbsolutePath(p) === fs.resolveAbsolutePath(m);
+  };
 
   const Items = z.object({ items: z.array(z.object({ from: PathIn, to: PathIn })).min(1) });
   const CONFIRM_NOTE = 'App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。';
 
-  // 會改東西的（搬移、複製、刪除）：整棵樹都唯讀（只有 /附件）時不給，跟 Mastra 自己的寫入工具一樣（看 filesystem.readOnly）
-  const writeTools = {
+  // 一直都有：樹裡一定有助理的資料夾，可以存檔（UI-34）
+  return {
     moveFiles: createTool({
       id: 'moveFiles',
       description: `搬移或改名檔案、資料夾。to 可以是資料夾（搬進去）或新的路徑（改名）。不會覆蓋已經存在的。${CONFIRM_NOTE}`,
@@ -134,8 +199,9 @@ export function createFileTools(env: FileToolEnv) {
                 note: `使用者停止：已刪除 ${done.length} 個，剩 ${input.paths.length - i} 個沒刪`,
               };
             try {
-              // 唯讀的（/附件）不能刪：跟 Mastra 自己的寫入檢查看同一個屬性
-              if (fs.getFilesystemForPath?.(p)?.readOnly) fail(`唯讀，不能刪除：${p}`);
+              // 只有能存檔的地方能刪：/附件 唯讀、/MCP輸出 是 App 的暫存（只能搬出去，全面檢查 08D-30）
+              if (!fs.canSave(p)) fail(`只能刪助理的資料夾、授權資料夾裡的，不能刪除：${p}`);
+              if (isMount(p)) fail(`「${p}」是資料夾本身，不能刪除，只能刪它裡面的`);
               if (!(await fs.exists(p))) fail(`找不到：${p}`);
               await env.trash([real(p)]);
               done.push(p);
@@ -146,10 +212,6 @@ export function createFileTools(env: FileToolEnv) {
           return outcome(done, errors);
         }),
     }),
-  };
-
-  return {
-    ...(fs.readOnly ? {} : writeTools),
     readDocument: createTool({
       ...readDocumentSpec,
       execute: (input, ctx) =>
@@ -238,7 +300,7 @@ export function createFileTools(env: FileToolEnv) {
   }
 
   /**
-   * 整個資料夾跨授權資料夾（Mastra 的 copyFile 跨資料夾只讀寫一個檔，遇到資料夾失敗；1.87、1.89 都一樣，2026-12-15 使用者決定補上）：
+   * 複製整個資料夾（2026-12-15 使用者決定補上；Mastra 的 copyFile 跨授權資料夾只讀寫一個檔，同一個授權資料夾裡的遇到已經有的檔案會跳過不說）：
    * 用 Workspace 原生的 readdir、mkdir、copyFile 一層一層複製，每複製一個檔案就檢查停止。回傳複製了幾個檔案
    */
   async function copyTree(from: string, to: string, files = { n: 0 }): Promise<number> {
@@ -257,8 +319,9 @@ export function createFileTools(env: FileToolEnv) {
   }
 
   /**
-   * 搬移 / 複製：一個一個來，每做完一個就檢查停止；用 Workspace 原生的 moveFile / copyFile。
-   * 整個資料夾跨授權資料夾用 copyTree；搬移是全部複製完才刪掉原本的（中途停止、失敗時原本的都還在）
+   * 搬移 / 複製：一個一個來，每做完一個就檢查停止。
+   * 檔案：Workspace 原生的 moveFile / copyFile（不覆蓋）。
+   * 資料夾：複製用 copyTree；搬移在同一個授權資料夾裡是原生的改名（一次做完），跨授權資料夾是 copyTree 全部複製完才刪掉原本的（中途停止、失敗時原本的都還在）
    */
   async function eachItem(items: { from: string; to: string }[], mode: 'move' | 'copy') {
     const verb = mode === 'move' ? '搬' : '複製';
@@ -276,15 +339,24 @@ export function createFileTools(env: FileToolEnv) {
       let to = it.to;
       try {
         if (!(await fs.exists(it.from))) fail(`找不到：${it.from}`);
-        to = (await fs.isDirectory(it.to)) ? path.posix.join(it.to, path.posix.basename(it.from)) : it.to;
+        to = await destOf(fs, it.from, it.to);
         if (await fs.exists(to)) fail(`「${to}」已經存在，沒有覆蓋`);
-        const across = fs.getFilesystemForPath?.(it.from) !== fs.getFilesystemForPath?.(to);
-        if (across && (await fs.isDirectory(it.from))) {
-          if (mode === 'move' && fs.getFilesystemForPath?.(it.from)?.readOnly) fail(`唯讀，不能搬移：${it.from}`);
-          await copyTree(it.from, to);
-          if (mode === 'move') await fs.rmdir(it.from, { recursive: true });
-        } else if (mode === 'copy') await fs.copyFile(it.from, to, { overwrite: false, recursive: true });
-        else await fs.moveFile(it.from, to, { overwrite: false });
+        if (mode === 'move' && readOnly(it.from)) fail(`唯讀，不能搬移：${it.from}`);
+        if (mode === 'move' && isMount(it.from)) fail(`「${it.from}」是資料夾本身，不能搬移，只能搬它裡面的`);
+        if (!(await fs.isDirectory(it.from))) {
+          if (mode === 'copy') await fs.copyFile(it.from, to, { overwrite: false });
+          else await fs.moveFile(it.from, to, { overwrite: false });
+        } else {
+          // 目的地在來源裡面：會一層一層複製不完（用真實路徑比，大小寫、結尾的斜線都算同一個）
+          if (isInside(real(to), real(it.from))) fail(`不能把「${it.from}」${verb}到它自己裡面`);
+          // 同一個授權資料夾裡搬資料夾：原生的改名（目的地不存在上面檢查過了；recursive 是改名不成、Mastra 退回複製時要的）
+          if (mode === 'move' && fs.getMountPathForPath(it.from) === fs.getMountPathForPath(to))
+            await fs.moveFile(it.from, to, { recursive: true });
+          else {
+            await copyTree(it.from, to);
+            if (mode === 'move') await fs.rmdir(it.from, { recursive: true });
+          }
+        }
         done.push({ from: it.from, to });
       } catch (e) {
         if (e instanceof Stopped)

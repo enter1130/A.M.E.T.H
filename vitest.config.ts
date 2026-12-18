@@ -9,5 +9,8 @@ export default defineConfig({
       'apps/desktop/src/renderer/**/*.test.ts',
     ],
     environment: 'node',
+    // 整合測試要跑真的 Mastra、假的 LLM 和 MCP 伺服器：逾時只在這裡設一個（等條件的時間由 testing/kit.ts 的 until 管）
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
   },
 });

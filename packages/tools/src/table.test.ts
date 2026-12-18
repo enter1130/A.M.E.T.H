@@ -71,11 +71,8 @@ describe('計算（execute_typescript）', () => {
     }).readDocument;
     return { workspace, readDocument };
   };
-  const run = async (
-    code: string,
-    more: { workspace?: object; readDocument?: unknown } = {},
-    signal = new AbortController().signal,
-  ) => {
+  /** 沒指定資料夾的：一個空的資料夾（App 一定有助理的資料夾） */
+  const run = async (code: string, more = tree('/助理的資料夾', tmp()), signal = new AbortController().signal) => {
     const tools = createCodeTools(more);
     const t = tools.execute_typescript as unknown as { execute: (i: unknown, c: unknown) => Promise<Run> };
     // 跟 Agent 一樣：工具的 context 帶著這次回答的 Workspace
@@ -125,21 +122,6 @@ describe('計算（execute_typescript）', () => {
       tree('/發票', dir),
     );
     expect(r).toMatchObject({ success: true, result: { files: 3, total: 7545, missing: '找不到：/發票/沒有.pdf' } });
-  });
-
-  it('沒有授權資料夾也沒有附件：讀表、讀文件、讀文字檔還在（說明不變），呼叫時說沒有可讀的', async () => {
-    const r = await run(
-      `const out = [];
-       for (const f of [
-         () => external_readDocument({ path: '/a.pdf' }),
-         () => external_readTable({ path: '/a.xlsx' }),
-         () => external_readText({ path: '/a.txt' }),
-       ])
-         try { await f(); } catch (e) { out.push(String(e.message ?? e)); }
-       return out;`,
-    );
-    const none = expect.stringContaining('沒有授權資料夾，也沒有附件');
-    expect(r).toMatchObject({ success: true, result: [none, none, none] });
   });
 
   it('程式讀表（樹裡的路徑）、在程式裡算，只回傳結果', async () => {
@@ -207,7 +189,7 @@ describe('計算（execute_typescript）', () => {
     );
     expect(merged).toMatchObject({ success: true, result: 500_000 * 470 });
     // QuickJS 是直譯器：單獨跑約 1 秒，整批測試一起跑時會超過預設的 5 秒
-  }, 30_000);
+  });
 
   it('記憶體用完：程式失敗、原因是 out of memory，不當掉；下一次照常跑（技術驗證 71）', async () => {
     const r = (await run(
@@ -247,7 +229,8 @@ describe('計算（execute_typescript）', () => {
       `return await external_readTable({ path: '/附件/申請單.xlsx' })`,
       tree('/附件', path.dirname(file)),
       ac.signal,
-    ).catch((e: unknown) => ({ success: false, thrown: String(e) }));
-    expect(r.success).toBe(false);
+    );
+    // 失敗的原因一定要是「停止」（別的錯也是 success: false，不能算數）
+    expect(r).toMatchObject({ success: false, error: { name: 'AbortError' } });
   });
 });

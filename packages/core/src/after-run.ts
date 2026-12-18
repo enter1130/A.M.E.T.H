@@ -1,9 +1,9 @@
-// 回答收尾（05、09 §21）：只動「這次」新增的訊息——停止的標記、回答 ID、時間、任務卡、Mastra 沒存的工具；對話清單用的開頭和模型
+// 回答收尾（05、09 §21）：只動「這次」新增的訊息——停止的標記、回答 ID、時間、Mastra 沒存的錯誤和工具；對話清單用的開頭和模型
 import type { Memory } from '@mastra/memory';
 import { isCutReason, type AgentChatSendArgs, type AnswerTiming } from '@projecta/shared';
 import type { RunOutcome } from './translate.js';
 import type { RunTiming, TimingState } from './run-timing.js';
-import { messagesSince, plainText, STOPPED_MARK, textOf, type DbMessage, type HiddenTool } from './thread-view.js';
+import { messagesSince, plainText, STOPPED_MARK, textOf, type DbMessage } from './thread-view.js';
 
 /** 收尾只讀這個回答的訊息（技術驗證 41）：run 是第一段開始的時間（沒記到就讀整段）、segment 是這一段開始的時間 */
 export interface Since {
@@ -28,7 +28,6 @@ export async function afterRun(
   realResults: Map<string, unknown>,
   abortedCalls: Set<string>,
   stepReasoning: string,
-  hidden: HiddenTool[],
 ): Promise<RunOutcome> {
   const thread = await memory.getThreadById({ threadId });
   if (!thread) return outcome;
@@ -98,14 +97,6 @@ export async function afterRun(
     setMeta(m, { runId });
   }
   const last = mine.at(-1);
-  // Mastra 沒存的工具（記憶）：記在這次最後一則回答的 metadata，開啟對話時放回去（模型看不到 metadata）
-  if (hidden.length && last) {
-    setMeta(last, { hiddenTools: hidden });
-  }
-  // 任務卡（09 §19 決定 ⑤）：記在這次的回答上，開啟對話時回答最上面一行「執行任務：名稱 ›」
-  if (args.taskCard && last) {
-    setMeta(last, { taskCard: args.taskCard });
-  }
   // 回答的時間和結果：回答結束時記在這個回答最後一則上（暫停中先不寫，存在對話 metadata，見下面）。
   // 跟回答 ID 一樣看「最後一則提問之後」：暫停中按停止時，暫停那一段的回答在這一段開始前就存好了，不算這一段新增的
   const runLast = all
@@ -115,8 +106,18 @@ export async function afterRun(
   if (!suspended && timing && runLast) {
     const r = outcome.state === 'done' ? outcome.reason : undefined;
     const tm: AnswerTiming = timing.result(isCutReason(r) ? r : undefined);
-    setMeta(runLast, { timing: tm });
+    // Mastra 沒存的工具（記憶）：整個回答的一起記在最後一則（模型看不到 metadata），開啟對話時放回去
+    const hidden = timing.state.hidden;
+    setMeta(runLast, { timing: tm, ...(hidden?.length ? { hiddenTools: hidden } : {}) });
   }
+  // 出錯、紀錄裡這個回答沒有存到錯誤（例如前面幾步存好了，出錯的那一步 Mastra 沒存）：錯誤記在最後一則，開對話時一樣有錯誤那一行
+  if (
+    outcome.state === 'failed' &&
+    outcome.error &&
+    runLast &&
+    !(runLast.content.parts ?? []).some((p) => p.type === 'error')
+  )
+    setMeta(runLast, { error: outcome.error });
   if (stopped && last) {
     patch(last, (c) => {
       const parts = [...(c.parts ?? [])];

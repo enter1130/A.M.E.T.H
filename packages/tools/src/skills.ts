@@ -4,7 +4,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { SkillDraft } from '@projecta/shared';
-import { askUser } from './confirm.js';
+import { askUser, saidYes, saveFromCard, type CardRequest } from './confirm.js';
 
 interface SkillToolEnv {
   /** 向 Main 發請求（skills.save，回傳存好的 ID）；Agent 附上個人檔案 */
@@ -30,23 +30,29 @@ export function createSkillTools(env: SkillToolEnv) {
         mcpTools: z.array(z.string()).optional().describe('做法要用到的 MCP 工具（照你看到的工具名稱）；不用就不填'),
       }),
       execute: async (input, ctx) => {
-        const r = await askUser(ctx, {
+        const card: CardRequest = {
           toolName: 'skill_create',
           args: input,
           level: 'danger',
           reason: `新增 Skill「${input.name}」`,
-        });
+        };
+        const r = await askUser(ctx, card);
         // 卡片跳了，這次回答暫停
         if (!r) return undefined;
-        if (r.decision === 'deny') return SKILL_CANCELLED;
+        if (!saidYes(r)) return SKILL_CANCELLED;
         // 沒有卡片改好的內容時存原本的草稿（工具名稱只給卡片用，不存）
         const saved = (r.content as SkillDraft | undefined) ?? {
           name: input.name,
           description: input.description,
           instructions: input.instructions,
         };
-        // 存不了就丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
-        const id = await env.request('skills.save', { draft: saved });
+        // Main 擋下來（例如名稱重複）：卡片帶著改好的內容再跳一次（做法要用的工具名稱照原本的，卡片預先勾伺服器用）。
+        // 其他存不了的丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
+        const done = await saveFromCard(ctx, { ...card, args: { ...saved, mcpTools: input.mcpTools } }, () =>
+          env.request('skills.save', { draft: saved }),
+        );
+        if (!done) return undefined;
+        const id = done.value;
         // 帶上 ID：Mastra 的 Skill 清單只給模型 ID，沒有中文名稱；只看過中文名稱時建立任務會把名稱填進 skill（技術驗證 55、56）
         const ref = typeof id === 'string' && id ? `「${saved.name}」（${id}）` : `「${saved.name}」`;
         return { ok: `已存成 Skill${ref}，在目前的個人檔案啟用了` };

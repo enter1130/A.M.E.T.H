@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_TO_MAIN_ALLOWED, type SkillDraft, type TaskDraft } from '@projecta/shared';
+import { mergeTaskEdit } from '@projecta/tools';
 import { createAgentRequests } from './agent-requests.js';
 import { ConfigStore } from './store/config.js';
 import type { McpStore } from './store/mcp.js';
@@ -43,6 +44,7 @@ const setup = async () => {
   const me = cfg.currentProfile().id;
   const other = cfg.createProfile({ name: '私人', type: 'other', color: 'blue' });
   const onTasksChanged = vi.fn();
+  const trashItem = vi.fn(async () => {});
   const req = createAgentRequests({
     cfg,
     log,
@@ -53,9 +55,9 @@ const setup = async () => {
     onTasksChanged,
     openLoginPage: async () => {},
     shrinkImage: () => null,
-    trashItem: async () => {},
+    trashItem,
   });
-  return { cfg, tasks, skills, me, other, onTasksChanged, req };
+  return { cfg, tasks, skills, me, other, onTasksChanged, trashItem, req };
 };
 
 describe('Agent 的請求', () => {
@@ -69,6 +71,19 @@ describe('Agent 的請求', () => {
     expect(() => req['tasks.list']({})).toThrow('找不到這個個人檔案');
     expect(() => req['tasks.save']({ resourceId: 'profile-x', draft })).toThrow('找不到這個個人檔案');
     await expect(req['files.trash']({ paths: [] })).rejects.toThrow('找不到這個個人檔案');
+  });
+
+  it('移到資源回收筒：授權資料夾裡面的可以，授權資料夾本身、沒授權的不行', async () => {
+    const { cfg, me, trashItem, req } = await setup();
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'agentreq-docs-')));
+    const file = path.join(folder, '發票.pdf');
+    fs.writeFileSync(file, 'x');
+    cfg.addFolder(folder);
+    await expect(req['files.trash']({ resourceId: me, paths: [folder] })).rejects.toThrow('是資料夾本身，不能刪除');
+    await expect(req['files.trash']({ resourceId: me, paths: [dir] })).rejects.toThrow();
+    expect(trashItem).not.toHaveBeenCalled();
+    await expect(req['files.trash']({ resourceId: me, paths: [file] })).resolves.toEqual({ trashed: 1 });
+    expect(trashItem).toHaveBeenCalledWith(file);
   });
 
   it('存任務：記下那次回答的對話、通知畫面；別的個人檔案看不到、改不了、刪不了', async () => {
@@ -87,12 +102,43 @@ describe('Agent 的請求', () => {
     expect(tasks.get(id)).toBeUndefined();
   });
 
-  it('刪除單次提醒是取消（跟設定頁一樣），任務是刪掉', async () => {
-    const { tasks, me, req } = await setup();
-    const at = new Date(Date.now() + 86_400_000).toISOString();
-    const r = req['tasks.create']({ resourceId: me, at, text: '開會' }) as { id: string };
-    req['tasks.remove']({ resourceId: me, id: r.id });
-    expect(tasks.get(r.id)?.status).toBe('cancelled');
+  it('助理看到的任務跟設定頁同一份：每筆同一種樣子，錯過的、已結束的也在；清單上的都拿得到、改得了、刪得掉', async () => {
+    const { tasks, me, onTasksChanged, req } = await setup();
+    const day = 86_400_000;
+    const once = (name: string, ms: number): TaskDraft => ({
+      name,
+      trigger: { kind: 'once', at: new Date(Date.now() + ms).toISOString() },
+      action: { kind: 'remind', text: name.replace('提醒', '') },
+    });
+    const ids = ['開會提醒', '繳費提醒', '倒垃圾提醒'].map(
+      (n, i) => req['tasks.save']({ resourceId: me, threadId: 'thread-1', draft: once(n, (i + 1) * day) }) as string,
+    );
+    const weekly = req['tasks.save']({ resourceId: me, draft }) as string;
+    tasks.setPaused(weekly, me, true);
+    tasks.setStatus([ids[1]!], 'missed');
+    tasks.setStatus([ids[2]!], 'ended');
+    const list = req['tasks.list']({ resourceId: me }) as Record<string, string>[];
+    expect(list.map((t) => [t.name, t.text, t.what, t.status])).toEqual([
+      ['繳費提醒', '繳費', '只提醒', '錯過了'],
+      ['開會提醒', '開會', '只提醒', '等待中'],
+      ['週報', '交週報', '只提醒', '等待中'],
+      ['倒垃圾提醒', '倒垃圾', '只提醒', '已結束'],
+    ]);
+    expect(list[2]!.time).toMatch(/（已暫停）$/);
+    expect(Object.keys(list[0]!).sort()).toEqual(['id', 'name', 'status', 'text', 'time', 'what']);
+
+    // 已結束的：拿得到，改成之後的時間存得進去（回到等待中）
+    const got = req['tasks.get']({ resourceId: me, id: ids[2] }) as { name: string; time: string; draft: TaskDraft };
+    expect(got).toMatchObject({ name: '倒垃圾提醒', draft: { name: '倒垃圾提醒', action: { text: '倒垃圾' } } });
+    expect(got.draft.notify).toBeUndefined();
+    req['tasks.save']({ resourceId: me, draft: mergeTaskEdit(got.draft, { time: '10:00' }), id: ids[2] });
+    expect(tasks.get(ids[2]!)).toMatchObject({ status: 'pending', threadId: 'thread-1' });
+    // 錯過的：刪得掉，真的刪掉
+    onTasksChanged.mockClear();
+    expect(req['tasks.remove']({ resourceId: me, id: ids[1] })).toEqual({ removed: ids[1] });
+    expect(tasks.get(ids[1]!)).toBeUndefined();
+    expect(onTasksChanged).toHaveBeenCalledTimes(1);
+    expect(() => req['tasks.remove']({ resourceId: me, id: ids[1] })).toThrow('找不到這個任務，可能已經刪除了');
   });
 
   it('存 Skill：在那次回答的個人檔案啟用、其他個人檔案關閉，通知開著的視窗（設定存檔時的通知）', async () => {

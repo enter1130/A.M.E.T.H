@@ -2,16 +2,13 @@
 // 對話內容 ＝ 存好的訊息（threads.get）＋ 還在進行或排隊中的回答（事件即時組出來）
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  askedOf,
   getApi,
   ballPhraseCandidate,
   isCustomKind,
   type AgentStatus,
   type AppSettings,
-  type ApprovalInput,
-  type ApprovalLevel,
-  type ApprovalLogin,
-  type AskedWith,
+  type ApprovalCard,
+  type ApprovalDecision,
   type AttachmentInfo,
   type CatalogProvider,
   type McpServerInfo,
@@ -22,10 +19,14 @@ import {
   type ProfileSummary,
   type ProviderInfo,
   type RemoteTaskStatus,
+  type SendAttachment,
+  type SkillSummary,
   type TaskCardInfo,
+  type TaskInfo,
   type ThreadMessage,
   type ThreadSummary,
 } from '@projecta/shared';
+import { leave } from './components/leave';
 import { setMcpServers } from './components/toolText';
 import { withSent } from './runs';
 
@@ -41,24 +42,18 @@ export interface LiveStep {
   to?: number;
   result?: unknown;
   /**
-   * 需要確認：卡片標題；回覆後記下決定。args：確認機制送來、要你確認的內容
-   * （工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣）
+   * 需要確認：事件「需要確認」送來的卡片（shared 的 ApprovalCard），回覆後記下決定。args：確認機制送來、要你確認的內容
+   * （工具可能已經轉過格式，例如 createTask 的任務內容；不一定跟工具的原始參數一樣）。
+   * 同一步先確認、再要求登入時，後來的整張蓋掉前面的。存好的紀錄只有標題和決定
    */
-  approval?: {
-    reason: string;
-    args?: unknown;
-    /** 卡片的種類：危險的沒有「一律允許」 */
-    level?: ApprovalLevel;
-    /** 標題下面的說明（讀過外部內容後，UI-27） */
-    note?: string;
-    decided?: 'allow' | 'allowAlways' | 'deny';
-    /** MCP 伺服器的登入過期，要重新驗證身分（UI-14）；同一步先確認、再要求驗證時，後來的蓋掉前面的 */
-    login?: ApprovalLogin;
-    /** MCP 伺服器要你填的資料（技術驗證 45） */
-    input?: ApprovalInput;
-  };
+  approval?: Pick<ApprovalCard, 'reason'> &
+    Partial<Omit<ApprovalCard, 'toolName' | 'reason'>> & { decided?: ApprovalDecision };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間（毫秒） */
   remote?: { status: RemoteTaskStatus; since: number };
+  /** 存好的檔案的實際位置（寫入檔案做完時 Agent 帶來的，回答裡的檔案標籤，10 §6.3） */
+  file?: string;
+  /** MCP 工具回傳的圖片（存好的紀錄才有，UI-20） */
+  images?: AttachmentInfo[];
 }
 
 /** 回答裡照順序的內容：中間沒有文字、連續的工具合成一組（10 §2） */
@@ -101,17 +96,32 @@ export interface LiveRun {
 /** 回答出錯時，這個 App 開著時才有的細節（提供者、模型）。思考秒數、步驟秒數、步數上限記在紀錄裡（ThreadMessage.timing，2026-12-02） */
 export interface AnswerNote {
   error?: LiveRun['error'] & { provider: string; model: string };
-  /** 接在對話最後的錯誤：那則提問（紀錄裡沒存到時要顯示出來，重試也送它，連同 Skill、任務卡） */
-  userText?: string;
-  attachments?: AttachmentInfo[];
-  asked?: AskedWith;
 }
+
+/** 還沒送出的附件：路徑、名稱、大小（附件清單顯示用；拖到懸浮球上的不知道大小，是 0） */
+export interface Picked {
+  path: string;
+  name: string;
+  size: number;
+}
+
+/**
+ * 還沒送出的內容（10 §6.4）：打的字、附件、打 / 選的 Skill 或任務卡。
+ * 每個個人檔案的每個對話各一份（新對話也一份）：進設定頁、換對話都還在，不會帶到別的對話；只記在這個視窗、這次開著的 App
+ */
+export interface Draft {
+  text: string;
+  files: Picked[];
+  tag?: { kind: 'skill'; skill: SkillSummary } | { kind: 'task'; task: TaskInfo };
+}
+const EMPTY_DRAFT: Draft = { text: '', files: [] };
 
 /** 設定頁的分類：model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁 */
 export type SettingsCat =
   'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
 
-type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new' };
+/** edit：打開的那一筆（'new' 是新增）；from：從哪一頁來的，做完回那一頁（助理設定 → 新增提供者，08F-8） */
+type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new'; from?: SettingsCat };
 
 /**
  * 目前個人檔案的顏色（懸浮球用）：懸浮球只要這個，不用整套 useAppState——
@@ -142,9 +152,16 @@ export function useAppState() {
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [runs, setRuns] = useState<LiveRun[]>([]);
   const [notes, setNotes] = useState<Record<string, AnswerNote>>({});
-  /** 回答出錯但紀錄裡沒有那則回答（例如 Agent 當掉）：錯誤那一行接在對話最後面 */
-  const [tailNotes, setTailNotes] = useState<Record<string, AnswerNote>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [view, setView] = useState<View>({ page: 'chat' });
+  /** 第幾次換頁：設定頁的內容用它當 key，換到同一個分類也回到那一頁的清單（編輯到一半按「放棄」，UI-35） */
+  const [visit, setVisit] = useState(0);
+  /** 換頁（設定頁裡的、Main 要換頁）只有這一條：表單改過沒存的先問 */
+  const go = (v: View) =>
+    leave(() => {
+      setView(v);
+      setVisit((n) => n + 1);
+    });
   /** 提供者和模型清單（Agent 從 Mastra 讀）：Agent 運作中才讀得到，讀到一次就留著 */
   const [catalog, setCatalog] = useState<CatalogProvider[]>([]);
   /** MCP 伺服器（07 §7）：設定頁的清單；步驟時間軸用它顯示「GitHub · MCP」 */
@@ -167,9 +184,8 @@ export function useAppState() {
       api.mcp.list().then(
         (list) => {
           setMcp(list);
-          setMcpServers(
-            list.flatMap((m) => (m.status.prefix ? [{ id: m.id, prefix: m.status.prefix, name: m.name }] : [])),
-          );
+          // 工具名稱的前綴存在設定裡（UI-36）：伺服器關掉、沒連上時，舊對話的步驟也認得出來源
+          setMcpServers(list.map((m) => ({ id: m.id, prefix: m.prefix, name: m.name })));
         },
         () => {},
       ),
@@ -249,7 +265,7 @@ export function useAppState() {
     const offConfig = api.app.onConfigChanged(() => void loadConfig());
     // Main 要換頁：點提醒的通知回到對話、點「你有 N 個錯過的提醒」打開任務頁、系統匣的「設定」
     const offNav = api.app.onNavigate((to) =>
-      setView(to.page === 'chat' ? { page: 'chat' } : { page: 'settings', cat: to.cat ?? 'model' }),
+      go(to.page === 'chat' ? { page: 'chat' } : { page: 'settings', cat: to.cat ?? 'model' }),
     );
     return () => {
       offConfig();
@@ -333,6 +349,7 @@ export function useAppState() {
           if (st) {
             const res = e.result as { stopped?: boolean } | null;
             st.result = e.result;
+            if (e.file) st.file = e.file;
             st.to = now;
             st.state = res && typeof res === 'object' && res.stopped ? 'stop' : e.isError ? 'bad' : 'ok';
             if (st.approval?.decided === 'deny') st.state = 'bad';
@@ -364,14 +381,8 @@ export function useAppState() {
           const st = step(e.toolCallId);
           if (st) {
             st.state = 'wait';
-            st.approval = {
-              reason: e.reason,
-              args: e.args,
-              level: e.level,
-              ...(e.note ? { note: e.note } : {}),
-              ...(e.login ? { login: e.login } : {}),
-              ...(e.input ? { input: e.input } : {}),
-            };
+            const { type: _type, toolCallId: _id, toolName: _name, ...card } = e;
+            st.approval = card;
           }
           break;
         }
@@ -419,26 +430,16 @@ export function useAppState() {
     if (list) settle(threadId, list);
   };
 
-  /** 已經結束的回答：在紀錄裡找到它的回答就把提示接上去；找不到（沒存到）就接在對話最後 */
+  /**
+   * 已經結束的回答：拿掉進行中的，換成紀錄裡的（沒存進紀錄的 Agent 也記著，10 §6.3）。
+   * 時間、步數上限、錯誤在紀錄裡（Agent 記的）；這裡只把出錯時的提供者和模型接到紀錄裡這個回答上（用回答 ID 對）
+   */
   const settle = (threadId: string, list: ThreadMessage[]) => {
     setRuns((rs) => {
-      for (const r of rs.filter((x) => x.threadId === threadId && x.finished)) {
-        const from = (r.startedAt ?? r.sentAt) - 500;
-        const mine = list.filter((m) => m.role === 'assistant' && new Date(m.createdAt).getTime() >= from).at(-1);
-        // 時間、步數上限在紀錄裡（Agent 記的）；這裡只留出錯時的提供者和模型
-        if (!r.error) continue;
-        const note: AnswerNote = { error: { ...r.error, provider: r.provider, model: r.model } };
-        if (mine) setNotes((n) => ({ ...n, [mine.id]: note }));
-        else
-          setTailNotes((n) => ({
-            ...n,
-            [threadId]: {
-              ...note,
-              userText: r.userText,
-              ...(r.attachments ? { attachments: r.attachments } : {}),
-              ...(askedOf(r) ? { asked: askedOf(r)! } : {}),
-            },
-          }));
+      for (const r of rs.filter((x) => x.threadId === threadId && x.finished && x.error)) {
+        const mine = list.filter((m) => m.role === 'assistant' && m.runId === r.runId).at(-1);
+        if (mine)
+          setNotes((n) => ({ ...n, [mine.id]: { error: { ...r.error!, provider: r.provider, model: r.model } } }));
       }
       return rs.filter((x) => !(x.threadId === threadId && x.finished));
     });
@@ -446,35 +447,33 @@ export function useAppState() {
 
   // ---- 動作 ----
 
-  /** 每個對話最後一次送出的附件路徑：重試時一起再送（只記在這次開著的 App） */
-  const lastPaths = useRef<Record<string, string[]>>({});
-  /** newThread：不管現在開著哪個對話，開新對話送出（內容太長時「在新對話重問」） */
-  const send = async (text: string, paths: string[] = [], skill?: string, task?: string, newThread = false) => {
+  /**
+   * 送出。提問氣泡由 Main 的 chat.onSent 畫（每個視窗都收到，包含送出的這個），這裡不另外畫。
+   * attachments：路徑和名稱（重試時是紀錄裡那則提問的附件）；newThread：不管現在開著哪個對話，開新對話送出（內容太長時「在新對話重問」）
+   */
+  const send = async (
+    text: string,
+    attachments: SendAttachment[] = [],
+    skill?: string,
+    task?: string,
+    newThread = false,
+  ) => {
     // 暗號（09 §22）：整句剛好是某個造型的暗號就切換懸浮球的角色，不送給助理、不建對話（Main 比對雜湊）
-    const phrase = ballPhraseCandidate(text, { attachments: paths.length, skill, task });
+    const phrase = ballPhraseCandidate(text, { attachments: attachments.length, skill, task });
     if (phrase && (await api.app.trySkinPhrase(phrase))) return;
     const threadId = newThread ? null : currentRef.current;
-    const sentAt = Date.now();
-    if (threadId)
-      setTailNotes((n) => {
-        const { [threadId]: _drop, ...rest } = n;
-        return rest;
-      });
     const r = await api.chat.send({
       text,
       ...(threadId ? { threadId } : {}),
-      ...(paths.length ? { attachments: paths } : {}),
+      ...(attachments.length ? { attachments } : {}),
       ...(skill ? { skill } : {}),
       ...(task ? { task } : {}),
     });
-    lastPaths.current[r.threadId] = paths;
     const att = r.attachments ?? [];
     if (!threadId)
       pendingTitles.current[r.threadId] = (text.trim() ? text : att.map((a) => a.name).join('、'))
         .replace(/\s+/g, ' ')
         .slice(0, 30);
-    // 「開始」事件可能比回覆早到：補上提問文字（Main 也會用 chat.onSent 通知，收到幾次都一樣）
-    setRuns((rs) => withSent(rs, { runId: r.runId, threadId: r.threadId, text, attachments: att }, sentAt));
     if (!threadId) {
       setCurrent(r.threadId);
       currentRef.current = r.threadId;
@@ -490,29 +489,43 @@ export function useAppState() {
   const currentRuns = useMemo(() => runs.filter((r) => r.threadId === current && !r.finished), [runs, current]);
   const runningThreads = useMemo(() => new Set(runs.filter((r) => !r.finished).map((r) => r.threadId)), [runs]);
   /**
-   * 已經開始、還在畫面上即時顯示的回答，它存進紀錄的那份先不顯示（避免重複）。
-   * 用內容對：找到這個回答的提問（送出之後存的、文字一樣），從那裡開始藏起來；排隊中、還沒開始的不影響。
-   * （不能用時間切：Mastra 回答的時間是回答結束時才記，會把剛結束的前一則也藏掉）
+   * 已經開始、還在畫面上即時顯示的回答，它存進紀錄的那份先不顯示（避免重複）：
+   * 用回答 ID 找到這個回答的提問（Agent 記在提問的 metadata），從那裡開始藏起來；排隊中、還沒開始的不影響
    */
   const shownMessages = useMemo(() => {
-    const live = runs.filter((r) => r.threadId === current && r.started && (r.userText || r.attachments?.length));
     let cut = messages.length;
-    for (const r of live) {
-      for (let i = messages.length - 1; i >= 0; i--) {
-        const m = messages[i]!;
-        if (
-          m.role === 'user' &&
-          m.text === r.userText &&
-          (m.attachments?.length ?? 0) === (r.attachments?.length ?? 0) &&
-          new Date(m.createdAt).getTime() >= r.sentAt - 2000
-        ) {
-          cut = Math.min(cut, i);
-          break;
-        }
+    for (const r of runs)
+      if (r.threadId === current && r.started) {
+        const i = messages.findIndex((m) => m.role === 'user' && m.runId === r.runId);
+        if (i >= 0) cut = Math.min(cut, i);
       }
-    }
     return cut === messages.length ? messages : messages.slice(0, cut);
   }, [messages, runs, current]);
+
+  /** 現在這個對話的草稿（個人檔案＋對話；新對話是空字串） */
+  const draftKey = (threadId: string | null) => `${profileId.current ?? ''}:${threadId ?? ''}`;
+  const draft = drafts[draftKey(current)] ?? EMPTY_DRAFT;
+  /** 改現在這個對話的草稿 */
+  const setDraft = useCallback(
+    (f: (d: Draft) => Draft) =>
+      setDrafts((all) => {
+        const k = draftKey(currentRef.current);
+        return { ...all, [k]: f(all[k] ?? EMPTY_DRAFT) };
+      }),
+    [],
+  );
+  /** 送出：拿走現在的草稿（輸入欄清空）；送不出去時用 restore 放回（那個對話的草稿還是空的才放回，沒有蓋掉新打的） */
+  const takeDraft = () => {
+    const k = draftKey(currentRef.current);
+    const d = drafts[k] ?? EMPTY_DRAFT;
+    setDrafts((all) => ({ ...all, [k]: EMPTY_DRAFT }));
+    const restore = () =>
+      setDrafts((all) => {
+        const now = all[k] ?? EMPTY_DRAFT;
+        return now.text || now.files.length || now.tag ? all : { ...all, [k]: d };
+      });
+    return { draft: d, restore };
+  };
 
   const llmReady = useMemo(() => {
     const m = profile?.model;
@@ -539,14 +552,17 @@ export function useAppState() {
     currentRuns,
     runningThreads,
     notes,
-    tailNote: current ? tailNotes[current] : undefined,
     view,
-    setView,
+    visit,
+    /** 換頁：表單改過沒存的先問（UI-35） */
+    setView: go,
     llmReady,
     pendingTitles: pendingTitles.current,
     threadTitle,
     send,
-    lastPaths: (threadId: string | null) => (threadId ? (lastPaths.current[threadId] ?? []) : []),
+    draft,
+    setDraft,
+    takeDraft,
     stop,
     newChat,
     openThread,

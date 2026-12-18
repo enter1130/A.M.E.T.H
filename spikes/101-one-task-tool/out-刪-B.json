@@ -1,0 +1,45 @@
+{
+  "問": "刪掉喝水的提醒",
+  "每次": [
+    {
+      "次": 1,
+      "對": true,
+      "工具": "listTasks({}) → deleteTask({\"id\":\"task-heshui\"})",
+      "卡片": "deleteTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.get、tasks.get、tasks.get、tasks.remove",
+      "回答": "好的，測試者，「喝水」的提醒已經刪除了。"
+    },
+    {
+      "次": 2,
+      "對": true,
+      "工具": "listTasks({}) → deleteTask({\"id\":\"task-heshui\"})",
+      "卡片": "deleteTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.get、tasks.get、tasks.get、tasks.remove",
+      "回答": "好的，測試者，「喝水」的提醒已經幫你刪除了。"
+    },
+    {
+      "次": 3,
+      "對": true,
+      "工具": "listTasks({}) → deleteTask({\"id\":\"task-heshui\"})",
+      "卡片": "deleteTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.get、tasks.get、tasks.get、tasks.remove",
+      "回答": "好的，測試者，「喝水」的提醒已經刪除了。"
+    },
+    {
+      "次": 4,
+      "對": true,
+      "工具": "listTasks({}) → deleteTask({\"id\":\"task-heshui\"})",
+      "卡片": "deleteTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.get、tasks.get、tasks.get、tasks.remove",
+      "回答": "好的，測試者。「喝水」的提醒已經幫你刪除了。"
+    },
+    {
+      "次": 5,
+      "對": true,
+      "工具": "listTasks({}) → deleteTask({\"id\":\"task-heshui\"})",
+      "卡片": "deleteTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.get、tasks.get、tasks.get、tasks.remove",
+      "回答": "好的，測試者。「喝水」的提醒已經刪除了。"
+    }
+  ]
+}

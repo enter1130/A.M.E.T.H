@@ -1,6 +1,7 @@
 // 回答的時間和結果（2026-12-02 第一版收尾）：照送給畫面的事件記，回答結束時寫進那則回答的 metadata（重開 App 後還在）。
 // 暫停等確認時，記到一半的狀態存進對話的 metadata；App 重開、Agent 重新啟動後接回時從那裡接著記（09 §21）
-import type { AnswerTiming, ChatEventBody } from '@projecta/shared';
+import type { AnswerTiming, ApprovalDecision, ChatEventBody } from '@projecta/shared';
+import type { HiddenTool } from './thread-view.js';
 
 /** 記到一半的狀態（可以存進資料庫：只有數字和字串） */
 export interface TimingState {
@@ -13,7 +14,17 @@ export interface TimingState {
   thinks?: { ms: number; from?: number }[];
   /** 整理失敗（那一行會拿掉，前後的思考在畫面上接成一段）：下一次思考接回上一段 */
   rejoin?: boolean;
-  steps: Record<string, { from: number; to?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
+  steps: Record<string, { from: number; to?: number; decided?: ApprovalDecision; stopped?: boolean; file?: string }>;
+  /**
+   * 這次提問讀過外部內容（MCP 工具的結果或錯誤，UI-27）：之後需確認的每次都問。跟著暫停的狀態存，
+   * Agent 重新啟動、App 重開後還原確認卡照樣算（全面檢查 01-3）
+   */
+  external?: true;
+  /**
+   * Mastra 不存的工具（長期記憶）：整個回答的，收尾時記在最後一則回答上，開啟對話時放回去。
+   * 跟著暫停的狀態存：要先問的那一步，呼叫在暫停前那一段、結果在接回那一段
+   */
+  hidden?: HiddenTool[];
 }
 
 export class RunTiming {
@@ -25,6 +36,7 @@ export class RunTiming {
           ...saved,
           steps: { ...saved.steps },
           ...(saved.thinks ? { thinks: saved.thinks.map((x) => ({ ...x })) } : {}),
+          ...(saved.hidden ? { hidden: saved.hidden.map((x) => ({ ...x })) } : {}),
         }
       : { steps: {} };
   }
@@ -68,6 +80,7 @@ export class RunTiming {
         st.to = now;
         const r = e.result as { stopped?: boolean } | null;
         if (r && typeof r === 'object' && r.stopped) st.stopped = true;
+        if (e.file) st.file = e.file;
         break;
       }
       case 'userResponded': {
@@ -102,6 +115,7 @@ export class RunTiming {
         ...(st.to ? { sec: (st.to - st.from) / 1000 } : {}),
         ...(st.decided ? { decided: st.decided } : {}),
         ...(st.stopped || !st.to ? { stopped: true } : {}),
+        ...(st.file ? { file: st.file } : {}),
       };
     if (Object.keys(steps).length) out.steps = steps;
     return out;

@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AgentChatSendArgs, ChatEvent, LlmConfig, McpServerConfig } from '@projecta/shared';
+import type { McpServerConfig } from '@projecta/shared';
 import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
-import { ChatQueue } from './chat-queue.js';
 import { MastraService } from './mastra-service.js';
 import { McpManager } from './mcp.js';
 import { IMAGE_DATA_MAX } from './tool-output.js';
+import { chatArgs, chatQueue, fakeLlmConfig, until } from './testing/kit.js';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;
@@ -19,6 +19,8 @@ let dir: string;
 const server: McpServerConfig = {
   id: 'mcp-1',
   name: 'Fake',
+  prefix: 'fake',
+  profiles: { me: {} },
   type: 'local',
   command: process.execPath,
   args: [path.join(import.meta.dirname, 'testing', 'fake-mcp-server.ts')],
@@ -32,51 +34,24 @@ beforeAll(async () => {
   let ready = false;
   svc.mcp = new McpManager((s) => (ready ||= s.state === 'connected'));
   svc.mcp.configure([server]);
-  for (let t = 0; t < 20_000 && !ready; t += 50) await new Promise((r) => setTimeout(r, 50));
-}, 30_000);
+  await until(() => ready, 'MCP 伺服器連上');
+});
 afterAll(async () => {
   svc.mcp?.configure([]);
   await llm.close();
 });
 
-const cfg = (vision: boolean): LlmConfig => ({
-  kind: 'openai-compatible',
-  providerName: '假伺服器',
-  model: 'fake-model',
-  url: llm.url,
-  apiKey: KEY,
-  vision,
-  reasoning: false,
-});
-const sendArgs = (text: string, vision: boolean, threadId?: string) =>
-  ({
-    text,
-    resourceId: 'me',
-    llm: cfg(vision),
-    maxSteps: 10,
-    nickname: '小明',
-    assistantName: '',
-    folders: [],
-    appDataDir: dir,
-    mcpServers: ['mcp-1'],
-    ...(threadId ? { threadId } : {}),
-  }) as AgentChatSendArgs;
+const sendArgs = (vision: boolean) => () =>
+  chatArgs(fakeLlmConfig(llm.url, KEY, { vision }), dir, { maxSteps: 10, nickname: '小明', mcpServers: ['mcp-1'] });
 async function send(text: string, vision: boolean, threadId?: string) {
-  const events: ChatEvent[] = [];
-  const q = new ChatQueue<AgentChatSendArgs>((e) => events.push(e), {
-    runner: svc.runner,
-    resumer: svc.resumer,
-    describe: () => ({ provider: 'x', model: 'x' }),
-  });
-  const r = q.send(sendArgs(text, vision, threadId));
-  for (let i = 0; i < 600 && !events.some((e) => e.type === 'finish'); i++) await new Promise((x) => setTimeout(x, 50));
-  return { ...r, events };
+  const r = await chatQueue(svc, sendArgs(vision)).send(text, threadId ? { threadId } : {});
+  return { ...r, events: r.ev };
 }
 type Msg = { role: string; content: unknown };
 const lastMessages = () => llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as Msg[];
 const SNAP = `TOOLCALLS ${JSON.stringify([{ name: 'fake_snapshot', args: {} }])}`;
 
-describe('MCP 的大段文字和截圖（tool-output.ts）', { timeout: 60_000 }, () => {
+describe('MCP 的大段文字和截圖（tool-output.ts）', () => {
   let threadId = '';
 
   it('看圖片關掉：工具結果只送截斷後的文字，截圖不送；回答正常結束', async () => {
@@ -130,21 +105,14 @@ describe('MCP 的大段文字和截圖（tool-output.ts）', { timeout: 60_000 }
       svc.mcp!.configure([{ ...server, permissions: { snapshot: p, bigshot: 'allow' } }]);
     perm('ask');
     try {
-      const events: ChatEvent[] = [];
-      const q = new ChatQueue<AgentChatSendArgs>((e) => events.push(e), {
-        runner: svc.runner,
-        resumer: svc.resumer,
-        describe: () => ({ provider: 'x', model: 'x' }),
-      });
-      const r = q.send(sendArgs(SNAP, true));
-      for (let i = 0; i < 400 && !events.some((e) => e.type === 'approvalRequired'); i++)
-        await new Promise((x) => setTimeout(x, 50));
+      const { q, events, finished } = chatQueue(svc, sendArgs(true));
+      const r = q.send({ ...sendArgs(true)(), text: SNAP });
+      await until(() => events.some((e) => e.type === 'approvalRequired'), '確認卡');
       const id = (events.find((e) => e.type === 'toolCall') as { toolCallId: string }).toolCallId;
       const file = path.join(dir, 'attachments', r.threadId, `tool-${id}-1.png`);
       expect(fs.existsSync(file)).toBe(false);
       q.respond(r.runId, { decision: 'allow' });
-      for (let i = 0; i < 600 && !events.some((e) => e.type === 'finish'); i++)
-        await new Promise((x) => setTimeout(x, 50));
+      await finished(r.runId);
       expect(fs.readFileSync(file).subarray(0, 4).toString('hex')).toBe('89504e47');
     } finally {
       perm('allow');
@@ -152,7 +120,7 @@ describe('MCP 的大段文字和截圖（tool-output.ts）', { timeout: 60_000 }
   });
 });
 
-describe('超過 5 MB 的圖先縮小再給模型看（技術驗證 80）', { timeout: 60_000 }, () => {
+describe('超過 5 MB 的圖先縮小再給模型看（技術驗證 80）', () => {
   const BIG = `TOOLCALLS ${JSON.stringify([{ name: 'fake_bigshot', args: {} }])}`;
   // 假的縮小（Main 的 nativeImage 在 vitest 裡沒有，selftest 3b-5 測真的）：換成一張 1×1 PNG
   const SMALL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

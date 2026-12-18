@@ -10,7 +10,7 @@ const server = new McpServer({ name: 'fake-mcp', version: '1.0.0' });
 
 server.registerTool(
   'echo',
-  { description: '把收到的文字原樣回傳', inputSchema: z.object({ text: z.string() }) },
+  { description: '把收到的文字原樣回傳', inputSchema: z.object({ text: z.string().meta({ title: '文字' }) }) },
   async ({ text }) => ({
     content: [{ type: 'text', text: `echo: ${text}` }],
   }),

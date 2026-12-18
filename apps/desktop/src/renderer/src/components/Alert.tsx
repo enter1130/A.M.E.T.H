@@ -47,7 +47,7 @@ export function Alert({
   );
 }
 
-/** 刪除、清除前的確認：標題、說明、「取消」「刪除」；按了先關掉確認視窗再做 */
+/** 先問的確認視窗（UI-35 ⑤：只用來先問，沒成功的不跳視窗）：標題、說明、「取消」「刪除」；按了先關掉確認視窗再做 */
 export function Confirm(p: {
   open: boolean;
   onClose: () => void;
@@ -55,6 +55,8 @@ export function Confirm(p: {
   text: string;
   /** 按鈕的字，預設「刪除」 */
   action?: string;
+  /** 不做的那個按鈕的字，預設「取消」 */
+  cancel?: string;
   onConfirm: () => unknown;
 }) {
   return (
@@ -62,7 +64,7 @@ export function Confirm(p: {
       <b>{p.title}</b>
       <p>{p.text}</p>
       <div className="row">
-        <button onClick={p.onClose}>取消</button>
+        <button onClick={p.onClose}>{p.cancel ?? '取消'}</button>
         <button
           className="del"
           onClick={() => {
@@ -77,8 +79,11 @@ export function Confirm(p: {
   );
 }
 
-/** 設定頁最下面紅字的「刪除…」那一列；off：現在不能刪的原因（灰掉，寫在下面） */
-export function DangerRow(p: { label: string; off?: ReactNode; onClick: () => void }) {
+/**
+ * 沒有「取消／儲存」的設定頁最下面紅字的「刪除…」那一列（UI-03、UI-35）；off：現在不能刪的原因（灰掉，寫在下面）；
+ * err：刪不掉、清除不了的原因（紅字，寫在下面）
+ */
+export function DangerRow(p: { label: string; off?: ReactNode; err?: string; onClick: () => void }) {
   return p.off ? (
     <div className="gr danger off">
       <span className="lbl">
@@ -88,7 +93,14 @@ export function DangerRow(p: { label: string; off?: ReactNode; onClick: () => vo
     </div>
   ) : (
     <div className="gr danger" onClick={p.onClick}>
-      {p.label}
+      {p.err ? (
+        <span className="lbl">
+          {p.label}
+          <small className="err">{p.err}</small>
+        </span>
+      ) : (
+        p.label
+      )}
     </div>
   );
 }

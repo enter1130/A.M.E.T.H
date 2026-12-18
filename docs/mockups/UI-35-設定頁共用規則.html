@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：設定頁共用規則</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 版面不限寬，左右對照才放得下 */
+.page{max-width:none}
+/* 照 UI-19、UI-26：只畫設定頁右邊的內容（左邊分類、主視窗外框照舊）；元件都是 App 現有的 */
+.cols{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-bottom:36px}
+.pcol{width:780px}
+.pcol>h2{font-size:15px;margin:0 0 4px}
+.pcol>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 10px;line-height:1.7}
+.pane{background:var(--surface);border-radius:var(--r-win);box-shadow:var(--win-shadow);display:flex}
+.pane .scon{padding-top:14px}
+.frm{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.frm .btn.del{color:var(--danger);margin-right:auto}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{height:26px;padding:0 10px;font-size:12px;flex:none}
+/* 列的小字（App 現有）：灰的說明、綠的成功、紅的錯誤 */
+.gr .lbl small.okt{color:var(--ok)}
+.gr .lbl small.err{color:var(--danger)}
+/* 按了「儲存」沒成功：同一列、緊貼在按鈕左邊的一行紅字 */
+.frm{align-items:center}
+.frm .ferr{font-size:12px;color:var(--danger);margin-left:auto;margin-right:4px}
+.frm .del + .ferr{margin-left:0}
+.gr input.wide{width:320px}
+/* 規則表 */
+table.rules{border-collapse:collapse;font-size:13px;background:var(--surface);border-radius:12px;box-shadow:var(--win-shadow);overflow:hidden;width:1000px;margin-bottom:36px}
+table.rules th,table.rules td{padding:9px 14px;text-align:left;border-bottom:.5px solid var(--line);vertical-align:top;line-height:1.6}
+table.rules th{background:var(--surface-2);font-weight:600;color:var(--ink-2);font-size:12px}
+table.rules tr:last-child td{border-bottom:0}
+table.rules td:first-child{white-space:nowrap;color:var(--ink-2)}
+/* 確認視窗：照 UI-03，直接顯示 */
+.dlg{width:380px}
+.alert-bg.show{position:relative;display:grid;place-items:center;height:200px;border-radius:var(--r-win)}
+/* 設定精靈：照 App */
+.obw{background:var(--surface);border-radius:var(--r-win);box-shadow:var(--win-shadow);padding:28px 48px 24px}
+.obw h2{font-size:20px;margin:6px 0 6px;text-align:center}
+.obw > p{color:var(--ink-3);font-size:13px;margin:0 0 16px;text-align:center}
+.obw .group + .group{margin-top:12px}
+.obw .dots{display:flex;gap:6px;justify-content:center;margin-bottom:12px}
+.obw .dots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.obw .dots i.on{background:var(--accent)}
+.obw .frm .btn:first-child{margin-right:auto}
+.sec{font-size:15px;margin:0 0 4px}
+/* 其餘頁面：左右對照 */
+.part{font-size:18px;margin:8px 0 6px}
+.pair{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start;margin-bottom:36px}
+.pair .pcol{width:620px}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;margin-right:6px;vertical-align:2px}
+.tag.now{background:var(--fill);color:var(--ink-2)}
+.tag.new{background:var(--accent);color:#fff}
+.gnote{font-size:12px;color:var(--ink-3);margin:10px 4px 0}
+.gnote.err{color:var(--danger)}
+.gnote.okt{color:var(--ok)}
+.gnote.warnt{color:var(--warn-ink)}
+/* 分組標題下面的說明（App 現有，UI-24） */
+.gtitle + .gnote{margin:0 4px 8px}
+.gr.col{display:block}
+.gr.col textarea{width:100%;box-sizing:border-box;min-height:70px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:13px/1.6 var(--sans);padding:8px 10px;resize:none;outline:0;margin-top:6px}
+.cnt{display:flex;gap:10px;font-size:11.5px;color:var(--ink-3);margin-top:4px}
+.cnt > small{margin-right:auto}
+.cnt .okt{color:var(--ok)}
+.cnt .rst{color:var(--danger)}
+.gr .lbl small.warnt{color:var(--warn-ink)}
+.gr.memtxt{display:block;white-space:pre-wrap;line-height:1.7;padding:10px 14px}
+.gr .chev{color:var(--ink-3)}
+.seg.sm button{height:24px;font-size:12px;padding:0 10px}
+table.dels{border-collapse:collapse;font-size:12.5px;background:var(--surface);border-radius:12px;box-shadow:var(--win-shadow);overflow:hidden;width:1000px;margin-bottom:36px}
+table.dels th,table.dels td{padding:8px 14px;text-align:left;border-bottom:.5px solid var(--line);vertical-align:top;line-height:1.6}
+table.dels th{background:var(--surface-2);font-weight:600;color:var(--ink-2);font-size:12px}
+table.dels tr:last-child td{border-bottom:0}
+table.dels td:first-child{white-space:nowrap}
+.secd{color:var(--ink-3);font-size:12.5px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>設定頁共用規則【已確認 2026-12-18】</h1>
+  <p class="sub">每一頁照同一張表，不另外寫。版面、元件都是現在 App 的（UI-03、UI-19、UI-26）：一列的說明、狀態、錯誤一律放在那一列的標籤下面；按「儲存」沒成功，放在按鈕左邊。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+  </div>
+
+  <table class="rules">
+    <tr><th>情況</th><th>做法</th></tr>
+    <tr><td>一個設定值（開關、選單、數字、稱呼、角色設定）</td><td>改了就生效，打字的欄位離開時存；不顯示「已儲存」（拿掉現在三處的「已儲存」）</td></tr>
+    <tr><td>一整筆（LLM 提供者、MCP 伺服器、Skill、任務、長期記憶）</td><td>按「儲存」才存，存好回到上一頁；儲存中按鈕變灰「儲存中…」</td></tr>
+    <tr><td>一列的說明、狀態、錯誤</td><td>那一列的標籤下面一行小字：說明灰字、成功綠字、要你處理的紅字（填錯、存不進去、刪不掉、讀不到、沒有模型清單要自己輸入）</td></tr>
+    <tr><td>按「儲存」沒成功</td><td>同一列、按鈕左邊一行紅字，內容留著</td></tr>
+    <tr><td>刪除</td><td>最下面、紅字：有「取消／儲存」的頁在同一列最左邊（UI-26），其他頁是最下面一列（UI-03）；先確認：刪掉什麼、一起刪掉什麼、無法復原</td></tr>
+    <tr><td>編輯到一半離開</td><td>改過沒存：問「要放棄沒儲存的變更嗎？」；沒改過不問</td></tr>
+    <tr><td>清單空的／讀不到</td><td>清單裡一列：「還沒有 X」；「讀不到 X」＋原因＋「重試」</td></tr>
+    <tr><td>字數</td><td>名稱一律最多 20 字，打不下去；長的文字欄位下面顯示字數（UI-26 現在的樣子）</td></tr>
+  </table>
+
+  <div class="cols">
+    <div class="pcol">
+      <h2>① 個人檔案：一個設定值、填錯、刪不掉</h2>
+      <p class="d">名稱重複：紅字在「名稱」下面，名稱不存。稱呼改了就存，不顯示「已儲存」。刪除那一列刪不掉時，原因在那一列下面。</p>
+      <div class="pane"><div class="scon">
+        <h3>個人檔案</h3>
+        <p class="hint">這個個人檔案的名稱和外觀。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">名稱<small class="err">已經有叫「工作」的個人檔案</small></span><input type="text" value="工作" maxlength="20"></div>
+          <div class="gr"><span class="lbl">怎麼稱呼你</span><input type="text" value="小明" maxlength="20"></div>
+        </div>
+        <div class="group">
+          <div class="gr danger"><span class="lbl">刪除這個個人檔案…<small class="err">刪不掉：設定檔沒辦法寫入</small></span></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="pcol">
+      <h2>一般：開關存不進去</h2>
+      <p class="d">開關回到原本的位置，原因在那一列下面。</p>
+      <div class="pane"><div class="scon">
+        <h3>一般</h3>
+        <p class="hint">所有個人檔案共用。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">開機時自動啟動<small class="err">存不進去：設定檔沒辦法寫入</small></span><button class="switch"></button></div>
+          <div class="gr"><span class="lbl">步數上限</span><span class="val">20</span></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="pcol">
+      <h2>② LLM 提供者：按「儲存」才存</h2>
+      <p class="d">原本離開欄位就存（換種類時會出問題），改成跟 Skill、任務一樣按「儲存」。網址填錯：紅字在「網址」下面、「儲存」灰掉。刪除在同一列最左邊。</p>
+      <div class="pane"><div class="scon">
+        <button class="back" data-back>LLM 提供者</button>
+        <h3>公司 gemma</h3>
+        <p class="hint">所有個人檔案共用。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">提供者</span><select><option>OpenAI 相容</option></select></div>
+          <div class="gr"><span class="lbl">名稱</span><input type="text" value="公司 gemma" maxlength="20"></div>
+          <div class="gr"><span class="lbl">網址<small class="err">要用 http:// 或 https:// 開頭</small></span><input type="text" class="wide" value="gemma.local:30000/v1"></div>
+        </div>
+        <div class="group">
+          <div class="gr"><span class="lbl">API Key<small>加密存在這台電腦</small></span><span class="val">已設定</span><button class="lnk">更換…</button><button class="btn sm">測試連線</button></div>
+        </div>
+        <div class="frm"><button class="btn txt del">刪除這個提供者…</button><button class="btn">取消</button><button class="btn pri" disabled>儲存</button></div>
+      </div></div>
+    </div>
+    <div class="pcol">
+      <h2>新增：伺服器沒有模型清單、存不進去</h2>
+      <p class="d">測試連線的結果照現在，在「API Key」下面；沒有模型清單也算連得上。存不進去：按鈕左邊一行紅字。提供者和 API Key 一次存好，存失敗不會多出一筆。</p>
+      <div class="pane"><div class="scon">
+        <button class="back" data-back>LLM 提供者</button>
+        <h3>新增提供者</h3>
+        <p class="hint">所有個人檔案共用。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">提供者</span><select><option>OpenAI 相容</option></select></div>
+          <div class="gr"><span class="lbl">名稱</span><input type="text" value="實驗室" maxlength="20"></div>
+          <div class="gr"><span class="lbl">網址</span><input type="text" class="wide" value="http://10.0.0.5:8000/v1"></div>
+        </div>
+        <div class="group">
+          <div class="gr"><span class="lbl">API Key<small class="okt">連得上（沒有模型清單，選模型時自己輸入）</small></span><input type="password" style="height:28px" value="sk-123456"><button class="btn sm">測試連線</button></div>
+        </div>
+        <div class="frm"><span class="ferr">存不進去：設定檔沒辦法寫入</span><button class="btn">取消</button><button class="btn pri">儲存</button></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="pcol">
+      <h2>③ 助理設定 › 模型：選了「自己輸入…」</h2>
+      <p class="d">「模型」一直是同一個下拉選單，每個提供者那一段最下面一項「自己輸入…」。選了它，下拉選單下面多一列「模型名稱」（空的輸入框），離開輸入框就存；改選清單裡的模型，這一列收起來。現在用的模型是自己輸入的：選單停在「自己輸入…」，輸入框裡是那個名稱。從這頁按「新增提供者…」，新增好回到這頁、選好那個提供者。</p>
+      <div class="pane"><div class="scon">
+        <h3>助理設定</h3>
+        <p class="hint">這個個人檔案用的模型和助理。</p>
+        <p class="gtitle">模型</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">模型<small>公司 gemma</small></span><select><optgroup label="公司 gemma"><option>gemma4-26b</option><option selected>自己輸入…</option></optgroup></select></div>
+          <div class="gr"><span class="lbl">模型名稱<small>照伺服器上的名稱輸入</small></span><input type="text" placeholder="模型名稱"></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="pcol">
+      <h2>③ 助理設定 › 模型：沒有模型清單</h2>
+      <p class="d">伺服器沒有模型清單時，那一段只有「自己輸入…」；選了一樣在下面出現「模型名稱」，說明換成紅字（要你自己輸入）。</p>
+      <div class="pane"><div class="scon">
+        <h3>助理設定</h3>
+        <p class="hint">這個個人檔案用的模型和助理。</p>
+        <p class="gtitle">模型</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">模型<small>實驗室</small></span><select><optgroup label="實驗室"><option selected>自己輸入…</option></optgroup></select></div>
+          <div class="gr"><span class="lbl">模型名稱<small class="err">這個伺服器沒有模型清單，照伺服器上的名稱輸入</small></span><input type="text" placeholder="模型名稱"></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="pcol">
+      <h2>④ 任務：讀不到</h2>
+      <p class="d">清單裡一列「讀不到任務」，原因在下面，右邊「重試」（任務、長期記憶現在整頁空白）。</p>
+      <div class="pane"><div class="scon">
+        <h3>任務</h3>
+        <p class="hint">屬於目前的個人檔案。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">讀不到任務<small class="err">助理沒有在運作</small></span><button class="btn sm">重試</button></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="pcol">
+      <h2>Skill：還沒有</h2>
+      <p class="d">清單裡一列灰字「還沒有 Skill」，下面是新增。</p>
+      <div class="pane"><div class="scon">
+        <h3>Skill</h3>
+        <p class="hint">所有個人檔案共用。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl val">還沒有 Skill</span></div>
+          <div class="gr link"><span class="lbl">新增 Skill…</span></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <h2 class="sec">⑤ 先問的（確認視窗，照 UI-03）</h2>
+  <p class="secd">只用來先問；沒成功的不跳視窗（照上面放在那一列或按鈕左邊）。授權資料夾「移除」不問（檔案不會刪，可以再加回來）。</p>
+  <div class="cols">
+    <div class="dlg"><div class="desk"><div class="alert-bg show"><div class="alert" role="alertdialog"><b>要放棄沒儲存的變更嗎？</b><p>「每週報告」改過的內容還沒儲存。</p><div class="row"><button>繼續編輯</button><button class="del">放棄</button></div></div></div></div></div>
+    <div class="dlg"><div class="desk"><div class="alert-bg show"><div class="alert" role="alertdialog"><b>刪除「Notion」？</b><p>所有個人檔案都會移除它，登入資料和機密也會刪除，無法復原。</p><div class="row"><button>取消</button><button class="del">刪除</button></div></div></div></div></div>
+    <div class="dlg"><div class="desk"><div class="alert-bg show"><div class="alert" role="alertdialog"><b>換成「Anthropic」？</b><p>原本的 API Key 會清掉；「工作」「家裡」用這個提供者，要重新選模型。</p><div class="row"><button>取消</button><button class="del">換種類</button></div></div></div></div></div>
+  </div>
+
+  <div class="cols">
+    <div class="pcol">
+      <h2>⑥ 設定精靈：列出已經設定的提供者</h2>
+      <p class="d">已經有提供者時，「提供者」選單最上面一組「已經設定的」，選了不用重填 API Key，測試連線成功就能下一步；也可以新增一個。伺服器沒有模型清單時「連得上」也能下一步，下一頁自己輸入模型名稱（下一頁原本就有輸入框）。</p>
+      <div class="obw">
+        <div class="dots"><i></i><i class="on"></i><i></i><i></i></div>
+        <h2>連接 LLM</h2>
+        <p>用你自己的 API Key 連接 AI 模型，測試連線成功後就能繼續。</p>
+        <div class="group">
+          <div class="gr"><span class="lbl">提供者</span><select><optgroup label="已經設定的"><option selected>公司 gemma</option><option>實驗室</option></optgroup><optgroup label="新增"><option>Anthropic</option><option>OpenAI</option><option>Google</option><option>Ollama</option><option>OpenAI 相容</option></optgroup></select></div>
+        </div>
+        <div class="group">
+          <div class="gr"><span class="lbl">API Key<small class="okt">連線成功（0.8 秒）</small></span><span class="val">已設定</span><button class="btn sm">測試連線</button></div>
+        </div>
+        <div class="frm"><button class="btn">上一步</button><button class="btn pri">下一步</button></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="part">其餘頁面：現在 → 改成</h2>
+  <p class="sub">每一頁照上面那張規則表改。左邊是現在 App 的樣子，右邊是改成；只有行為不同、畫面看不出來的（現在出錯沒反應），寫在說明裡。</p>
+<div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>一般</h2><p class="d">開關、步數上限、外觀存不進去：沒有任何反應（錯誤被吞掉）。</p><div class="pane"><div class="scon"><h3>一般</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">開機自動啟動<small>關掉視窗後 App 會留在系統匣，任務照常通知</small></span><button class="switch on"></button></div></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>一般</h2><p class="d">那一列的標籤下面紅字，開關回到原本的位置。</p><div class="pane"><div class="scon"><h3>一般</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">開機自動啟動<small class="err">存不進去：設定檔沒辦法寫入</small></span><button class="switch"></button></div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>助理設定</h2><p class="d">上下文長度、角色設定存好時出現綠字「已儲存」（兩個位置不同）；換模型、看圖片、深度思考存不進去沒有反應。</p><div class="pane"><div class="scon"><h3>助理設定</h3><p class="hint">這個個人檔案用的模型和助理。</p><p class="gtitle">助理</p><div class="group"><div class="gr"><span class="lbl">上下文長度<small class="okt">已儲存</small></span><input type="text" value="32768" style="width:100px"></div><div class="gr col"><span class="lbl">角色設定<small>助理的角色和回答方式，下一則訊息生效</small></span><textarea>你是一個細心的助理，回答簡潔。</textarea><div class="cnt"><small class="rst">還原預設</small><span class="okt">已儲存</span><span>16 / 2,000</span></div></div></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>助理設定</h2><p class="d">拿掉「已儲存」（改了就生效，跟其他設定一樣）；存不進去照規則在那一列下面紅字。</p><div class="pane"><div class="scon"><h3>助理設定</h3><p class="hint">這個個人檔案用的模型和助理。</p><p class="gtitle">助理</p><div class="group"><div class="gr"><span class="lbl">上下文長度<small>模型一次能處理的長度，不知道可以不填</small></span><input type="text" value="32768" style="width:100px"></div><div class="gr col"><span class="lbl">角色設定<small>助理的角色和回答方式，下一則訊息生效</small></span><textarea>你是一個細心的助理，回答簡潔。</textarea><div class="cnt"><small class="rst">還原預設</small><span>16 / 2,000</span></div></div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>授權資料夾</h2><p class="d">「移除」失敗沒有反應；「加入」的錯誤已經在那一列下面（照舊）。</p><div class="pane"><div class="scon"><h3>授權資料夾</h3><p class="hint">助理可以讀寫這裡列出的資料夾，包含子資料夾。</p><p class="gtitle">你授權的資料夾</p><div class="group"><div class="gr"><span class="lbl">下載<small>C:\Users\me\Downloads</small></span><button class="act">移除</button></div><div class="gr link"><span class="lbl">加入資料夾…</span></div></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>授權資料夾</h2><p class="d">移除失敗：那一列下面紅字。移除照舊不確認。</p><div class="pane"><div class="scon"><h3>授權資料夾</h3><p class="hint">助理可以讀寫這裡列出的資料夾，包含子資料夾。</p><p class="gtitle">你授權的資料夾</p><div class="group"><div class="gr"><span class="lbl">下載<small class="err">移除不了：設定檔沒辦法寫入</small></span><button class="act">移除</button></div><div class="gr link"><span class="lbl">加入資料夾…</span></div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>MCP 伺服器</h2><p class="d">名稱、指令、網址離開欄位就存；換類型只改畫面，沒離開欄位就切走會沒存到；錯誤都在「名稱」下面；開關、工具權限、重新連線失敗沒反應；刪除確認沒寫「無法復原」，刪不掉也跳回清單。</p><div class="pane"><div class="scon"><button class="back" data-back>MCP 伺服器</button><h3>GitHub</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">狀態<small class="okt">已連線 · 12 個工具</small></span><button class="btn sm">重新連線</button></div></div><div class="group"><div class="gr"><span class="lbl">名稱<small class="err">指令不能空白</small></span><input type="text" value="GitHub"></div><div class="gr"><span class="lbl">類型</span><span class="seg sm"><button class="on">本機程式</button><button>網址</button></span></div><div class="gr"><span class="lbl">指令</span><input type="text" class="wide" value=""></div></div><div class="group"><div class="gr"><span class="lbl">驗證方式</span><select><option>不需要</option></select></div></div><div class="group"><div class="gr"><span class="lbl">全部工具<small>允許：直接執行 · 詢問：每次先問你 · 拒絕：助理看不到</small></span><span class="seg sm"><button>允許</button><button class="on">詢問</button><button>拒絕</button></span></div></div><div class="group"><div class="gr danger">刪除這個伺服器…</div></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>MCP 伺服器</h2><p class="d">伺服器頁留狀態、工具權限（改了就生效，失敗在那一列下面）和刪除；名稱、類型、指令、驗證方式收成一列「連線設定 ›」，點進去是下面那頁。</p><div class="pane"><div class="scon"><button class="back" data-back>MCP 伺服器</button><h3>GitHub</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">狀態<small class="okt">已連線 · 12 個工具</small></span><button class="btn sm">重新連線</button></div></div><div class="group"><div class="gr row"><span class="lbl">連線設定<small>本機程式 · npx -y @modelcontextprotocol/server-github · 環境變數</small></span><span class="chev">›</span></div></div><div class="group"><div class="gr"><span class="lbl">全部工具<small class="err">存不進去：設定檔沒辦法寫入</small></span><span class="seg sm"><button>允許</button><button class="on">詢問</button><button>拒絕</button></span></div></div><div class="group"><div class="gr danger">刪除這個伺服器…</div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag new">改成</span>MCP 伺服器 › 連線設定</h2><p class="d">跟「新增伺服器」（UI-19）同一份表單，按「儲存」才存：換類型和網址一起存，不會只存一半；填錯在那一列下面、「儲存」灰掉。</p><div class="pane"><div class="scon"><button class="back" data-back>GitHub</button><h3>連線設定</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value="GitHub"></div><div class="gr"><span class="lbl">類型</span><span class="seg sm"><button>本機程式</button><button class="on">網址</button></span></div><div class="gr"><span class="lbl">網址<small class="err">換成網址類型，要填網址</small></span><input type="text" class="wide" placeholder="https://…"></div></div><div class="group"><div class="gr"><span class="lbl">驗證方式</span><select><option>不需要</option></select></div></div><div class="frm"><button class="btn">取消</button><button class="btn pri" disabled>儲存</button></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>Skill 編輯</h2><p class="d">同名只是橘字提醒，照樣存成兩個；存不進去在按鈕上方；「什麼時候用」「做法」超過字數只變紅、照樣打得下去；儲存可以連按；換頁不問就丟掉改過的內容。</p><div class="pane"><div class="scon"><button class="back" data-back>Skill</button><h3>網路資訊整理</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value="週報"></div></div><p class="gnote warnt">已經有叫「週報」的 Skill，存了會有兩個同名的</p><p class="gnote err">存不進去：設定檔沒辦法寫入。</p><div class="frm"><button class="btn txt del">刪除這個 Skill…</button><button class="btn">取消</button><button class="btn pri">儲存</button></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>Skill 編輯</h2><p class="d">同名不能存（紅字在「名稱」下面、「儲存」灰掉）；存不進去在按鈕左邊；超過字數打不下去；儲存中不能連按；改過沒存就離開先問。</p><div class="pane"><div class="scon"><button class="back" data-back>Skill</button><h3>網路資訊整理</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">名稱<small class="err">已經有叫「週報」的 Skill</small></span><input type="text" value="週報"></div></div><div class="frm"><button class="btn txt del">刪除這個 Skill…</button><button class="btn">取消</button><button class="btn pri" disabled>儲存</button></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag new">改成</span>Skill 編輯：存不進去</h2><p class="d">刪除在最左邊，存不進去的原因緊貼在「取消」左邊。</p><div class="pane"><div class="scon"><button class="back" data-back>Skill</button><h3>網路資訊整理</h3><p class="hint">所有個人檔案共用。</p><div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value="網路資訊整理"></div></div><div class="frm"><button class="btn txt del">刪除這個 Skill…</button><span class="ferr">存不進去：設定檔沒辦法寫入</span><button class="btn">取消</button><button class="btn pri">儲存</button></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>任務清單</h2><p class="d">暫停開關、「知道了」失敗沒反應；清單讀不到時整頁空白（④）。</p><div class="pane"><div class="scon"><h3>任務</h3><p class="hint">屬於目前的個人檔案。</p><div class="group"><div class="gr row"><span class="lbl">每週報告<small>每週一 09:00 · 讓助理做事 · 做完通知</small></span><button class="switch on"></button><span class="chev">›</span></div><div class="gr link"><span class="lbl">新增任務…</span></div></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>任務清單</h2><p class="d">那一列下面紅字，開關回到原本的位置。</p><div class="pane"><div class="scon"><h3>任務</h3><p class="hint">屬於目前的個人檔案。</p><div class="group"><div class="gr row"><span class="lbl">每週報告<small class="err">暫停不了：助理沒有在運作</small></span><button class="switch on"></button><span class="chev">›</span></div><div class="gr link"><span class="lbl">新增任務…</span></div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>任務編輯</h2><p class="d">填的內容不對：灰字放在按鈕上方，看不出是哪一欄；名稱最多 30 字（其他名稱 20）。</p><div class="pane"><div class="scon"><button class="back" data-back>任務</button><h3>每週報告</h3><p class="hint">屬於目前的個人檔案「工作」，用它的模型、授權資料夾和 MCP 執行。</p><div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" value=""></div><div class="gr"><span class="lbl">什麼時候</span><span class="seg sm"><button>單次</button><button class="on">重複</button><button>手動</button></span></div></div><p class="gnote">名稱不能空白</p><div class="frm"><button class="btn txt del">刪除這個任務…</button><button class="btn">取消</button><button class="btn pri" disabled>儲存</button></div></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>任務編輯</h2><p class="d">紅字在出問題的那一欄下面；名稱最多 20 字，跟其他一樣。存不進去照 Skill，在按鈕左邊。</p><div class="pane"><div class="scon"><button class="back" data-back>任務</button><h3>每週報告</h3><p class="hint">屬於目前的個人檔案「工作」，用它的模型、授權資料夾和 MCP 執行。</p><div class="group"><div class="gr"><span class="lbl">名稱<small class="err">名稱不能空白</small></span><input type="text" value=""></div><div class="gr"><span class="lbl">什麼時候</span><span class="seg sm"><button>單次</button><button class="on">重複</button><button>手動</button></span></div></div><div class="frm"><button class="btn txt del">刪除這個任務…</button><button class="btn">取消</button><button class="btn pri" disabled>儲存</button></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>長期記憶</h2><p class="d">存好後下面綠字「已儲存」；錯誤是灰字（看不出是錯誤）；讀不到時整頁空白；儲存可以連按；改過沒存就離開不問。</p><div class="pane"><div class="scon"><h3>長期記憶</h3><p class="hint">屬於目前的個人檔案。</p><div class="group"><div class="gr memtxt">住台北；喜歡簡短的回答。</div><div class="gr link"><span class="lbl">編輯…</span></div></div><div class="group"><div class="gr danger">清除記憶…</div></div><p class="gnote okt">已儲存</p></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>長期記憶</h2><p class="d">拿掉「已儲存」（存好回到這頁就是存好了）；清除不了在那一列下面紅字；存不進去在編輯時的按鈕左邊；讀不到照④。</p><div class="pane"><div class="scon"><h3>長期記憶</h3><p class="hint">屬於目前的個人檔案。</p><div class="group"><div class="gr memtxt">住台北；喜歡簡短的回答。</div><div class="gr link"><span class="lbl">編輯…</span></div></div><div class="group"><div class="gr danger"><span class="lbl">清除記憶…<small class="err">清除不了：助理沒有在運作</small></span></div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag new">改成</span>設定精靈：「下一步」存不進去</h2><p class="d">現在沒反應、停在原地。改成跟其他頁一樣，原因緊貼在按鈕左邊。</p><div class="pane"><div class="scon"><div class="obw" style="box-shadow:none;padding:8px 0 0"><h2>連接 LLM</h2><p>用你自己的 API Key 連接 AI 模型，測試連線成功後就能繼續。</p><div class="group"><div class="gr"><span class="lbl">提供者</span><select><option>公司 gemma</option></select></div></div><div class="group"><div class="gr"><span class="lbl">API Key<small class="okt">連線成功（0.8 秒）</small></span><span class="val">已設定</span><button class="btn sm">測試連線</button></div></div><div class="frm"><button class="btn">上一步</button><span class="ferr">存不進去：設定檔沒辦法寫入</span><button class="btn pri">下一步</button></div></div></div></div></div></div><div class="pair"><div class="pcol"><h2><span class="tag now">現在</span>任務清單：說明</h2><p class="d">說明放在整頁最下面，兩件事寫在一起。</p><div class="pane"><div class="scon"><h3>任務</h3><p class="hint">時間到或手動執行。在對話中說「每週五下午 4 點幫我整理週報」也能建立。</p><div class="group"><div class="gr row"><span class="lbl">每週報告<small>每週一 09:00 · 讓助理做事 · 做完通知</small></span><span class="chev">›</span></div><div class="gr link"><span class="lbl">新增任務…</span></div></div><p class="gtitle">已結束</p><div class="group"><div class="gr row"><span class="lbl">開會<small>已提醒 · 12/17（四）15:54 · 只提醒</small></span><span class="chev">›</span></div><div class="gr row"><span class="lbl">喝水<small>已提醒 · 12/17（四）15:47 · 只提醒</small></span><span class="chev">›</span></div></div><p class="gnote">已結束的留 30 天。手動的任務（任務卡）在輸入欄打 / 選；定時的任務也可以在這裡「馬上執行一次」。</p></div></div></div><div class="pcol"><h2><span class="tag new">改成</span>任務清單：說明</h2><p class="d">「已結束」標題下面紅字「保留 30 天。」；其餘兩段說明合成一句放在「任務」下面。「馬上執行一次」是任務頁上的按鈕，看得到，不另外說明。</p><div class="pane"><div class="scon"><h3>任務</h3><p class="hint">時間到自動執行，或在輸入欄打 / 選來執行。在對話中說「每週五下午 4 點整理週報」也能建立。</p><div class="group"><div class="gr row"><span class="lbl">每週報告<small>每週一 09:00 · 讓助理做事 · 做完通知</small></span><span class="chev">›</span></div><div class="gr link"><span class="lbl">新增任務…</span></div></div><p class="gtitle">已結束</p><p class="gnote err">保留 30 天。</p><div class="group"><div class="gr row"><span class="lbl">開會<small>已提醒 · 12/17（四）15:54 · 只提醒</small></span><span class="chev">›</span></div><div class="gr row"><span class="lbl">喝水<small>已提醒 · 12/17（四）15:47 · 只提醒</small></span><span class="chev">›</span></div></div></div></div></div></div>
+  <h2 class="part">刪除的確認文字</h2>
+  <p class="sub">一律寫：刪掉什麼、會一起刪掉或留下什麼、「無法復原」。</p>
+  <table class="dels">
+    <tr><th>刪什麼</th><th>現在</th><th>改成</th></tr>
+    <tr><td>個人檔案</td><td>對話、記憶和設定都會刪除，無法復原；助理的資料夾會移到資源回收筒。</td><td>（不變）</td></tr>
+    <tr><td>LLM 提供者</td><td>API Key 也會一起刪除，無法復原。</td><td>（不變）</td></tr>
+    <tr><td>MCP 伺服器</td><td>所有個人檔案都會移除它，機密資料也會刪除。</td><td>所有個人檔案都會移除它，登入資料和機密也會刪除，無法復原。</td></tr>
+    <tr><td>Skill</td><td>所有個人檔案都不能再用這個 Skill，無法復原。</td><td>（不變）</td></tr>
+    <tr><td>任務</td><td>刪除後不會再提醒或執行；已經執行過的對話會留著。</td><td>不會再提醒或執行，已經執行過的對話會留著；無法復原。</td></tr>
+    <tr><td>長期記憶（清除）</td><td>助理會忘記所有記住的事，無法復原。</td><td>（不變）</td></tr>
+    <tr><td>對話</td><td>對話內容和附件都會刪除，無法復原。</td><td>（不變）</td></tr>
+  </table>
+  <p class="fine">頁面元件都用 apple.css（UI-01）和 App 現有的寫法。</p>
+</div>
+
+<script>
+const BACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+document.querySelectorAll('[data-back]').forEach(b=>b.insertAdjacentHTML('afterbegin',BACK));
+document.querySelectorAll('#themeSeg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.v;document.querySelectorAll('#themeSeg button').forEach(x=>x.classList.toggle('on',x===b))});
+</script>
+</body>
+</html>

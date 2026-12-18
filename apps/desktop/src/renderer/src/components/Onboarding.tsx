@@ -1,15 +1,17 @@
-// 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
+// 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步；已經設定的提供者也能選，UI-35 ⑥）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
+// 「下一步」存不進去：原因在按鈕左邊，停在這一步
 import { useState } from 'react';
 import {
   COMMON_PROVIDERS,
-  errText,
   isCustomKind,
+  NAME_MAX,
   OLLAMA_DEFAULT_URL,
   PRODUCT,
   type CatalogProvider,
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { chooseModel, saveProvider } from '../providers';
+import { chooseModel, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
+import { useErr } from './useErr';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
@@ -41,56 +43,73 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [nick, setNick] = useState(s.profile?.nickname ?? '');
   const catalog = s.catalog;
-  const [kind, setKind] = useState('anthropic');
+  /** 選單上選的：已經設定的提供者有 ID（存好的新提供者也是；清單是之後才重讀的，種類記在這裡） */
+  const first = s.providers[0];
+  const [choice, setChoice] = useState<{ id?: string; kind: string }>(
+    first ? { id: first.id, kind: first.kind } : { kind: 'anthropic' },
+  );
+  const existing = s.providers.find((p) => p.id === choice.id);
+  const kind = choice.kind;
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
-  const [pid, setPid] = useState<string | null>(null);
-  const [test, setTest] = useState<{ st: '' | 'run' | 'ok' | 'bad'; msg?: string; ms?: number; models?: string[] }>({
-    st: '',
-  });
+  const { test, run: runTest, reset: resetTest } = useProviderTest();
   const [model, setModel] = useState('');
   const [manual, setManual] = useState('');
+  const { err, setErr, busy, run } = useErr();
 
   const custom = isCustomKind(kind);
-  const name = catalog.find((c) => c.id === kind)?.name ?? kind;
-  const models = modelsFor(kind, catalog, test.models);
+  const name = existing?.name ?? kindName(kind, catalog);
+  const found = test.st === 'ok' ? test.r : undefined;
+  const models = modelsFor(kind, catalog, found?.models ?? existing?.models);
+  const draft = () => ({
+    // 存好的新提供者：清單是之後才重讀的，ID 用 choice 的、網址用畫面上填的
+    ...(choice.id ? { id: choice.id, url: existing?.url ?? url } : { url }),
+    kind,
+    ...(key.trim() ? { key: key.trim() } : {}),
+  });
 
-  const finish = async () => {
-    await api.app.finishOnboarding();
-    onDone();
+  // 精靈裡的操作做不成：原因都在按鈕旁邊（UI-35）
+  const finish = () => void run(api.app.finishOnboarding).then((ok) => ok && onDone());
+
+  /** 換選單上的提供者：測試結果、選的模型都不算了 */
+  const pick = (v: string) => {
+    const p = s.providers.find((x) => x.id === v);
+    setChoice(p ? { id: p.id, kind: p.kind } : { kind: v.slice('new:'.length) });
+    setKey('');
+    resetTest();
+    setModel('');
+    setErr('');
   };
 
-  const runTest = async () => {
-    setTest({ st: 'run' });
-    try {
-      const id = await saveProvider({ id: pid, kind, name: kind === 'ollama' ? '本機 Ollama' : name, url, key });
-      setPid(id);
-      const r = await api.providers.test(id);
-      setTest(
-        r.ok
-          ? { st: 'ok', ms: r.ms, ...(r.models ? { models: r.models } : {}) }
-          : { st: 'bad', msg: r.message ?? '連線失敗' },
-      );
-    } catch (e) {
-      setTest({ st: 'bad', msg: errText(e) });
+  /** 每一步按「下一步」要存的：稱呼；提供者（Key 和測試查到的模型一起存，存好選單改選它）；模型 */
+  const save = async () => {
+    if (step === 0 && s.profile) await api.profiles.update({ id: s.profile.id, nickname: nick });
+    if (step === 1) {
+      const pid = await api.providers.save({
+        ...draft(),
+        name:
+          existing?.name ??
+          defaultProviderName(
+            kind,
+            catalog,
+            s.providers.map((p) => p.name),
+          ),
+        ...(found?.models ? { models: found.models } : {}),
+        ...(found?.modelContext ? { modelContext: found.modelContext } : {}),
+      });
+      setChoice({ id: pid, kind });
+      setKey('');
     }
-  };
-
-  const next = async () => {
-    if (step === 0) {
-      if (s.profile) await api.profiles.update({ id: s.profile.id, nickname: nick });
-    }
-    if (step === 2) {
+    if (step === 2 && choice.id) {
       const m = (models.length ? model || models[0] || '' : manual).trim();
-      if (!pid || !m) return;
       await chooseModel(
-        pid,
+        choice.id,
         m,
         catalog.find((c) => c.id === kind)?.models.find((x) => x.id === m),
       );
     }
-    setStep(step + 1);
   };
+  const next = () => void run(save).then((ok) => ok && setStep(step + 1));
 
   if (step === 4)
     return (
@@ -99,23 +118,16 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           <Bot happy />
           <h2>{nick.trim() ? `設定完成，${nick.trim()}` : '設定完成'}</h2>
           <p>可以開始對話了。這些設定之後都能在「設定」裡修改。</p>
-          <button className="btn pri big" onClick={() => void finish()}>
+          <button className="btn pri big" disabled={busy} onClick={finish}>
             開始使用
           </button>
+          {err && <span className="ferr">{err}</span>}
         </div>
       </div>
     );
 
-  const sub =
-    test.st === 'run' ? (
-      <small>測試中…</small>
-    ) : test.st === 'ok' ? (
-      <small className="okt">連線成功（{((test.ms ?? 0) / 1000).toFixed(1)} 秒）</small>
-    ) : test.st === 'bad' ? (
-      <small className="err">{test.msg}</small>
-    ) : (
-      <small>加密存在這台電腦</small>
-    );
+  const t = testText(test);
+  const sub = t ? <small className={t.cls}>{t.text}</small> : <small>加密存在這台電腦</small>;
   const canNext =
     step === 0 ||
     step === 3 ||
@@ -141,7 +153,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
               </span>
               <input
                 type="text"
-                maxLength={20}
+                maxLength={NAME_MAX}
                 placeholder="例如：小明"
                 value={nick}
                 onChange={(e) => setNick(e.target.value)}
@@ -160,22 +172,26 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           <div className="group">
             <div className="gr">
               <span className="lbl">提供者</span>
-              <select
-                value={kind}
-                onChange={(e) => {
-                  setKind(e.target.value);
-                  setTest({ st: '' });
-                  setModel('');
-                }}
-              >
-                {COMMON_PROVIDERS.map((k) => (
-                  <option key={k} value={k}>
-                    {catalog.find((c) => c.id === k)?.name ?? k}
-                  </option>
-                ))}
+              <select value={choice.id ?? `new:${kind}`} onChange={(e) => pick(e.target.value)}>
+                {s.providers.length > 0 && (
+                  <optgroup label="已經設定的">
+                    {s.providers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="新增">
+                  {COMMON_PROVIDERS.map((k) => (
+                    <option key={k} value={`new:${k}`}>
+                      {kindName(k, catalog)}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
-            {custom && (
+            {custom && !existing && (
               <div className="gr">
                 <span className="lbl">網址</span>
                 <input
@@ -184,7 +200,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
                   placeholder={kind === 'ollama' ? OLLAMA_DEFAULT_URL : 'https://…/v1'}
                   onChange={(e) => {
                     setUrl(e.target.value);
-                    setTest({ st: '' });
+                    resetTest();
                   }}
                 />
               </div>
@@ -198,6 +214,8 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
               </span>
               {kind === 'ollama' ? (
                 <span className="val">不需要</span>
+              ) : existing?.hasKey ? (
+                <span className="val">已設定</span>
               ) : (
                 <input
                   type="password"
@@ -205,16 +223,18 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
                   value={key}
                   onChange={(e) => {
                     setKey(e.target.value);
-                    if (test.st) setTest({ st: '' });
+                    resetTest();
                   }}
                 />
               )}
               <button
                 className="btn sm"
                 disabled={
-                  test.st === 'run' || s.status !== 'running' || (custom && kind === 'openai-compatible' && !url.trim())
+                  test.st === 'run' ||
+                  s.status !== 'running' ||
+                  (!existing && kind === 'openai-compatible' && !url.trim())
                 }
-                onClick={() => void runTest()}
+                onClick={() => void runTest(draft())}
               >
                 測試連線
               </button>
@@ -263,7 +283,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           </div>
           <h2>授權資料夾</h2>
           <p>
-            助理只能讀寫你加入的資料夾（包含子資料夾）。
+            助理可以讀寫你加入的資料夾（包含子資料夾）。
             <br />
             可以先略過，之後在設定頁加入。
           </p>
@@ -275,17 +295,17 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
         <div className="agst on">
           <IcAlert />
           助理無法啟動。<span className="dot">·</span>
-          <button className="lnk2" onClick={() => void api.app.restartAgent()}>
+          <button className="lnk2" onClick={() => void run(api.app.restartAgent)}>
             重新啟動
           </button>
           <span className="dot">·</span>
-          <button className="lnk2" onClick={() => void api.app.openLogsFolder()}>
+          <button className="lnk2" onClick={() => void run(api.app.openLogsFolder)}>
             打開日誌資料夾
           </button>
         </div>
       )}
       <div className="obf">
-        <button className="btn txt" onClick={() => void finish()}>
+        <button className="btn txt" disabled={busy} onClick={finish}>
           稍後再設定
         </button>
         <span className="sp" />
@@ -294,7 +314,8 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
             上一步
           </button>
         )}
-        <button className="btn pri" disabled={!canNext} onClick={() => void next()}>
+        {err && <span className="ferr">{err}</span>}
+        <button className="btn pri" disabled={!canNext || busy} onClick={next}>
           下一步
         </button>
       </div>

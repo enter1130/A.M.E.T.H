@@ -795,9 +795,17 @@ button:focus-visible {
   display: block;
   color: var(--ink-3);
   font-size: 11.5px;
+  /* 路徑很長時在列裡換行，不蓋到右邊的按鈕（UI-34） */
+  overflow-wrap: anywhere;
 }
 .gr .val {
   color: var(--ink-3);
+}
+/* 照著填的值（MCP 的回呼網址，UI-36）：等寬字，太長時換行 */
+.gr .val.mono {
+  font: 12px var(--mono);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
 }
 .gr .chev {
   width: 13px;
@@ -839,6 +847,10 @@ button:focus-visible {
 }
 .gr .act:hover {
   background: var(--fill);
+}
+/* 列上打開資料夾：藍字（跟「加入資料夾…」同色），不是紅字的「移除」（UI-34） */
+.gr .act.open {
+  color: var(--accent);
 }
 /* 開關（Apple 系統綠） */
 .switch {
@@ -914,7 +926,8 @@ button:focus-visible {
 .st:last-child::before {
   display: none;
 }
-.st .ic {
+/* 只套步驟自己的圖示（直接的那一層）：卡片裡的圖示也叫 ic（例如卡片原因的警告圖示），不能被移到步驟左邊 */
+.st > .ic {
   position: absolute;
   left: 0;
   top: 8px;
@@ -924,7 +937,7 @@ button:focus-visible {
   place-items: center;
   background: var(--surface);
 }
-.st .ic svg {
+.st > .ic svg {
   width: 19px;
   height: 19px;
 }
@@ -1019,24 +1032,6 @@ button:focus-visible {
 .result.no {
   color: var(--danger);
 }
-.list {
-  margin: 0 0 10px;
-  padding: 6px 10px;
-  background: var(--group);
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  list-style: none;
-}
-.list li {
-  padding: 2px 0;
-  display: flex;
-  gap: 6px;
-}
-.list li span {
-  margin-left: auto;
-  color: var(--ink-3);
-}
 /* 確認對話框（只用在必須中斷的確認，例如刪除）：原生的 <dialog>，showModal() 打開（components/Alert.tsx，2026-12-11）；
    後面的暗色是原生的 ::backdrop */
 dialog.alert {
@@ -1107,7 +1102,10 @@ dialog.alert .row .del:hover {
   color: var(--ink-3);
   cursor: default;
 }
-.gr .lbl small.err {
+/* 一列的紅字（UI-35）：標籤下面、文字區的欄位名稱旁、貼上 JSON 的文字區下面都是這一種 */
+.gr .lbl small.err,
+.gr.col small.err {
+  display: block;
   color: var(--danger);
 }
 [data-theme='dark'] dialog.alert {
@@ -1218,11 +1216,13 @@ dialog.alert .row .del:hover {
   opacity: 0.4;
   cursor: default;
 }
-.gr small.ferr {
-  display: block;
+/* 存不進去的原因（UI-35）：表單最下面一列，緊貼在「取消」（精靈是「下一步」、最後一頁是「開始使用」下面）左邊 */
+.frm .ferr,
+.ob .ferr {
+  font-size: 12px;
   color: var(--danger);
-  font-size: 11.5px;
-  margin-top: 2px;
+  margin-right: 4px;
+  align-self: center;
 }
 /* MCP 編輯頁 */
 .gr input.wide {
@@ -1305,9 +1305,6 @@ dialog.alert .row .del:hover {
 .gr.tool .lbl {
   padding-left: 2px;
 }
-.gr.col small.ferr {
-  color: var(--danger);
-}
 .gnote {
   font-size: 12px;
   color: var(--ink-3);
@@ -1327,9 +1324,6 @@ dialog.alert .row .del:hover {
 .gr textarea.memta {
   min-height: 170px;
   font: 13px/1.7 var(--sans);
-}
-.gnote.okt {
-  color: var(--ok);
 }
 .gr .lbl small .badt {
   font-size: 11.5px;
@@ -1441,11 +1435,9 @@ dialog.alert .row .ok:hover {
 .gr .lbl small.over {
   color: var(--danger);
 }
-.gnote.err {
+/* 要注意的說明（任務「已結束」下面的「保留 30 天。」，UI-35 使用者指定紅字） */
+.gnote.attn {
   color: var(--danger);
-}
-.gnote.warnt {
-  color: var(--warn-ink);
 }
 
 /* ---------- 下拉選單（2026-12-08，UI-15 A）：Chromium 的 base-select，打開的清單跟選單同一種樣子 ----------

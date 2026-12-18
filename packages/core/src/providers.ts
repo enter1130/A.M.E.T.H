@@ -19,14 +19,21 @@ const POPULAR = ['openai', 'anthropic', 'google', 'openrouter'] as const;
 /** 查伺服器上的模型最多等多久 */
 const MODELS_LOOKUP_MS = 5_000;
 
-/** 測試連線：送一個很短的請求；自訂網址順便查 <網址>/models（09 §6 決定 ②） */
+/**
+ * 測試連線：送一個很短的請求；自訂網址順便查 <網址>/models（09 §6 決定 ②）。
+ * 自訂網址沒有模型清單、也還沒選模型（08F-1）：/models 有回應（不是 401、403）就算連得上，選模型時自己輸入；
+ * 連不上、Key 錯照樣是失敗
+ */
 export async function testProvider(llm: LlmConfig): Promise<ProviderTestResult> {
   const t0 = Date.now();
   const server = isCustomKind(llm.kind) ? await listServerModels(llm) : undefined;
-  const models = server?.ids;
+  const models = server && 'ids' in server ? server.ids : undefined;
   const probeModel = pickTestModel(llm, models);
-  if (!probeModel)
-    return { ok: false, ms: 0, category: 'modelConfig', message: '查不到伺服器上的模型，請自己輸入模型名稱' };
+  if (!probeModel) {
+    const ms = Date.now() - t0;
+    if (server && 'error' in server) return { ok: false, ms, ...server.error };
+    return { ok: true, ms, noModelList: true };
+  }
   const agent = new Agent({
     id: 'test',
     name: 'test',
@@ -54,7 +61,7 @@ export async function testProvider(llm: LlmConfig): Promise<ProviderTestResult> 
     ms,
     ...(error ?? {}),
     ...(models ? { models } : {}),
-    ...(server?.context ? { modelContext: server.context } : {}),
+    ...(server && 'context' in server && server.context ? { modelContext: server.context } : {}),
   };
 }
 
@@ -115,20 +122,31 @@ export function pickTestModel(llm: LlmConfig, serverModels?: string[]): string {
 }
 
 /**
- * OpenAI 相容的 GET <網址>/models；查不到就回 undefined（不算失敗），最多等 5 秒。
+ * OpenAI 相容的 GET <網址>/models，最多等 5 秒：有清單回 ids；伺服器有回應但沒有清單回 none（不算失敗）；
+ * 連不上、Key 錯（401、403）回 error（沒有選模型時就是測試的結果）。
  * 同一個回應裡有上下文長度就一起收（vLLM、SGLang 是 max_model_len，OpenRouter 是 context_length）；超出可填範圍的不收
  */
 async function listServerModels(
   llm: LlmConfig,
-): Promise<{ ids: string[]; context?: Record<string, number> } | undefined> {
+): Promise<
+  | { ids: string[]; context?: Record<string, number> }
+  | { none: true }
+  | { error: { category: string; message: string } }
+> {
   const base = (llm.url || (llm.kind === 'ollama' ? OLLAMA_DEFAULT_URL : '')).replace(/\/+$/, '');
-  if (!base) return undefined;
+  if (!base) return { error: { category: 'modelConfig', message: '請填網址' } };
   try {
     const r = await fetch(base + '/models', {
       headers: llm.apiKey ? { authorization: `Bearer ${llm.apiKey}` } : {},
       signal: AbortSignal.timeout(MODELS_LOOKUP_MS),
     });
-    if (!r.ok) return undefined;
+    if (r.status === 401 || r.status === 403) {
+      const c = classifyError(Object.assign(new Error(`HTTP ${r.status}`), { statusCode: r.status }), {
+        secrets: secretsOf(llm),
+      });
+      return { error: { category: c.category, message: c.message } };
+    }
+    if (!r.ok) return { none: true };
     const j = (await r.json()) as { data?: { id?: unknown; max_model_len?: unknown; context_length?: unknown }[] };
     const ids: string[] = [];
     const context: Record<string, number> = {};
@@ -139,9 +157,12 @@ async function listServerModels(
       const n = d.max_model_len ?? d.context_length;
       if (typeof n === 'number' && Number.isInteger(n) && n >= lo && n <= hi) context[d.id] = n;
     }
-    if (!ids.length) return undefined;
+    if (!ids.length) return { none: true };
     return Object.keys(context).length ? { ids, context } : { ids };
-  } catch {
-    return undefined;
+  } catch (err) {
+    // 回應不是 JSON：伺服器有回應，只是沒有清單
+    if (err instanceof SyntaxError) return { none: true };
+    const c = classifyError(err, { secrets: secretsOf(llm) });
+    return { error: { category: c.category, message: c.message } };
   }
 }

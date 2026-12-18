@@ -1,0 +1,249 @@
+// 執行任務送給 Agent 的內容（07 §5.9 ④，2026-12-17）：時間到 / 馬上執行一次、打 / 選的是同一份，執行紀錄同一套
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentChatSendArgs, ChatSent, SkillDraft, TaskDraft } from '@projecta/shared';
+import { attachmentsDir } from '@projecta/shared/node';
+import type { AgentHost } from './agent-host.js';
+import { createHandlers, type HandlerDeps, type StartTaskRun } from './handlers.js';
+import { ConfigStore } from './store/config.js';
+import type { McpStore } from './store/mcp.js';
+import { SecretStore, type Crypto } from './store/secrets.js';
+import { SkillStore } from './store/skills.js';
+import { TaskStore } from './store/tasks.js';
+import { TaskRunner } from './task-runner.js';
+
+const crypto: Crypto = {
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (s) => Buffer.from(s),
+  decryptStringAsync: async (b) => ({ result: b.toString(), shouldReEncrypt: false }),
+};
+const log = { info: () => {}, warn: () => {}, error: () => {} } as never;
+const skill: SkillDraft = { name: '三點摘要', description: '整理成三點', instructions: '列三點', references: [] };
+
+let dir: string;
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'handlers-'));
+});
+
+const setup = async (over: Partial<HandlerDeps> = {}) => {
+  const secrets = new SecretStore(path.join(dir, 'secrets.bin'), crypto);
+  await secrets.load();
+  const cfg = new ConfigStore(dir, secrets);
+  const provider = await cfg.saveProvider({ kind: 'anthropic', name: 'A', key: 'k' });
+  cfg.setModel({ providerId: provider, model: 'claude-x', vision: true, reasoning: false });
+  const tasks = new TaskStore(dir, () => false);
+  const skills = new SkillStore(path.join(dir, 'skills'));
+  const skillId = skills.save(skill);
+  cfg.setSkillEnabled(skillId, true);
+  const me = cfg.currentProfile().id;
+  /** 送給 Agent 的 chat.send */
+  const sent: AgentChatSendArgs[] = [];
+  const shown: ChatSent[] = [];
+  let fail = '';
+  const host = {
+    status: 'running',
+    request: vi.fn(async (name: string, args: AgentChatSendArgs) => {
+      if (name !== 'chat.send') return [];
+      if (fail) throw new Error(fail);
+      sent.push(args);
+      return { runId: `run-${sent.length}`, threadId: args.threadId };
+    }),
+  } as unknown as AgentHost;
+  const notes: string[] = [];
+  // handlers 和 runner 互相需要對方（跟 index.ts 一樣）
+  const box: { handlers?: ReturnType<typeof createHandlers> } = {};
+  const runner = new TaskRunner({
+    store: tasks,
+    start: (task, thread) =>
+      box.handlers!['tasks.startRun']!({ task, thread } satisfies StartTaskRun) as Promise<{
+        runId: string;
+        threadId: string;
+      }>,
+    stop: async () => {},
+    notify: (t, b) => notes.push(`${t}｜${b}`),
+    onChanged: () => {},
+    suspended: async () => [],
+    log,
+    ready: () => true,
+  });
+  await runner.agentUp();
+  const deps: Pick<
+    HandlerDeps,
+    | 'host'
+    | 'cfg'
+    | 'log'
+    | 'tasks'
+    | 'skills'
+    | 'mcp'
+    | 'userData'
+    | 'runTask'
+    | 'runTaskHere'
+    | 'onChatSent'
+    | 'onCurrentThreadChanged'
+    | 'onTasksChanged'
+  > = {
+    host,
+    cfg,
+    log,
+    tasks,
+    skills,
+    mcp: { has: () => true, list: () => [] } as unknown as McpStore,
+    userData: dir,
+    runTask: (t) => runner.enqueue(t),
+    runTaskHere: (t, send) => runner.runHere(t, send),
+    onChatSent: (s) => shown.push(s),
+    onCurrentThreadChanged: () => {},
+    onTasksChanged: () => {},
+  };
+  box.handlers = createHandlers({ ...deps, ...over } as HandlerDeps);
+  const call = async (name: string, args?: unknown) => box.handlers![name]!(args);
+  const save = (over: Partial<TaskDraft> = {}) =>
+    tasks.save(me, null, {
+      name: '週報',
+      trigger: { kind: 'manual' },
+      action: { kind: 'run', prompt: '整理這週的週報', skill: { id: skillId } },
+      allow: ['mastra_workspace_write_file'],
+      ...over,
+    });
+  return { cfg, tasks, runner, me, skillId, sent, shown, notes, call, save, setFail: (m: string) => (fail = m) };
+};
+
+describe('執行任務送給 Agent 的內容', () => {
+  it('打 / 選：提問是任務的指令、補充的話接在後面；任務的 Skill、預先允許；記著任務卡和補充的話；記一筆執行、佔一個位置', async () => {
+    const { tasks, sent, shown, call, save, skillId } = await setup();
+    const t = save();
+    const r = (await call('chat.send', { text: ' 用英文寫 ', task: t.id })) as { runId: string; threadId: string };
+    expect(sent[0]).toMatchObject({
+      text: '整理這週的週報\n用英文寫',
+      skill: { id: skillId, name: '三點摘要' },
+      allow: ['mastra_workspace_write_file'],
+      taskCard: { id: t.id, name: '週報', prompt: '整理這週的週報', extra: '用英文寫' },
+    });
+    expect(sent[0]?.task).toBeUndefined();
+    expect(shown[0]).toMatchObject({ runId: r.runId, text: '整理這週的週報\n用英文寫', taskCard: { id: t.id } });
+    expect(tasks.get(t.id)?.runs?.[0]).toMatchObject({ status: 'running', threadId: r.threadId });
+
+    // 它還在跑：另一個任務「馬上執行一次」排在後面
+    const u = save({ name: '月報', action: { kind: 'run', prompt: '整理這個月的月報', skill: { id: skillId } } });
+    expect(await call('tasks.runNow', u.id)).toBe('queued');
+    expect(sent).toHaveLength(1);
+    // 沒寫補充：提問就是指令
+    const v = save({ name: '日報', action: { kind: 'run', prompt: '整理今天的日報' }, allow: [] });
+    await call('chat.send', { text: '', task: v.id });
+    expect(sent[1]).toMatchObject({ text: '整理今天的日報', taskCard: { id: v.id, prompt: '整理今天的日報' } });
+    expect(sent[1]?.taskCard?.extra).toBeUndefined();
+    expect(sent[1]?.skill).toBeUndefined();
+    expect(sent[1]?.allow).toBeUndefined();
+  });
+
+  it('馬上執行一次：提問是任務的指令、任務的 Skill、預先允許；新對話記著任務', async () => {
+    const { sent, shown, call, save, skillId } = await setup();
+    const t = save({ trigger: { kind: 'weekly', time: '16:00', days: [5] } });
+    expect(await call('tasks.runNow', t.id)).toBe('started');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      text: '整理這週的週報',
+      skill: { id: skillId },
+      allow: ['mastra_workspace_write_file'],
+      task: { id: t.id, name: '週報' },
+    });
+    expect(sent[0]?.taskCard).toBeUndefined();
+    expect(shown[0]?.text).toBe('整理這週的週報');
+  });
+
+  it('同一個任務上一次還沒結束：打 / 再選、馬上執行一次都不送，附件也不複製', async () => {
+    const { sent, call, save } = await setup();
+    const t = save();
+    await call('chat.send', { text: '', task: t.id });
+    const file = path.join(dir, '會議紀錄.txt');
+    fs.writeFileSync(file, 'x');
+    const threadId = `thread-${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`;
+    await expect(
+      call('chat.send', { text: '', task: t.id, threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] }),
+    ).rejects.toThrow('這個任務正在執行或排隊中');
+    await expect(call('tasks.runNow', t.id)).rejects.toThrow('這個任務正在執行或排隊中');
+    expect(sent).toHaveLength(1);
+    expect(fs.existsSync(attachmentsDir(dir, threadId))).toBe(false);
+  });
+
+  it('打 / 選的任務送不出去：複製好的附件刪掉（資料夾空了也刪）、不記執行，之後可以再選', async () => {
+    const { tasks, sent, call, save, setFail } = await setup();
+    const t = save();
+    const file = path.join(dir, '會議紀錄.txt');
+    fs.writeFileSync(file, 'x');
+    const threadId = `thread-${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`;
+    setFail('Agent 沒有回應');
+    await expect(
+      call('chat.send', { text: '', task: t.id, threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] }),
+    ).rejects.toThrow('Agent 沒有回應');
+    expect(fs.existsSync(attachmentsDir(dir, threadId))).toBe(false);
+    expect(tasks.get(t.id)?.runs ?? []).toEqual([]);
+    setFail('');
+    await call('chat.send', { text: '', task: t.id, threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] });
+    expect(sent[0]?.attachments).toHaveLength(1);
+  });
+});
+
+describe('「需要登入」的卡（chat.verifyLogin）', () => {
+  const parked = { runId: 'r1', threadId: 't1', profileId: 'p1', seq: 1, login: { serverId: 'hr', server: 'HR' } };
+
+  it('已經登入好了：等接回那一步的結果，接不回時把原因丟給卡片', async () => {
+    const asked: string[] = [];
+    let fail = '';
+    const { call } = await setup({
+      parkedRun: (id) => (id === 'c1' ? parked : null),
+      mcpStatus: () => ({ serverId: 'hr', profileId: 'p1', state: 'connected' }),
+      resumeLogin: async (id) => {
+        asked.push(id);
+        if (fail) throw new Error(fail);
+      },
+    });
+    await call('chat.verifyLogin', { toolCallId: 'c1' });
+    expect(asked).toEqual(['c1']);
+    fail = 'Agent 目前無法使用';
+    await expect(call('chat.verifyLogin', { toolCallId: 'c1' })).rejects.toThrow('Agent 目前無法使用');
+  });
+
+  it('那一步已經不在等了：說這個確認已經結束了', async () => {
+    const { call } = await setup({ parkedRun: () => null });
+    await expect(call('chat.verifyLogin', { toolCallId: 'c1' })).rejects.toThrow('這個確認已經結束了');
+  });
+});
+
+describe('助理的資料夾（UI-34）', () => {
+  it('送出時帶這個個人檔案的助理的資料夾；設定頁拿得到路徑；打開時沒有就先建', async () => {
+    const opened: string[] = [];
+    const { cfg, sent, call } = await setup({
+      openPath: async (p) => {
+        opened.push(p);
+        return '';
+      },
+    });
+    await call('chat.send', { text: '你好' });
+    expect(sent[0]!.ownFolder).toBe(cfg.ownFolder());
+    expect(await call('folders.own')).toBe(cfg.ownFolder());
+    expect(fs.existsSync(cfg.ownFolder())).toBe(false);
+    await call('folders.openOwn');
+    expect(opened).toEqual([cfg.ownFolder()]);
+    expect(fs.statSync(cfg.ownFolder()).isDirectory()).toBe(true);
+  });
+
+  it('刪除個人檔案：它的助理的資料夾移到資源回收筒；別的個人檔案的不動', async () => {
+    const trashed: string[] = [];
+    const { cfg, me, call } = await setup({
+      trashItem: async (p) => {
+        trashed.push(p);
+      },
+      mcp: { has: () => true, list: () => [], deleteAuthForProfile: () => {} } as unknown as McpStore,
+      configureMcp: async () => {},
+    });
+    const work = cfg.createProfile({ name: '工作', type: 'work', color: 'blue' });
+    for (const id of [me, work]) fs.mkdirSync(cfg.ownFolder(id), { recursive: true });
+    const gone = cfg.ownFolder(work);
+    await call('profiles.delete', work);
+    expect(trashed).toEqual([gone]);
+    expect(cfg.listProfiles().map((p) => p.id)).toEqual([me]);
+  });
+});

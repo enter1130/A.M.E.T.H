@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：確認卡回覆失敗時</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 版面：一個情況一段，左「現在」右「改後」 */
+.page{max-width:none}
+section.blk{margin:0 0 40px}
+section.blk>h2{font-size:17px;margin:0 0 4px}
+section.blk>p.s{color:var(--ink-3);font-size:12.5px;margin:0 0 14px;line-height:1.7;max-width:940px}
+.grid{display:grid;grid-template-columns:repeat(2,460px);gap:24px;align-items:start}
+.cell>h3{font-size:14px;margin:0 0 4px}
+.cell>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 10px;line-height:1.7;min-height:42px}
+/* 對話區（只畫那一步和它的卡片；同 UI-26、UI-27） */
+.chatbg{background:var(--bg);border-radius:var(--r-win);box-shadow:var(--win-shadow);padding:18px 20px;box-sizing:border-box}
+.uq{margin-left:auto;width:fit-content;max-width:80%;background:var(--accent);color:#fff;border-radius:var(--r-bubble);padding:8px 14px;font-size:13px;margin-bottom:12px}
+.stl{font-size:12px;color:var(--ink-3);margin:0 0 4px}
+.stl b{color:var(--ink-2);font-weight:500}
+.stl.bad{color:var(--danger)}
+:root{--card-bg:#FFFFFF}
+[data-theme="dark"]{--card-bg:#2C2C2E}
+.card{background:var(--card-bg);width:100%;box-sizing:border-box;margin-top:8px}
+.card .acts{margin-top:12px}
+.card p + .acts,.card .cnote + .acts,.card .infld + .acts{margin-top:0}
+.card .btn[disabled]{opacity:.45;cursor:default}
+/* 驗證身分卡（UI-14） */
+.card .wait{display:inline-flex;align-items:center;gap:6px}
+.card .again{font-size:12px;color:var(--accent);cursor:pointer;align-self:center;padding:0 6px}
+/* 建立任務卡裡的表單：分組扁平、只留細線（UI-26） */
+.card.fm b{margin-bottom:10px}
+.card.fm .dform{margin-bottom:12px}
+.card.fm .group{background:transparent;border-radius:0}
+.card.fm .group + .group{border-top:.5px solid var(--line-soft)}
+.card.fm .gr{padding-left:0;padding-right:0}
+.card.fm .gr input.wide{width:auto;flex:1;min-width:0}
+.gr textarea.ta{width:100%;box-sizing:border-box;font:13px/1.6 var(--sans);field-sizing:content;min-height:56px;margin:0}
+.gr input.dt{width:170px;font-variant-numeric:tabular-nums}
+/* 填資料卡的欄位（App 的 .card.incard .infld） */
+.infld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:12.5px;color:var(--ink-2)}
+.infld input{height:32px;border:0;border-radius:8px;background:var(--fill);color:var(--ink);font:13px var(--sans);padding:0 10px;outline:0;box-sizing:border-box}
+.infld input.num{font-variant-numeric:tabular-nums}
+.infld input:focus-visible{box-shadow:0 0 0 3px var(--focus)}
+
+/* ===== 這次新增的只有下面兩個 ===== */
+/* 卡片裡的原因：圖示＋一行橘色小字，沒有底色和框（跟設定頁的提醒同一種，UI-12），放在按鈕正上方 */
+.cnote{display:flex;align-items:flex-start;gap:6px;margin:10px 0 12px;font-size:12.5px;line-height:1.45;color:var(--warn-ink)}
+.cnote svg{width:14px;height:14px;flex:none;margin-top:2px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.card p + .cnote,.card .dform + .cnote{margin-top:0}
+/* 欄位填錯：欄位正下方一行紅色小字（跟設定頁的欄位錯誤同一種） */
+.infld .ferr{color:var(--danger);font-size:11.5px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>確認卡回覆失敗時【已確認 2026-12-17】</h1>
+  <p class="sub">全面檢查第三批（04-3、07-13、07-46、08C-16）：按了卡片上的按鈕之後出問題，現在畫面要嘛沒反應、要嘛說的跟實際不一樣。改後只有一條規則：<b>沒成功就留在卡片上，按鈕正上方一行說原因，按鈕可以再按</b>。那一行四種卡都長一樣：小圖示＋一行橘字，沒有底色和框（跟設定頁現有的提醒同一種）。卡片其他地方都不動。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light">淺色</button><button data-v="dark" class="on">深色</button></div>
+  </div>
+
+  <section class="blk">
+    <h2>1. 按了「允許」「拒絕」但送不出去</h2>
+    <p class="s">例如按的時候助理剛好在重新啟動。四種卡（一般確認、建立任務和新增 Skill、填資料、驗證身分）都一樣。</p>
+    <div class="grid">
+      <div class="cell">
+        <h3>現在</h3>
+        <p class="d">按了沒有任何反應。一般確認卡可以一直按；建立任務、新增 Skill、填資料卡的按鈕從此變灰，只能停止整個回答。</p>
+        <div class="chatbg">
+          <div class="uq">把會議重點存成 待辦.txt</div>
+          <p class="stl"><b>寫入檔案</b> · 待辦.txt</p>
+          <div class="card"><span class="k">需要確認</span><b>寫入「待辦.txt」</b>
+            <div class="acts"><button class="btn txt">拒絕</button><button class="btn">一律允許</button><button class="btn pri">允許</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="cell">
+        <h3>改後</h3>
+        <p class="d">送出的那一下按鈕變灰（不能連按）；送不出去就恢復，按鈕上方多一行原因；等助理好了再按一次。</p>
+        <div class="chatbg">
+          <div class="uq">把會議重點存成 待辦.txt</div>
+          <p class="stl"><b>寫入檔案</b> · 待辦.txt</p>
+          <div class="card"><span class="k">需要確認</span><b>寫入「待辦.txt」</b>
+            <div class="cnote"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></svg><span>Agent 目前無法使用</span></div>
+            <div class="acts"><button class="btn txt">拒絕</button><button class="btn">一律允許</button><button class="btn pri">允許</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>2. 建立任務、修改任務、新增 Skill：按了之後存不了</h2>
+    <p class="s">例如卡片放太久才按「建立」，設定的時間已經過了。</p>
+    <div class="grid">
+      <div class="cell">
+        <h3>現在</h3>
+        <p class="d">卡片收起來，你在卡片上改的內容沒了；同一步寫「已建立」，又是紅色的失敗。</p>
+        <div class="chatbg">
+          <div class="uq">今天早上 9 點提醒我整理週報</div>
+          <p class="stl bad"><b>建立任務</b> · 這個時間已經過了：12/17（四）09:00</p>
+          <p class="stl">已建立</p>
+        </div>
+      </div>
+      <div class="cell">
+        <h3>改後</h3>
+        <p class="d">卡片帶著你改過的內容重新出現，按鈕上方一行原因（原因的字寫短，一行寫完）；改好再按「建立」，或按「取消」。那一步還是等你確認，不會寫「已建立」。</p>
+        <div class="chatbg">
+          <div class="uq">今天早上 9 點提醒我整理週報</div>
+          <p class="stl"><b>建立任務</b> · 週報</p>
+          <div class="card fm"><span class="k info">建立任務</span><b>確認要建立的任務，可以直接改</b>
+            <div class="dform">
+              <div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="週報"></div></div>
+              <div class="group">
+                <div class="gr"><span class="lbl">什麼時候</span><span class="seg sm"><button class="on">單次</button><button>重複</button><button>手動</button></span></div>
+                <div class="gr"><span class="lbl">日期和時間</span><input type="text" class="dt" value="2026/12/17 09:00"></div>
+              </div>
+              <div class="group">
+                <div class="gr"><span class="lbl">做什麼</span><span class="seg sm"><button class="on">讓助理做事</button><button>只提醒</button></span></div>
+                <div class="gr col"><span>指令</span><textarea class="ta">整理這週的週報</textarea></div>
+                <div class="gr"><span class="lbl">做完通知</span><button class="switch on" aria-label="開關"></button></div>
+              </div>
+            </div>
+            <div class="cnote"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></svg><span>這個時間已經過了：12/17（四）09:00</span></div>
+            <div class="acts"><button class="btn txt">取消</button><button class="btn pri">建立</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>3. 填資料卡：填的值不合</h2>
+    <p class="s">MCP 伺服器要你填 1～10 的數字，你填了 20。</p>
+    <div class="grid">
+      <div class="cell">
+        <h3>現在</h3>
+        <p class="d">「送出」可以按，卡片收起、寫「已回答」；伺服器收到的其實是拒絕。</p>
+        <div class="chatbg">
+          <div class="uq">幫我訂會議室</div>
+          <p class="stl"><b>訂會議室</b> · 會議室系統</p>
+          <p class="stl">已回答</p>
+        </div>
+      </div>
+      <div class="cell">
+        <h3>改後</h3>
+        <p class="d">數字欄位跟文字欄位一樣寬（原本只有一小格）；欄位正下方一行紅字寫哪裡不合，「送出」不能按；改對了紅字消失、才能送。（範圍、長度、整數、選項，照伺服器給的條件）</p>
+        <div class="chatbg">
+          <div class="uq">幫我訂會議室</div>
+          <p class="stl"><b>訂會議室</b> · 會議室系統</p>
+          <div class="card"><span class="k">需要你回答</span><b>會議室系統 需要你回答</b>
+            <label class="infld" style="margin-top:10px"><span>人數</span><input class="num" type="text" value="20"><span class="ferr">要在 1～10 之間</span></label>
+            <div class="acts"><button class="btn txt">拒絕</button><button class="btn pri" disabled>送出</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>4. 驗證身分卡：逾時、驗證好了卻接不回</h2>
+    <p class="s">按了「在瀏覽器驗證」之後。</p>
+    <div class="grid">
+      <div class="cell">
+        <h3>現在</h3>
+        <p class="d">5 分鐘沒完成：卡片默默變回一開始的樣子。瀏覽器驗證好了但回答接不回（例如助理剛好在重新啟動）：一直「等待瀏覽器…」，按鈕是灰的。</p>
+        <div class="chatbg">
+          <div class="uq">查一下我這個月的薪資單</div>
+          <p class="stl"><b>salary</b> · HR</p>
+          <div class="card"><span class="k">需要驗證身分</span><b>HR 需要重新驗證身分</b>
+            <p>請在瀏覽器完成驗證。</p>
+            <div class="acts"><button class="btn txt">取消</button><span class="again">重新打開</span><button class="btn pri" disabled><span class="wait"><span class="spin"></span>等待瀏覽器…</span></button></div>
+          </div>
+        </div>
+      </div>
+      <div class="cell">
+        <h3>改後</h3>
+        <p class="d">卡片回到一開始的樣子、按鈕可以按，按鈕上方一行說發生什麼事。下面畫的是逾時；接不回時那一行是「驗證好了，但回答接不回：Agent 目前無法使用」。</p>
+        <div class="chatbg">
+          <div class="uq">查一下我這個月的薪資單</div>
+          <p class="stl"><b>salary</b> · HR</p>
+          <div class="card"><span class="k">需要驗證身分</span><b>HR 需要重新驗證身分</b>
+            <p>登入已過期。會在瀏覽器打開 HR 的登入頁，驗證完回答會接著進行。</p>
+            <div class="cnote"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></svg><span>等了 5 分鐘沒有完成驗證，請再試一次</span></div>
+            <div class="acts"><button class="btn txt">取消</button><button class="btn pri">在瀏覽器驗證</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>5. 那一步後來失敗時的結果字</h2>
+    <p class="s">按了「建立」「儲存」「送出」之後，那一步因為別的原因失敗（例如助理和主程式之間沒有回應）。</p>
+    <div class="grid">
+      <div class="cell">
+        <h3>現在</h3>
+        <p class="d">同時寫「已建立」和紅色的失敗。</p>
+        <div class="chatbg">
+          <p class="stl bad"><b>建立任務</b> · Agent 沒有回應</p>
+          <p class="stl">已建立</p>
+        </div>
+      </div>
+      <div class="cell">
+        <h3>改後</h3>
+        <p class="d">「已建立」「已儲存」「已回答」「已重新驗證身分」只在那一步成功時才寫；失敗就只有失敗那一行。</p>
+        <div class="chatbg">
+          <p class="stl bad"><b>建立任務</b> · Agent 沒有回應</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p class="fine">頁面元件都用 apple.css（UI-01）；卡片照 UI-14、UI-26、UI-27。懸浮球小面板一起改，樣子一樣。</p>
+</div>
+<script>
+document.getElementById('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.documentElement.dataset.theme=b.dataset.v;
+  document.getElementById('themeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+});
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IcBack, IcCalendar, IcChev, IcTasks } from './icons';
 import { Menu, useMenu } from './Menu';
-import { pad2, WEEK_NAMES, ymd } from '@projecta/shared';
+import { pad2, parseTime, WEEK_NAMES, ymd } from '@projecta/shared';
 
 /** 欄位＋彈出面板；面板打開時才畫內容（每次打開照欄位現在的值） */
 function PickField(p: {
@@ -58,9 +58,9 @@ function Column(p: { head: string; items: string[]; value: string; onPick: (v: s
 
 /** 時間面板：時、分兩欄（24 小時制，分每 5 分鐘一格；原本的分鐘不是 5 的倍數時多列那一格）；兩個都選了才填進欄位 */
 function TimePanel(p: { value: string; onChange: (v: string) => void }) {
-  const m0 = /^(\d{1,2}):(\d{2})$/.exec(p.value);
-  const [h, setH] = useState(m0 ? pad2(Number(m0[1])) : '');
-  const [m, setM] = useState(m0 ? m0[2]! : '');
+  const m0 = parseTime(p.value)?.split(':');
+  const [h, setH] = useState(m0?.[0] ?? '');
+  const [m, setM] = useState(m0?.[1] ?? '');
   const pick = (nh: string, nm: string) => {
     setH(nh);
     setM(nm);
@@ -192,8 +192,8 @@ export function DayField(p: { value: number; onChange: (v: number) => void; labe
   return (
     <PickField
       label={p.label ?? '每月幾號'}
-      text={`${p.value} 號`}
-      empty={false}
+      text={p.value ? `${p.value} 號` : '-- 號'}
+      empty={!p.value}
       icon={<IcCalendar />}
       panel={(close) => (
         <div className="cal">

@@ -1,9 +1,16 @@
 // Agent 的進入點：在 Electron 的 utilityProcess 裡執行（Main 用 utilityProcess.fork 啟動）
 // 用 process.parentPort 跟 Main 收發訊息（docs/03 §3.1）；用 Mastra 產生回答
-import type { AgentChatSendArgs, Base64Image, IpcMessage, LlmConfig, McpServerConfig } from '@projecta/shared';
+import type {
+  AgentChatSendArgs,
+  Base64Image,
+  IpcMessage,
+  LlmConfig,
+  McpServerConfig,
+  SuspendedRunsArgs,
+} from '@projecta/shared';
 import type { Decision } from '@projecta/tools';
 import { HEARTBEAT_FN } from '@projecta/shared';
-import { createLogger } from '@projecta/shared/node';
+import { assistantFilesRoot, createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import { createMainBridge } from './main-bridge.js';
 import { MastraService } from './mastra-service.js';
@@ -52,16 +59,22 @@ const chat = new ChatQueue<AgentChatSendArgs>(
     describe: (a) => ({ provider: a.llm.providerName, model: a.llm.model }),
     // 只記錯誤種類，不記內容（08 §3）
     onRunnerError: (err) => log.error('回答時發生未預期的錯誤', { name: (err as Error)?.name }),
+    // 排隊中的也記下來（App 關掉時還在，10 §6.3）
+    queued: svc.queued,
+    dropped: svc.dropped,
   },
 );
 
 type WithResource = { resourceId: string; threadId?: string; title?: string };
 
+/** App 的資料夾（跟每次 chat.send 帶的 appDataDir 同一個） */
+const APP_DIR = process.env.AGENT_APP_DIR || '.';
 /** 暫停中的回答屬於哪個個人檔案（App 重開後找回來的，停止時要用） */
 const parkedResource = new Map<string, string>();
 /**
- * 停止暫停中的回答（刪除對話、個人檔案，或 App 重開後找回來的按停止）：接回並馬上中止（技術驗證 21 D），
- * 不會再呼叫模型，所以只需要對話和個人檔案；工具用空的白名單建
+ * 停止 App 重開後找回來、還沒有設定的暫停回答（按停止、刪除對話、刪除個人檔案）：接回並馬上中止（技術驗證 21 D），
+ * 不會再呼叫模型、不執行工具也不碰檔案，所以只需要對話和個人檔案；工具用空的白名單、助理的資料夾的上一層建。
+ * 這次 Agent 執行期間才暫停的用它自己的設定（ChatQueue.stop）
  */
 const stopArgs = (threadId: string, resourceId: string): AgentChatSendArgs => ({
   threadId,
@@ -72,7 +85,8 @@ const stopArgs = (threadId: string, resourceId: string): AgentChatSendArgs => ({
   nickname: '',
   assistantName: '',
   folders: [],
-  appDataDir: process.env.AGENT_APP_DIR || '.',
+  ownFolder: assistantFilesRoot(APP_DIR),
+  appDataDir: APP_DIR,
 });
 const stopArgsOf = (runId: string, threadId: string) => stopArgs(threadId, parkedResource.get(runId) ?? '');
 
@@ -100,6 +114,7 @@ const handlers: Record<string, Handler> = {
     if (typeof a?.text !== 'string' || !a.text.trim()) throw new Error('訊息不能是空的');
     need(a.resourceId, 'resourceId');
     if (!a.llm?.model) throw new Error('還沒設定 LLM');
+    if (a.threadId) await svc.checkSendTo(a.threadId, a.resourceId);
     // 排進佇列就回；附件在回答開始時讀（07 §4.6、技術驗證 30）
     return chat.send(a);
   },
@@ -133,7 +148,7 @@ const handlers: Record<string, Handler> = {
     return undefined;
   },
   // 暫停中、等使用者確認的回答（Main 用它還原確認卡、任務的 24 小時；09 §21 決定 ④）
-  'chat.suspended': () => svc.suspendedRuns(),
+  'chat.suspended': (args) => svc.suspendedRuns(args as SuspendedRunsArgs, APP_DIR),
   'threads.list': (args) => svc.listThreads(need((args as WithResource)?.resourceId, 'resourceId')),
   'threads.get': (args) => {
     const a = args as WithResource;
@@ -163,7 +178,11 @@ const handlers: Record<string, Handler> = {
     svc.mcp!.configure(servers);
     return svc.mcp!.statuses();
   },
-  'mcp.listTools': (args) => svc.mcp!.listTools(need((args as { serverId?: string })?.serverId, 'serverId')),
+  // 這條連線讀到的工具（連上時 Main 拿去存，UI-36 ①）
+  'mcp.listTools': (args) => {
+    const a = args as { serverId?: string; profileId?: string };
+    return svc.mcp!.listTools(need(a?.serverId, 'serverId'), need(a?.profileId, 'profileId'));
+  },
   // OAuth（09 §13）：Main 附上目前的個人檔案；登入只是開始，結果用狀態事件通知
   'mcp.login': (args) => {
     const a = args as { serverId?: string; profileId?: string };
@@ -181,7 +200,8 @@ const handlers: Record<string, Handler> = {
     return undefined;
   },
   'mcp.reconnect': (args) => {
-    svc.mcp!.reconnect(need((args as { serverId?: string })?.serverId, 'serverId'));
+    const a = args as { serverId?: string; profileId?: string };
+    svc.mcp!.reconnect(need(a?.serverId, 'serverId'), need(a?.profileId, 'profileId'));
     return undefined;
   },
   // 刪除個人檔案（09 §8 決定 ③、10 §5.3）：停止它的回答 → 逐一刪對話 → 清空長期記憶；回傳刪掉的對話 ID（Main 刪附件）

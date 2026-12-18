@@ -126,9 +126,10 @@ describe('answerOf：使用者的回覆 → 給伺服器的答案', () => {
       expect(answerOf({ decision: 'allow', content }, fields)).toEqual({ action: 'decline' });
   });
 
-  it('拒絕 → decline；一律允許當成允許', () => {
-    expect(answerOf({ decision: 'deny' }, fields)).toEqual({ action: 'decline' });
-    expect(answerOf({ decision: 'allowAlways', content: { choice: 'B', n: 1 } }, fields)).toEqual({
+  it('只有允許才是接受：拒絕、等的時候按停止都是 decline（「一律允許」接回前已經轉成允許，這張卡沒有）', () => {
+    for (const decision of ['deny', 'stopped', 'allowAlways'] as const)
+      expect(answerOf({ decision, content: { choice: 'B', n: 1 } }, fields)).toEqual({ action: 'decline' });
+    expect(answerOf({ decision: 'allow', content: { choice: 'B', n: 1 } }, fields)).toEqual({
       action: 'accept',
       content: { choice: 'B', n: 1 },
     });

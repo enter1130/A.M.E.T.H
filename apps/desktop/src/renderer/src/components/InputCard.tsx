@@ -2,9 +2,11 @@
 // 排法（2026-12-08 使用者選 mockup A）：橘色「需要你回答」、標題；伺服器的說明（原文，照 Markdown 顯示，跟回答同一個元件）放在
 // 淡底的預覽框，太長時有高度上限、按「顯示全部」展開；下面照伺服器的表單列欄位（文字、數字、是否、單選），欄位樣子跟「新增 Skill」確認卡一樣，
 // 選填的標「（選填）」（App 的寫法）；單選選項 4 個以內排成清單（選中的藍字、打勾），多的用下拉。
-// 「拒絕」在左邊、紅色；「送出」必填的都填了才能按。沒有「一律允許」（每次都問）
+// 「拒絕」在左邊、紅色；「送出」必填的都填了、填的都合伺服器的條件才能按；不合的欄位下面一行紅字說哪裡不合（UI-31，
+// 規則是 shared 的 readField，跟 Agent 轉答案時用的同一份）。沒有「一律允許」（每次都問）
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ApprovalInput, InputField } from '@projecta/shared';
+import { readField, type ApprovalInput, type InputField } from '@projecta/shared';
+import { CardNote, useReply, type Respond } from './cardReply';
 import { Markdown } from './Markdown';
 import { CHOICE_LIST_MAX, ChoiceList } from './ChoiceList';
 
@@ -20,37 +22,37 @@ function initial(f: InputField): Value {
 /** 文字欄位的輸入框種類（伺服器給的格式） */
 const INPUT_TYPE: Record<string, string> = { email: 'email', uri: 'url', date: 'date', 'date-time': 'datetime-local' };
 
-export function InputCard(props: {
-  reason: string;
-  input: ApprovalInput;
-  onDone: (decision: 'allow' | 'deny', content?: Record<string, Value>) => void;
-}) {
+export function InputCard(props: { reason: string; input: ApprovalInput; onRespond: Respond }) {
   const { fields } = props.input;
   const [vals, setVals] = useState<Record<string, Value>>(() =>
     Object.fromEntries(fields.map((f) => [f.key, initial(f)])),
   );
-  const [busy, setBusy] = useState(false);
+  const reply = useReply(props.onRespond);
   const set = (k: string, v: Value) => setVals((o) => ({ ...o, [k]: v }));
-  const missing = fields.some((f) => f.required && f.type !== 'boolean' && String(vals[f.key] ?? '').trim() === '');
-  const done = (d: 'allow' | 'deny') => {
-    setBusy(true);
-    // 沒填的選填欄位不送；數字照字串送，Agent 照欄位型別轉、檢查範圍
-    const content = Object.fromEntries(Object.entries(vals).filter(([, v]) => v !== ''));
-    props.onDone(d, d === 'allow' ? content : undefined);
-  };
+  const reads = fields.map((f) => ({ f, r: readField(f, vals[f.key]) }));
+  const blocked = reads.some(({ f, r }) => 'problem' in r || ('empty' in r && f.required));
+  // 沒填的選填欄位不送；數字照字串送，Agent 照欄位型別轉
+  const content = Object.fromEntries(Object.entries(vals).filter(([, v]) => v !== ''));
   return (
     <div className="card incard">
       <span className="k">需要你回答</span>
       <b>{props.reason}</b>
       {props.input.message && <Message text={props.input.message} />}
-      {fields.map((f) => (
-        <Field key={f.key} f={f} v={vals[f.key] ?? ''} onChange={(v) => set(f.key, v)} />
+      {reads.map(({ f, r }) => (
+        <Field
+          key={f.key}
+          f={f}
+          v={vals[f.key] ?? ''}
+          problem={'problem' in r ? r.problem : ''}
+          onChange={(v) => set(f.key, v)}
+        />
       ))}
+      <CardNote text={reply.err} />
       <div className="acts">
-        <button className="btn txt" disabled={busy} onClick={() => done('deny')}>
+        <button className="btn txt" disabled={reply.busy} onClick={() => void reply.send('deny')}>
           拒絕
         </button>
-        <button className="btn pri" disabled={busy || missing} onClick={() => done('allow')}>
+        <button className="btn pri" disabled={reply.busy || blocked} onClick={() => void reply.send('allow', content)}>
           送出
         </button>
       </div>
@@ -81,7 +83,17 @@ function Message({ text }: { text: string }) {
   );
 }
 
-function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Value) => void }) {
+function Field({
+  f,
+  v,
+  problem,
+  onChange,
+}: {
+  f: InputField;
+  v: Value;
+  problem: string;
+  onChange: (v: Value) => void;
+}) {
   const label = (
     <span className="lb">
       {f.title}
@@ -89,6 +101,7 @@ function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Valu
     </span>
   );
   const desc = f.description && <span className="ds">{f.description}</span>;
+  const bad = problem && <span className="ferr">{problem}</span>;
   if (f.type === 'boolean')
     return (
       <label className="infld chk">
@@ -96,6 +109,7 @@ function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Valu
         <span>
           {f.title}
           {desc}
+          {bad}
         </span>
       </label>
     );
@@ -106,6 +120,7 @@ function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Valu
         {label}
         {desc}
         <ChoiceList label={f.title} options={f.options} value={String(v)} onChange={onChange} />
+        {bad}
       </div>
     );
   return (
@@ -133,6 +148,7 @@ function Field({ f, v, onChange }: { f: InputField; v: Value; onChange: (v: Valu
           onChange={(e) => onChange(e.target.value)}
         />
       )}
+      {bad}
     </label>
   );
 }

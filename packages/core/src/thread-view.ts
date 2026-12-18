@@ -6,7 +6,6 @@ import {
   type AnswerTiming,
   type AskedWith,
   type AttachmentInfo,
-  type TaskCardInfo,
   type ThreadMessage,
   type ThreadPart,
 } from '@projecta/shared';
@@ -55,6 +54,17 @@ export type DbMessage = {
   content: { parts?: DbPart[]; content?: string; metadata?: Record<string, unknown> };
 };
 
+const WRITE_FILE = 'mastra_workspace_write_file';
+/**
+ * 那一步存好的檔案在哪（回答裡的檔案標籤）：記在回答的時間裡（`timing.steps[id].file`，2026-12-18 起）。
+ * 改版前存的回答沒記，位置在 Mastra 寫入檔案的回傳文字「(resolved to …)」裡（只有絕對路徑才有）：讀紀錄時照舊取出來，畫面只認 file
+ */
+function fileOf(part: Extract<ThreadPart, { type: 'tool' }>, timing: AnswerTiming | undefined): string | undefined {
+  const saved = timing?.steps?.[part.toolCallId]?.file;
+  if (saved || part.isError || part.toolName !== WRITE_FILE || typeof part.result !== 'string') return saved;
+  return / \(resolved to (.+)\)$/m.exec(part.result.split('\n')[0] ?? '')?.[1];
+}
+
 /** Mastra 存進回答的「整理之前的對話」結束標記（觀察記憶；反思也是這個） */
 const ORGANIZE_END = 'data-om-observation-end';
 
@@ -77,7 +87,7 @@ export function toThreadMessages(threadId: string, messages: DbMessage[]): Threa
   const shown = (messages as unknown as DbMessage[]).filter((m) => m.role === 'user' || m.role === 'assistant');
   // 同一個回答（暫停前、接回後 Mastra 各存一則）：用回答 ID 對起來，合成一則顯示（09 §21 決定 ⑤）
   const runIds = shown.map((m) => (m.role === 'assistant' ? String(m.content.metadata?.runId ?? '') : ''));
-  return mergeSameRun(
+  const merged = mergeSameRun(
     shown.map((m) => {
       const parts = m.content.parts ?? [];
       const stopped = m.content.metadata?.stopped === true;
@@ -92,9 +102,9 @@ export function toThreadMessages(threadId: string, messages: DbMessage[]): Threa
       if (att?.attachments.length) msg.attachments = att.attachments;
       const asked = m.content.metadata?.asked as AskedWith | undefined;
       if (m.role === 'user' && asked) msg.asked = asked;
+      const runId = m.content.metadata?.runId;
+      if (typeof runId === 'string' && runId) msg.runId = runId;
       if (stopped) msg.stopped = true;
-      const tc = m.content.metadata?.taskCard as TaskCardInfo | undefined;
-      if (m.role === 'assistant' && tc?.name) msg.taskCard = tc;
       const tm = m.content.metadata?.timing as (AnswerTiming & { thinkSec?: number }) | undefined;
       // 改版前的回答只記了第一段思考（thinkSec）：轉成只有一個數字的清單，畫面只認清單（UI-21）
       if (m.role === 'assistant' && tm) {
@@ -166,19 +176,29 @@ export function toThreadMessages(threadId: string, messages: DbMessage[]): Threa
         }
         msg.parts = ordered.filter((x) => x.type !== 'text' || x.text.trim());
       }
+      // 錯誤：Mastra 存的原始錯誤重新分類；Mastra 沒存的由收尾記在 metadata（已經分類過）
+      const noted = m.content.metadata?.error as ThreadMessage['error'];
       if (err && tm?.reason !== 'length') {
         const c = classifyError(err);
         msg.error = { category: c.category, message: c.message };
-      }
+      } else if (m.role === 'assistant' && noted?.category) msg.error = noted;
       return msg;
     }),
     runIds,
   );
+  // 檔案標籤的位置放在那一步上：合成一則之後才看得到整個回答的時間（暫停前那一段的步驟，時間記在接回後那則）
+  for (const m of merged)
+    for (const p of m.parts ?? []) {
+      if (p.type !== 'tool') continue;
+      const file = fileOf(p, m.timing);
+      if (file) p.file = file;
+    }
+  return merged;
 }
 
 /**
  * 連續兩則回答是同一個回答 ID（暫停等確認前、接回後 Mastra 各存一則，09 §21 決定 ⑤）：合成一則。
- * 照順序接起來（文字、思考、步驟）；id、時間、停止、錯誤用後面那則（畫面的「結束」提示接在最後那則）；任務卡用前面那則
+ * 照順序接起來（文字、思考、步驟）；id、時間、停止、錯誤用後面那則（畫面的「結束」提示接在最後那則）
  */
 export function mergeSameRun(msgs: ThreadMessage[], runIds: string[]): ThreadMessage[] {
   const out: ThreadMessage[] = [];
@@ -195,7 +215,6 @@ export function mergeSameRun(msgs: ThreadMessage[], runIds: string[]): ThreadMes
       ...m,
       text: [prev.text, m.text].filter((x) => x.trim()).join('\n\n'),
       parts: [...(prev.parts ?? []), ...(m.parts ?? [])],
-      ...((prev.taskCard ?? m.taskCard) ? { taskCard: (prev.taskCard ?? m.taskCard)! } : {}),
     };
     out[out.length - 1] = merged;
   });

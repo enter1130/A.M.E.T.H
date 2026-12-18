@@ -1,6 +1,7 @@
 // Agent 向 Main 發請求（docs/03 §3.7）：例如移到資源回收筒只有 Main 能做（files.trash）
 // 格式跟 Main → Agent 一樣；Main 只接受白名單裡的功能；逾時 10 秒
 import { IPC_ERROR_MESSAGES, REQUEST_TIMEOUT_MS, type IpcMessage, type IpcReply } from '@projecta/shared';
+import { Rejected } from '@projecta/tools';
 
 export interface MainBridge {
   request<T = unknown>(fn: string, args?: unknown, timeoutMs?: number): Promise<T>;
@@ -33,7 +34,7 @@ export function createMainBridge(post: (m: IpcMessage) => void): MainBridge {
       pending.delete(r.id);
       clearTimeout(p.timer);
       if (r.ok) p.resolve(r.result);
-      else p.reject(new Error(r.error.message));
+      else p.reject(r.error.code === 'rejected' ? new Rejected(r.error.message) : new Error(r.error.message));
     },
   };
 }

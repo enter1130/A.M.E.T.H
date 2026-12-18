@@ -1,4 +1,5 @@
-import type { ApprovalInput, ApprovalLevel, ApprovalLogin, CutReason } from './events.js';
+import type { ApprovalCard, ApprovalDecision, CutReason } from './events.js';
+import { zhJoin } from './util.js';
 // 對話紀錄、LLM 提供者、個人檔案、一般設定的資料格式（docs/03 §2.3、06、08 §2、10 §5）
 
 // ---- 對話紀錄（threads） ----
@@ -41,6 +42,8 @@ export type ThreadPart =
       isError?: boolean;
       /** MCP 工具回傳的圖片：存在附件資料夾，跟附件一樣有網址、Main 補上路徑（UI-20） */
       images?: AttachmentInfo[];
+      /** 存好的檔案的實際位置（寫入檔案做完的；回答裡的檔案標籤，UI-34） */
+      file?: string;
     }
   /** 整理之前的對話（觀察記憶，UI-16）：排在實際整理的位置，花了幾秒 */
   | { type: 'organize'; sec: number };
@@ -124,23 +127,29 @@ export interface ThreadMessage {
   stopped?: boolean;
   /** 回答出錯（給畫面顯示錯誤那一行） */
   error?: { category: string; message: string };
-  /** 這則回答是任務卡執行的（回答最上面一行「執行任務：名稱 ›」，09 §19 決定 ⑤） */
-  taskCard?: TaskCardInfo;
-  /** 提問打 / 指定的 Skill、執行的任務卡（記在提問的 metadata，重試時一起再送，2026-12-15） */
+  /**
+   * 提問打 / 指定的 Skill、執行的任務卡（記在提問的 metadata，重試時一起再送，2026-12-15）；
+   * 回答最上面的「使用了 Skill：名稱」「執行任務：名稱 ›」也從這裡讀（09 §19 決定 ⑤）
+   */
   asked?: AskedWith;
   /** 回答的時間和結果：思考秒數、每一步的秒數和確認的決定、步數上限（Agent 記在回答的 metadata，重開 App 後還在；2026-12-02） */
   timing?: AnswerTiming;
+  /** 回答 ID（提問、回答都有；Agent 記在訊息的 metadata）：畫面靠它對上進行中的回答、在別的視窗送出的提問 */
+  runId?: string;
   /**
-   * App 被關掉時還沒回答完的回答（技術驗證 49，2026-12-08）：接在對話最後的一則，有這個欄位，
-   * 還有還沒做完的那一步已經顯示的內容（parts、timing，2026-12-15）；
-   * 畫面先顯示那些內容，再顯示「App 關掉時還沒回答完 · 重試」，重試時再送一次這則提問（紀錄裡沒有這則提問時，畫面也用它補上提問氣泡）
+   * 沒存進紀錄就結束的回答（10 §6.3「回答沒做完時的最後一行」）：Agent 記的，放在原本的位置；這個欄位是它的提問（重試時再送一次，
+   * 紀錄裡沒有這則提問時畫面也用它補上提問氣泡）。停止、出錯的另外有 stopped、error；都沒有的是中途斷掉（「沒回答完 · 重試」）。
+   * 還沒做完的那一步已經顯示的內容在 parts、timing
    */
-  interrupted?: { text: string; attachments?: AttachmentInfo[]; asked?: AskedWith };
+  unsaved?: { text: string; attachments?: AttachmentInfo[]; asked?: AskedWith };
 }
+
+/** 沒存進紀錄就結束的回答怎麼結束的（10 §6.3）：中途斷掉（App 關掉、助理當掉、排隊中就關掉）、按了停止、出錯 */
+export type AnswerEnd = { kind: 'cut' } | { kind: 'stopped' } | { kind: 'error'; category: string; message: string };
 
 /**
  * 提問打 / 指定的 Skill、執行的任務卡（2026-12-15）：Agent 記在提問的 metadata（Mastra 原生的訊息 metadata）。
- * 重試時一起再送（只送提問文字的話，任務卡的提問只有「執行「名稱」」，模型看不到指令）；確認卡接回時也從這裡拿
+ * 重試時一起再送（任務卡重送的是補充的話和任務，提問由 Main 照任務現在的指令重組）；App 重開補上暫停中的回答時也從這裡拿
  */
 export interface AskedWith {
   skill?: { id: string; name: string };
@@ -166,15 +175,16 @@ export interface AnswerTiming {
    * 一個字都沒寫「模型沒有寫出回答 · 繼續」（2026-12-08，技術驗證 51）
    */
   reason?: CutReason;
-  /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止 */
-  steps?: Record<string, { sec?: number; decided?: 'allow' | 'allowAlways' | 'deny'; stopped?: boolean }>;
+  /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止、存好的檔案的實際位置（回答裡的檔案標籤） */
+  steps?: Record<string, { sec?: number; decided?: ApprovalDecision; stopped?: boolean; file?: string }>;
 }
 
-/** 任務卡（手動執行的任務）：名稱和指令（點開「執行任務：名稱 ›」看） */
+/** 任務卡（打 / 選來執行的任務）：名稱和指令（點開「執行任務：名稱 ›」看）、使用者補充的話（重試時再送） */
 export interface TaskCardInfo {
   id: string;
   name: string;
   prompt: string;
+  extra?: string;
 }
 
 // ---- LLM 提供者（providers，所有個人檔案共用，06 §7） ----
@@ -198,14 +208,38 @@ export interface ProviderInfo {
   models?: string[];
   /** 自訂網址：伺服器回報的各模型上下文長度（token；沒回報的模型沒有） */
   modelContext?: Record<string, number>;
+  /** 用這個提供者的個人檔案名稱（刪除、換種類前要知道，UI-35） */
+  usedBy: string[];
 }
 
-/** providers.save 的參數：Key 另外用 setApiKey */
-export interface ProviderInput {
+/** 測試連線的參數：畫面上現在填的（還沒存）；key 沒填時用存著的（同一個 id、同一種提供者才用） */
+export interface ProviderDraft {
   id?: string;
   kind: ProviderKind;
-  name: string;
   url?: string;
+  key?: string;
+}
+
+/**
+ * providers.save 的參數（UI-35：按「儲存」一次存好）：key 沒給＝不改；
+ * models、modelContext：這次測試連線查到的伺服器模型（自訂網址），沒給＝照舊（換了種類或網址就清掉）
+ */
+export interface ProviderInput extends ProviderDraft {
+  name: string;
+  models?: string[];
+  modelContext?: Record<string, number>;
+}
+
+/** 有個人檔案在用、不能刪的原因（畫面和 Main 同一句） */
+export const providerInUse = (users: readonly string[]): string =>
+  `${users.map((u) => `「${u}」`).join('')}正在使用這個提供者，先換成別的模型`;
+
+/** 網址欄的檢查（畫面在「網址」下面顯示、Main 存之前再檢查一次）：沒問題回空字串 */
+export function providerUrlProblem(kind: ProviderKind, url: string): string {
+  const u = url.trim();
+  if (!isCustomKind(kind)) return '';
+  if (!u) return kind === 'openai-compatible' ? '請填網址' : '';
+  return /^https?:\/\/\S+$/i.test(u) ? '' : '要用 http:// 或 https:// 開頭';
 }
 
 /** 個人檔案選的模型（06 §3） */
@@ -235,6 +269,8 @@ export interface ProviderTestResult {
   models?: string[];
   /** 自訂網址：同一個回應裡伺服器回報的上下文長度（max_model_len 或 context_length；沒有或超出可填範圍就不收） */
   modelContext?: Record<string, number>;
+  /** 自訂網址：伺服器連得上，但沒有模型清單（沒有 /models），選模型時自己輸入（08F-1） */
+  noModelList?: boolean;
 }
 
 export type Capability = 'yes' | 'no' | 'unknown';
@@ -290,8 +326,31 @@ export const ACCENT_COLORS = [
 ] as const;
 export type AccentColor = (typeof ACCENT_COLORS)[number]['id'];
 
-/** 名稱最多幾個字（10 §4.1） */
-export const PROFILE_NAME_MAX = 20;
+/** 長期記憶最多幾個字（設定頁手動編輯的上限，下面顯示字數；模型自己記的不會這麼長） */
+export const MEMORY_MAX_CHARS = 20_000;
+
+/** 所有名稱最多幾個字（個人檔案、稱呼、助理的名字、提供者、MCP 伺服器、Skill、任務；10 §4，UI-35） */
+export const NAME_MAX = 20;
+
+/**
+ * 名稱的檢查（畫面在「名稱」下面顯示、Main 存之前再檢查一次，同一份）：沒問題回空字串。
+ * taken：同一種東西其他的名稱（不含自己）；what：「個人檔案」「提供者」「Skill」
+ */
+export function nameProblem(name: string, taken: readonly string[], what: string): string {
+  const n = name.trim();
+  if (!n) return '名稱不能空白';
+  if (n.length > NAME_MAX) return `名稱最多 ${NAME_MAX} 個字`;
+  if (taken.includes(n)) return zhJoin(`已經有叫「${n}」的`, what);
+  return '';
+}
+
+/** 沒有填名稱、由 App 取的名稱：跟別的重複就加數字（「Anthropic 2」）；超過字數先截短 */
+export function uniqueName(base: string, taken: readonly string[]): string {
+  const b = base.trim().slice(0, NAME_MAX - 3);
+  let n = b;
+  for (let i = 2; taken.includes(n); i++) n = `${b} ${i}`;
+  return n;
+}
 
 /** 清單用（側欄選單、設定頁） */
 export interface ProfileSummary {
@@ -473,28 +532,26 @@ export interface LlmConfig {
 
 /**
  * 暫停中、等使用者確認的回答（09 §21：Mastra 的執行前確認或 suspend，存在資料庫裡，App 重開也找得到）。
- * Agent 啟動時列出來交給 Main：Main 用它還原確認卡、任務的「等你確認 24 小時」從 suspendedAt 算
+ * Agent 啟動時列出來交給 Main：Main 用它還原確認卡（卡片的欄位跟事件「需要確認」同一份）、任務的「等你確認 24 小時」從 suspendedAt 算
  */
-export interface SuspendedRun {
+export interface SuspendedRun extends ApprovalCard {
   runId: string;
   threadId: string;
   /** 個人檔案 ID：接回時用這個個人檔案的設定 */
   resourceId: string;
   toolCallId: string;
-  toolName: string;
-  args: unknown;
-  /** 確認卡的標題 */
-  reason: string;
-  /** 確認卡的種類（需確認、危險、重新驗證身分、MCP 伺服器要你填資料） */
-  level: ApprovalLevel;
-  /** 要重新驗證身分的 MCP 伺服器（技術驗證 40） */
-  login?: ApprovalLogin;
-  /** MCP 伺服器要你填的資料（技術驗證 45） */
-  input?: ApprovalInput;
   /** 什麼時候暫停的（ISO） */
   suspendedAt: string;
   /** 暫停前做完的步驟的秒數、確認的決定、每段思考的秒數（暫停時存在對話的 metadata；App 重開後還原畫面用，2026-12-15） */
   timing?: AnswerTiming;
+}
+
+/**
+ * 找暫停中的回答（chat.suspended）時 Main 給的：每個個人檔案的授權資料夾、助理的資料夾和啟用的 MCP 伺服器。
+ * Agent 用它建跟回答時一樣的資料夾樹，還原的確認卡才算得出搬到哪裡、會不會蓋掉舊檔（UI-33）
+ */
+export interface SuspendedRunsArgs {
+  profiles: Record<string, Pick<AgentChatSendArgs, 'folders' | 'ownFolder' | 'mcpServers'>>;
 }
 
 export interface AgentChatSendArgs {
@@ -513,6 +570,8 @@ export interface AgentChatSendArgs {
   organizeOff?: boolean;
   /** 這個個人檔案授權的資料夾（07 §3.4，每次附上） */
   folders: string[];
+  /** 這個個人檔案的助理的資料夾（App 資料夾的 files/<個人檔案 ID>，UI-34）：一直掛著，沒說存哪裡時存這裡 */
+  ownFolder: string;
   /** App 自己的資料夾（Agent 用它找這個對話的附件 attachments/<對話ID>；授權資料夾不能包含它，07 §3.3） */
   appDataDir: string;
   /** 附件（Main 檢查、複製好的；07 §4.5） */
@@ -525,7 +584,7 @@ export interface AgentChatSendArgs {
   skill?: { id: string; name: string };
   /** 任務執行（09 §19 決定 ③）：你不在電腦前時不用問就可以做的工具（只對需確認等級的有用，危險的照樣問；MCP 工具是 mcpPreallowKey，09 §34） */
   allow?: string[];
-  /** 任務卡（09 §19 決定 ⑤）：在目前的對話裡跑；這次附上的資訊（runContext）多一句任務的指令，回答記著是哪個任務 */
+  /** 任務卡（09 §19 決定 ⑤）：在目前的對話裡跑，提問（text）就是任務的指令；這裡只是記著是哪個任務（提問和回答的 metadata） */
   taskCard?: TaskCardInfo;
   /** 任務執行（09 §19 決定 ②）：新對話先建好（固定標題，metadata 記任務），Mastra 自動產生的標題不會蓋掉（技術驗證 20） */
   task?: ThreadTask & { title: string };

@@ -127,7 +127,9 @@ export async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Re
     })})`,
   );
   const missOf = async () =>
-    (await t.call<{ id: string; missingMcp: string[] }[]>('skills.list()')).find((x) => x.id === needSkill)?.missingMcp;
+    (await t.call<{ id: string; missingMcp: { name: string; why: string }[] }[]>('skills.list()'))
+      .find((x) => x.id === needSkill)
+      ?.missingMcp.map((m) => `${m.name}:${m.why}`);
   const missOff = await missOf();
   await runWith('你好', 'deny');
   const sysOff = sysOf();
@@ -140,9 +142,9 @@ export async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Re
   await t.call(`skills.delete(${JSON.stringify(needSkill)})`);
   check(
     '3b-3. Skill 需要的 MCP 伺服器：沒開時清單標出缺的、助理拿不到、打 / 指定的不送出；打開後都正常',
-    missOff?.join() === 'Fake' &&
+    missOff?.join() === 'Fake:off' &&
       !sysOff.includes(needSkill) &&
-      /還沒開啟：Fake/.test(pickedErr) &&
+      /用不了：Fake（這個個人檔案沒開啟）/.test(pickedErr) &&
       missOn?.length === 0 &&
       sysOn.includes(needSkill),
     {
@@ -352,9 +354,9 @@ export async function phaseMcpOAuth(ctx: Ctx, t: Tools, check: Check, llm: Await
 }
 
 /**
- * MCP 伺服器的登入過期 → 需要驗證身分（UI-14、技術驗證 40）：伺服器不給 refresh token、Token 2 秒過期。
- * 整條路（打包後的 Agent，SDK 的 UnauthorizedError 判斷在打包後也要對）：對話用工具 → 過期 → 「需要登入」、跳驗證身分的卡
- * → 卡片的「在瀏覽器驗證」（chat.verifyLogin，自動測試用程式代替瀏覽器）→ 登入好 Main 自動接回 → 工具成功。
+ * MCP 伺服器的登入過期 → 需要登入（UI-14、技術驗證 40）：伺服器不給 refresh token、Token 2 秒過期。
+ * 整條路（打包後的 Agent，SDK 的 UnauthorizedError 判斷在打包後也要對）：對話用工具 → 過期 → 「需要登入」、跳登入的卡
+ * → 卡片的「在瀏覽器登入」（chat.verifyLogin，自動測試用程式代替瀏覽器）→ 登入好 Main 自動接回 → 工具成功。
  * 這時主視窗還停在設定精靈（前面都不靠畫面），卡片的樣子由使用者在 dev 模式測
  */
 export async function phaseMcpStepUp(t: Tools, check: Check) {
@@ -406,7 +408,7 @@ export async function phaseMcpStepUp(t: Tools, check: Check) {
     await wait(300);
     await t.call(`threads.delete(${JSON.stringify(s.threadId)})`).catch(() => {});
     check(
-      '13. MCP 登入過期：工具過期 →「需要登入」、跳「需要驗證身分」的卡 → 在瀏覽器驗證 → 登入好自動接回、工具成功',
+      '13. MCP 登入過期：工具過期 →「需要登入」、跳「需要登入」的卡 → 在瀏覽器登入 → 登入好自動接回、工具成功',
       card?.type === 'approvalRequired' &&
         card.login?.serverId === id &&
         expired?.state === 'needsLogin' &&

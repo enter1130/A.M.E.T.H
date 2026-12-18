@@ -86,9 +86,18 @@ describe('Skill 的存放', () => {
     expect(d.references).toEqual([{ file: '注意.txt', text: '不要寫太長' }]);
   });
 
+  it('名稱不能跟別的 Skill 一樣（UI-35）；修改自己不算', () => {
+    const s = new SkillStore(tmp());
+    const id = s.save(weekly);
+    expect(() => s.save(weekly)).toThrow(`已經有叫「${weekly.name}」的 Skill`);
+    expect(() => s.save(weekly, id)).not.toThrow();
+    expect(s.list()).toHaveLength(1);
+  });
+
   it('檢查：名稱、什麼時候用、做法不能空白；參考檔只收 .md、.txt', () => {
     const s = new SkillStore(tmp());
-    expect(() => s.save({ ...weekly, name: ' ' })).toThrow('請填 Skill 的名稱');
+    expect(() => s.save({ ...weekly, name: ' ' })).toThrow('名稱不能空白');
+    expect(() => s.save({ ...weekly, name: 'x'.repeat(21) })).toThrow('名稱最多 20 個字');
     expect(() => s.save({ ...weekly, description: '' })).toThrow('什麼時候用');
     expect(() => s.save({ ...weekly, instructions: '' })).toThrow('請填做法');
     expect(() => s.save({ ...weekly, references: [{ file: 'run.ps1', text: 'x' }] })).toThrow('只收 .md、.txt');
@@ -145,6 +154,8 @@ describe('Skill 的存放', () => {
     const id = s.save(weekly);
     s.delete(id);
     expect(s.list()).toEqual([]);
+    // 刪過的再刪一次：說找不到（UI-35：刪不存在的每一種都一樣）
+    expect(() => s.delete(id)).toThrow('找不到這個 Skill');
     expect(() => s.get('../secrets')).toThrow('找不到這個 Skill');
     expect(s.paths(['../x', id])).toEqual([]);
   });

@@ -1,5 +1,6 @@
 // MCP 伺服器（docs/07 §7、03 §2.3、§3.8）：畫面、Main、Agent 共用的型別
 // 伺服器設定和工具權限所有個人檔案共用；每個個人檔案用開關決定啟用哪些；機密（環境變數、HTTP 標頭的值）只能寫入
+import { NAME_MAX, nameProblem } from './models.js';
 
 /** 工具權限（07 §7.4）：允許＝直接執行、詢問＝每次先問（預設）、拒絕＝助理看不到 */
 export type McpPermission = 'allow' | 'ask' | 'deny';
@@ -9,12 +10,33 @@ export const MCP_ALL_TOOLS = '*';
 export type McpServerType = 'local' | 'url';
 
 /**
+ * 名稱、指令、網址的檢查（畫面在出問題的那一列下面顯示、「儲存」灰掉；Main 存之前再檢查一次，同一份，UI-35）。
+ * taken：別的伺服器的名稱（同名分不出是哪一台，UI-36 ③）。沒問題回 null
+ */
+export function mcpFieldProblem(
+  i: { name: string; type: McpServerType; command?: string; url?: string },
+  taken: readonly string[],
+): { field: 'name' | 'command' | 'url'; problem: string } | null {
+  const name = nameProblem(i.name, taken, '伺服器');
+  if (name) return { field: 'name', problem: name };
+  if (i.type === 'local') return (i.command ?? '').trim() ? null : { field: 'command', problem: '要填指令' };
+  const url = (i.url ?? '').trim();
+  if (!url) return { field: 'url', problem: '要填網址' };
+  try {
+    if (/^https?:$/.test(new URL(url).protocol)) return null;
+  } catch {
+    // 下面一起回
+  }
+  return { field: 'url', problem: '要用 http:// 或 https:// 開頭' };
+}
+
+/**
  * 驗證方式（09 §13、10 §4.4、UI-07）：不需要／API Key（環境變數或 HTTP 標頭，機密）／在瀏覽器登入（OAuth，只有網址類型；MCP 標準）
  * OAuth 的登入跟著個人檔案：伺服器設定共用，Token 一個「伺服器 × 個人檔案」一份
  */
 export type McpAuth = 'none' | 'key' | 'oauth';
 
-/** 新增或修改（mcp.save）；secrets 只能寫入：沒給＝不改，給了就整組換掉 */
+/** 新增或修改（mcp.save、mcp.addMany） */
 export interface McpServerInput {
   id?: string;
   name: string;
@@ -24,9 +46,12 @@ export interface McpServerInput {
   args?: string[];
   /** 網址 */
   url?: string;
-  /** 本機程式是環境變數、網址是 HTTP 標頭（名稱 → 值） */
-  secrets?: Record<string, string>;
-  /** 沒給（貼上設定匯入的、修改時沒改驗證方式）：有機密是 key；修改時照原本的；都沒有是 none */
+  /**
+   * 本機程式是環境變數、網址是 HTTP 標頭，只能寫入（UI-36 ③）：名稱 → 新的值，null＝移除這一組；沒提到的照舊。
+   * 新增、換了類型或驗證方式時沒有舊的可照
+   */
+  secrets?: Record<string, string | null>;
+  /** 沒給（貼上設定匯入的）：有機密是 key，都沒有是 none */
   auth?: McpAuth;
   /** OAuth：預先註冊的用戶端 ID（不是機密；沒填就用動態註冊，09 §13） */
   oauthClientId?: string;
@@ -36,26 +61,48 @@ export interface McpServerInput {
 
 /** 連線狀態（設定頁每一列下方的小字） */
 type McpState = 'connecting' | 'connected' | 'error' | 'off' | 'needsLogin';
+/** 一條連線的狀態：每個伺服器在每個啟用它的個人檔案各一條連線（UI-36：/MCP輸出、登入都跟著個人檔案） */
 export interface McpStatus {
   serverId: string;
+  profileId: string;
   state: McpState;
-  /** 錯誤原因（已遮掉機密） */
+  /** 錯誤原因（已遮掉機密）；登入取消、逾時也寫在這裡 */
   error?: string;
   toolCount?: number;
-  /** 模型看到的工具名稱前綴（「前綴_工具」），畫面用來顯示來源「GitHub · MCP」；連線開始就有（2026-12-08 起不限已連線：登入過期時也要認得出來） */
-  prefix?: string;
-  /** OAuth 伺服器：這個狀態屬於哪個個人檔案（登入跟著個人檔案） */
-  profileId?: string;
   /** OAuth：正在等瀏覽器登入 */
   loggingIn?: boolean;
+  /** OAuth：有登入資料（伺服器暫時連不上時也能登出，UI-36 ②） */
+  signedIn?: boolean;
   /** OAuth：登入的帳號（Token 看得出來時才有，例如 Microsoft 的 upn） */
   account?: string;
 }
+
+/** MCP 遠端工作最多等幾分鐘（09 §15）：Agent 程序超過就取消；畫面的「遠端工作進行中」寫出來（UI-36 ⑦） */
+export const MCP_TASK_MAX_WAIT_MIN = 30;
+
+/** 在瀏覽器登入的回呼網址（RFC 8252 loopback）：連線用，也顯示在連線設定給要自己註冊用戶端的人（UI-36 ②） */
+export const OAUTH_REDIRECT_URL = 'http://127.0.0.1:33418/oauth/callback';
+
+/**
+ * 登入資料屬於「網址＋用戶端 ID＋用戶端密鑰」這一組（07 §7.2）：在瀏覽器登入、而且這三個都沒變才留著，
+ * 不然每個個人檔案都要重新登入。Main 存檔時、表單提醒時用同一個判斷
+ */
+export const mcpLoginKept = (
+  old: { auth: McpAuth; url?: string; clientId?: string } | undefined,
+  next: { auth: McpAuth; url?: string; clientId?: string; secretChanged: boolean },
+): boolean =>
+  next.auth === 'oauth' &&
+  old?.auth === 'oauth' &&
+  (old.url ?? '') === (next.url ?? '') &&
+  (old.clientId ?? '') === (next.clientId ?? '') &&
+  !next.secretChanged;
 
 /** mcp.list：不含機密，只有機密的欄位名稱 */
 export interface McpServerInfo {
   id: string;
   name: string;
+  /** 模型看到的工具名稱前綴（「前綴_工具」）：畫面用來顯示來源「GitHub · MCP」 */
+  prefix: string;
   type: McpServerType;
   command?: string;
   args?: string[];
@@ -67,7 +114,8 @@ export interface McpServerInfo {
   oauthClientSecretSet?: boolean;
   /** 目前的個人檔案有沒有啟用 */
   enabled: boolean;
-  status: McpStatus;
+  /** 目前的個人檔案那條連線的狀態（沒啟用、助理沒在運作時沒有） */
+  status?: McpStatus;
 }
 
 /** 「貼上 JSON」的檢查結果裡的一個伺服器（機密只有名稱，給畫面顯示） */
@@ -81,10 +129,13 @@ export interface McpParsedServer {
 }
 type McpParseResult = { ok: true; servers: McpParsedServer[] } | { ok: false; reason: string };
 
-/** mcp.listTools：伺服器提供的工具和各自的權限 */
-export interface McpToolInfo {
+/** 伺服器提供的工具（連上時讀到的，Main 存起來：沒連上也看得到、設得到權限，UI-36 ①） */
+export interface McpTool {
   name: string;
   description: string;
+}
+/** mcp.listTools：上次連上時讀到的工具和各自的權限 */
+export interface McpToolInfo extends McpTool {
   permission: McpPermission;
 }
 
@@ -92,6 +143,8 @@ export interface McpToolInfo {
 export interface McpServerConfig {
   id: string;
   name: string;
+  /** 工具名稱的前綴（Main 存著的，新增、改名時才決定） */
+  prefix: string;
   type: McpServerType;
   command?: string;
   args?: string[];
@@ -103,10 +156,12 @@ export interface McpServerConfig {
   /** 工具名稱（或 MCP_ALL_TOOLS）→ 權限；沒列到的是「詢問」 */
   permissions: Record<string, McpPermission>;
   /**
-   * OAuth（09 §13）：用戶端 ID，和「有啟用這個伺服器的個人檔案 → Mastra 存的登入資料」（解密後的，只在記憶體裡）。
-   * 每個個人檔案一條連線、一份登入資料
+   * 有啟用這個伺服器的個人檔案 → 它的登入資料（OAuth 才有內容；Mastra 存的，解密後的，只在記憶體裡）。
+   * 每個個人檔案一條連線：登入、/MCP輸出 都跟著個人檔案
    */
-  oauth?: { clientId?: string; clientSecret?: string; profiles: Record<string, Record<string, string>> };
+  profiles: Record<string, Record<string, string>>;
+  /** OAuth（09 §13）：用戶端 ID、用戶端密鑰 */
+  oauth?: { clientId?: string; clientSecret?: string };
 }
 
 /**
@@ -140,6 +195,46 @@ export const isBuiltinFileDuplicate = (tool: string): boolean => BUILTIN_FILE_DU
 /** 某個工具的權限：個別設定 → 跟內建檔案工具重複的「拒絕」→ 「全部工具」→ 預設「詢問」 */
 export const mcpPermissionOf = (perms: Record<string, McpPermission>, tool: string): McpPermission =>
   perms[tool] ?? (isBuiltinFileDuplicate(tool) ? 'deny' : undefined) ?? perms[MCP_ALL_TOOLS] ?? 'ask';
+
+/**
+ * 前綴不能用的：內建工具的名稱是「這個_…」（Mastra 的 mastra_workspace_*、skill_*、execute_typescript、
+ * 工具搜尋的 search_*、load_*），MCP 工具跟它們同名會蓋掉內建的，也會被當成 MCP 工具（全面檢查 01-4）
+ */
+const RESERVED_PREFIXES = new Set(['mastra', 'mastra_workspace', 'skill', 'execute', 'search', 'load']);
+
+/**
+ * 新伺服器（或改名）的前綴：名稱裡的英數字，中間的空白、符號換成底線（GitHub → github、Finance Data → finance_data）；
+ * 中文名稱用 mcp1、mcp2…；跟別台一樣、或是內建工具的開頭時加數字。
+ * 一個是另一個加「_…」（finance、finance_data）可以：「前綴_工具」是哪一台由 mcpMatches 分
+ */
+export function mcpPrefixFor(name: string, taken: readonly string[]): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 20) || 'mcp';
+  const clash = (p: string) => RESERVED_PREFIXES.has(p) || taken.includes(p);
+  if (base !== 'mcp' && !clash(base)) return base;
+  for (let i = 1; ; i++) if (!clash(`${base}${i}`)) return `${base}${i}`;
+}
+
+/** 模型看到的 MCP 工具名稱是「前綴_工具」（07 §7）：組名稱只在這裡 */
+export const mcpToolName = (prefix: string, tool: string): string => `${prefix}_${tool}`;
+
+/**
+ * 「前綴_工具」是哪些伺服器的（拆名稱只在這裡）：一個前綴可能是另一個的開頭（currency、currency_conversion），
+ * 符合的都回、前綴長的在前；tool 是去掉前綴的工具名稱
+ */
+export function mcpMatches<T extends { prefix: string }>(
+  toolName: string,
+  servers: Iterable<T>,
+): { server: T; tool: string }[] {
+  return [...servers]
+    .filter((s) => toolName.startsWith(mcpToolName(s.prefix, '')))
+    .sort((x, y) => y.prefix.length - x.prefix.length)
+    .map((server) => ({ server, tool: toolName.slice(server.prefix.length + 1) }));
+}
 
 /** 本機程式、網址各自可以有的欄位（照 mcpServers 的寫法；type 可以不寫） */
 const LOCAL_KEYS = ['type', 'command', 'args', 'env'];
@@ -180,6 +275,10 @@ export function parseMcpConfig(
       continue;
     }
     const bad = (msg: string) => errors.push(`「${name}」：${msg}`);
+    if (name.length > NAME_MAX) {
+      bad(`名稱最多 ${NAME_MAX} 個字，請改短`);
+      continue;
+    }
     if (!isObj(v)) {
       bad('要是 {…}');
       continue;

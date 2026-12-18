@@ -18,7 +18,7 @@ writeFileSync(
       '!macro customUnInstall',
       '  ${ifNot} ${isUpdated}',
       '  ${AndIfNot} ${Silent}',
-      `    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "要一併刪除對話、設定和 API Key 嗎？$\\r$\\n$\\r$\\n刪除後無法復原。選「否」會保留在：$\\r$\\n$APPDATA\\${product.dataDir}" /SD IDNO IDNO keepUserData`,
+      `    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "要一併刪除對話、設定、API Key 和助理的資料夾（助理存的檔案）嗎？$\\r$\\n$\\r$\\n刪除後無法復原。選「否」會保留在：$\\r$\\n$APPDATA\\${product.dataDir}" /SD IDNO IDNO keepUserData`,
       `      RMDir /r "$APPDATA\\${product.dataDir}"`,
       '    keepUserData:',
       '  ${endIf}',

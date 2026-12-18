@@ -1,6 +1,6 @@
 import type { SkillDetail, SkillDraft, SkillSummary } from './skills.js';
 // 畫面用的介面 window.<PRODUCT.apiName>（docs/03 §2）
-import type { ChatEvent } from './events.js';
+import type { ApprovalDecision, ChatEvent } from './events.js';
 import type {
   AnswerTiming,
   Appearance,
@@ -15,6 +15,7 @@ import type {
   ProfileSummary,
   ProfileUpdate,
   ProviderInfo,
+  ProviderDraft,
   ProviderInput,
   ProviderTestResult,
   TaskCardInfo,
@@ -29,22 +30,33 @@ import type { TaskDraft, TaskInfo } from './tasks.js';
 /** Agent 的狀態（03 §5）：運作中、重新啟動中、無法啟動 */
 export type AgentStatus = 'running' | 'restarting' | 'failed';
 
+/** 送出的一個附件：檔案路徑、顯示的名稱 */
+export interface SendAttachment {
+  path: string;
+  name: string;
+}
+
 export interface ChatSendArgs {
   /** 對話 ID；新對話可以不填 */
   threadId?: string;
   /** 提問的文字，不能空白（只有附件不能送，Main 和 Agent 都擋；打 / 選任務卡時才可以空白，見 task） */
   text: string;
-  /** 附件的檔案路徑（07 §4；畫面用 app.pathForFile 取得），最多 5 個 */
-  attachments?: string[];
+  /**
+   * 附件（07 §4），最多 5 個：檔案路徑（畫面用 app.pathForFile 取得）和顯示的名稱。
+   * 重試時送的是紀錄裡那則提問的附件：路徑是這個對話附件資料夾裡的複本，Main 直接用、不再複製，名稱照原本的
+   */
+  attachments?: SendAttachment[];
   /** 打 / 指定的 Skill（內部名稱；要在這個個人檔案啟用，09 §17） */
   skill?: string;
-  /** 打 / 選的任務卡（任務 ID，09 §19 決定 ⑤）：text 是補充的話，可以空白 */
+  /** 打 / 選的任務卡（任務 ID，09 §19 決定 ⑤）：text 是補充的話，可以空白；Main 組成提問（任務的指令，補充的話接在後面） */
   task?: string;
 }
 
 export interface ChatSendResult {
   runId: string;
   threadId: string;
+  /** 同一個對話前面還有回答沒結束，這則排在後面、還沒開始（04 §8） */
+  queued?: boolean;
   /** 附件（複製好的），畫面顯示在提問氣泡上方 */
   attachments?: AttachmentInfo[];
 }
@@ -94,16 +106,21 @@ export interface AppApi {
     /** 進行中的回答：畫面載入（或重新載入）時拿來補上，之後再接著收新的事件（流水號重複的略過） */
     live(): Promise<LiveRunEvents[]>;
     /** 回覆「需要確認」（04 §5、09 §21：接回暫停中的回答）：允許 / 一律允許（只在這個對話）/ 拒絕；content：可以改內容的卡片（新增 Skill、建立任務）改好的內容 */
-    respondApproval(toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown): Promise<void>;
+    respondApproval(toolCallId: string, decision: ApprovalDecision, content?: unknown): Promise<void>;
     /**
-     * 「需要驗證身分」的卡（UI-14、技術驗證 40）：在瀏覽器打開那個 MCP 伺服器的登入頁（用暫停的那個回答的個人檔案）；
-     * reopen：已經打開了、使用者按「重新打開」。驗證完 Main 自動接回那個回答；取消用 respondApproval 的 deny
+     * 「需要登入」的卡（UI-14、技術驗證 40）：在瀏覽器打開那個 MCP 伺服器的登入頁（用暫停的那個回答的個人檔案）；
+     * reopen：已經打開了、使用者按「重新打開」。驗證完 Main 自動接回那個回答；取消用 respondApproval 的 deny。
+     * 已經登入好了再呼叫：等接回的結果，接不回時丟原因（UI-31）
      */
     verifyLogin(toolCallId: string, reopen?: boolean): Promise<void>;
   };
-  /** 授權資料夾（07 §3.3、§7.5）：作用在目前的個人檔案 */
+  /** 授權資料夾（07 §3.3、§7.5）、助理的資料夾（UI-34）：作用在目前的個人檔案 */
   folders: {
     list(): Promise<string[]>;
+    /** 助理的資料夾在電腦上的位置 */
+    own(): Promise<string>;
+    /** 用檔案總管打開助理的資料夾 */
+    openOwn(): Promise<void>;
     /** 打開系統的選擇資料夾視窗；不能加時回傳原因 */
     add(): Promise<{ added: string | null; reason?: string }>;
     remove(folder: string): Promise<void>;
@@ -120,22 +137,28 @@ export interface AppApi {
   };
   providers: {
     list(): Promise<ProviderInfo[]>;
+    /** 新增或修改，Key 一起存（UI-35）；回傳提供者的 ID */
     save(input: ProviderInput): Promise<string>;
     delete(providerId: string): Promise<void>;
-    setApiKey(providerId: string, key: string): Promise<void>;
     setModel(choice: ModelChoice): Promise<void>;
-    test(providerId: string): Promise<ProviderTestResult>;
+    /** 測試畫面上現在填的（還沒存） */
+    test(draft: ProviderDraft): Promise<ProviderTestResult>;
     catalog(): Promise<CatalogProvider[]>;
   };
   /** MCP 伺服器（07 §7.5）：伺服器共用，開關作用在目前的個人檔案 */
   mcp: {
     list(): Promise<McpServerInfo[]>;
     save(input: McpServerInput): Promise<string>;
+    /** 貼上 JSON 一次新增好幾個：有一個不行就都不新增（UI-36 ④）；回傳新伺服器的 ID */
+    addMany(inputs: McpServerInput[]): Promise<string[]>;
+    /** 刪除前列出受影響的：需要它的 Skill、預先允許了它的工具的任務（UI-36 ⑤） */
+    usage(serverId: string): Promise<{ skills: string[]; tasks: string[] }>;
     delete(serverId: string): Promise<void>;
     setEnabled(serverId: string, enabled: boolean): Promise<void>;
     setToolPermission(serverId: string, tool: string, permission: McpPermission): Promise<void>;
+    /** 上次連上時讀到的工具和權限（沒連上也有，UI-36 ①） */
     listTools(serverId: string): Promise<McpToolInfo[]>;
-    /** 設定頁的「重新連線」 */
+    /** 設定頁的「重新連線」：目前個人檔案那一條 */
     reconnect(serverId: string): Promise<void>;
     /** OAuth（09 §13）：在目前的個人檔案登入（打開系統瀏覽器，結果用狀態事件通知）、取消、登出 */
     login(serverId: string): Promise<void>;
@@ -192,19 +215,20 @@ export interface AppApi {
     /** Main → 面板：拖到球上的檔案 */
     onFiles(handler: (paths: string[]) => void): Unsubscribe;
   };
-  /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；在對話中（助理的工具）或設定頁建立 */
+  /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過、等待中、已結束；在對話中（助理的工具）或設定頁建立 */
   tasks: {
     list(): Promise<TaskInfo[]>;
-    /** 取消等待中的；對錯過的就是「知道了」（使用者親手操作，不用確認） */
-    cancel(taskId: string): Promise<void>;
+    /** 錯過的按「知道了」：移到已結束 */
+    ack(taskId: string): Promise<void>;
     /** 設定頁新增（沒給 id，不屬於任何對話）或修改任務（09 §19）；回傳任務 ID。對話中的「建立任務」卡由工具存（09 §21 決定 ③） */
     save(draft: TaskDraft, id?: string): Promise<string>;
     /** 暫停 / 繼續重複的任務（設定頁的開關） */
     setPaused(id: string, paused: boolean): Promise<void>;
-    /** 刪除任務（設定頁） */
+    /** 刪除任務（設定頁）：不管狀態，真的刪掉 */
     remove(id: string): Promise<void>;
     /** 讓助理做事的任務馬上執行一次（不影響排程；開新對話，跟時間到一樣） */
-    runNow(id: string): Promise<void>;
+    /** started：開始了；queued：排著（前面還有任務在跑，或助理還沒啟動） */
+    runNow(id: string): Promise<'started' | 'queued'>;
     onChanged(handler: () => void): Unsubscribe;
   };
   profiles: {
@@ -269,6 +293,8 @@ export const RENDERER_FUNCTIONS = [
   'chat.verifyLogin',
   'chat.live',
   'folders.list',
+  'folders.own',
+  'folders.openOwn',
   'folders.add',
   'folders.remove',
   'threads.list',
@@ -280,12 +306,13 @@ export const RENDERER_FUNCTIONS = [
   'providers.list',
   'providers.save',
   'providers.delete',
-  'providers.setApiKey',
   'providers.setModel',
   'providers.test',
   'providers.catalog',
   'mcp.list',
   'mcp.save',
+  'mcp.addMany',
+  'mcp.usage',
   'mcp.delete',
   'mcp.setEnabled',
   'mcp.setToolPermission',
@@ -303,7 +330,7 @@ export const RENDERER_FUNCTIONS = [
   'skills.setEnabled',
   'skills.pickImport',
   'tasks.list',
-  'tasks.cancel',
+  'tasks.ack',
   'tasks.save',
   'tasks.setPaused',
   'tasks.remove',

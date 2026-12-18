@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：打 / 選任務的提問</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);margin:0;padding:24px 28px 60px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:20px;margin:0;flex:1}
+.intro{color:var(--ink-3);font-size:12.5px;margin:0 0 18px;max-width:960px;line-height:1.7}
+.intro b,.note b{color:var(--ink-2)}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section{margin:0 0 36px}
+section>h2{font-size:16px;margin:0 0 4px}
+section>p.s{color:var(--ink-3);font-size:12px;margin:0 0 12px;line-height:1.6}
+.cols{display:flex;gap:22px;flex-wrap:wrap}
+.col{flex:1;min-width:300px;max-width:440px}
+.col h3{font-size:14px;margin:0 0 4px}
+.col p.d{color:var(--ink-3);font-size:12px;margin:0 0 10px;line-height:1.6;min-height:40px}
+.win{border-radius:12px;background:var(--surface);box-shadow:var(--card-shadow);padding:16px 18px;min-height:150px}
+.note{color:var(--ink-3);font-size:12px;margin-top:16px;max-width:960px;line-height:1.7}
+
+/* 跟 App 的訊息區一樣（main-window.css 的 .think） */
+.msgs{--msg-gap:14px;display:flex;flex-direction:column;gap:var(--msg-gap)}
+.u{align-self:flex-end;max-width:80%;background:var(--accent);color:#fff;border-radius:16px;padding:8px 13px;font-size:13.5px;line-height:1.6;white-space:pre-wrap}
+.ans{display:flex;flex-direction:column;gap:var(--msg-gap);width:100%}
+.think{align-self:stretch;font-size:12px;color:var(--ink-3)}
+.think .th0{display:inline-flex;align-items:center;gap:4px;user-select:none;cursor:pointer}
+.think .th0 .chev{width:12px;height:12px;transition:transform .15s}
+.think.open .th0 .chev{transform:rotate(90deg)}
+.think .tb{display:none;margin-top:6px;padding:8px 11px;border-radius:9px;background:var(--bg);color:var(--ink-2);line-height:1.7;white-space:pre-wrap}
+.think.open .tb{display:block}
+.txt{font-size:13.5px;line-height:1.75}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>打 / 選任務的提問【已確認 2026-12-17】</h1>
+  <div class="seg"><button data-t="light" class="on">淺色</button><button data-t="dark">深色</button></div>
+</div>
+<p class="intro">
+  起因（2026-12-17 使用者 dev）：打 / 選任務「測試」，助理回「沒有這個任務」或跑去建立任務。原因是提問寫成<b>「執行「測試」」</b>，任務的指令只附在旁邊（技術驗證 103、104）。
+  改成跟設定頁「馬上執行一次」同一種送法：<b>提問就是任務的指令</b>，有補充的話接在下面。
+  只有藍色的提問氣泡變了；回答上方「執行任務：名稱 ›」那一行不動（可以點開看）。
+</p>
+
+<section>
+  <h2>1. 沒有寫補充的話</h2>
+  <p class="s">任務「測試」，指令「現在幾點」。打 / 選它，直接送出。</p>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">提問氣泡寫「執行「測試」」。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">執行「測試」</div>
+        <div class="ans" data-fold="現在幾點"><div class="txt">現在是下午 1:48。</div></div>
+      </div></div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <p class="d">提問氣泡是任務的指令。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">現在幾點</div>
+        <div class="ans" data-fold="現在幾點"><div class="txt">現在是下午 1:48。</div></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. 寫了補充的話、加了附件</h2>
+  <p class="s">任務「整理重點」，指令「把附件整理成三點重點」。打 / 選它，補充「用英文寫」，附一個檔案。</p>
+  <div class="cols">
+    <div class="col">
+      <h3>現在</h3>
+      <p class="d">提問氣泡只有補充的話。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">用英文寫</div>
+        <div class="ans" data-fold="把附件整理成三點重點" data-att="會議紀錄.txt"><div class="txt">1. Budget for the Alishan project is NT$870,000.<br>2. Manager Lin owns it; schedule due next Wednesday.<br>3. Tea packaging switches to kraft paper.</div></div>
+      </div></div>
+    </div>
+    <div class="col">
+      <h3>改後</h3>
+      <p class="d">提問氣泡是任務的指令，補充的話換行接在下面。</p>
+      <div class="win"><div class="msgs">
+        <div class="u">把附件整理成三點重點
+用英文寫</div>
+        <div class="ans" data-fold="把附件整理成三點重點" data-att="會議紀錄.txt"><div class="txt">1. Budget for the Alishan project is NT$870,000.<br>2. Manager Lin owns it; schedule due next Wednesday.<br>3. Tea packaging switches to kraft paper.</div></div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<p class="note">
+  <b>其他</b>：懸浮球小面板一起改，樣子一樣。輸入欄前面的「任務：名稱 ✕」標籤、提示字「補充說明（選填）」不動。
+  以前的對話不動：已經存成「執行「測試」」的提問照原樣顯示。
+</p>
+
+<script>
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{
+  document.documentElement.dataset.theme=b.dataset.t;
+  document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));
+});
+const CHEV='<svg viewBox="0 0 24 24" class="chev"><path d="M9 6l6 6-6 6"/></svg>';
+const TASK={'現在幾點':'測試','把附件整理成三點重點':'整理重點'};
+const fold=(title,body)=>{
+  const d=document.createElement('div');
+  d.className='think';
+  d.innerHTML=`<div class="th0"><span></span>${CHEV}</div><div class="tb"></div>`;
+  d.querySelector('span').textContent=title;
+  d.querySelector('.tb').textContent=body;
+  d.querySelector('.th0').onclick=()=>d.classList.toggle('open');
+  return d;
+};
+document.querySelectorAll('.ans').forEach(a=>{
+  // 順序跟 App 一樣：讀了附件 → 執行任務 → 回答
+  a.insertBefore(fold(`執行任務：${TASK[a.dataset.fold]}`,a.dataset.fold),a.firstChild);
+  if(a.dataset.att)a.insertBefore(fold(`讀了附件：${a.dataset.att}`,a.dataset.att),a.firstChild);
+});
+</script>
+</body>
+</html>

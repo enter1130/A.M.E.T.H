@@ -1,32 +1,50 @@
-// 任務（07 §5、§5.9）：Main 保存在 tasks.json；第一版只有提醒（單次定時＋只提醒），第二版加上重複、手動、讓助理做事（09 §19）
+// 任務（07 §5、§5.9、09 §19）：Main 保存在 tasks.json。提醒就是「只提醒」的任務，設定頁和對話裡建立的都走 save 這一條
 import path from 'node:path';
 import {
+  checkTaskDraft,
   DAY_MS,
   dueAt,
-  fmtTaskTime,
+  isRecurring,
   nextRun,
   TASK_KEEP_DAYS,
-  TASK_NAME_MAX,
+  NAME_MAX,
+  TASK_NOT_FOUND,
   parseMcpPreallowKey,
   TASK_PREALLOW,
-  TASK_PROMPT_MAX,
   TASK_RUNS_KEEP,
-  TASK_TEXT_MAX,
-  type Reminder,
   type Task,
-  type TaskAction,
   type TaskDraft,
   type TaskRun,
   type TaskTrigger,
 } from '@projecta/shared';
 import { newId, UserError } from './config.js';
-import { readJson, writeJson } from './json-file.js';
+import { hasList, readJson, writeJson } from './json-file.js';
 
-interface CreateTask {
-  profileId: string;
-  threadId: string | null;
-  at: unknown;
-  text: unknown;
+/** 2026-12-17 以前存的樣子：單次提醒可以沒有名稱；狀態有「已提醒」「已取消」 */
+type StoredTask = Omit<Task, 'name' | 'status'> & { name?: string; status: Task['status'] | 'notified' | 'cancelled' };
+
+/**
+ * 讀檔時整理成現在的樣子（只在這裡）：
+ * - 沒有名稱的單次提醒：名稱用提醒內容（太長截短）
+ * - 「已提醒」改叫「已結束」；「已取消」的拿掉（以前刪除提醒是藏起來 30 天，現在刪除就是真的刪掉）
+ * - 錯過的提醒補一筆「錯過」的執行紀錄（現在錯過時會記；按「知道了」移到已結束後，清單照這筆寫「錯過了」）
+ * - 暫停只有重複的任務有（以前暫停的單次、手動任務取消暫停）
+ */
+function upgrade(list: StoredTask[]): Task[] {
+  return list.flatMap((t) => {
+    if (t.status === 'cancelled') return [];
+    const text = t.action.kind === 'remind' ? t.action.text : t.action.prompt;
+    const { paused, ...rest } = t;
+    return [
+      {
+        ...rest,
+        name: t.name || text.slice(0, NAME_MAX),
+        status: t.status === 'notified' ? 'ended' : t.status,
+        ...(paused && isRecurring(t.trigger) ? { paused } : {}),
+        ...(t.status === 'missed' && !t.runs?.length ? { runs: [{ at: t.updatedAt, status: 'missed' as const }] } : {}),
+      },
+    ];
+  });
 }
 
 export class TaskStore {
@@ -42,43 +60,24 @@ export class TaskStore {
     private readonly now: () => number = Date.now,
   ) {
     this.file = path.join(dir, 'tasks.json');
-    this.tasks = readJson<{ tasks: Task[] }>(this.file, { tasks: [] }).tasks ?? [];
+    this.tasks = upgrade(readJson<{ tasks: StoredTask[] }>(this.file, { tasks: [] }, hasList('tasks')).tasks);
     this.prune();
   }
 
-  /** 建立提醒：跟任務同一套檢查（時間要是以後的、內容不能空白；Agent 的工具會把原因交回模型） */
-  create(c: CreateTask): Reminder {
-    const action = cleanAction({ kind: 'remind', text: String(c.text ?? '') }) as Reminder['action'];
-    const trigger = cleanTrigger({ kind: 'once', at: String(c.at ?? '') }, this.now()) as Reminder['trigger'];
-    const iso = new Date(this.now()).toISOString();
-    const task: Reminder = {
-      id: newId('task'),
-      profileId: c.profileId,
-      threadId: c.threadId,
-      trigger,
-      action,
-      createdAt: iso,
-      updatedAt: iso,
-      status: 'pending',
-    };
-    this.tasks.push(task);
-    this.save_();
-    return task;
-  }
-
   /**
-   * 新增或修改任務（設定頁、對話中的「建立任務」確認卡，09 §19）：檢查內容、算下一次。
-   * 修改時保留執行紀錄、暫停；改了時間就重算下一次
+   * 新增或修改任務（設定頁、對話中的「建立任務」「修改任務」卡，09 §19）：檢查內容（跟表單同一份 checkTaskDraft）、算下一次。
+   * 修改：這個個人檔案的都可以改（等待中、錯過了、已結束），存完回到等待中；保留執行紀錄、暫停（改成單次、手動的不留暫停）。
+   * 「什麼時候」沒改的等待中任務，下一次的時間不動
    */
   save(profileId: string, threadId: string | null, draft: TaskDraft, id?: string): Task {
-    const old = id ? this.pendingOf(id, profileId) : undefined;
-    const name = String(draft?.name ?? '').trim();
-    if (!name) throw new UserError('請填任務名稱');
-    if (name.length > TASK_NAME_MAX) throw new UserError(`任務名稱最多 ${TASK_NAME_MAX} 個字`);
-    const trigger = cleanTrigger(draft?.trigger, this.now());
-    const action = cleanAction(draft?.action);
-    // 預先允許只收需確認等級的（09 §19、§34）：設定頁、對話卡兩條路都在這裡檢查
-    const allow = [...new Set((Array.isArray(draft?.allow) ? draft.allow : []).filter((x) => this.preallowed(x)))];
+    const old = id ? this.mine(id, profileId) : undefined;
+    const r = checkTaskDraft(draft, this.now());
+    if ('problem' in r) throw new UserError(r.problem);
+    const { name, trigger, action, notify } = r.draft;
+    // 預先允許只留現在還可以預先允許的（需確認等級的，09 §19、§34）：MCP 工具的權限之後改成「允許」「封鎖」，
+    // 任務上留著的那一筆表單已經不列，存的時候在這裡拿掉
+    const allow = [...new Set((r.draft.allow ?? []).filter((x) => this.preallowed(x)))];
+    const sameTime = old?.status === 'pending' && JSON.stringify(old.trigger) === JSON.stringify(trigger);
     const iso = new Date(this.now()).toISOString();
     const task: Task = {
       id: old?.id ?? newId('task'),
@@ -88,9 +87,10 @@ export class TaskStore {
       trigger,
       action,
       ...(allow.length ? { allow } : {}),
-      notify: draft?.notify !== false,
-      ...(old?.paused ? { paused: true } : {}),
-      next: this.nextOf(trigger),
+      ...(notify === undefined ? {} : { notify }),
+      // 暫停只有重複的任務有：改成單次、手動就不留
+      ...(old?.paused && isRecurring(trigger) ? { paused: true } : {}),
+      next: sameTime ? old.next : this.nextOf(trigger),
       ...(old?.runs ? { runs: old.runs } : {}),
       createdAt: old?.createdAt ?? iso,
       updatedAt: iso,
@@ -110,18 +110,42 @@ export class TaskStore {
     return !!m && this.mcpAsks(m.serverId, m.tool);
   }
 
-  /** 刪除（設定頁）：只能刪自己個人檔案的 */
+  /** 預先允許了這個 MCP 伺服器的工具的任務（刪伺服器的確認框列出來，UI-36 ⑤） */
+  usingMcp(serverId: string): Task[] {
+    return this.tasks.filter((t) => t.allow?.some((k) => parseMcpPreallowKey(k)?.serverId === serverId));
+  }
+
+  /** 刪伺服器時：任務裡對它的預先允許一起拿掉（2026-12-18 使用者決定） */
+  dropMcp(serverId: string): void {
+    const hit = this.usingMcp(serverId);
+    if (!hit.length) return;
+    for (const t of hit) {
+      const allow = t.allow!.filter((k) => parseMcpPreallowKey(k)?.serverId !== serverId);
+      if (allow.length) t.allow = allow;
+      else delete t.allow;
+    }
+    this.save_();
+  }
+
+  /** 刪除（設定頁、對話中的 deleteTask，09 §29 ③）：這個個人檔案的都可以刪，從檔案拿掉（執行紀錄一起；執行過的對話留著） */
   remove(id: string, profileId: string): Task {
-    const t = this.get(id);
-    if (!t || t.profileId !== profileId) throw new UserError('找不到這個任務，可能已經刪除了');
+    const t = this.mine(id, profileId);
     this.tasks = this.tasks.filter((x) => x !== t);
     this.save_();
     return t;
   }
 
-  /** 暫停 / 繼續（重複的任務）：繼續時從現在重算下一次 */
+  /** 錯過的按「知道了」：移到已結束 */
+  ack(id: string, profileId: string): void {
+    const t = this.mine(id, profileId);
+    if (t.status !== 'missed') throw new UserError(TASK_NOT_FOUND);
+    this.setStatus([id], 'ended');
+  }
+
+  /** 暫停 / 繼續（只有重複的任務；單次的取消或改時間，手動的沒有時間可以停）：繼續時從現在重算下一次 */
   setPaused(id: string, profileId: string, paused: boolean): Task {
     const t = this.pendingOf(id, profileId);
+    if (!isRecurring(t.trigger)) throw new UserError('只有重複的任務可以暫停');
     t.paused = paused || undefined;
     if (!paused) t.next = this.nextOf(t.trigger);
     t.updatedAt = new Date(this.now()).toISOString();
@@ -137,12 +161,38 @@ export class TaskStore {
     this.save_();
   }
 
-  /** 記一次執行（新的在前，最多留 TASK_RUNS_KEEP 次）；回傳那一筆，執行中之後再改狀態 */
+  /** 記一次執行（新的在前，最多留 TASK_RUNS_KEEP 次） */
   addRun(id: string, run: TaskRun): void {
     const t = this.get(id);
     if (!t) return;
-    t.runs = [run, ...(t.runs ?? [])].slice(0, TASK_RUNS_KEEP);
+    // 還沒結束的（排隊中、執行中、等你確認）不管多舊都留著：不然之後找不到那一筆來改狀態
+    t.runs = [run, ...(t.runs ?? [])].filter((r, i) => i < TASK_RUNS_KEEP || OPEN_RUN.includes(r.status));
     this.save_();
+  }
+
+  /** 拿掉某一次執行（排隊中、輪到時不做的那一筆） */
+  removeRun(id: string, at: string): void {
+    const t = this.get(id);
+    if (!t?.runs) return;
+    const runs = t.runs.filter((x) => x.at !== at);
+    if (runs.length) t.runs = runs;
+    else delete t.runs;
+    this.save_();
+  }
+
+  /**
+   * 這個任務有排隊中、等你確認的執行。「執行中」不看這裡的紀錄：
+   * 上次 App 結束時留下的「執行中」已經接不回來了，正在跑的由 task-runner 自己記
+   */
+  hasPendingRun(id: string): boolean {
+    return !!this.get(id)?.runs?.some((r) => r.status === 'queued' || r.status === 'waiting');
+  }
+
+  /** 排隊中的執行（全部個人檔案，先排的在前） */
+  queuedRuns(): { task: Task; run: TaskRun }[] {
+    return this.tasks
+      .flatMap((task) => (task.runs ?? []).filter((r) => r.status === 'queued').map((run) => ({ task, run })))
+      .sort((a, b) => a.run.at.localeCompare(b.run.at));
   }
 
   /** 改某一次執行的狀態（用開始時間找那一筆） */
@@ -162,11 +212,24 @@ export class TaskStore {
     return this.tasks.find((t) => t.id === id);
   }
 
-  /** 這個個人檔案、還在等待中的任務（修改、暫停、在對話裡執行、馬上執行）；沒有就是「找不到」 */
-  pendingOf(id: string, profileId: string): Task {
+  /** 這個個人檔案的任務（修改、刪除、知道了；不管狀態）；沒有就是「找不到」 */
+  mine(id: string, profileId: string): Task {
     const t = this.get(id);
-    if (!t || t.profileId !== profileId || t.status !== 'pending')
-      throw new UserError('找不到這個任務，可能已經刪除了');
+    if (!t || t.profileId !== profileId) throw new UserError(TASK_NOT_FOUND);
+    return t;
+  }
+
+  /** 這個個人檔案、還在等待中的任務（暫停；手動執行再加上沒暫停，見 runnableOf）；沒有就是「找不到」 */
+  pendingOf(id: string, profileId: string): Task {
+    const t = this.mine(id, profileId);
+    if (t.status !== 'pending') throw new UserError(TASK_NOT_FOUND);
+    return t;
+  }
+
+  /** 現在手動執行（馬上執行一次、打 / 選的任務卡）：等待中、沒暫停的（全面檢查第一組 ①） */
+  runnableOf(id: string, profileId: string): Task {
+    const t = this.pendingOf(id, profileId);
+    if (t.paused) throw new UserError('這個任務已暫停，請先按繼續');
     return t;
   }
 
@@ -177,12 +240,17 @@ export class TaskStore {
       .sort((a, b) => dueAt(a)!.localeCompare(dueAt(b)!));
   }
 
-  /** 這個個人檔案的錯過和等待中（設定頁「任務」：錯過的在前面，接著有時間的照時間，手動和暫停的在最後） */
+  /**
+   * 這個個人檔案的任務（設定頁「任務」、助理的 listTasks 同一份）：錯過的在前面，接著等待中的（有時間的照時間，手動和暫停的在最後），
+   * 最後是已結束的（新的在前）
+   */
   listFor(profileId: string): Task[] {
     const mine = this.tasks.filter((t) => t.profileId === profileId);
+    // 沒有時間的（手動、暫停）排最後。直接比字串：localeCompare 會把符號排在數字前面
     const key = (t: Task) => dueAt(t) ?? '~';
-    const by = (s: Task['status']) => mine.filter((t) => t.status === s).sort((a, b) => key(a).localeCompare(key(b)));
-    return [...by('missed'), ...by('pending')];
+    const by = (s: Task['status']) =>
+      mine.filter((t) => t.status === s).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    return [...by('missed'), ...by('pending'), ...by('ended').reverse()];
   }
 
   private nextOf(trigger: TaskTrigger): string | null {
@@ -205,15 +273,6 @@ export class TaskStore {
     this.save_();
   }
 
-  /** 取消等待中的，或對錯過的按「知道了」；指定個人檔案時只能動自己的 */
-  cancel(id: string, profileId?: string): Task {
-    const t = this.get(id);
-    if (!t || (profileId && t.profileId !== profileId) || (t.status !== 'pending' && t.status !== 'missed'))
-      throw new UserError('找不到這個提醒，可能已經提醒過或取消了');
-    this.setStatus([id], 'cancelled');
-    return t;
-  }
-
   /** 刪除個人檔案時：它的任務全部刪掉（10 §5.3） */
   removeProfile(profileId: string): number {
     const n = this.tasks.length;
@@ -222,13 +281,11 @@ export class TaskStore {
     return n - this.tasks.length;
   }
 
-  /** 已提醒、已取消超過 30 天的刪掉，檔案不會一直變大 */
+  /** 已結束超過 TASK_KEEP_DAYS 天的刪掉，檔案不會一直變大 */
   private prune(): void {
     const limit = this.now() - TASK_KEEP_DAYS * DAY_MS;
     const n = this.tasks.length;
-    this.tasks = this.tasks.filter(
-      (t) => t.status === 'pending' || t.status === 'missed' || new Date(t.updatedAt).getTime() >= limit,
-    );
+    this.tasks = this.tasks.filter((t) => t.status !== 'ended' || new Date(t.updatedAt).getTime() >= limit);
     if (this.tasks.length !== n) this.save_();
   }
 
@@ -237,60 +294,4 @@ export class TaskStore {
   }
 }
 
-const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
-/** 什麼時候：檢查格式，時間統一成 HH:mm（錯誤訊息給畫面和模型看） */
-function cleanTrigger(t: TaskTrigger | undefined, now: number): TaskTrigger {
-  const time = (v: unknown) => {
-    const m = TIME.exec(String(v ?? '').trim());
-    if (!m) throw new UserError('時間格式不正確，請用 16:00 這樣的格式');
-    return `${m[1]!.padStart(2, '0')}:${m[2]}`;
-  };
-  switch (t?.kind) {
-    case 'once': {
-      const d = new Date(String(t.at ?? ''));
-      if (Number.isNaN(d.getTime()))
-        throw new UserError('時間格式不正確，請用 2026-11-28T17:00 這樣的格式（本地時間，可以加時區）');
-      if (d.getTime() <= now) throw new UserError(`這個時間已經過了：${fmtTaskTime(d)}，請確認日期和時間`);
-      return { kind: 'once', at: d.toISOString() };
-    }
-    case 'daily':
-    case 'weekdays':
-      return { kind: t.kind, time: time(t.time) };
-    case 'weekly': {
-      const days = [...new Set((Array.isArray(t.days) ? t.days : []).map(Number))].filter(
-        (d) => Number.isInteger(d) && d >= 0 && d <= 6,
-      );
-      if (!days.length) throw new UserError('每週要選至少一天');
-      return { kind: 'weekly', time: time(t.time), days: days.sort((a, b) => a - b) };
-    }
-    case 'monthly': {
-      const day = Number(t.day);
-      if (!Number.isInteger(day) || day < 1 || day > 31) throw new UserError('每月的日期要是 1～31');
-      return { kind: 'monthly', time: time(t.time), day };
-    }
-    case 'manual':
-      return { kind: 'manual' };
-    default:
-      throw new UserError('請選什麼時候：單次、每天、工作日、每週、每月或手動');
-  }
-}
-
-/** 做什麼：只提醒（內容）或讓助理做事（指令，可以指定 Skill） */
-function cleanAction(a: TaskAction | undefined): TaskAction {
-  if (a?.kind === 'remind') {
-    const text = String(a.text ?? '').trim();
-    if (!text) throw new UserError('提醒內容不能空白');
-    if (text.length > TASK_TEXT_MAX) throw new UserError(`提醒內容最多 ${TASK_TEXT_MAX} 個字`);
-    return { kind: 'remind', text };
-  }
-  if (a?.kind === 'run') {
-    const prompt = String(a.prompt ?? '').trim();
-    const id = typeof a.skill?.id === 'string' ? a.skill.id : '';
-    // 指定了 Skill：指令是選填的補充說明（照 Skill 的做法做就好）
-    if (!prompt && !id) throw new UserError('請填要助理做的事，或選一個 Skill');
-    if (prompt.length > TASK_PROMPT_MAX)
-      throw new UserError(`要助理做的事最多 ${TASK_PROMPT_MAX.toLocaleString()} 個字`);
-    return { kind: 'run', prompt, ...(id ? { skill: { id } } : {}) };
-  }
-  throw new UserError('請選做什麼：只提醒，或讓助理做事');
-}
+const OPEN_RUN: readonly TaskRun['status'][] = ['queued', 'running', 'waiting'];

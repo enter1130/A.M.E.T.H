@@ -1,13 +1,14 @@
 // MCP 伺服器（docs/07 §7）：Main 用 mcp.configure 給「所有個人檔案有啟用的」伺服器，Agent 連著；
-// 每次回答只把這個個人檔案啟用的伺服器的工具交給模型，每個工具外面包一層我們的確認（允許／詢問；拒絕的不給）
+// 每個伺服器在每個啟用它的個人檔案各一條連線（UI-36：/MCP輸出、登入都跟著個人檔案，Mastra 規定一個伺服器一個 provider）；
+// 每次回答只把這個個人檔案的連線的工具交給模型，每個工具外面包一層我們的確認（允許／詢問；拒絕的不給）
 // OAuth（09 §13）：Mastra 的 MCPOAuthClientProvider＋等瀏覽器回來的伺服器（createOAuthCallbackServer）＋MCP SDK 的 auth()，
-// 一條登入的路（技術驗證 44）；「已登入」看 provider 有沒有 Token（hasValidTokens），不是有沒有連上；
-// 登入跟著個人檔案，所以 OAuth 伺服器是「伺服器 × 個人檔案」各一條連線、各一份登入資料（Mastra 規定一個伺服器一個 provider）
+// 一條登入的路（技術驗證 44）；「已登入」看 provider 有沒有 Token（hasValidTokens），不是有沒有連上
 // 伺服器執行工具時要你填資料（elicitation，技術驗證 45）：Mastra 原生的 inputRequests，跳「填資料」的卡（工具執行中的卡，Mastra 的 suspend；tools 的 askUser）
 import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import { noopLogger } from '@mastra/core/logger';
+import { isStandardSchemaWithJSON, standardSchemaToJSONSchema } from '@mastra/core/schema';
 import { createTool } from '@mastra/core/tools';
 import {
   createOAuthCallbackServer,
@@ -20,14 +21,19 @@ import {
 import { auth, UnauthorizedError } from '@modelcontextprotocol/client';
 import {
   errText,
+  MCP_TASK_MAX_WAIT_MIN,
+  mcpMatches,
   mcpPermissionOf,
   mcpPreallowKey,
+  mcpToolName,
+  OAUTH_REDIRECT_URL,
   PRODUCT,
+  type ApprovalShow,
   type McpServerConfig,
   type McpStatus,
-  type McpToolInfo,
+  type McpTool,
 } from '@projecta/shared';
-import { askUser, parkedCard, toolCallIdOf, type Describe } from '@projecta/tools';
+import { askUser, parkedCard, saidYes, toolCallIdOf, type Describe } from '@projecta/tools';
 import { answerOf, formOf, type ElicitAnswer } from './elicit.js';
 import { maskSecrets } from './errors.js';
 import { mcpModelOutput, type ShrinkImage } from './tool-output.js';
@@ -53,8 +59,34 @@ type AnyTool = {
   toModelOutput?: (output: unknown) => unknown;
 };
 
-/** 回呼網址（RFC 8252 loopback）：被佔用時 Mastra 會試下一個連接埠（spikes/14） */
-const OAUTH_REDIRECT_URL = 'http://127.0.0.1:33418/oauth/callback';
+/** 工具輸入說明（JSON Schema）裡每個參數的 title（MCP 伺服器給的；Mastra 存成 Standard Schema，原生的轉回 JSON Schema） */
+function paramTitles(schema: unknown): Record<string, string> {
+  if (!isStandardSchemaWithJSON(schema)) return {};
+  try {
+    const props = standardSchemaToJSONSchema(schema).properties ?? {};
+    return Object.fromEntries(
+      Object.entries(props).flatMap(([k, v]) =>
+        typeof v === 'object' && typeof v.title === 'string' && v.title.trim() ? [[k, v.title.trim()]] : [],
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * MCP 工具確認卡上要送出的內容（UI-33、全面檢查 07-4）：一個參數一列，名稱用伺服器給的 title，沒有就用參數名稱；
+ * 文字照原樣，其他的轉成 JSON。沒有參數就不放
+ */
+function mcpFields(tool: AnyTool | undefined, args: unknown): ApprovalShow | undefined {
+  const a = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+  const titles = paramTitles(tool?.inputSchema);
+  const fields = Object.entries(a)
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => ({ label: titles[k] ?? k, value: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }));
+  return fields.length ? { kind: 'fields', fields } : undefined;
+}
+
 /** 等瀏覽器登入最多多久 */
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
@@ -118,37 +150,40 @@ interface Conn {
   cfg: McpServerConfig;
   /** 連線參數（不含權限、不含登入資料）：改權限、Token 更新都不用重新連線 */
   key: string;
-  /** 工具名稱的前綴：模型看到的是「前綴_工具」，只能英數字和底線；同一個伺服器的每條連線一樣 */
+  /** 工具名稱的前綴（Main 存著的 cfg.prefix）：模型看到的是「前綴_工具」，只能英數字和底線 */
   prefix: string;
-  /** 本機伺服器的工作資料夾（<workDir>/<前綴>，對話裡是 /MCP輸出/<前綴>） */
+  /** 本機伺服器的工作資料夾（<workDir>/<個人檔案>/<前綴>，對話裡是 /MCP輸出/<前綴>） */
   cwd?: string;
   client?: MCPClient;
   status: McpStatus;
   tools: Record<string, AnyTool>;
   /** 每次連線一個編號：舊的連線晚回來時不要蓋掉新的 */
   attempt: number;
-  /** OAuth：這條連線屬於哪個個人檔案、它的登入資料 */
-  profileId?: string;
+  /** 這條連線屬於哪個個人檔案 */
+  profileId: string;
+  /** OAuth：這個個人檔案的登入資料 */
   storage?: AuthStorage;
   /** OAuth：Mastra 的 provider（「已登入」看它有沒有 Token，技術驗證 44） */
   provider?: MCPOAuthClientProvider;
   /** OAuth：登入時等瀏覽器回來的伺服器（取消、逾時、登出時關掉） */
   callback?: { close(): Promise<void> };
-  /** OAuth：這次登入是我們停的（按取消、逾時、登出）：等瀏覽器的伺服器被關掉不算錯誤 */
-  loginStopped?: boolean;
+  /** OAuth：這次登入是我們停的（使用者取消、等太久）：等瀏覽器的伺服器被關掉不算錯誤 */
+  loginStopped?: 'cancel' | 'timeout';
   /** OAuth：使用者按了「在瀏覽器登入…」（只有這時候才開瀏覽器；一般連線遇到 401，Mastra 也會要求開，spikes/14） */
   loggingIn?: boolean;
   /** 連線、取得工具做完（expire、toolsFor 等這個） */
   ready?: Promise<void>;
   /**
    * OAuth：登入過期才變成「需要登入」的（不是登出、不是剛開 App）：沿用過期前的工具，
-   * 模型呼叫時跳出「需要驗證身分」的卡；暫停的回答接回時（取消也是）工具也還在（技術驗證 40）
+   * 模型呼叫時跳出「需要登入」的卡；暫停的回答接回時（取消也是）工具也還在（技術驗證 40）
    */
   expired?: boolean;
 }
 
+/** 連線參數：前綴也算（改名時 Main 換了前綴，要重新連線模型才看得到新的工具名稱，2026-12-04） */
 const connKey = (c: McpServerConfig) =>
   JSON.stringify([
+    c.prefix,
     c.type,
     c.command,
     c.args,
@@ -157,13 +192,13 @@ const connKey = (c: McpServerConfig) =>
     c.headers ?? {},
     c.oauth ? [c.oauth.clientId ?? '', c.oauth.clientSecret ?? ''] : null,
   ]);
-const connIdOf = (serverId: string, profileId?: string) => (profileId ? `${serverId}|${profileId}` : serverId);
+const connIdOf = (serverId: string, profileId: string) => `${serverId}|${profileId}`;
 const CONNECT_TIMEOUT_MS = 60_000;
 /**
  * MCP 遠端工作（Tasks，SEP-2663，09 §15）：伺服器可以把一次工具呼叫變成工作，Mastra 自己查進度、完成才把結果交給模型。
- * 所有伺服器都宣告支援（不支援的照舊直接回結果）；最多等 30 分鐘，超過就取消遠端工作
+ * 所有伺服器都宣告支援（不支援的照舊直接回結果）；最多等 MCP_TASK_MAX_WAIT_MIN 分鐘，超過就取消遠端工作
  */
-const TASK_MAX_WAIT_MS = 30 * 60_000;
+const TASK_MAX_WAIT_MS = MCP_TASK_MAX_WAIT_MIN * 60_000;
 /** 連線錯誤代碼（MCP SDK 的 SdkErrorCode、Mastra 的、Node 網路的；Mastra 的 errorDetails 取最裡面那層的 code，mcp.test 實測） */
 const TIMEOUT_CODES = new Set(['REQUEST_TIMEOUT', 'MCP_DISCOVERY_TIMEOUT', 'ETIMEDOUT']);
 const UNREACHABLE_CODES = new Set([
@@ -255,7 +290,8 @@ export class McpManager {
   private readonly call = new AsyncLocalStorage<McpCall>();
   private readonly calls = new Map<string, Set<McpCall>>();
   /**
-   * 本機伺服器的工作資料夾（07 §7、技術驗證 27）：每個伺服器用 <workDir>/<前綴>（Mastra 原生的 cwd）。
+   * 本機伺服器的工作資料夾（07 §7、技術驗證 27）：每條連線用 <workDir>/<個人檔案>/<前綴>（Mastra 原生的 cwd）；
+   * 一個個人檔案的 /MCP輸出 是 <workDir>/<個人檔案>（outputDir）。
    * 沒設定時沿用 App 的資料夾（MCP 存的檔案會跑進 App 裡，2026-12-04 使用者實測的截圖就是這樣）
    */
   workDir?: string;
@@ -271,68 +307,55 @@ export class McpManager {
     private readonly loginTimeoutMs = LOGIN_TIMEOUT_MS,
   ) {}
 
+  /** 一個個人檔案的 /MCP輸出（它的本機伺服器的工作資料夾都在這裡面） */
+  outputDir(profileId: string): string | undefined {
+    return this.workDir ? path.join(this.workDir, profileId) : undefined;
+  }
+
   /** 依 Main 給的清單連線、斷線；連線在背景做，結果用狀態事件通知（Main 的請求不用等） */
   configure(servers: McpServerConfig[]): void {
-    // 要連的：一般伺服器一條；OAuth 伺服器每個有啟用的個人檔案一條
-    const want = new Map<string, { cfg: McpServerConfig; profileId?: string; data?: Record<string, string> }>();
-    for (const cfg of servers) {
-      if (cfg.oauth)
-        for (const [pid, data] of Object.entries(cfg.oauth.profiles))
-          want.set(connIdOf(cfg.id, pid), { cfg, profileId: pid, data });
-      else want.set(cfg.id, { cfg });
-    }
+    // 要連的：每個伺服器在每個有啟用它的個人檔案一條
+    const want = new Map<string, { cfg: McpServerConfig; profileId: string; data: Record<string, string> }>();
+    for (const cfg of servers)
+      for (const [pid, data] of Object.entries(cfg.profiles))
+        want.set(connIdOf(cfg.id, pid), { cfg, profileId: pid, data });
     for (const [cid, c] of this.conns)
       if (!want.has(cid)) {
         this.conns.delete(cid);
         void c.client?.disconnect().catch(() => {});
-        this.onStatus({ serverId: c.cfg.id, state: 'off', ...(c.profileId ? { profileId: c.profileId } : {}) });
+        this.onStatus({ serverId: c.cfg.id, profileId: c.profileId, state: 'off' });
       }
     for (const [cid, w] of want) {
       const old = this.conns.get(cid);
-      // 連線設定（網址、client ID、用戶端密鑰…）沒變：登入資料以 Agent 記憶體裡的為準
-      const same = old && old.key === connKey(w.cfg) ? old : undefined;
-      // 只改了名稱或權限：不用重新連線。
-      // 但名稱改了、前綴跟著變時要重新連線：前綴在連線時決定（也是 Mastra MCPClient 裡伺服器的名稱），
-      // 原本這裡只換 cfg，模型看到的還是舊名稱的工具，要刪掉重加才會變（2026-12-04 使用者回報）
-      if (same && this.prefixFor(w.cfg) === same.prefix) {
-        same.cfg = w.cfg;
+      // 連線設定（前綴、網址、client ID、用戶端密鑰…）沒變：只改了名稱或權限，不用重新連線；登入資料以 Agent 記憶體裡的為準
+      if (old && old.key === connKey(w.cfg)) {
+        old.cfg = w.cfg;
         continue;
       }
       if (old) void old.client?.disconnect().catch(() => {});
       // 連線設定改了：用 Main 給的登入資料（網址、client ID、用戶端密鑰改了時 Main 已經清掉），
       // 不沿用記憶體裡的，不然舊伺服器的 Token 會送給新的伺服器（07 §7.2，2026-12-11）
-      this.connect(
-        w.cfg,
-        old?.attempt ?? 0,
-        w.profileId,
-        same?.storage ?? this.newStorage(w.cfg.id, w.profileId, w.data),
-      );
+      this.connect(w.cfg, old?.attempt ?? 0, w.profileId, this.newStorage(w.cfg, w.profileId, w.data));
     }
   }
 
-  reconnect(serverId: string): void {
-    const list = this.connsOf(serverId);
-    if (!list.length) throw new Error('這個伺服器沒有啟用');
-    for (const c of list) {
-      void c.client?.disconnect().catch(() => {});
-      this.connect(c.cfg, c.attempt, c.profileId, c.storage);
-    }
+  /** 設定頁的「重新連線」：這個個人檔案那條。等瀏覽器登入時不行（新連線不知道在登入，登入會白做，全面檢查 08D-4） */
+  reconnect(serverId: string, profileId: string): void {
+    const c = this.conns.get(connIdOf(serverId, profileId));
+    if (!c) throw new Error('這個個人檔案沒有啟用這個伺服器');
+    if (c.loggingIn) throw new Error('正在登入，登入好了會自動接上');
+    void c.client?.disconnect().catch(() => {});
+    this.connect(c.cfg, c.attempt, c.profileId, c.storage);
   }
 
   statuses(): McpStatus[] {
     return [...this.conns.values()].map((c) => c.status);
   }
 
-  /** 工具清單（設定頁的權限）：同一個伺服器每條連線的工具一樣，拿已連線的那條 */
-  listTools(serverId: string): McpToolInfo[] {
-    const list = this.connsOf(serverId);
-    const c = list.find((x) => x.status.state === 'connected') ?? list[0];
-    if (!c) return [];
-    return Object.entries(c.tools).map(([name, t]) => ({
-      name,
-      description: String(t.description ?? ''),
-      permission: mcpPermissionOf(c.cfg.permissions, name),
-    }));
+  /** 這條連線讀到的工具（連上時 Main 拿去存，設定頁、任務表單用存著的，UI-36 ①） */
+  listTools(serverId: string, profileId: string): McpTool[] {
+    const c = this.conns.get(connIdOf(serverId, profileId));
+    return Object.entries(c?.tools ?? {}).map(([name, t]) => ({ name, description: String(t.description ?? '') }));
   }
 
   // ---- OAuth（09 §13）：在某個個人檔案登入、取消、登出 ----
@@ -344,10 +367,10 @@ export class McpManager {
     if (!client || !provider) throw new Error(c.status.error ?? '這個伺服器還不能登入');
     if (c.loggingIn) return;
     c.loggingIn = true;
-    c.loginStopped = false;
+    c.loginStopped = undefined;
     this.emit(c, { ...c.status, loggingIn: true });
-    // 等太久跟按取消一樣：由我們關掉等瀏覽器的伺服器
-    const timer = setTimeout(() => void this.stopLogin(c), this.loginTimeoutMs);
+    // 等太久跟按取消一樣由我們關掉等瀏覽器的伺服器，只差在回到「需要登入」時說一句等太久了
+    const timer = setTimeout(() => void this.stopLogin(c, 'timeout'), this.loginTimeoutMs);
     void this.authorize(c, provider)
       .then(async () => {
         await client.reconnectServer(c.prefix);
@@ -356,7 +379,7 @@ export class McpManager {
       })
       .catch(async (e: unknown) => {
         if (this.conns.get(connIdOf(serverId, profileId)) !== c) return;
-        // 我們停的（取消、逾時）：回到「需要登入」，不顯示錯誤；其他錯誤顯示原因。
+        // 我們停的：回到「需要登入」，說是取消了還是等太久了（UI-36 ②）；其他錯誤顯示原因。
         // 「已登入」看有沒有 Token：Mastra 的 getServerAuthState 連上就算 authorized，
         // 沒登入也能連線的伺服器（Google）取消登入時會被當成已登入、顯示錯誤（2026-12-08 稽核發現）
         const stillNeeds = !(await provider.hasValidTokens().catch(() => false));
@@ -366,7 +389,15 @@ export class McpManager {
         this.emit(
           c,
           stillNeeds && c.loginStopped
-            ? { serverId, profileId, state: 'needsLogin' }
+            ? {
+                serverId,
+                profileId,
+                state: 'needsLogin',
+                error:
+                  c.loginStopped === 'timeout'
+                    ? `${Math.round(this.loginTimeoutMs / 60_000)} 分鐘內沒有完成登入`
+                    : '登入取消了',
+              }
             : { serverId, profileId, state: stillNeeds ? 'needsLogin' : 'error', error },
         );
       })
@@ -377,7 +408,7 @@ export class McpManager {
   }
 
   async cancelLogin(serverId: string, profileId: string): Promise<void> {
-    await this.stopLogin(this.oauthConn(serverId, profileId));
+    await this.stopLogin(this.oauthConn(serverId, profileId), 'cancel');
   }
 
   /**
@@ -391,8 +422,8 @@ export class McpManager {
   }
 
   /** 停下這次登入：關掉等瀏覽器的伺服器（等的那邊會收到錯誤，記下是我們停的） */
-  private async stopLogin(c: Conn): Promise<void> {
-    c.loginStopped = true;
+  private async stopLogin(c: Conn, why: 'cancel' | 'timeout'): Promise<void> {
+    c.loginStopped = why;
     await c.callback?.close().catch(() => {});
   }
 
@@ -443,7 +474,7 @@ export class McpManager {
    */
   async logout(serverId: string, profileId: string): Promise<void> {
     const c = this.oauthConn(serverId, profileId);
-    await this.stopLogin(c);
+    await this.stopLogin(c, 'cancel');
     await c.provider?.clear();
     void c.client?.disconnect().catch(() => {});
     this.connect(c.cfg, c.attempt, profileId, c.storage);
@@ -451,14 +482,12 @@ export class McpManager {
 
   /**
    * 這次回答的 MCP 工具：只有這個個人檔案啟用、已連線（或登入過期）的伺服器；「拒絕」的不給，「詢問」的先跳確認卡。
-   * 登入過期（技術驗證 40）：跳「需要驗證身分」的卡（Mastra 原生的 suspend），使用者在瀏覽器驗證完，Main 接回這次回答。
+   * 登入過期（技術驗證 40）：跳「需要登入」的卡（Mastra 原生的 suspend），使用者在瀏覽器登入完，Main 接回這次回答。
    * 還在連線的（剛開 App、改了設定重新連線）先等它連完再給，最久就是連線逾時（CONNECT_TIMEOUT_MS），按停止就不等：
    * 不等的話這次回答少了它的工具，App 重開後馬上按確認卡，Mastra 找不到要執行的工具（2026-12-15）
    */
-  async toolsFor(serverIds: readonly string[], env: McpToolEnv, profileId?: string): Promise<Record<string, unknown>> {
-    // OAuth 伺服器用這個個人檔案自己登入的那條連線
-    const connOf = (id: string) =>
-      (profileId ? this.conns.get(connIdOf(id, profileId)) : undefined) ?? this.conns.get(id);
+  async toolsFor(serverIds: readonly string[], env: McpToolEnv, profileId: string): Promise<Record<string, unknown>> {
+    const connOf = (id: string) => this.conns.get(connIdOf(id, profileId));
     const connecting = serverIds.flatMap((id) => {
       const c = connOf(id);
       return c?.status.state === 'connecting' && c.ready ? [c.ready] : [];
@@ -476,7 +505,7 @@ export class McpManager {
       for (const [name, tool] of Object.entries(c.tools)) {
         const permission = mcpPermissionOf(c.cfg.permissions, name);
         if (permission === 'deny') continue;
-        const full = `${c.prefix}_${name}`;
+        const full = mcpToolName(c.prefix, name);
         out[full] = createTool({
           id: full,
           description: String(tool.description ?? ''),
@@ -572,15 +601,15 @@ export class McpManager {
               toolName: full,
               args: input,
               level: 'login',
-              reason: `${c.cfg.name} 需要重新驗證身分`,
-              login: { serverId: c.cfg.id, ...(c.profileId ? { profileId: c.profileId } : {}), server: c.cfg.name },
+              reason: `${c.cfg.name} 需要重新登入`,
+              login: { serverId: c.cfg.id, profileId: c.profileId, server: c.cfg.name },
             });
             // 卡片跳了，這次回答暫停
             if (!login) return undefined;
-            if (login.decision === 'deny') return '使用者沒有驗證身分，這一步沒有執行';
-            // 驗證完接回：再執行一次；一次呼叫最多跳一張卡
+            if (!saidYes(login)) return '使用者沒有登入，這一步沒有執行';
+            // 登入完接回：再執行一次；一次呼叫最多跳一張卡
             const second = await run();
-            if (second === NEEDS_LOGIN) throw new Error('驗證身分後還是沒有權限，這一步沒有執行');
+            if (second === NEEDS_LOGIN) throw new Error('登入後還是沒有權限，這一步沒有執行');
             return second;
           },
         } as never);
@@ -591,37 +620,40 @@ export class McpManager {
 
   /**
    * 執行前要問的（07 §7.3）：權限是「詢問」的工具是需確認（Mastra 原生的執行前確認，approval.ts），「允許」的不問。
-   * 只看設定（伺服器名稱、權限），不看連線：App 重開後連線還沒好也算得出確認卡
+   * 只看設定（伺服器名稱、權限），不看連線：App 重開後連線還沒好也算得出確認卡（參數的名稱要連上、拿到工具說明才有，沒有就用參數名稱）
    */
-  ask(profileId?: string): Describe {
-    return (toolName) => {
-      const nameIn = (c: Conn) => toolName.slice(c.prefix.length + 1);
+  ask(profileId: string): Describe {
+    return (toolName, args) => {
       const hits = this.connsFor(toolName, profileId);
-      const known = hits.filter((c) => nameIn(c) in c.tools);
-      const asks = (known.length ? known : hits).find((c) => mcpPermissionOf(c.cfg.permissions, nameIn(c)) !== 'allow');
+      const known = hits.filter((h) => h.tool in h.server.tools);
+      const asks = (known.length ? known : hits).find(
+        (h) => mcpPermissionOf(h.server.cfg.permissions, h.tool) !== 'allow',
+      );
       // 任務的預先允許用伺服器 ID＋工具名稱比對（前綴會變，09 §34）
-      return asks
-        ? {
-            level: 'confirm',
-            reason: `${asks.cfg.name}：${nameIn(asks)}`,
-            allowKey: mcpPreallowKey(asks.cfg.id, nameIn(asks)),
-          }
-        : undefined;
+      if (!asks) return undefined;
+      const show = mcpFields(asks.server.tools[asks.tool], args);
+      return {
+        level: 'confirm',
+        reason: `${asks.server.cfg.name}：${asks.tool}`,
+        allowKey: mcpPreallowKey(asks.server.cfg.id, asks.tool),
+        ...(show ? { show } : {}),
+      };
     };
   }
 
   /**
-   * 工具名稱是「前綴_工具」，一個前綴可能是另一個的開頭（currency、currency_conversion）：符合的連線都看
-   * （知道工具清單時只看真的有這個工具的），有一個不是「允許」就要問（寧可多問，不能漏問）；前綴長的優先
+   * 這個個人檔案裡，工具名稱符合的連線（mcpMatches：前綴可能撞，符合的都回）。
+   * ask 都看（知道工具清單時只看真的有這個工具的），有一個不是「允許」就要問（寧可多問，不能漏問）
    */
-  private connsFor(toolName: string, profileId?: string): Conn[] {
-    return [...this.conns.values()]
-      .filter((c) => (!c.profileId || c.profileId === profileId) && toolName.startsWith(`${c.prefix}_`))
-      .sort((x, y) => y.prefix.length - x.prefix.length);
+  private connsFor(toolName: string, profileId: string): { server: Conn; tool: string }[] {
+    return mcpMatches(
+      toolName,
+      [...this.conns.values()].filter((c) => c.profileId === profileId),
+    );
   }
 
   /** 這個工具是不是 MCP 伺服器的（結果是外部內容，UI-27：用過之後需確認的每次都問） */
-  owns(toolName: string, profileId?: string): boolean {
+  owns(toolName: string, profileId: string): boolean {
     return this.connsFor(toolName, profileId).length > 0;
   }
 
@@ -629,16 +661,13 @@ export class McpManager {
    * 等「填資料」的卡時按了停止：伺服器上的遠端工作也取消（不然它一直等答案）。
    * card：那張卡暫停時存的（Mastra 的 suspendPayload）
    */
-  cancelParked(card: unknown, profileId?: string): void {
+  cancelParked(card: unknown, profileId: string): void {
     const p = (card ?? {}) as { toolName?: unknown; level?: unknown; keep?: unknown };
     const keep = p.level === 'input' ? (p.keep as InputKeep | undefined) : undefined;
     if (!keep?.taskId) return;
     // 前綴符合的連線都通知（工作 ID 是伺服器給的，不是它的工作它不認得）
-    for (const c of this.conns.values()) {
-      if (c.profileId && c.profileId !== profileId) continue;
-      if (!String(p.toolName ?? '').startsWith(`${c.prefix}_`)) continue;
+    for (const { server: c } of this.connsFor(String(p.toolName ?? ''), profileId))
       void c.client?.tasks.cancel(c.prefix, keep.taskId).catch(() => {});
-    }
   }
 
   /**
@@ -709,27 +738,24 @@ export class McpManager {
     this.conns.clear();
   }
 
-  private connsOf(serverId: string): Conn[] {
-    return [...this.conns.values()].filter((c) => c.cfg.id === serverId);
-  }
-
   private oauthConn(serverId: string, profileId: string): Conn {
     const c = this.conns.get(connIdOf(serverId, profileId));
     if (!c || !c.cfg.oauth) throw new Error('這個個人檔案沒有啟用這個伺服器');
     return c;
   }
 
-  private newStorage(serverId: string, profileId?: string, data?: Record<string, string>): AuthStorage | undefined {
-    if (!profileId) return undefined;
-    return new AuthStorage(data ?? {}, (d) => {
+  /** OAuth 伺服器的登入資料（Main 給的）：有變動就交給 Main 加密保存 */
+  private newStorage(cfg: McpServerConfig, profileId: string, data: Record<string, string>): AuthStorage | undefined {
+    if (!cfg.oauth) return undefined;
+    return new AuthStorage(data, (d) => {
       // 交給 Main 加密保存；失敗只影響「重開 App 後要不要再登入」，不中斷這次的連線
-      void this.auth?.save(serverId, profileId, d).catch(() => {});
+      void this.auth?.save(cfg.id, profileId, d).catch(() => {});
     });
   }
 
-  /** 狀態都帶工具前綴：連線時就決定了，跟有沒有連上無關（畫面靠它顯示「HR · MCP」；登入過期時也要認得出來） */
+  /** OAuth 的狀態帶「有沒有登入資料」：伺服器暫時連不上時也能登出（UI-36 ②） */
   private emit(c: Conn, s: McpStatus): void {
-    c.status = { ...s, prefix: c.prefix };
+    c.status = c.cfg.oauth ? { ...s, signedIn: !!c.storage?.get('tokens') } : s;
     this.onStatus(c.status);
   }
 
@@ -737,22 +763,21 @@ export class McpManager {
   private connect(
     cfg: McpServerConfig,
     lastAttempt: number,
-    profileId?: string,
+    profileId: string,
     storage?: AuthStorage,
     known?: Record<string, AnyTool>,
   ): Conn {
     const attempt = lastAttempt + 1;
     const cid = connIdOf(cfg.id, profileId);
-    const base = { serverId: cfg.id, ...(profileId ? { profileId } : {}) };
     const c: Conn = {
       cfg,
       key: connKey(cfg),
-      prefix: this.prefixFor(cfg),
-      status: { ...base, state: 'connecting' },
+      prefix: cfg.prefix,
+      status: { serverId: cfg.id, profileId, state: 'connecting' },
       tools: known ?? {},
       attempt,
+      profileId,
       ...(known ? { expired: true } : {}),
-      ...(profileId ? { profileId } : {}),
       ...(storage ? { storage } : {}),
     };
     this.conns.set(cid, c);
@@ -823,7 +848,7 @@ export class McpManager {
   /** 連線、取得工具；OAuth 伺服器回 401 時是「需要登入」 */
   private async loadTools(c: Conn, client: MCPClient): Promise<void> {
     const cid = connIdOf(c.cfg.id, c.profileId);
-    const base = { serverId: c.cfg.id, ...(c.profileId ? { profileId: c.profileId } : {}) };
+    const base = { serverId: c.cfg.id, profileId: c.profileId };
     try {
       // listToolsets 連不上時不會丟錯（只印出來、回傳空的），所以用會回傳錯誤的版本
       const { toolsets, errors, errorDetails } = await client.listToolsetsWithErrors();
@@ -835,7 +860,7 @@ export class McpManager {
       // （工具留著給設定頁設權限；toolsFor 只給已連線的）
       if (c.provider && !(await c.provider.hasValidTokens())) {
         if (this.conns.get(cid) !== c) return;
-        // 登入過期（SDK 清掉了 Token）的保留 expired：模型呼叫時跳「需要驗證身分」的卡
+        // 登入過期（SDK 清掉了 Token）的保留 expired：模型呼叫時跳「需要登入」的卡
         this.emit(c, { ...base, state: 'needsLogin', ...(c.loggingIn ? { loggingIn: true } : {}) });
         if (!c.loggingIn) void client.disconnect().catch(() => {});
         return;
@@ -870,10 +895,11 @@ export class McpManager {
     }
   }
 
-  /** 本機伺服器的 cwd：<workDir>/<前綴>，先建好資料夾（建不了就不給，沿用原本的） */
+  /** 本機伺服器的 cwd：<workDir>/<個人檔案>/<前綴>，先建好資料夾（建不了就不給，沿用原本的） */
   private cwdFor(c: Conn): { cwd?: string } {
-    if (!this.workDir) return {};
-    const cwd = path.join(this.workDir, c.prefix);
+    const out = this.outputDir(c.profileId);
+    if (!out) return {};
+    const cwd = path.join(out, c.prefix);
     try {
       fs.mkdirSync(cwd, { recursive: true });
       c.cwd = cwd;
@@ -939,20 +965,5 @@ export class McpManager {
                 ? '連不上這個網址'
                 : (full.split('\n')[0] ?? '').replace(/^.*Failed to connect to MCP server [^:]*:\s*/, '');
     return maskSecrets(msg, secrets).slice(0, 300);
-  }
-
-  /** 工具名稱前綴：伺服器名稱裡的英數字（例如 GitHub → github）；中文名稱或重複時用 mcp1、mcp2…；同一個伺服器的每條連線用同一個 */
-  private prefixFor(cfg: McpServerConfig): string {
-    const same = [...this.conns.values()].find((x) => x.cfg.id === cfg.id && x.cfg.name === cfg.name);
-    if (same) return same.prefix;
-    const used = new Set([...this.conns.values()].filter((x) => x.cfg.id !== cfg.id).map((x) => x.prefix));
-    const base =
-      cfg.name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .slice(0, 20) || 'mcp';
-    if (!used.has(base) && base !== 'mcp') return base;
-    for (let i = 1; ; i++) if (!used.has(`${base}${i}`)) return `${base}${i}`;
   }
 }

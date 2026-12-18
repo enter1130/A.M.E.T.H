@@ -1,8 +1,8 @@
 // MCP 伺服器執行工具時要你填資料（elicitation，技術驗證 45）：伺服器的表單 → 確認卡的欄位；使用者的回覆 → 給伺服器的答案
 // 支援的欄位（MCP 規格的 PrimitiveSchemaDefinition）：文字（可有格式）、數字、整數、是否、單選（enum、oneOf）。
 // 其他的（多選、網址模式、不認得的型別）整張表單不支援：回 null，呼叫的地方直接回「拒絕」，不跳一張填不完的卡
-import type { InputField } from '@projecta/shared';
-import type { Reply } from '@projecta/tools';
+import { readField, type InputField } from '@projecta/shared';
+import { saidYes, type Reply } from '@projecta/tools';
 
 /** 伺服器給的（MCP 的 ElicitRequestParams；只看用得到的） */
 interface ElicitParams {
@@ -78,40 +78,19 @@ export function formOf(params: unknown): { message: string; fields: InputField[]
   return { message: String(p.message ?? ''), fields };
 }
 
-/** 一個欄位的值（畫面送來的）→ 照欄位型別轉；不合的回 undefined */
-function valueOf(f: InputField, v: unknown): string | number | boolean | undefined {
-  if (v === undefined || v === null || v === '') return undefined;
-  if (f.type === 'boolean') return typeof v === 'boolean' ? v : undefined;
-  if (f.type === 'number' || f.type === 'integer') {
-    const n = typeof v === 'number' ? v : Number(v);
-    if (!Number.isFinite(n) || (f.type === 'integer' && !Number.isInteger(n))) return undefined;
-    if ((f.minimum !== undefined && n < f.minimum) || (f.maximum !== undefined && n > f.maximum)) return undefined;
-    return n;
-  }
-  const s = String(v);
-  if (f.options && !f.options.some((o) => o.value === s)) return undefined;
-  if ((f.minLength !== undefined && s.length < f.minLength) || (f.maxLength !== undefined && s.length > f.maxLength))
-    return undefined;
-  return s;
-}
-
 /**
- * 使用者的回覆 → 給伺服器的答案：允許＝接受（只送表單裡的欄位，照型別轉）；拒絕＝decline。
- * （等的時候按停止：工具不會再執行，走不到這裡；等答案的遠端工作由 McpManager.cancelParked 取消）
- * 填的不合（必填的沒填、型別或範圍不對）當成拒絕，不送一半的資料
+ * 使用者的回覆 → 給伺服器的答案：允許＝接受（只送表單裡的欄位，照型別轉）；其他（拒絕、停止）＝decline。
+ * （等的時候按停止：工具不會再執行，本來就走不到這裡；等答案的遠端工作由 McpManager.cancelParked 取消）
+ * 填的不合（必填的沒填、型別或範圍不對，規則是 shared 的 readField，卡片也用它先擋）當成拒絕，不送一半的資料
  */
 export function answerOf(reply: Reply, fields: InputField[]): ElicitAnswer {
-  if (reply.decision === 'deny') return { action: 'decline' };
+  if (!saidYes(reply)) return { action: 'decline' };
   const given = (reply.content ?? {}) as Record<string, unknown>;
   const content: Record<string, string | number | boolean> = {};
   for (const f of fields) {
-    const raw = given[f.key];
-    const v = valueOf(f, raw);
-    if (v === undefined) {
-      if (f.required || (raw !== undefined && raw !== null && raw !== '')) return { action: 'decline' };
-      continue;
-    }
-    content[f.key] = v;
+    const r = readField(f, given[f.key]);
+    if ('problem' in r || ('empty' in r && f.required)) return { action: 'decline' };
+    if ('value' in r) content[f.key] = r.value;
   }
   return { action: 'accept', content };
 }

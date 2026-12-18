@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PERSONA } from '@projecta/shared';
 import { ConfigStore } from './config.js';
 import { takeBrokenFiles } from './json-file.js';
+import { McpStore } from './mcp.js';
 import { SecretStore, type Crypto } from './secrets.js';
+import { TaskStore } from './tasks.js';
 
 /** 假的 safeStorage：用「金鑰」做 XOR；金鑰換掉就解不開 */
 class FakeCrypto implements Crypto {
@@ -61,8 +63,7 @@ describe('設定改了就通知（畫面重讀設定的唯一來源）', () => {
 describe('設定檔讀不出來（2026-12-11，08 §2）', () => {
   it('原檔改名留著、內容不變，用預設值開啟；之後存檔不會蓋掉它', async () => {
     const a = await open();
-    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    await a.cfg.setApiKey(id, 'sk-ant-1');
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic', key: 'sk-ant-1' });
     expect(takeBrokenFiles()).toEqual([]);
     // 兩個檔案壞掉（例如同步軟體寫壞）
     const bad = { 'profiles.json': '{"currentId": "p1", "profi', 'secrets.bin': '\u0000\u0001garbage' };
@@ -79,10 +80,33 @@ describe('設定檔讀不出來（2026-12-11，08 §2）', () => {
     expect(b.cfg.listProfiles().map((p) => p.name)).toEqual(['我的']);
     expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: false });
     // 之後存檔寫的是新檔，留著的不動
-    await b.cfg.setApiKey(id, 'sk-ant-2');
+    await b.cfg.saveProvider({ id, kind: 'anthropic', name: 'Anthropic', key: 'sk-ant-2' });
     for (const x of broken)
       expect(fs.readFileSync(x.kept, 'utf8')).toBe(bad[path.basename(x.file) as keyof typeof bad]);
     expect(takeBrokenFiles()).toEqual([]);
+  });
+
+  it('讀得出來、但最外層不是該有的樣子（null、陣列、少了清單）：一樣改名留著、用預設值開啟，App 開得起來', async () => {
+    const bad = {
+      'profiles.json': 'null',
+      'providers.json': '{"provider": []}',
+      'settings.json': '[]',
+      'mcp.json': '{"servers": {}}',
+      'tasks.json': '{}',
+      'secrets.bin': '"x"',
+    };
+    for (const [f, text] of Object.entries(bad)) fs.writeFileSync(path.join(dir, f), text);
+    const { cfg, secrets } = await open();
+    const mcp = new McpStore(dir, secrets);
+    const tasks = new TaskStore(dir, () => false);
+    const broken = takeBrokenFiles();
+    expect(broken.map((x) => path.basename(x.file)).sort()).toEqual(Object.keys(bad).sort());
+    for (const x of broken)
+      expect(fs.readFileSync(x.kept, 'utf8')).toBe(bad[path.basename(x.file) as keyof typeof bad]);
+    expect(cfg.listProfiles().map((p) => p.name)).toEqual(['我的']);
+    expect(cfg.listProviders()).toEqual([]);
+    expect(mcp.list()).toEqual([]);
+    expect(tasks.listAll()).toEqual([]);
   });
 
   it('檔案不存在：照舊用預設值，不算讀不出來', async () => {
@@ -101,8 +125,7 @@ describe('機密（secrets.bin）', () => {
 
   it('Key 加密存檔，檔案裡沒有明文；重開後解得開', async () => {
     const a = await open();
-    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    await a.cfg.setApiKey(id, 'sk-ant-SECRET-1234');
+    await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic', key: 'sk-ant-SECRET-1234' });
     expect(fs.readFileSync(path.join(dir, 'secrets.bin'), 'utf8')).not.toContain('SECRET');
     for (const f of ['providers.json', 'profiles.json', 'settings.json'])
       if (fs.existsSync(path.join(dir, f))) expect(fs.readFileSync(path.join(dir, f), 'utf8')).not.toContain('SECRET');
@@ -112,21 +135,22 @@ describe('機密（secrets.bin）', () => {
 
   it('永久解不開：刪掉那一筆，提供者留著，標「需要重新輸入」；重新輸入後恢復', async () => {
     const a = await open();
-    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    await a.cfg.setApiKey(id, 'k1');
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic', key: 'k1' });
     crypto.key = 9; // 金鑰換了（例如 App 資料夾被重設）
     const b = await open();
     expect(b.loaded.cleared).toEqual([`provider:${id}:key`]);
     expect(b.cfg.markClearedSecrets(b.loaded.cleared)).toEqual(['Anthropic']);
     expect(b.cfg.listProviders()[0]).toMatchObject({ id, hasKey: false, keyNeedsReentry: true });
-    await b.cfg.setApiKey(id, 'k2');
+    // 沒輸入新的 Key（例如只改名稱）：還是要重新輸入
+    await b.cfg.saveProvider({ id, kind: 'anthropic', name: 'Anthropic' });
+    expect(b.cfg.listProviders()[0]).toMatchObject({ keyNeedsReentry: true });
+    await b.cfg.saveProvider({ id, kind: 'anthropic', name: 'Anthropic', key: 'k2' });
     expect(b.cfg.listProviders()[0]).toMatchObject({ hasKey: true, keyNeedsReentry: false });
   });
 
   it('暫時讀不到（加密功能不能用）：不刪', async () => {
     const a = await open();
-    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic' });
-    await a.cfg.setApiKey(id, 'k1');
+    const id = await a.cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic', key: 'k1' });
     crypto.available = false;
     const b = await open();
     expect(b.loaded).toEqual({ cleared: [], unavailable: true });
@@ -144,13 +168,33 @@ describe('設定（profiles、providers、settings）', () => {
     expect((await open()).cfg.currentProfile().id).toBe(a.id);
   });
 
+  it('助理的資料夾（UI-34）：App 資料夾的 files/<個人檔案 ID>，只有英數字；改名不影響；碰得到的是它加授權資料夾', async () => {
+    const { cfg } = await open();
+    const me = cfg.currentProfile().id;
+    expect(cfg.ownFolder()).toBe(path.join(dir, 'files', me));
+    expect(path.basename(cfg.ownFolder())).toMatch(/^[a-z0-9-]+$/);
+    const work = cfg.createProfile({ name: '工作:A/B.', nickname: '', type: 'work', color: 'blue' });
+    expect(cfg.ownFolder(work)).toBe(path.join(dir, 'files', work));
+    cfg.updateProfile({ id: me, name: '家裡' });
+    expect(cfg.ownFolder(me)).toBe(path.join(dir, 'files', me));
+    expect(cfg.fileRoots(me)).toEqual([cfg.ownFolder(me), ...cfg.folders(me)]);
+  });
+
+  it('授權資料夾：移除不在清單上的（已經移除了）說找不到（UI-35）', async () => {
+    const { cfg } = await open();
+    cfg.addFolder('C:\\a');
+    cfg.removeFolder('C:\\a');
+    expect(cfg.folders()).toEqual([]);
+    expect(() => cfg.removeFolder('C:\\a')).toThrow('找不到這個資料夾');
+  });
+
   it('還沒設定 LLM：chat 用的設定會被拒絕', async () => {
     const { cfg } = await open();
     expect(() => cfg.llmForChat()).toThrow('還沒設定 LLM');
     const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A' });
     cfg.setModel({ providerId: id, model: 'claude-x', vision: true, reasoning: false });
     expect(() => cfg.llmForChat()).toThrow('還沒設定 LLM'); // 已知的提供者沒有 Key
-    await cfg.setApiKey(id, 'k');
+    await cfg.saveProvider({ id, kind: 'anthropic', name: 'A', key: 'k' });
     expect(cfg.llmForChat()).toMatchObject({ kind: 'anthropic', model: 'claude-x', apiKey: 'k', vision: true });
   });
 
@@ -158,7 +202,7 @@ describe('設定（profiles、providers、settings）', () => {
     const { cfg } = await open();
     await expect(cfg.saveProvider({ kind: 'openai-compatible', name: 'X' })).rejects.toThrow('請填網址');
     await expect(cfg.saveProvider({ kind: 'openai-compatible', name: 'X', url: 'ftp://x' })).rejects.toThrow(
-      '網址格式',
+      '要用 http:// 或 https:// 開頭',
     );
     const id = await cfg.saveProvider({
       kind: 'openai-compatible',
@@ -185,11 +229,11 @@ describe('設定（profiles、providers、settings）', () => {
     expect(cfg.llmForChat().contextTokens).toBeUndefined();
   });
 
-  it('伺服器回報的上下文長度：沒填時用它、自己填的優先；換網址就清掉', async () => {
+  it('伺服器回報的上下文長度：跟著儲存一起存；沒填時用它、自己填的優先；換網址就清掉', async () => {
     const { cfg } = await open();
-    const id = await cfg.saveProvider({ kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' });
+    const base = { kind: 'openai-compatible', name: '公司', url: 'http://h:8001/v1' };
     // 不在模型清單裡的長度不收
-    cfg.setServerModels(id, ['g', 'h'], { g: 131_072, x: 65_536 });
+    const id = await cfg.saveProvider({ ...base, models: ['g', 'h'], modelContext: { g: 131_072, x: 65_536 } });
     expect(cfg.listProviders()[0]?.modelContext).toEqual({ g: 131_072 });
     cfg.setModel({ providerId: id, model: 'g', vision: false, reasoning: false });
     expect(cfg.llmForChat().contextTokens).toBe(131_072);
@@ -197,27 +241,65 @@ describe('設定（profiles、providers、settings）', () => {
     expect(cfg.llmForChat().contextTokens).toBe(65_536);
     cfg.setModel({ providerId: id, model: 'h', vision: false, reasoning: false });
     expect(cfg.llmForChat().contextTokens).toBeUndefined();
+    // 只改名稱（沒有再測）：模型清單照舊
+    await cfg.saveProvider({ ...base, id, name: '公司 2' });
+    expect(cfg.listProviders()[0]).toMatchObject({ models: ['g', 'h'], modelContext: { g: 131_072 } });
     // 再測一次伺服器不回報了：舊的長度清掉
-    cfg.setServerModels(id, ['g', 'h']);
+    await cfg.saveProvider({ ...base, id, models: ['g', 'h'] });
     expect(cfg.listProviders()[0]?.modelContext).toBeUndefined();
-    cfg.setServerModels(id, ['g'], { g: 131_072 });
-    await cfg.saveProvider({ id, kind: 'openai-compatible', name: '公司', url: 'http://h:9000/v1' });
+    await cfg.saveProvider({ ...base, id, models: ['g'], modelContext: { g: 131_072 } });
+    await cfg.saveProvider({ ...base, id, url: 'http://h:9000/v1' });
+    expect(cfg.listProviders()[0]).not.toHaveProperty('models');
     expect(cfg.listProviders()[0]?.modelContext).toBeUndefined();
   });
 
-  it('有個人檔案正在使用的提供者不能刪除', async () => {
+  it('有個人檔案正在使用的提供者不能刪除（清單上看得到誰在用）；刪不存在的提供者會說找不到', async () => {
     const { cfg } = await open();
     const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A' });
     cfg.setModel({ providerId: id, model: 'm', vision: false, reasoning: false });
-    expect(() => cfg.deleteProvider(id)).toThrow('正在使用');
+    expect(cfg.listProviders()[0]?.usedBy).toEqual(['我的']);
+    expect(() => cfg.deleteProvider(id)).toThrow('「我的」正在使用這個提供者');
+    expect(() => cfg.deleteProvider('provider-nope')).toThrow('找不到這個提供者');
   });
 
-  it('換提供者種類時 Key 清空', async () => {
+  it('換提供者種類（08F-4）：Key 清空、用它的個人檔案的模型清掉；同時給了新 Key 就用新的', async () => {
+    const { cfg } = await open();
+    const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A', key: 'k' });
+    cfg.setModel({ providerId: id, model: 'claude-x', vision: false, reasoning: false });
+    await cfg.saveProvider({ id, kind: 'openai', name: 'A' });
+    expect(cfg.listProviders()[0]).toMatchObject({ hasKey: false, usedBy: [] });
+    expect(cfg.currentProfile().model).toBeNull();
+    await cfg.saveProvider({ id, kind: 'google', name: 'A', key: 'g' });
+    expect(cfg.listProviders()[0]?.hasKey).toBe(true);
+  });
+
+  it('提供者的名稱（UI-35）：不能空白、最多 20 字、不能重複（自己不算）', async () => {
     const { cfg } = await open();
     const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A' });
-    await cfg.setApiKey(id, 'k');
-    await cfg.saveProvider({ id, kind: 'openai', name: 'A' });
-    expect(cfg.listProviders()[0]?.hasKey).toBe(false);
+    await expect(cfg.saveProvider({ kind: 'openai', name: ' ' })).rejects.toThrow('名稱不能空白');
+    await expect(cfg.saveProvider({ kind: 'openai', name: 'x'.repeat(21) })).rejects.toThrow('名稱最多 20 個字');
+    await expect(cfg.saveProvider({ kind: 'openai', name: 'A' })).rejects.toThrow('已經有叫「A」的提供者');
+    await cfg.saveProvider({ id, kind: 'anthropic', name: 'A' });
+    expect(cfg.listProviders()).toHaveLength(1);
+  });
+
+  it('Key 存不進去（08F-5）：提供者沒有建立，再按一次也不會多一筆', async () => {
+    const { cfg } = await open();
+    crypto.available = false;
+    await expect(cfg.saveProvider({ kind: 'anthropic', name: 'A', key: 'k' })).rejects.toThrow();
+    await expect(cfg.saveProvider({ kind: 'anthropic', name: 'A', key: 'k' })).rejects.toThrow();
+    crypto.available = true;
+    expect(cfg.listProviders()).toEqual([]);
+  });
+
+  it('測試連線用畫面上填的（UI-35）：沒填 Key 用存著的（同一種提供者才用）；Ollama 的網址空白用預設', async () => {
+    const { cfg } = await open();
+    const id = await cfg.saveProvider({ kind: 'anthropic', name: 'A', key: 'k' });
+    expect(cfg.llmForTest({ id, kind: 'anthropic' })).toMatchObject({ apiKey: 'k', model: '' });
+    expect(cfg.llmForTest({ id, kind: 'anthropic', key: 'new' }).apiKey).toBe('new');
+    expect(cfg.llmForTest({ id, kind: 'openai' }).apiKey).toBeUndefined();
+    expect(cfg.llmForTest({ kind: 'ollama' }).url).toBe('http://localhost:11434/v1');
+    expect(() => cfg.llmForTest({ kind: 'openai-compatible', url: 'x' })).toThrow('要用 http://');
   });
 
   it('角色設定（UI-10）：每個個人檔案一份；空白或跟預設一樣＝還原預設（不留欄位）；最多 2,000 字；重開還在', async () => {
@@ -258,14 +340,16 @@ describe('設定（profiles、providers、settings）', () => {
     });
   });
 
-  it('助理的名字（UI-10）：每個個人檔案一個；前後空白拿掉、最多 20 字、空白＝沒取（不留欄位）；重開還在', async () => {
+  it('助理的名字（UI-10）：每個個人檔案一個；前後空白拿掉、超過 20 字擋下、空白＝沒取（不留欄位）；重開還在', async () => {
     const a = (await open()).cfg;
     const id = a.currentProfile().id;
     expect(a.assistantName(id)).toBe('');
     a.updateProfile({ id, assistantName: '  小球 ' });
     expect((await open()).cfg.currentProfile().assistantName).toBe('小球');
-    a.updateProfile({ id, assistantName: '一二三四五六七八九十一二三四五六七八九十多' });
-    expect((await open()).cfg.assistantName(id)).toHaveLength(20);
+    expect(() => a.updateProfile({ id, assistantName: '一二三四五六七八九十一二三四五六七八九十多' })).toThrow(
+      '助理的名字最多 20 個字',
+    );
+    expect((await open()).cfg.assistantName(id)).toBe('小球');
     const other = a.createProfile({ name: '私人', type: 'other', color: 'blue' });
     a.updateProfile({ id: other, assistantName: '小筆' });
     a.updateProfile({ id, assistantName: '  ' });

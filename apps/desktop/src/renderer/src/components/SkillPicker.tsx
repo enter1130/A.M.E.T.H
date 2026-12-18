@@ -2,8 +2,8 @@
 // 需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useEffect, useState } from 'react';
-import { fmtTrigger, type SkillSummary, type TaskInfo } from '@projecta/shared';
-import { api } from '../state';
+import { fmtTrigger, mcpMissingWhy, type SkillSummary, type TaskInfo } from '@projecta/shared';
+import { api, type Draft } from '../state';
 import { IcSkill, IcTasks } from './icons';
 import { McpMissingTag } from './McpNeeds';
 import { useSkills } from './useSkills';
@@ -16,16 +16,22 @@ function compose(skill: SkillSummary, extra: string): string {
 
 /**
  * onGoMcp：缺伺服器的提示按「前往設定」（主視窗到 MCP 頁，小面板打開主視窗的設定頁）。
- * clearText：選了清單裡的一項就清空輸入欄（拿掉打的「/…」）；按 Enter 和用滑鼠點都一樣（2026-12-09 滑鼠點的會留下「/」）
+ * clearText：選了清單裡的一項就清空輸入欄（拿掉打的「/…」）；按 Enter 和用滑鼠點都一樣（2026-12-09 滑鼠點的會留下「/」）。
+ * tag、setTag：選了的 Skill 或任務卡，放在這個對話的草稿裡（跟打的字一樣，換對話、進設定頁都還在，10 §6.4）
  */
-export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
+export function useSkillPicker(
+  onGoMcp: () => void,
+  clearText: () => void,
+  tag: Draft['tag'],
+  setTag: (t: Draft['tag']) => void,
+) {
   // 這個個人檔案啟用的 Skill
   const sk = useSkills();
   const skills = sk.list?.filter((x) => x.enabled) ?? [];
   const [menu, setMenu] = useState<{ q: string; i: number } | null>(null);
-  const [chosen, setChosen] = useState<SkillSummary | null>(null);
+  const chosen = tag?.kind === 'skill' ? tag.skill : null;
   /** 選了的任務卡 */
-  const [card, setCard] = useState<TaskInfo | null>(null);
+  const card = tag?.kind === 'task' ? tag.task : null;
   /** 可以在對話裡跑的任務：讓助理做事的（手動的、定時的都可以） */
   const [tasks, setTasks] = useState<TaskInfo[]>([]);
   /** 選到缺 MCP 伺服器的 Skill：跳出的提示 */
@@ -33,14 +39,14 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
 
   const loadTasks = () =>
     void api.tasks.list().then(
-      (l) => setTasks(l.filter((t) => t.status === 'pending' && t.task.action.kind === 'run')),
+      (l) => setTasks(l.filter(({ task: t }) => t.status === 'pending' && t.action.kind === 'run' && !t.paused)),
       () => {},
     );
   useEffect(loadTasks, []);
 
   const q = menu?.q.toLowerCase() ?? '';
   const skillItems = menu ? skills.filter((x) => !q || (x.name + x.description).toLowerCase().includes(q)) : [];
-  const taskItems = menu ? tasks.filter((t) => !q || t.text.toLowerCase().includes(q)) : [];
+  const taskItems = menu ? tasks.filter((t) => !q || t.task.name.toLowerCase().includes(q)) : [];
   /** 上下鍵在兩組之間連著走：先 Skill 再任務 */
   const items: ({ kind: 'skill'; sk: SkillSummary } | { kind: 'task'; t: TaskInfo })[] = [
     ...skillItems.map((sk) => ({ kind: 'skill' as const, sk })),
@@ -50,13 +56,13 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
     clearText();
     if (it.kind === 'skill') return pick(it.sk);
     setMenu(null);
-    setCard(it.t);
+    setTag({ kind: 'task', task: it.t });
   };
 
   const pick = (sk: SkillSummary) => {
     setMenu(null);
     if (sk.missingMcp.length) return setNeed(sk);
-    setChosen(sk);
+    setTag({ kind: 'skill', skill: sk });
   };
 
   /** 輸入欄改變：開頭是 / 就打開清單（還沒選 Skill 時） */
@@ -74,9 +80,8 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
   const onKey = (e: React.KeyboardEvent): boolean => {
     if (!menu) {
       // 標籤在、輸入欄空的時候按 Backspace：拿掉標籤
-      if (e.key === 'Backspace' && (chosen || card) && !(e.currentTarget as HTMLTextAreaElement).value) {
-        setChosen(null);
-        setCard(null);
+      if (e.key === 'Backspace' && tag && !(e.currentTarget as HTMLTextAreaElement).value) {
+        setTag(undefined);
         return true;
       }
       return false;
@@ -100,19 +105,15 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
     return false;
   };
 
-  /** 送出時：有選 Skill 就組好提問、帶上內部名稱；選了任務卡就帶任務 ID（提問是補充的話，可以空白）；然後拿掉標籤 */
-  const take = (text: string): { text: string; skillId?: string; taskId?: string } => {
-    if (card) {
-      setCard(null);
-      return { text, taskId: card.id };
-    }
-    if (!chosen) return { text };
-    const r = { text: compose(chosen, text), skillId: chosen.id };
-    setChosen(null);
-    return r;
-  };
+  /** 送出的內容：有選 Skill 就組好提問、帶上內部名稱；選了任務卡就帶任務 ID（提問是補充的話，可以空白）。標籤跟著草稿一起清掉 */
+  const request = (d: Pick<Draft, 'text' | 'tag'>): { text: string; skillId?: string; taskId?: string } =>
+    d.tag?.kind === 'task'
+      ? { text: d.text, taskId: d.tag.task.task.id }
+      : d.tag?.kind === 'skill'
+        ? { text: compose(d.tag.skill, d.text), skillId: d.tag.skill.id }
+        : { text: d.text };
 
-  const opt = (i: number, key: string, icon: React.ReactNode, name: string, sub: string, tag?: React.ReactNode) => (
+  const opt = (i: number, key: string, icon: React.ReactNode, name: string, sub: string, mark?: React.ReactNode) => (
     <div
       key={key}
       role="option"
@@ -128,7 +129,7 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
       <span className="sotx">
         <span className="sonm">
           <b>{name}</b>
-          {tag}
+          {mark}
         </span>
         <small>{sub}</small>
       </span>
@@ -145,7 +146,7 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
             <IcSkill />,
             sk.name,
             sk.description.split('\n')[0] ?? '',
-            sk.missingMcp.length ? <McpMissingTag names={sk.missingMcp} /> : undefined,
+            sk.missingMcp.length ? <McpMissingTag list={sk.missingMcp} /> : undefined,
           ),
         )
       ) : (
@@ -160,9 +161,9 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
           {taskItems.map((t, j) =>
             opt(
               skillItems.length + j,
-              t.id,
+              t.task.id,
               <IcTasks />,
-              t.text,
+              t.task.name,
               t.task.trigger.kind === 'manual'
                 ? '手動 · 在這個對話裡執行'
                 : `${fmtTrigger(t.task.trigger)} · 馬上執行一次`,
@@ -175,8 +176,8 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
 
   const chipEl = card ? (
     <span className="skchip" title="在目前的對話裡執行這個任務">
-      任務：{card.text}
-      <button aria-label="不執行這個任務" onClick={() => setCard(null)}>
+      任務：{card.task.name}
+      <button aria-label="不執行這個任務" onClick={() => setTag(undefined)}>
         ✕
       </button>
     </span>
@@ -184,7 +185,7 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
     chosen && (
       <span className="skchip" title={chosen.description}>
         Skill：{chosen.name}
-        <button aria-label="不用這個 Skill" onClick={() => setChosen(null)}>
+        <button aria-label="不用這個 Skill" onClick={() => setTag(undefined)}>
           ✕
         </button>
       </span>
@@ -194,10 +195,12 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
   const needEl = (
     <Alert open={!!need} onClose={() => setNeed(null)} className="skneed" label="這個 Skill 現在不能用">
       <b>這個 Skill 現在不能用</b>
-      <p>「{need?.name}」需要的 MCP 伺服器，這個個人檔案還沒開啟：</p>
+      <p>「{need?.name}」需要的 MCP 伺服器現在用不了：</p>
       <ul>
-        {need?.missingMcp.map((n) => (
-          <li key={n}>{n}</li>
+        {need?.missingMcp.map((m) => (
+          <li key={m.name}>
+            {m.name}：{mcpMissingWhy(m)}
+          </li>
         ))}
       </ul>
       <div className="row">
@@ -215,5 +218,5 @@ export function useSkillPicker(onGoMcp: () => void, clearText: () => void) {
     </Alert>
   );
 
-  return { chosen: chosen ?? card, onText, onKey, take, menuEl, chipEl, needEl };
+  return { chosen: chosen ?? card, onText, onKey, request, menuEl, chipEl, needEl };
 }

@@ -1,16 +1,17 @@
 // Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：Skill 的表單（設定頁、對話裡的「新增 Skill」卡共用）裡的選取清單，列的樣子跟任務的「MCP 工具」一樣（UI-26）；
-// 清單和「/」用的紅色標籤「缺少 MCP」（不寫伺服器名稱，可能好幾個；滑鼠移上去才列出）
+// 清單和「/」用的紅色標籤：有沒開啟的寫「缺少 MCP」，都開了但沒連上（要登入、連不上）寫「沒連上」（UI-36 ①）；
+// 不寫伺服器名稱，可能好幾個，滑鼠移上去才列出
 import { useEffect, useState } from 'react';
-import type { McpServerInfo, SkillMcpNeed } from '@projecta/shared';
+import { mcpMissingText, type McpServerInfo, type SkillMcpMissing, type SkillMcpNeed } from '@projecta/shared';
 import { api } from '../state';
 import { IcCheck, IcMcp, IcWarn } from './icons';
 
-/** 紅色標籤：這個 Skill 需要的伺服器，目前的個人檔案沒開啟 */
-export function McpMissingTag({ names }: { names: string[] }) {
+/** 紅色標籤：這個 Skill 需要的伺服器現在用不了 */
+export function McpMissingTag({ list }: { list: SkillMcpMissing[] }) {
   return (
-    <span className="stag need" title={`這個個人檔案沒開啟：${names.join('、')}`}>
+    <span className="stag need" title={mcpMissingText(list)}>
       <IcWarn />
-      缺少 MCP
+      {list.some((m) => m.why === 'off') ? '缺少 MCP' : '沒連上'}
     </span>
   );
 }

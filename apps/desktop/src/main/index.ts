@@ -28,7 +28,6 @@ import {
   errText,
   PRODUCT,
   RENDERER_FUNCTIONS,
-  taskName,
   type AgentToMainFn,
   type AppInfo,
   type BallSkin,
@@ -36,15 +35,17 @@ import {
   type ChatEventBody,
   type ChatSent,
   type McpStatus,
+  type McpTool,
   type NavigateTo,
   type SuspendedRun,
+  type SuspendedRunsArgs,
   type Task,
   type ThreadMessage,
 } from '@projecta/shared';
 import { attachmentsDir, createLogger, mcpWorkDir, pasteDir, THREAD_ID_RE } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
 import { createAgentRequests } from './agent-requests.js';
-import { createHandlers } from './handlers.js';
+import { createHandlers, placesFor } from './handlers.js';
 import { runSelftest } from './selftest/index.js';
 import { cleanOldFiles, MCP_TMP_KEEP_DAYS } from './tmp-cleanup.js';
 import { ConfigStore, UserError } from './store/config.js';
@@ -148,12 +149,29 @@ const activeRuns = new Set<string>();
 const liveRuns = new Map<string, { sent?: ChatSent; events: ChatEvent[] }>();
 /** 回答屬於哪個個人檔案（接回暫停的回答時用那個個人檔案的設定，09 §21） */
 const runProfiles = new Map<string, string>();
+/**
+ * 「需要登入」的卡（UI-14、技術驗證 40）：那個 MCP 伺服器登入好了，接回等它的那一步（跟按「允許」同一條路）。
+ * 同一步只接一次：登入完成的通知和卡片（chat.verifyLogin）都會來，拿到同一個結果，接不回時卡片才知道原因（UI-31）。
+ * 接不回就忘掉（可以再接）；接回了記到那一步的「使用者已回覆」事件來為止（中間再來的不會多接一次）
+ */
+const resuming = new Map<string, Promise<void>>();
+const resumeLogin = (toolCallId: string): Promise<void> => {
+  const going = resuming.get(toolCallId);
+  if (going) return going;
+  const p = Promise.resolve(handlers['chat.respondApproval']?.({ toolCallId, decision: 'allow' })).then(() => {});
+  resuming.set(toolCallId, p);
+  p.catch(() => resuming.delete(toolCallId));
+  return p;
+};
 /** 回答的事件：Agent 送來的，和 App 重開後補上的暫停中回答（restoreSuspended）走同一條 */
 const onChatEvent = (e: ChatEvent) => {
   if (e.type === 'start') activeRuns.add(e.runId);
   // 暫停等確認不算進行中（存在資料庫裡，App 結束也接得回來，09 §21）；回覆後又算
   if (e.type === 'state' && e.state === 'awaitingApproval') activeRuns.delete(e.runId);
-  if (e.type === 'userResponded') activeRuns.add(e.runId);
+  if (e.type === 'userResponded') {
+    activeRuns.add(e.runId);
+    resuming.delete(e.toolCallId);
+  }
   if (e.type === 'finish') {
     activeRuns.delete(e.runId);
     liveRuns.delete(e.runId);
@@ -172,7 +190,7 @@ host.on('event', onChatEvent);
  * 畫面就跟沒重開時一樣；Agent 重新啟動的話 Main 本來就有，不重複
  */
 const restoreSuspended = async () => {
-  const list = (await host.request('chat.suspended')) as SuspendedRun[];
+  const list = await suspendedRuns();
   for (const s of list) {
     runProfiles.set(s.runId, s.resourceId);
     if (liveRuns.has(s.runId)) continue;
@@ -184,7 +202,7 @@ const restoreSuspended = async () => {
     const asked = msgs[at];
     const parts = msgs
       .slice(at + 1)
-      .flatMap((m) => (m.role === 'assistant' && !m.interrupted ? (m.parts ?? []) : []))
+      .flatMap((m) => (m.role === 'assistant' && !m.unsaved ? (m.parts ?? []) : []))
       .filter((p) => !(p.type === 'tool' && p.toolCallId === s.toolCallId));
     const sent: ChatSent = {
       runId: s.runId,
@@ -205,34 +223,18 @@ const restoreSuspended = async () => {
     ev({ type: 'state', state: 'usingTool' });
     ev({ type: 'toolCall', toolCallId: s.toolCallId, toolName: s.toolName, args: s.args });
     ev({ type: 'state', state: 'awaitingApproval' });
-    ev({
-      type: 'approvalRequired',
-      toolCallId: s.toolCallId,
-      toolName: s.toolName,
-      args: s.args,
-      reason: s.reason,
-      level: s.level,
-      ...(s.login ? { login: s.login } : {}),
-      ...(s.input ? { input: s.input } : {}),
-    });
+    const { runId: _r, threadId: _t, resourceId: _p, suspendedAt: _a, timing: _m, ...card } = s;
+    ev({ type: 'approvalRequired', ...card });
   }
   if (list.length) log.info('暫停中、等確認的回答', { count: list.length });
 };
-/**
- * 「需要驗證身分」的卡（UI-14、技術驗證 40）：那個 MCP 伺服器在那個個人檔案登入好了，就接回等它的回答（跟按「允許」同一條路）。
- * 從卡片登入、從設定頁登入都算
- */
-const resuming = new Set<string>();
-const resumeLogin = (serverId: string, profileId: string) => {
+/** 那個 MCP 伺服器在那個個人檔案登入好了（從卡片登入、從設定頁登入都算）：接回等它的回答 */
+const resumeLoggedIn = (serverId: string, profileId: string) => {
   for (const [runId, r] of liveRuns) {
     const last = r.events.at(-1);
     if (last?.type !== 'approvalRequired' || last.login?.serverId !== serverId) continue;
-    if ((last.login.profileId ?? runProfiles.get(runId)) !== profileId || resuming.has(last.toolCallId)) continue;
-    const id = last.toolCallId;
-    resuming.add(id);
-    void Promise.resolve(handlers['chat.respondApproval']?.({ toolCallId: id, decision: 'allow' }))
-      .catch((e: unknown) => log.warn('驗證身分後接不回回答', { name: (e as Error)?.name }))
-      .finally(() => resuming.delete(id));
+    if ((last.login.profileId ?? runProfiles.get(runId)) !== profileId) continue;
+    void resumeLogin(last.toolCallId).catch((e: unknown) => log.warn('登入後接不回回答', { name: (e as Error)?.name }));
   }
 };
 host.on('status', (s) => {
@@ -241,16 +243,22 @@ host.on('status', (s) => {
 host.on('status', (s) => broadcast(CHANNELS.agentStatus, s));
 
 // ---- MCP（07 §7.3、03 §3.8）：Agent 啟動時、設定改變時，把所有個人檔案有啟用的伺服器送給 Agent ----
-// OAuth 伺服器的狀態一個個人檔案一份（09 §13）：key 是「伺服器ID|個人檔案ID」，其他伺服器是伺服器 ID
+// 每個伺服器在每個啟用它的個人檔案各一條連線（UI-36）：狀態的 key 是「伺服器ID|個人檔案ID」
 const mcpStatuses = new Map<string, McpStatus>();
-const statusKey = (s: { serverId: string; profileId?: string }) =>
-  s.profileId ? `${s.serverId}|${s.profileId}` : s.serverId;
+const statusKey = (s: { serverId: string; profileId: string }) => `${s.serverId}|${s.profileId}`;
 let configureMcp: () => Promise<void> = async () => {};
+/** 連上了：把讀到的工具存起來（沒連上也看得到、設得到權限，UI-36 ①）；設定讀好之後才有 */
+let rememberTools: (s: McpStatus) => Promise<void> = async () => {};
+/** 暫停中、等使用者確認的回答（Agent 的 chat.suspended）；設定讀好之後才有 */
+let suspendedRuns: () => Promise<SuspendedRun[]> = async () => [];
 host.on('mcpStatus', (s: McpStatus) => {
   mcpStatuses.set(statusKey(s), s);
-  broadcast(CHANNELS.mcpStatus, s);
-  // 登入好了：接回等這個伺服器 × 個人檔案驗證身分的回答（UI-14、技術驗證 40）
-  if (s.state === 'connected' && !s.loggingIn && s.profileId) resumeLogin(s.serverId, s.profileId);
+  // 已連線：先存好工具再通知畫面（畫面收到後讀的工具清單就是新的）
+  void (s.state === 'connected' ? rememberTools(s) : Promise.resolve())
+    .catch((e: unknown) => log.warn('MCP 工具清單存不進去', { name: (e as Error)?.name }))
+    .finally(() => broadcast(CHANNELS.mcpStatus, s));
+  // 登入好了：接回等這個伺服器 × 個人檔案登入的回答（UI-14、技術驗證 40）
+  if (s.state === 'connected' && !s.loggingIn) resumeLoggedIn(s.serverId, s.profileId);
   if (s.state === 'error') log.warn('MCP 伺服器連線失敗'); // 不記名稱和原因（可能含路徑）
 });
 /** Main 準備好了：MCP 設定讀得到、Agent 的請求（查提醒…）能處理（app ready 後設定） */
@@ -374,7 +382,7 @@ async function quitApp(): Promise<void> {
       defaultId: 1,
       cancelId: 1,
       message: `還有 ${activeRuns.size} 則回答正在進行，要結束嗎？`,
-      detail: '結束後回答會停止，提醒也不會響，下次開啟時列為錯過的提醒。',
+      detail: '結束後回答會停止，下次開啟時會標「沒回答完」，可以按重試。',
     });
     if (r.response !== 0) return;
   }
@@ -511,11 +519,22 @@ app.whenReady().then(async () => {
   // 外觀（10 §4.7）：Electron 的 nativeTheme 讓所有視窗的「淺色 / 深色」跟著換
   nativeTheme.themeSource = cfg.getSettings().appearance;
   const mcp = new McpStore(userData, secrets);
+  // 附上每個個人檔案的授權資料夾和 MCP：Agent 用跟回答時一樣的資料夾樹算還原的確認卡（UI-33）
+  suspendedRuns = () =>
+    host.request('chat.suspended', {
+      profiles: Object.fromEntries(cfg.listProfiles().map((p) => [p.id, placesFor(cfg, mcp, p.id)])),
+    } satisfies SuspendedRunsArgs) as Promise<SuspendedRun[]>;
   configureMcp = async () => {
     if (host.status !== 'running') return; // Agent 啟動後會再送一次（syncAgent）
     const ids = [...cfg.mcpEnabledAnywhere()].filter((id) => mcp.has(id));
-    for (const k of mcpStatuses.keys()) if (!ids.includes(k.split('|')[0]!)) mcpStatuses.delete(k);
+    // 不再連著的（停用、刪掉的伺服器 × 個人檔案）不留舊的狀態
+    for (const [k, st] of mcpStatuses)
+      if (!ids.includes(st.serverId) || !cfg.mcpProfilesFor(st.serverId).includes(st.profileId)) mcpStatuses.delete(k);
     await host.request('mcp.configure', { servers: mcp.configs(ids, (id) => cfg.mcpProfilesFor(id)) });
+  };
+  rememberTools = async (s) => {
+    if (!mcp.has(s.serverId)) return;
+    mcp.setTools(s.serverId, (await host.request('mcp.listTools', s)) as McpTool[]);
   };
 
   // ---- 任務（07 §5）：保存、計時、通知 ----
@@ -559,14 +578,15 @@ app.whenReady().then(async () => {
   };
   const scheduler = new TaskScheduler(tasks, {
     notify: (due) => {
-      for (const t of due) showNote(titleFor('提醒', t.profileId), taskName(t), () => void openTask(t));
+      // 通知上的字是提醒內容（createTask 的 text 欄位說明寫的就是這個，技術驗證 101）
+      for (const { task, text } of due) showNote(titleFor('提醒', task.profileId), text, () => void openTask(task));
       // 懸浮球一直跳，直到點球或 1 分鐘（提案-懸浮球 §4）；點球打開最後到點的那個
-      lastAlert = due.at(-1) ?? null;
+      lastAlert = due.at(-1)?.task ?? null;
       ball?.alert();
       log.info('提醒到點', { count: due.length });
     },
-    // 讓助理做事到點（或補做）：交給任務執行，一次一個（09 §19 決定 ②）
-    run: (t, o) => runner.enqueue(t, o.makeup),
+    // 讓助理做事到點（或補做）：交給任務執行，排隊、一次開始一個（09 §19 決定 ②）
+    run: (t, o) => runner.due(t, o.makeup),
     onChanged: tasksChanged,
   });
   const onTasksChanged = () => {
@@ -575,10 +595,11 @@ app.whenReady().then(async () => {
   };
   // 電腦醒來：睡眠中到點的照常通知（09 §9 決定 ②）
   powerMonitor.on('resume', () => scheduler.reschedule());
-  // 任務執行（09 §19）：用任務所屬個人檔案的設定開新對話；點通知打開那個對話
+  // 任務執行（09 §19）：時間到、馬上執行一次開新對話，打 / 選的在目前的對話；點通知打開那個對話
   const runner = new TaskRunner({
     store: tasks,
-    start: (o) => handlers['tasks.startRun']!(o) as Promise<{ runId: string; threadId: string }>,
+    start: (task, thread) =>
+      handlers['tasks.startRun']!({ task, thread }) as Promise<{ runId: string; threadId: string }>,
     stop: (runId) => host.request('chat.stop', { runId }),
     notify: (title, body, open) =>
       showNote(
@@ -587,13 +608,17 @@ app.whenReady().then(async () => {
         () => void openTask({ profileId: open.profileId, threadId: open.threadId ?? null } as Task),
       ),
     onChanged: tasksChanged,
-    suspended: () => host.request('chat.suspended') as Promise<SuspendedRun[]>,
+    suspended: () => suspendedRuns(),
     log,
     ready: () => host.status === 'running',
   });
   host.on('event', (e: ChatEvent) => runner.onEvent(e));
   // Agent 第一次運作時對過上次還在執行的任務：還在等確認的接回，其他的記失敗並通知（09 §21）
   host.on('status', (s) => (s === 'running' ? void runner.agentUp() : runner.agentDown()));
+  // 助理起不來（短時間當掉太多次，不再自動重啟）：主視窗沒開時看不到輸入框上方那一行，發一則通知（排隊的任務也在等它）
+  host.on('status', (s) => {
+    if (s === 'failed') showNote('助理無法啟動', '點這裡打開主視窗，按「重新啟動」', () => void showMain());
+  });
 
   // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
   const skills = new SkillStore(path.join(userData, 'skills'));
@@ -609,10 +634,9 @@ app.whenReady().then(async () => {
     host,
     cfg,
     runTask: (t) => runner.enqueue(t),
-    trackTaskCard: (t, runId, threadId) => runner.trackCard(t, runId, threadId),
+    runTaskHere: (t, send) => runner.runHere(t, send),
     mcp,
-    mcpStatus: (id, profileId) =>
-      (profileId ? mcpStatuses.get(statusKey({ serverId: id, profileId })) : undefined) ?? mcpStatuses.get(id),
+    mcpStatus: (id, profileId) => mcpStatuses.get(statusKey({ serverId: id, profileId })),
     configureMcp: () => configureMcp(),
     log,
     userData,
@@ -637,6 +661,7 @@ app.whenReady().then(async () => {
     allowFolderArg: DEV || SELFTEST,
     openPath: (p) => shell.openPath(p),
     showInFolder: (p) => shell.showItemInFolder(p),
+    trashItem: (p) => shell.trashItem(p),
     pickSavePath: async (defaultName) => {
       const parent = BrowserWindow.getFocusedWindow();
       const opts = { defaultPath: path.join(app.getPath('downloads'), defaultName) };
@@ -678,7 +703,7 @@ app.whenReady().then(async () => {
       }
       return null;
     },
-    resumeLogin: (serverId, profileId) => resumeLogin(serverId, profileId),
+    resumeLogin: (toolCallId) => resumeLogin(toolCallId),
     liveRuns: () => [...liveRuns.values()],
     tasks,
     onTasksChanged,

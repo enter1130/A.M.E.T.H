@@ -1,12 +1,101 @@
 // 任務的「下一次」（09 §19 決定 ④）：電腦時區；測試在台灣時區的日期上算
 import { describe, expect, it } from 'vitest';
-import { dueAt, fmtTrigger, nextRun, taskDraftChanges, taskName, type TaskDraft } from './tasks.js';
+import {
+  checkTaskDraft,
+  draftFromArgs,
+  dueAt,
+  fmtTrigger,
+  nextRun,
+  parseTime,
+  taskDraftChanges,
+  taskPrompt,
+  type TaskDraft,
+} from './tasks.js';
 
 const local = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const iso = (x: Date | null) =>
   x
     ? `${x.getFullYear()}/${x.getMonth() + 1}/${x.getDate()} ${x.getHours()}:${String(x.getMinutes()).padStart(2, '0')}（${'日一二三四五六'[x.getDay()]}）`
     : null;
+
+describe('檢查任務的內容（表單和 Main 同一份）', () => {
+  const now = local(2026, 12, 17, 10, 0).getTime();
+  const base: TaskDraft = {
+    name: ' 開會提醒 ',
+    trigger: { kind: 'once', at: '2026-12-18T09:00' },
+    action: { kind: 'remind', text: ' 開會 ' },
+  };
+  const problem = (d: Partial<TaskDraft>) => {
+    const r = checkTaskDraft({ ...base, ...d }, now);
+    return 'problem' in r ? r.problem : null;
+  };
+
+  it('可以存：回整理好的內容；做完通知、預先允許只有讓助理做事的有', () => {
+    expect(checkTaskDraft({ ...base, notify: true, allow: ['moveFiles'] }, now)).toEqual({
+      draft: {
+        name: '開會提醒',
+        trigger: { kind: 'once', at: local(2026, 12, 18, 9, 0).toISOString() },
+        action: { kind: 'remind', text: '開會' },
+      },
+    });
+    expect(
+      checkTaskDraft(
+        {
+          name: '週報',
+          trigger: { kind: 'weekly', time: '9:05', days: [5, 1, 5] },
+          action: { kind: 'run', prompt: '', skill: { id: 'skill-1' } },
+          allow: ['moveFiles'],
+        },
+        now,
+      ),
+    ).toEqual({
+      draft: {
+        name: '週報',
+        trigger: { kind: 'weekly', time: '09:05', days: [1, 5] },
+        action: { kind: 'run', prompt: '', skill: { id: 'skill-1' } },
+        notify: true,
+        allow: ['moveFiles'],
+      },
+    });
+  });
+
+  it('不能存：回給使用者看的原因', () => {
+    expect(problem({})).toBeNull();
+    expect(problem({ name: ' ' })).toBe('請填任務名稱');
+    expect(problem({ name: 'x'.repeat(21) })).toBe('名稱最多 20 個字');
+    expect(problem({ trigger: { kind: 'once', at: '' } })).toBe('請填日期和時間');
+    expect(problem({ trigger: { kind: 'once', at: '2026-12-17T09:00' } })).toBe('這個時間已經過了：12/17（四）09:00');
+    expect(problem({ trigger: { kind: 'daily', time: '25:00' } })).toBe('請填時間，例如 16:00');
+    expect(problem({ trigger: { kind: 'weekly', time: '09:00', days: [] } })).toBe('每週要選至少一天');
+    expect(problem({ trigger: undefined })).toBe('請選什麼時候：單次、重複或手動');
+    expect(problem({ action: { kind: 'remind', text: ' ' } })).toBe('請填提醒內容');
+    expect(problem({ action: { kind: 'remind', text: 'x'.repeat(201) } })).toBe('提醒內容最多 200 個字');
+    expect(problem({ action: { kind: 'run', prompt: ' ' } })).toBe('請填要助理做的事，或選一個 Skill');
+    expect(problem({ trigger: { kind: 'manual' } })).toBe('手動的任務只能讓助理做事');
+  });
+
+  it('不能存：說是哪一欄（原因顯示在那一列下面，UI-35）', () => {
+    const field = (d: Partial<TaskDraft>) => {
+      const r = checkTaskDraft({ ...base, ...d }, now);
+      return 'field' in r ? r.field : null;
+    };
+    expect(field({ name: '' })).toBe('name');
+    expect(field({ trigger: { kind: 'once', at: '' } })).toBe('at');
+    expect(field({ trigger: { kind: 'daily', time: '' } })).toBe('time');
+    expect(field({ trigger: { kind: 'weekly', time: '09:00', days: [] } })).toBe('days');
+    expect(field({ trigger: { kind: 'monthly', time: '09:00', day: 0 } })).toBe('day');
+    expect(field({ action: { kind: 'remind', text: '' } })).toBe('text');
+    expect(field({ trigger: { kind: 'manual' } })).toBe('kind');
+  });
+
+  it('助理沒填的不補預設值：卡片照樣跳，檢查說少了什麼', () => {
+    const args = { name: '月報', action: 'run' as const, text: '整理月報' };
+    expect(problem(draftFromArgs({ ...args, schedule: 'monthly', time: '09:00' }))).toBe('每月要選 1～31 號');
+    expect(problem(draftFromArgs({ ...args, schedule: 'weekly', time: '09:00' }))).toBe('每週要選至少一天');
+    expect(problem(draftFromArgs({ ...args, schedule: 'daily' }))).toBe('請填時間，例如 16:00');
+    expect(problem(draftFromArgs({ ...args, schedule: 'once' }))).toBe('請填日期和時間');
+  });
+});
 
 describe('下一次什麼時候', () => {
   it('每天：今天的時間還沒到就是今天，過了就是明天（剛好那一刻不算）', () => {
@@ -44,13 +133,28 @@ describe('下一次什麼時候', () => {
     expect(dueAt({ trigger: { kind: 'manual' } })).toBeNull();
   });
 
-  it('畫面上的寫法；名稱', () => {
+  it('畫面上的寫法', () => {
     expect(fmtTrigger({ kind: 'weekly', time: '16:00', days: [5, 1] })).toBe('每週一、五 16:00');
     expect(fmtTrigger({ kind: 'weekly', time: '10:00', days: [0, 6] })).toBe('每週六、日 10:00');
     expect(fmtTrigger({ kind: 'monthly', time: '09:00', day: 31 })).toBe('每月 31 號 09:00');
     expect(fmtTrigger({ kind: 'manual' })).toBe('手動');
-    expect(taskName({ action: { kind: 'remind', text: '喝水' } })).toBe('喝水');
-    expect(taskName({ name: '週報', action: { kind: 'run', prompt: '整理週報' } })).toBe('週報');
+  });
+
+  it('時間格式只有一種判斷：統一成 HH:mm；不是時間的回 null', () => {
+    expect(parseTime('9:05')).toBe('09:05');
+    expect(parseTime(' 16:00 ')).toBe('16:00');
+    for (const bad of ['25:00', '9:60', '4 點', '', undefined, '2026-12-05T16:00']) expect(parseTime(bad)).toBeNull();
+  });
+
+  it('執行任務時送給助理的提問：任務的指令；只指定 Skill 的寫「請照指定的 Skill 做」；補充的話換行接在後面', () => {
+    expect(taskPrompt({ action: { kind: 'run', prompt: '整理週報' } })).toBe('整理週報');
+    expect(taskPrompt({ action: { kind: 'run', prompt: '整理週報' } }, '  ')).toBe('整理週報');
+    expect(taskPrompt({ action: { kind: 'run', prompt: '整理週報' } }, ' 用英文寫 ')).toBe('整理週報\n用英文寫');
+    expect(taskPrompt({ action: { kind: 'run', prompt: '', skill: { id: 's1' } } })).toBe('請照指定的 Skill 做');
+    expect(taskPrompt({ action: { kind: 'run', prompt: '', skill: { id: 's1' } } }, '主題是台北 101')).toBe(
+      '請照指定的 Skill 做\n主題是台北 101',
+    );
+    expect(taskPrompt({ action: { kind: 'remind', text: '喝水' } })).toBe('');
   });
 });
 

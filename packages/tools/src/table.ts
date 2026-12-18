@@ -78,10 +78,12 @@ export async function readTable(file: string): Promise<{ sheets: Sheet[] }> {
   return { sheets };
 }
 
-/** 給計算工具用的環境（每次回答各自一份）：這次回答的 Workspace 和讀文件工具；沒有授權資料夾也沒有附件時都沒有 */
+/** 給計算工具用的環境（每次回答各自一份）：這次回答的 Workspace 和讀文件工具 */
 interface CodeToolEnv {
-  workspace?: object;
-  readDocument?: unknown;
+  /** 這次回答的 Workspace（一定有：助理的資料夾一直掛著，UI-34） */
+  workspace: object;
+  /** 同一棵樹的讀文件工具 */
+  readDocument: unknown;
 }
 
 const TableOut = z.object({
@@ -121,18 +123,18 @@ const readTextSpec = {
  * - 找檔案（Workspace 的列出、搜尋、檔案資訊）不放（技術驗證 73）：它們回給人看的文字、會截斷，放在程式裡模型拿去解析、算，
  *   同一個工具又有外面、程式裡兩個入口；拿掉後模型在外面找檔案、把路徑寫進程式，12 題全對、最快
  * - Workspace 的讀檔不放，換成 readText（技術驗證 68）
- * - 會改東西的（寫入、修改、建資料夾、搬移、複製、刪除）、提醒、MCP 不放：程式裡的呼叫沒有工具呼叫編號，確認卡、暫停後接回
+ * - 會改東西的（寫入、修改、建資料夾、搬移、複製、刪除）、任務、MCP 不放：程式裡的呼叫沒有工具呼叫編號，確認卡、暫停後接回
  *   沒辦法做（Mastra 的 @mastra/connect 也把要確認的留在外面），模型在外面直接呼叫
  */
 
 type AnyTool = ReturnType<typeof createTool>;
 
-/** 沒有授權資料夾也沒有附件時：同一個定義（說明不變），呼叫時說沒有可讀的 */
-const unavailable = <T extends { id: string; description: string; inputSchema: z.ZodType }>(spec: T) =>
+/** 只拿來產生計算的說明（Mastra 從工具的定義產生），不會執行 */
+const specOnly = <T extends { id: string; description: string; inputSchema: z.ZodType }>(spec: T) =>
   createTool({
     ...spec,
     execute: async () => {
-      throw new Error('沒有授權資料夾，也沒有附件');
+      throw new Error('只用來產生說明');
     },
   });
 
@@ -157,9 +159,9 @@ export function codeModeInstructions(): string {
   instructions ??=
     createCodeModeInstructions({
       tools: {
-        readTable: unavailable(readTableSpec),
-        readDocument: unavailable(readDocumentSpec),
-        readText: unavailable(readTextSpec),
+        readTable: specOnly(readTableSpec),
+        readDocument: specOnly(readDocumentSpec),
+        readText: specOnly(readTextSpec),
       },
     }) + CODE_EXAMPLE;
   return instructions;
@@ -195,33 +197,29 @@ const codeTransport: CodeModeTransport = {
 
 /**
  * 計算工具（execute_typescript，技術驗證 62～64、68、73）：程式可以呼叫讀表、讀文件、讀文字檔，在程式裡整理、計算，只回傳結果。
- * 都用這次回答的 Workspace 的樹裡路徑；沒有 Workspace 時換成說「沒有可讀的」的同名工具。按停止時 Mastra 會中斷程式（工具的 abortSignal）。
+ * 都用這次回答的 Workspace 的樹裡路徑。按停止時 Mastra 會中斷程式（工具的 abortSignal）。
  * 拿掉型別用 Node 內建的 stripTypeScriptTypes（QuickJS transport 的 stripTypes 選項）：預設的 ts-blank-space 會多帶一份
  * TypeScript（約 23 MB，打包時排除）；Node 的這個功能還標成實驗性（會印一次警告），Electron 換版時 selftest 會測到
  */
 export function createCodeTools(env: CodeToolEnv): Record<string, AnyTool> {
-  const ws = env.workspace as { filesystem: TreeFilesystem } | undefined;
-  const documentTool = (env.readDocument as AnyTool | undefined) ?? unavailable(readDocumentSpec);
-  const tableTool = ws
-    ? createTool({
-        ...readTableSpec,
-        execute: async ({ path: p }) => {
-          return readTable(await fileLocator(ws.filesystem)(p));
-        },
-      })
-    : unavailable(readTableSpec);
-  const textTool = ws
-    ? createTool({
-        ...readTextSpec,
-        execute: async ({ path: p }) => {
-          await fileLocator(ws.filesystem)(p);
-          if (await ws.filesystem.isDirectory(p)) throw new Error(`這是資料夾，不是檔案：${p}`);
-          if (attachmentKind(p) !== 'text')
-            throw new Error(`不是文字檔：${p}（PDF、Office 檔用 readDocument，試算表用 readTable）`);
-          return { text: stripBom(String(await ws.filesystem.readFile(p, { encoding: 'utf-8' }))) };
-        },
-      })
-    : unavailable(readTextSpec);
+  const ws = env.workspace as { filesystem: TreeFilesystem };
+  const documentTool = env.readDocument as AnyTool;
+  const tableTool = createTool({
+    ...readTableSpec,
+    execute: async ({ path: p }) => {
+      return readTable(await fileLocator(ws.filesystem)(p));
+    },
+  });
+  const textTool = createTool({
+    ...readTextSpec,
+    execute: async ({ path: p }) => {
+      await fileLocator(ws.filesystem)(p);
+      if (await ws.filesystem.isDirectory(p)) throw new Error(`這是資料夾，不是檔案：${p}`);
+      if (attachmentKind(p) !== 'text')
+        throw new Error(`不是文字檔：${p}（PDF、Office 檔用 readDocument，試算表用 readTable）`);
+      return { text: stripBom(String(await ws.filesystem.readFile(p, { encoding: 'utf-8' }))) };
+    },
+  });
   const { tool } = createCodeMode(
     { tools: { readTable: tableTool, readDocument: documentTool, readText: textTool }, timeout: CODE_TIMEOUT_MS },
     codeTransport,

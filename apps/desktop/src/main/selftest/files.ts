@@ -153,8 +153,8 @@ export async function phase3a(ctx: Ctx, t: Tools, check: Check) {
     approvals(r5.ev).length === 1 &&
       approvals(r6.ev).length === 0 &&
       approvals(r7.ev).length === 1 &&
-      // 回答裡的檔案標籤從 Mastra 的回傳取真實路徑（toolText.ts savedFile）
-      !!texts(r5.ev)[0]?.includes(`(resolved to ${path.join(ws, '匯出1.csv')})`) &&
+      // 回答裡的檔案標籤：工具結果帶實際位置（Agent 用這次的掛載樹算，UI-34）
+      r5.ev.some((e) => e.type === 'toolResult' && e.file === path.join(ws, '匯出1.csv')) &&
       fs.existsSync(path.join(ws, '匯出2.csv')),
     { 第一次: approvals(r5.ev).length, 同對話: approvals(r6.ev).length, 新對話: approvals(r7.ev).length },
   );
@@ -222,17 +222,19 @@ export async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited
   const scan = f('掃描.pdf', makePdf(['']));
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
   const created = new Set<string>();
+  /** 畫面送的附件：路徑和名稱 */
+  const picked = (paths: string[]) => paths.map((p) => ({ path: p, name: path.basename(p) }));
   const send = async (text: string, attachments: string[], threadId?: string) => {
     const r = await t.call<{
       runId: string;
       threadId: string;
       attachments?: { name: string; file: string; url?: string }[];
-    }>(`chat.send(${JSON.stringify({ text, attachments, ...(threadId ? { threadId } : {}) })})`);
+    }>(`chat.send(${JSON.stringify({ text, attachments: picked(attachments), ...(threadId ? { threadId } : {}) })})`);
     created.add(r.threadId);
     return r;
   };
   const sendErr = (text: string, attachments: string[]) =>
-    t.callErr(`chat.send(${JSON.stringify({ text, attachments })})`);
+    t.callErr(`chat.send(${JSON.stringify({ text, attachments: picked(attachments) })})`);
   const lastReq = () => JSON.stringify(llm.requests.filter((x) => x.body.stream).at(-1)?.body.messages ?? []);
   const attDir = (id: string) => attachmentsDir(ctx.userData, id);
 

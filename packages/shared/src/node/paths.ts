@@ -73,14 +73,15 @@ const isDriveRoot = (p: string) => norm(p) === norm(path.parse(path.resolve(p)).
 /**
  * 禁止的地方：整個磁碟、系統資料夾、App 自己的資料夾（裡面有加密的 Key 和對話紀錄），
  * 以及包含 App 自己資料夾的上層（例如家目錄）：授權資料夾整個掛進 Workspace 交給助理，
- * Mastra 沒有排除子資料夾的選項（07 §3.3、09 §24 決定 ①、技術驗證 26）
+ * Mastra 沒有排除子資料夾的選項（07 §3.3、09 §24 決定 ①、技術驗證 26）。助理的資料夾（files/）不算 App 自己的資料夾
  */
 function forbiddenReason(real: string, appDataDir: string, name = path.basename(real) || real): string | null {
   if (isDriveRoot(real)) return `${real} 是整個磁碟，不能授權，請選裡面的資料夾`;
   for (const s of systemFolders()) if (isInside(real, s)) return `「${name}」是系統資料夾，不能使用`;
   if (appDataDir) {
     const app = realPathDeep(appDataDir);
-    if (isInside(real, app)) return `「${name}」是 App 自己的資料夾，不能使用`;
+    if (isInside(real, app) && !isInside(real, realPathDeep(assistantFilesRoot(appDataDir))))
+      return `「${name}」是 App 自己的資料夾，不能使用`;
     if (isInside(app, real)) return `「${name}」裡面有 App 自己的資料夾，不能授權，請選裡面的資料夾`;
   }
   return null;
@@ -95,6 +96,12 @@ export const mcpWorkDir = (appDataDir: string) => path.join(appDataDir, 'tmp', '
 /** 對話 ID 的格式（Main 產生的）：拿來當資料夾名稱前先檢查，避免 ../ 之類 */
 export const THREAD_ID_RE = /^thread-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/**
+ * 所有個人檔案的助理的資料夾放在 App 資料夾的 files/（UI-34）：每個個人檔案一個 files/<個人檔案 ID>。
+ * 裡面只有助理存的檔案，不算「App 自己的資料夾」（那裡的 Key 和對話紀錄才要擋）；不能另外授權（本來就可以用）
+ */
+export const assistantFilesRoot = (appDataDir: string) => path.join(appDataDir, 'files');
+
 /** 所有對話的附件資料夾（07 §4.7）：App 資料夾的 attachments/ */
 export const attachmentsRoot = (appDataDir: string) => path.join(appDataDir, 'attachments');
 
@@ -107,7 +114,7 @@ export const attachmentsDir = (appDataDir: string, threadId: string) => {
 /** 貼上的圖片（Ctrl+V 的截圖，2026-12-08）：先存成 PNG 放這裡，送出時照一般附件複製進那個對話的附件資料夾；7 天後清掉 */
 export const pasteDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'paste');
 
-/** Main 要動某個路徑前的檢查（移到資源回收筒、用其他程式打開）；訊息會回給助理的刪除工具，所以寫成給它看的 */
+/** Main 要動某個路徑前的檢查（用其他程式打開；移到資源回收筒再加 checkTrash）；訊息會回給助理的刪除工具，所以寫成給它看的 */
 export function checkAccess(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
   const p = normalizeInput(input);
   if (!p) return { ok: false, reason: '路徑要是完整路徑，例如 C:\\Users\\me\\Documents\\報價單.pdf' };
@@ -117,6 +124,14 @@ export function checkAccess(input: string, whitelist: readonly string[], appData
   if (!whitelist.some((w) => isInside(real, realPathDeep(w))))
     return { ok: false, reason: `這個資料夾沒有授權：${real}。請使用者先到設定頁「授權資料夾」加入` };
   return { ok: true, real };
+}
+
+/** 移到資源回收筒前的檢查：授權資料夾本身不能刪，只能刪它裡面的（跟 Agent 的刪除工具同一條規則，07 §3.3） */
+export function checkTrash(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
+  const r = checkAccess(input, whitelist, appDataDir);
+  if (r.ok && whitelist.some((w) => norm(realPathDeep(w)) === norm(r.real)))
+    return { ok: false, reason: `「${path.basename(r.real)}」是資料夾本身，不能刪除，只能刪它裡面的` };
+  return r;
 }
 
 /** 設定頁「加入資料夾…」的檢查（07 §7.5） */
@@ -132,6 +147,8 @@ export function checkFolderToAdd(folder: string, whitelist: readonly string[], a
   if (!st.isDirectory()) return { ok: false, reason: '請選資料夾，不是檔案' };
   const real = realPathDeep(p);
   const name = path.basename(real) || real;
+  if (appDataDir && isInside(real, realPathDeep(assistantFilesRoot(appDataDir))))
+    return { ok: false, reason: `「${name}」是助理的資料夾，不用另外授權` };
   const bad = forbiddenReason(real, appDataDir, name);
   if (bad) return { ok: false, reason: bad };
   const parent = whitelist.find((w) => isInside(real, realPathDeep(w)));

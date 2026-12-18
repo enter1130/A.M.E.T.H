@@ -1,5 +1,6 @@
 // 設定檔的讀寫（08 §2）：沒有就用預設值；寫入先寫暫存檔再改名，寫到一半當掉也不會壞掉
 // 檔案在、但讀不出來（硬碟出錯、同步軟體、手動改壞）：原檔改名留著再用預設值，之後存檔不會蓋掉它（2026-12-11）
+// 讀得出來、但最外層不是這個檔該有的樣子（例如內容是 null、少了那個清單）也算讀不出來：不然 App 一開就出錯、開不起來
 import fs from 'node:fs';
 import path from 'node:path';
 import { pad2, ymd } from '@projecta/shared';
@@ -20,9 +21,18 @@ const keptName = (file: string, now: Date) => {
   return path.join(dir, `${name}.壞掉-${stamp}${ext}`);
 };
 
-export function readJson<T>(file: string, fallback: T): T {
+/** 最外層是物件（不是 null、陣列） */
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+/** 最外層是物件、裡面有 key 這個清單：{ "profiles": [...] } */
+export const hasList = (key: string) => (v: unknown) => isRecord(v) && Array.isArray(v[key]);
+
+/** shape：這個檔最外層該有的樣子（只看最外層，裡面每一筆由各自的 store 處理） */
+export function readJson<T>(file: string, fallback: T, shape: (v: unknown) => boolean): T {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+    const v: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!shape(v)) throw new Error('設定檔的內容不是該有的樣子');
+    return v as T;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return fallback;
     // 改名失敗就丟錯：不然用預設值開下去，下次存檔一樣蓋掉

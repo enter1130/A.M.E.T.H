@@ -93,30 +93,14 @@ export type ChatEventBody =
       toolCallId: string;
       result: unknown;
       isError: boolean;
+      /** 存好的檔案的實際位置（寫入檔案做完時，回答裡的檔案標籤用，UI-34） */
+      file?: string;
     } // 6. 工具結果
-  | {
-      type: 'approvalRequired';
-      toolCallId: string;
-      toolName: string;
-      args: unknown;
-      reason: string;
-      /**
-       * 哪一種卡：需確認（可以「一律允許」）、危險（每次都問，沒有「一律允許」）、login（要重新驗證身分）、
-       * input（MCP 伺服器執行工具時要你填資料，技術驗證 45）。
-       * 由工具的等級決定，畫面照這個顯示（2026-12-08：原本畫面自己寫死哪些工具是危險的）
-       */
-      level: ApprovalLevel;
-      /** 標題下面的說明：這次讀過外部內容，所以要先問（UI-27、技術驗證 97） */
-      note?: string;
-      /** MCP 伺服器的登入過期，要重新驗證身分（技術驗證 40、UI-14）；沒有就是一般的確認 */
-      login?: ApprovalLogin;
-      /** MCP 伺服器要你填的資料（level 是 input） */
-      input?: ApprovalInput;
-    } // 7. 需要確認
+  | ({ type: 'approvalRequired'; toolCallId: string } & ApprovalCard) // 7. 需要確認
   | {
       type: 'userResponded';
       toolCallId: string;
-      decision?: 'allow' | 'allowAlways' | 'deny';
+      decision?: ApprovalDecision;
     } // 8. 使用者已回覆
   | { type: 'error'; category: ErrorCategory; message: string; retryable: boolean; detail?: string } // 10. 錯誤
   | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
@@ -125,6 +109,46 @@ export type ChatEventBody =
 
 /** 確認卡的種類（07 §3.2；login：技術驗證 40；input：技術驗證 45） */
 export type ApprovalLevel = 'confirm' | 'danger' | 'login' | 'input';
+
+/**
+ * 確認卡上「這一步要做什麼」（UI-33）：由說明要不要問的那一層（各工具的 Describe）算好，畫面照種類顯示，不自己猜參數
+ */
+export type ApprovalShow =
+  /** 參數一列一個（MCP 工具：伺服器在參數說明裡給的名稱，沒有就是參數名稱；值） */
+  | { kind: 'fields'; fields: { label: string; value: string }[] }
+  /** 檔案、資料夾一列一個：名稱，下面一行小字（移到哪裡、改名為什麼、在哪個資料夾） */
+  | { kind: 'items'; items: { name: string; sub: string }[] }
+  /** 要寫進去的整份內容（寫入檔案、長期記憶）；overwrite：已經有這個檔案，會蓋掉 */
+  | { kind: 'text'; text: string; overwrite?: true }
+  /** 修改檔案：原本、改成 */
+  | { kind: 'edit'; before: string; after: string };
+
+/** 確認卡（事件「需要確認」、App 重開後還原的暫停回答共用這一份） */
+export interface ApprovalCard {
+  toolName: string;
+  args: unknown;
+  reason: string;
+  /**
+   * 哪一種卡：需確認（可以「一律允許」）、危險（每次都問，沒有「一律允許」）、login（要重新登入）、
+   * input（MCP 伺服器執行工具時要你填資料，技術驗證 45）。
+   * 由工具的等級決定，畫面照這個顯示（2026-12-08：原本畫面自己寫死哪些工具是危險的）
+   */
+  level: ApprovalLevel;
+  /** 標題下面的說明：這次讀過外部內容，所以要先問（UI-27、技術驗證 97） */
+  note?: string;
+  /** 這一步要做什麼（UI-33）；沒有就是只有標題 */
+  show?: ApprovalShow;
+  /** 可以改內容的卡：上一次按了之後存不了的原因（卡片帶著你改過的內容再跳一次） */
+  problem?: string;
+  /** MCP 伺服器的登入過期，要重新登入（技術驗證 40、UI-14）；沒有就是一般的確認 */
+  login?: ApprovalLogin;
+  /** MCP 伺服器要你填的資料（level 是 input） */
+  input?: ApprovalInput;
+}
+
+/** 使用者在確認卡上的決定：允許這一次、一律允許（只有需確認等級的有）、拒絕 */
+export const APPROVAL_DECISIONS = ['allow', 'allowAlways', 'deny'] as const;
+export type ApprovalDecision = (typeof APPROVAL_DECISIONS)[number];
 
 /**
  * MCP 伺服器要你填的一個欄位（MCP elicitation 表單的一項，技術驗證 45）。
@@ -158,7 +182,7 @@ export interface ApprovalInput {
   fields: InputField[];
 }
 
-/** 要重新驗證身分的 MCP 伺服器：Main 在那個個人檔案登入，登入好了自動接回 */
+/** 要重新登入的 MCP 伺服器：Main 在那個個人檔案登入，登入好了自動接回 */
 export interface ApprovalLogin {
   serverId: string;
   profileId?: string;

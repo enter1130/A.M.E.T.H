@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { draftFromArgs, type CreateTaskArgs } from '@projecta/shared';
 import type { Reply } from './confirm.js';
-import { createTaskTools, mergeTaskEdit, taskToolAsk, TASK_UPDATE_CANCELLED, type TaskInfo } from './tasks.js';
+import { createTaskTools, mergeTaskEdit, taskToolAsk, TASK_UPDATE_CANCELLED, type TaskEntry } from './tasks.js';
 
 type AnyTool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
 const weekly: CreateTaskArgs = {
@@ -95,21 +95,20 @@ describe('createTask', () => {
   });
 });
 
-/** Main 的 tasks.get：t1 是任務、r1 是單次提醒，其他找不到 */
+/** Main 的 tasks.get：t1 讓助理做事、r1 單次的提醒，其他找不到 */
 const remind = {
   name: '開會',
   trigger: { kind: 'once' as const, at: new Date(2026, 11, 15, 15, 0).toISOString() },
   action: { kind: 'remind' as const, text: '開會' },
 };
-const infos: Record<string, TaskInfo> = {
+const infos: Record<string, TaskEntry> = {
   t1: {
     id: 't1',
-    type: '任務',
     name: '整理週報',
     time: '每週五 16:00',
-    draft: { ...draftFromArgs(weekly), allow: ['writeFile'] },
+    draft: { ...draftFromArgs(weekly), allow: ['mastra_workspace_write_file'] },
   },
-  r1: { id: 'r1', type: '提醒', name: '開會', time: '12/15（二）15:00', draft: remind },
+  r1: { id: 'r1', name: '開會', time: '12/15（二）15:00', draft: remind },
 };
 const fakeMain =
   (log: [string, unknown][] = []) =>
@@ -174,7 +173,9 @@ describe('updateTask', () => {
   });
 
   it('找不到就丟錯，不跳卡', async () => {
-    await expect(edit({ id: '沒有', time: '08:30' }, null)).rejects.toThrow('找不到這個提醒或任務');
+    await expect(edit({ id: '沒有', time: '08:30' }, null)).rejects.toThrow(
+      '找不到這個任務，可能已經刪除了；可以用 listTasks 查',
+    );
   });
 });
 
@@ -186,19 +187,20 @@ describe('deleteTask', () => {
       reason: '刪除任務「整理週報」· 每週五 16:00',
       args: { id: 't1', name: '整理週報', time: '每週五 16:00' },
     });
-    expect(await ask('deleteTask', { id: 'r1' })).toMatchObject({ reason: '刪除提醒「開會」· 12/15（二）15:00' });
+    expect(await ask('deleteTask', { id: 'r1' })).toMatchObject({ reason: '刪除任務「開會」· 12/15（二）15:00' });
     expect(await ask('deleteTask', { id: '沒有' })).toBeUndefined();
     expect(await ask('updateTask', { id: 't1' })).toBeUndefined();
     const broken = taskToolAsk(async () => {
       throw new Error('App 還沒準備好');
     });
-    expect(await broken('deleteTask', { id: 't1' })).toEqual({ level: 'danger', reason: '刪除提醒或任務' });
+    expect(await broken('deleteTask', { id: 't1' })).toEqual({ level: 'danger', reason: '刪除任務' });
   });
 
   it('刪除那一筆（tasks.remove），回報名稱和時間；找不到就丟錯', async () => {
     const log: [string, unknown][] = [];
     const t = createTaskTools({ request: fakeMain(log) });
-    expect(await (t.deleteTask as unknown as AnyTool).execute({ id: 'r1' }, {})).toMatchObject({
+    expect(await (t.deleteTask as unknown as AnyTool).execute({ id: 'r1' }, {})).toEqual({
+      ok: '已刪除任務「開會」（12/15（二）15:00）',
       name: '開會',
       time: '12/15（二）15:00',
     });
@@ -206,6 +208,16 @@ describe('deleteTask', () => {
       ['tasks.get', { id: 'r1' }],
       ['tasks.remove', { id: 'r1' }],
     ]);
-    await expect((t.deleteTask as unknown as AnyTool).execute({ id: '沒有' }, {})).rejects.toThrow('找不到這個提醒');
+    await expect((t.deleteTask as unknown as AnyTool).execute({ id: '沒有' }, {})).rejects.toThrow('找不到這個任務');
+  });
+});
+
+describe('listTasks', () => {
+  it('工具只有查看、建立、修改、刪除四個；查看回 { tasks }', async () => {
+    const t = createTaskTools({ request: async () => [{ id: 't1', name: '整理週報' }] });
+    expect(Object.keys(t).sort()).toEqual(['createTask', 'deleteTask', 'listTasks', 'updateTask']);
+    expect(await (t.listTasks as unknown as AnyTool).execute({}, {})).toEqual({
+      tasks: [{ id: 't1', name: '整理週報' }],
+    });
   });
 });

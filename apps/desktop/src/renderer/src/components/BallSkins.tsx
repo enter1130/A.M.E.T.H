@@ -1,13 +1,13 @@
 // 設定頁「助理設定」裡的懸浮球造型（09 §22，mockup docs/private/設定-助理設定.html）：解開過造型才出現
 // SkinPicker：「角色」一組最上面幾列（選造型 → 名字 → 角色設定），這個個人檔案用哪個造型（縮圖是真的小角色，用造型包的樣式畫）
 // SkinPacks：下面另一組，造型資料夾（開啟、重新載入）、讀不進來的包（不屬於某個個人檔案）
-import { useState } from 'react';
 import type { BallSkin } from '@projecta/shared';
 import { useBallSkinsView } from '../ballSkin';
 import { api } from '../state';
 import { useErr } from './useErr';
 import { Bot } from './Bot';
 import { IcWarn } from './icons';
+import { Lbl } from './controls';
 
 /** 有沒有懸浮球造型可以選：有解開的（或自己做的）造型才有 */
 export function useHasBallSkins(): boolean {
@@ -42,10 +42,9 @@ export function SkinPicker() {
   return (
     <>
       <div className="gr">
-        <span className="lbl">
+        <Lbl err={err} note="點一下就換；解開的造型每個個人檔案都能選">
           懸浮球造型
-          <small className={err ? 'err' : undefined}>{err || '點一下就換；解開的造型每個個人檔案都能選'}</small>
-        </span>
+        </Lbl>
       </div>
       <div className="skins">
         {tile('ball', '白球', false)}
@@ -58,8 +57,8 @@ export function SkinPicker() {
 /** 造型包：造型資料夾、重新載入、讀不進來的包 */
 export function SkinPacks() {
   const v = useBallSkinsView();
-  const { err, run } = useErr();
-  const [busy, setBusy] = useState(false);
+  // 開啟、重新載入失敗：原因在「造型資料夾」那一列下面（UI-35）
+  const { err, busy, run } = useErr();
   if (!v?.skins.length) return null;
   return (
     <>
@@ -67,19 +66,13 @@ export function SkinPacks() {
       <div className="group">
         <div className="gr">
           <span className="lbl">
-            造型資料夾<small className="path">{v.folder}</small>
+            造型資料夾
+            {err ? <small className="err">{err}</small> : <small className="path">{v.folder}</small>}
           </span>
           <button className="btn" onClick={() => void run(() => api.app.openSkinsFolder())}>
             開啟資料夾
           </button>
-          <button
-            className="btn"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void run(() => api.app.reloadSkins()).finally(() => setBusy(false));
-            }}
-          >
+          <button className="btn" disabled={busy} onClick={() => void run(() => api.app.reloadSkins())}>
             重新載入
           </button>
         </div>
@@ -94,7 +87,6 @@ export function SkinPacks() {
           </div>
         ))}
       </div>
-      {err && <p className="hint err">{err}</p>}
     </>
   );
 }

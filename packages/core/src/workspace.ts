@@ -3,18 +3,19 @@
 //   /附件         attachments/<對話ID>/fulltext/（唯讀）：附件的原始檔（圖片、PDF、Office 檔、文字類），PDF、Word、簡報另外有
 //                 讀出來的文字（.txt），試算表沒有；不分大小（07 §4.9）：跟授權資料夾一樣，讀檔、搜尋、讀文件、讀表都用樹裡的路徑；
 //                 附的那一則訊息裡也有（圖片、文件前面一段，技術驗證 37），之後要再看、看後面的從這裡讀
+//   /助理的資料夾 這個個人檔案的助理的資料夾（App 資料夾的 files/<個人檔案 ID>，UI-34）：一直掛著，沒說存哪裡、路徑只有檔名時存這裡
 //   /下載、/文件… 授權資料夾（各掛一支 LocalFilesystem）
 //   /MCP輸出      本機 MCP 程式的工作資料夾 tmp/mcp/（MCP 存的檔案，例如截圖；搬得走、複製得走，不能在裡面存檔，McpOutputFilesystem）
-// Workspace 自己在系統指示加掛載清單（原生的），模型靠它知道有哪些資料夾；授權資料夾、/MCP輸出 用 Mastra 原生的 displayName 說清楚是什麼
-//   （原本只寫「local」，gemma 存檔第一次常只給檔名，技術驗證 93～95）
-// CSV 開頭補 BOM：授權資料夾用 CsvBomFilesystem（Mastra 自訂 filesystem 的擴充點）
-// 不在任何資料夾裡的路徑：錯誤說授權資料夾在哪（FolderTree，技術驗證 88）
-// 確認：寫入、修改、建資料夾先問，跟其他工具同一套 Mastra 原生的執行前確認（approval.ts，09 §21）；路徑對不到任何資料夾的不問（一定失敗）
+// Workspace 自己在系統指示加掛載清單（原生的），模型靠它知道有哪些資料夾；每個資料夾用 Mastra 原生的 displayName 說清楚是什麼
+//   （原本只寫「local」，gemma 存檔第一次常只給檔名，技術驗證 93～95、105）
+// CSV 開頭補 BOM：助理的資料夾、授權資料夾（存檔的地方）用 CsvBomFilesystem（Mastra 自訂 filesystem 的擴充點）
+// 路徑只有檔名時對到助理的資料夾；寫了資料夾（含 / 開頭）但對不到的，錯誤說可以存檔的資料夾在哪（FolderTree，技術驗證 88、105）
+// 確認：寫入、修改、建資料夾先問，跟其他工具同一套 Mastra 原生的執行前確認（approval.ts，09 §21）；存不了的地方不問（一定失敗）
 import fs from 'node:fs';
 import path from 'node:path';
 import { CompositeFilesystem, LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
 import { attachmentKind, isTable } from '@projecta/shared';
-import { SCANNED_PAGES_SHOWN, type Describe } from '@projecta/tools';
+import { pathItem, SCANNED_PAGES_SHOWN, type Ask, type Describe } from '@projecta/tools';
 
 /**
  * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：檔名照 readableName。
@@ -25,8 +26,10 @@ export const READABLE_DIR = 'fulltext';
 export const ATTACHMENTS_MOUNT = '/附件';
 /** 本機 MCP 程式的工作資料夾（App 資料夾的 tmp/mcp）在樹裡的位置（07 §7、技術驗證 27） */
 export const MCP_MOUNT = '/MCP輸出';
+/** 助理的資料夾在樹裡的位置（UI-34）：助理的名字可以改，所以不用名字 */
+export const OWN_MOUNT = '/助理的資料夾';
 /** 授權資料夾不能用的名稱 */
-const RESERVED = [ATTACHMENTS_MOUNT, MCP_MOUNT];
+const RESERVED = [ATTACHMENTS_MOUNT, MCP_MOUNT, OWN_MOUNT];
 
 /**
  * /附件 裡給模型讀的檔名：文字類、圖片、試算表就是原始檔；PDF、Word、簡報後面加 .txt（內容是讀出來的文字，read_file、搜尋才讀得到）。
@@ -65,7 +68,7 @@ export const scannedNote = (file: string, pages: number) =>
 
 /**
  * 授權資料夾掛上去的名稱（07 §3.3）：資料夾的名稱；同名時前面加上一層的名稱（/D槽-下載、/工作-下載）。
- * 保留 /附件、/MCP輸出；路徑不能有斜線
+ * 保留 /附件、/MCP輸出、/助理的資料夾；路徑不能有斜線
  */
 export function folderMounts(folders: readonly string[]): Record<string, string> {
   const clean = (s: string) => s.replace(/[\\/]+/g, '-');
@@ -91,23 +94,54 @@ const F = WORKSPACE_TOOLS.FILESYSTEM;
 /** 會改東西的 Workspace 工具要先問（07 §3.2；寫入照 Mastra 原生的：需確認、會覆寫，09 §24 ⑪）：確認卡的標題 */
 const REASONS: Record<string, string> = { [F.WRITE_FILE]: '寫入', [F.EDIT_FILE]: '修改', [F.MKDIR]: '建立資料夾' };
 /**
- * tree：這次回答的掛載樹。路徑對不到任何資料夾（例如只給檔名 restaurants.csv）時不問：一定會失敗，
- * 不用讓使用者先按一次允許，錯誤直接回給模型改路徑（2026-12-16，技術驗證 93）。用 Mastra 原生的 getMountPathForPath 判斷，跟實際寫入同一套對法。
- * 沒有掛載樹（接回時算確認卡的等級，卡片已經跳出來了）照工具問
+ * tree：這次回答的掛載樹（App 重開後還原確認卡也用當時的設定建一棵）。
+ * 存不了的地方（寫了資料夾但對不到、/附件、/MCP輸出）不問：一定會失敗，不用讓使用者先按一次允許，
+ * 錯誤直接回給模型改路徑（2026-12-16 技術驗證 93；2026-12-18 加上 /附件、/MCP輸出）。用掛載樹的 canSave 判斷，跟實際寫入同一套對法。
+ * 卡上放要做什麼（UI-33）：寫入的整份內容、已經有這個檔案就說會蓋掉（Mastra 的 write_file 預設覆寫）；修改的原本、改成；建立的資料夾
  */
 export const workspaceToolAsk =
-  (tree?: Pick<CompositeFilesystem, 'getMountPathForPath'>): Describe =>
-  (toolName, args) => {
+  (tree: Pick<FolderTree, 'canSave' | 'treePath' | 'exists'>): Describe =>
+  async (toolName, args) => {
     const verb = REASONS[toolName];
     if (!verb) return undefined;
-    const p = String((args as { path?: unknown } | null)?.path ?? '');
-    if (tree && !tree.getMountPathForPath(p)) return undefined;
-    return { level: 'confirm', reason: `${verb}「${path.posix.basename(p) || p}」` };
+    const a = (args ?? {}) as {
+      path?: unknown;
+      content?: unknown;
+      overwrite?: unknown;
+      old_string?: unknown;
+      new_string?: unknown;
+    };
+    const p = String(a.path ?? '');
+    if (!tree.canSave(p)) return undefined;
+    const ask: Ask = { level: 'confirm', reason: `${verb}「${path.posix.basename(p) || p}」` };
+    if (toolName === F.WRITE_FILE) {
+      const overwrite = a.overwrite !== false && (await tree.exists(p).catch(() => false));
+      return {
+        ...ask,
+        show: { kind: 'text', text: String(a.content ?? ''), ...(overwrite ? { overwrite: true } : {}) },
+      };
+    }
+    if (toolName === F.EDIT_FILE)
+      return { ...ask, show: { kind: 'edit', before: String(a.old_string ?? ''), after: String(a.new_string ?? '') } };
+    return { ...ask, show: { kind: 'items', items: [pathItem(tree.treePath(p))] } };
+  };
+
+/**
+ * 寫入檔案存好的檔案在哪（回答裡的檔案標籤，10 §6.3）：用這次回答的掛載樹算，跟實際寫入同一套對法（只有檔名的在助理的資料夾）。
+ * Mastra 的回傳只有絕對路徑才附實際位置（「resolved to」），只給檔名、相對路徑的沒有，所以不從回傳的文字取
+ */
+export const savedFileOf =
+  (tree: Pick<FolderTree, 'resolveAbsolutePath'>) =>
+  (toolName: string, args: unknown): string | undefined => {
+    const p = (args as { path?: unknown } | undefined)?.path;
+    return toolName === F.WRITE_FILE && typeof p === 'string' ? tree.resolveAbsolutePath(p) : undefined;
   };
 
 interface WorkspaceArgs {
   /** 這個個人檔案的授權資料夾 */
   folders: readonly string[];
+  /** 這個個人檔案的助理的資料夾（UI-34）：一直掛著 */
+  ownFolder: string;
   /** 這段對話的附件資料夾（attachments/<對話ID>/） */
   attachmentDir: string;
   /** 本機 MCP 程式的工作資料夾（這次有 MCP 工具時才給）：裡面有東西就掛成 /MCP輸出（搬得走，不能存檔，技術驗證 27、86） */
@@ -124,21 +158,32 @@ function hasEntries(dir: string): boolean {
 }
 
 /**
- * 寫 CSV 時開頭補 BOM（2026-12-15 使用者決定）：沒有的話 Excel 雙擊打開中文是亂碼。Mastra 的 write_file 沒有編碼的選項，
- * 用原生的擴充點（自訂 filesystem），寫檔、改檔都經過這裡。只補文字內容：複製（內容是 Buffer）照原樣；已經有的不重複補
+ * 掛載清單裡的說明（Mastra 原生的 displayName）：原本的「local」存檔第一次就寫對 0/5（技術驗證 95）。
+ * 有了助理的資料夾（技術驗證 105）：沒說存哪 5/5 存進助理的資料夾、說了「存到下載」5/5 存進授權資料夾
+ */
+const OWN_LABEL = '助理自己的資料夾，沒說存哪裡時存這裡';
+const FOLDER_LABEL = '使用者授權的資料夾';
+
+/**
+ * 存檔的地方（助理的資料夾、授權資料夾）。寫 CSV 時開頭補 BOM（2026-12-15 使用者決定）：沒有的話 Excel 雙擊打開中文是亂碼。
+ * Mastra 的 write_file 沒有編碼的選項，用原生的擴充點（自訂 filesystem），寫檔、改檔都經過這裡。只補文字內容：複製（內容是 Buffer）照原樣；已經有的不重複補
  */
 export class CsvBomFilesystem extends LocalFilesystem {
-  /** 掛載清單裡這個資料夾的說明（技術驗證 95：原本的「local」第一次就寫對 0/5，換成這句 4/5） */
-  readonly displayName = '使用者授權的資料夾，存檔放這裡';
+  constructor(
+    basePath: string,
+    /** 掛載清單裡這個資料夾的說明 */
+    readonly displayName: string,
+  ) {
+    super({ basePath, instructions: '' });
+  }
   override writeFile(...[p, content, options]: Parameters<LocalFilesystem['writeFile']>) {
     const bom = typeof content === 'string' && /\.csv$/i.test(p) && !content.startsWith('\uFEFF');
     return super.writeFile(p, bom ? `\uFEFF${content}` : content, options);
   }
 }
 
-/** 錯誤訊息裡說授權資料夾在哪（/MCP輸出 的錯誤、不在任何資料夾裡的錯誤共用） */
-const foldersNote = (folders: readonly string[]) =>
-  folders.length ? `授權資料夾：${folders.join('、')}` : '目前沒有授權資料夾';
+/** 錯誤訊息裡說可以存檔的資料夾在哪（/MCP輸出 的錯誤、不在任何資料夾裡的錯誤共用）；一定有助理的資料夾 */
+const foldersNote = (folders: readonly string[]) => `可以存檔的資料夾：${folders.join('、')}`;
 
 /**
  * /MCP輸出（2026-12-15，技術驗證 86）：App 的暫存資料夾（App 啟動時刪掉 7 天沒改過的檔案），模型不能在裡面存檔、改檔、建資料夾、
@@ -150,7 +195,7 @@ export class McpOutputFilesystem extends LocalFilesystem {
   readonly displayName = 'App 的暫存（只能搬出、不能存檔）';
   constructor(
     basePath: string,
-    /** 授權資料夾在樹裡的名稱（錯誤訊息用） */
+    /** 可以存檔的資料夾在樹裡的名稱（錯誤訊息用） */
     private readonly folders: readonly string[],
   ) {
     super({ basePath, instructions: '' });
@@ -179,66 +224,101 @@ export class McpOutputFilesystem extends LocalFilesystem {
 }
 
 /**
- * 掛載樹（Mastra 原生的 CompositeFilesystem）：路徑不在任何資料夾裡時，Mastra 的錯誤只有「No mount for path」，
- * gemma 一直換路徑試；改成說授權資料夾在哪（2026-12-15，技術驗證 88：路徑錯誤平均 2.2 → 1.4 次，不再試 /MCP輸出）。
- * 只改訊息文字：錯誤的種類、代碼照原本的（Mastra 列出「.」靠它判斷）
+ * 掛載樹（Mastra 原生的 CompositeFilesystem）。收路徑的方法都先經過 at()：
+ * - 路徑只有檔名、沒寫任何資料夾（a.txt、test_dir）時對到助理的資料夾（技術驗證 105：使用者說「建立一個 a.txt」，
+ *   gemma 4/5 先只給檔名；對到助理的資料夾後第一次寫入就成功 5/5）。寫了資料夾但對不到的（/文件/a.txt）照樣是錯誤，
+ *   打錯的資料夾名稱不會默默建在助理的資料夾裡
+ * - 對不到時 Mastra 的錯誤只有「No mount for path」，gemma 一直換路徑試；改成說可以存檔的資料夾在哪
+ *   （2026-12-15，技術驗證 88：路徑錯誤平均 2.2 → 1.4 次，不再試 /MCP輸出）。只改訊息文字：錯誤的種類、代碼照原本的（Mastra 列出「.」靠它判斷）
  */
 export class FolderTree extends CompositeFilesystem<Record<string, LocalFilesystem>> {
   constructor(
     mounts: Record<string, LocalFilesystem>,
-    /** 授權資料夾在樹裡的名稱 */
+    /** 可以存檔的資料夾在樹裡的名稱（錯誤訊息用） */
     private readonly folders: readonly string[],
   ) {
     super({ mounts });
+  }
+  /** 路徑實際對到哪裡：對得到資料夾的照原樣；只有檔名的（不是 / 開頭、沒有資料夾）放進助理的資料夾 */
+  private at(p: string): string {
+    if (super.getMountPathForPath(p)) return p;
+    const name = path.posix.normalize(p.replace(/\\/g, '/'));
+    return !/^(\/|\.\.?$)/.test(name) && !name.includes('/') ? `${OWN_MOUNT}/${name}` : p;
+  }
+  /** 樹裡的完整路徑（確認卡顯示用）：a.txt → /助理的資料夾/a.txt */
+  treePath(p: string): string {
+    return path.posix.normalize(`/${this.at(p).replace(/\\/g, '/').replace(/^\/+/, '')}`);
+  }
+  /** 這裡能不能存檔（寫入、修改、建資料夾、搬進來、刪除）：只有助理的資料夾、授權資料夾；/附件、/MCP輸出、對不到的都不行 */
+  canSave(p: string): boolean {
+    return this.getFilesystemForPath(p) instanceof CsvBomFilesystem;
   }
   private async explain<T>(run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (e) {
       const hit = e instanceof Error && /^No mount for (?:path|source|dest): (.*)$/.exec(e.message);
-      if (hit) e.message = `「${hit[1]}」不在授權資料夾裡。${foldersNote(this.folders)}`;
+      if (hit) e.message = `「${hit[1]}」不在任何資料夾裡。${foldersNote(this.folders)}`;
       throw e;
     }
   }
-  override readFile(...a: Parameters<CompositeFilesystem['readFile']>) {
-    return this.explain(() => super.readFile(...a));
+  override getFilesystemForPath(p: string) {
+    return super.getFilesystemForPath(this.at(p));
   }
-  override writeFile(...a: Parameters<CompositeFilesystem['writeFile']>) {
-    return this.explain(() => super.writeFile(...a));
+  override getMountPathForPath(p: string) {
+    return super.getMountPathForPath(this.at(p));
   }
-  override appendFile(...a: Parameters<CompositeFilesystem['appendFile']>) {
-    return this.explain(() => super.appendFile(...a));
+  override resolveAbsolutePath(p: string) {
+    return super.resolveAbsolutePath(this.at(p));
   }
-  override deleteFile(...a: Parameters<CompositeFilesystem['deleteFile']>) {
-    return this.explain(() => super.deleteFile(...a));
+  override exists(p: string) {
+    return super.exists(this.at(p));
   }
-  override copyFile(...a: Parameters<CompositeFilesystem['copyFile']>) {
-    return this.explain(() => super.copyFile(...a));
+  override isFile(p: string) {
+    return super.isFile(this.at(p));
   }
-  override moveFile(...a: Parameters<CompositeFilesystem['moveFile']>) {
-    return this.explain(() => super.moveFile(...a));
+  override isDirectory(p: string) {
+    return super.isDirectory(this.at(p));
   }
-  override readdir(...a: Parameters<CompositeFilesystem['readdir']>) {
-    return this.explain(() => super.readdir(...a));
+  override readFile(...[p, o]: Parameters<CompositeFilesystem['readFile']>) {
+    return this.explain(() => super.readFile(this.at(p), o));
   }
-  override mkdir(...a: Parameters<CompositeFilesystem['mkdir']>) {
-    return this.explain(() => super.mkdir(...a));
+  override writeFile(...[p, c, o]: Parameters<CompositeFilesystem['writeFile']>) {
+    return this.explain(() => super.writeFile(this.at(p), c, o));
   }
-  override rmdir(...a: Parameters<CompositeFilesystem['rmdir']>) {
-    return this.explain(() => super.rmdir(...a));
+  override appendFile(...[p, c]: Parameters<CompositeFilesystem['appendFile']>) {
+    return this.explain(() => super.appendFile(this.at(p), c));
   }
-  override stat(...a: Parameters<CompositeFilesystem['stat']>) {
-    return this.explain(() => super.stat(...a));
+  override deleteFile(...[p, o]: Parameters<CompositeFilesystem['deleteFile']>) {
+    return this.explain(() => super.deleteFile(this.at(p), o));
+  }
+  override copyFile(...[src, dest, o]: Parameters<CompositeFilesystem['copyFile']>) {
+    return this.explain(() => super.copyFile(this.at(src), this.at(dest), o));
+  }
+  override moveFile(...[src, dest, o]: Parameters<CompositeFilesystem['moveFile']>) {
+    return this.explain(() => super.moveFile(this.at(src), this.at(dest), o));
+  }
+  override readdir(...[p, o]: Parameters<CompositeFilesystem['readdir']>) {
+    return this.explain(() => super.readdir(this.at(p), o));
+  }
+  override mkdir(...[p, o]: Parameters<CompositeFilesystem['mkdir']>) {
+    return this.explain(() => super.mkdir(this.at(p), o));
+  }
+  override rmdir(...[p, o]: Parameters<CompositeFilesystem['rmdir']>) {
+    return this.explain(() => super.rmdir(this.at(p), o));
+  }
+  override stat(...[p]: Parameters<CompositeFilesystem['stat']>) {
+    return this.explain(() => super.stat(this.at(p)));
   }
 }
 
 /** buildWorkspace 給的 Workspace（掛載樹組成的） */
-export type FilesWorkspace = NonNullable<ReturnType<typeof buildWorkspace>>;
+export type FilesWorkspace = ReturnType<typeof buildWorkspace>;
 
-/** 這次回答的 Workspace；沒有授權資料夾也沒有附件時回傳 undefined（不掛、不多工具） */
+/** 這次回答的 Workspace：一定有助理的資料夾（UI-34），所以每次都有檔案工具 */
 export function buildWorkspace(a: WorkspaceArgs) {
-  // 只掛還在的資料夾：Mastra 用工具前會 init，LocalFilesystem 的 init 會把不存在的 basePath 建出來，
-  // 使用者刪掉的授權資料夾會被建回來（技術驗證 26 第 5 部分）
+  // 授權資料夾只掛還在的：Mastra 用工具前會 init，LocalFilesystem 的 init 會把不存在的 basePath 建出來，
+  // 使用者刪掉的授權資料夾會被建回來（技術驗證 26 第 5 部分）。助理的資料夾是 App 的，沒有就讓它建（第一次用到時）
   const present = a.folders.filter((f) => {
     try {
       return fs.statSync(f).isDirectory();
@@ -252,15 +332,15 @@ export function buildWorkspace(a: WorkspaceArgs) {
   // 指示給空字串：每個資料夾不另外加字，只有 Workspace 原生的掛載清單
   if (hasEntries(readable))
     mounts[ATTACHMENTS_MOUNT] = new LocalFilesystem({ basePath: readable, readOnly: true, instructions: '' });
-  const names = Object.keys(folders);
-  if (a.mcpDir && hasEntries(a.mcpDir)) mounts[MCP_MOUNT] = new McpOutputFilesystem(a.mcpDir, names);
-  for (const [m, dir] of Object.entries(folders)) mounts[m] = new CsvBomFilesystem({ basePath: dir, instructions: '' });
-  if (!Object.keys(mounts).length) return undefined;
+  const saves = [OWN_MOUNT, ...Object.keys(folders)];
+  if (a.mcpDir && hasEntries(a.mcpDir)) mounts[MCP_MOUNT] = new McpOutputFilesystem(a.mcpDir, saves);
+  mounts[OWN_MOUNT] = new CsvBomFilesystem(a.ownFolder, OWN_LABEL);
+  for (const [m, dir] of Object.entries(folders)) mounts[m] = new CsvBomFilesystem(dir, FOLDER_LABEL);
   return new Workspace({
     id: 'files',
     name: '檔案',
     // 沒有沙箱，傳自己的掛載樹跟傳 mounts 一樣（Mastra 用 mounts 時也是建一個 CompositeFilesystem）
-    filesystem: new FolderTree(mounts, names),
+    filesystem: new FolderTree(mounts, saves),
     tools: {
       // 刪除用 App 的（進回收筒，09 §24 ④）；Mastra 的 delete 是直接刪掉
       [F.DELETE]: { enabled: false },

@@ -1,0 +1,45 @@
+{
+  "問": "把開會的提醒改到早上 10 點",
+  "每次": [
+    {
+      "次": 1,
+      "對": true,
+      "工具": "listTasks({}) → updateTask({\"id\":\"task-kaihui\",\"time\":\"10:00\"})",
+      "卡片": "updateTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.save",
+      "回答": "好的，測試者。我已經將「開會」的提醒時間改為 12/18（五）早上 10:00 了。"
+    },
+    {
+      "次": 2,
+      "對": true,
+      "工具": "listTasks({}) → updateTask({\"id\":\"task-kaihui\",\"time\":\"10:00\"})",
+      "卡片": "updateTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.save",
+      "回答": "好的，測試者，「開會」的提醒已經幫您改到早上 10:00 了。"
+    },
+    {
+      "次": 3,
+      "對": true,
+      "工具": "listTasks({}) → updateTask({\"id\":\"task-kaihui\",\"time\":\"10:00\"})",
+      "卡片": "updateTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.save",
+      "回答": "好的，測試者。「開會」的提醒已經從 09:00 改到早上 10:00 了。"
+    },
+    {
+      "次": 4,
+      "對": true,
+      "工具": "listTasks({}) → updateTask({\"id\":\"task-kaihui\",\"time\":\"10:00\"})",
+      "卡片": "updateTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.save",
+      "回答": "好的，測試者。我已經將「開會」的提醒時間改到早上 10:00 了。"
+    },
+    {
+      "次": 5,
+      "對": true,
+      "工具": "listTasks({}) → updateTask({\"id\":\"task-kaihui\",\"time\":\"10:00\"})",
+      "卡片": "updateTask",
+      "給Main": "tasks.list、tasks.get、tasks.get、tasks.save",
+      "回答": "好的，測試者。我已經將「開會」的提醒時間修改為 12/18（五）10:00 了。"
+    }
+  ]
+}

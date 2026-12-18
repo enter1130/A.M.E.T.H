@@ -1,10 +1,10 @@
 // 工具在畫面上怎麼顯示（10 §2）：名稱、一行說明、結果、確認卡的項目清單
 // 工具名稱跟 packages/tools 一致（畫面在沙盒裡，不 import Node 的套件）；確認卡的等級由事件帶來（2026-12-08）
-import { mcpContent } from '@projecta/shared';
+import { mcpContent, mcpMatches } from '@projecta/shared';
 import { basename, obj, type Obj } from '../util';
 
 const TOOL_LABELS: Record<string, string> = {
-  updateWorkingMemory: '更新記憶',
+  updateWorkingMemory: '更新長期記憶',
   // 本機檔案和附件（07 §3、09 §24）：Mastra Workspace 原生的工具，加上 App 的搬移、複製、刪除、讀文件
   mastra_workspace_list_files: '列出資料夾',
   mastra_workspace_read_file: '讀取檔案',
@@ -19,8 +19,7 @@ const TOOL_LABELS: Record<string, string> = {
   readDocument: '讀文件',
   // 計算（Code mode，技術驗證 62）：模型寫的程式讀試算表、算數
   execute_typescript: '計算',
-  createReminder: '建立提醒',
-  listReminders: '查看提醒和任務',
+  listTasks: '查看任務',
   updateTask: '修改任務',
   deleteTask: '刪除任務',
   ping: '測試工具',
@@ -33,7 +32,7 @@ const TOOL_LABELS: Record<string, string> = {
   skill_search: '搜尋 Skill',
   // 從對話存成 Skill（09 §17 步驟 6）
   skill_create: '新增 Skill',
-  // 對話中建立任務（09 §19 步驟 4）
+  // 任務（09 §19 步驟 4、§29）；提醒就是只提醒的任務
   createTask: '建立任務',
 };
 /** 結果超過 5,000 字只顯示前面（04 §7 規則 6） */
@@ -53,10 +52,10 @@ const fileName = (p: unknown) =>
 /** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
 let mcpServers: { id: string; prefix: string; name: string }[] = [];
 export function setMcpServers(list: { id: string; prefix: string; name: string }[]): void {
-  // 長的前綴先比對，避免 mcp1 吃掉 mcp10
-  mcpServers = [...list].sort((a, b) => b.prefix.length - a.prefix.length);
+  mcpServers = list;
 }
-const mcpOf = (name: string) => mcpServers.find((m) => name.startsWith(m.prefix + '_'));
+/** 畫面不知道各伺服器的工具清單，前綴撞名時取前綴最長的（01-4） */
+const mcpOf = (name: string) => mcpMatches(name, mcpServers)[0];
 
 /** Skill 的中文名稱（模型看到的是內部名稱 skill-7f3a） */
 let skillNames = new Map<string, string>();
@@ -70,13 +69,12 @@ export const skillLabel = (id: string): string => skillName(id);
 export const skillIdOf = (v: unknown): string | null => /skill-[0-9a-f]{4,8}/.exec(String(v ?? ''))?.[0] ?? null;
 
 export function toolLabel(name: string): string {
-  const m = mcpOf(name);
-  return m ? name.slice(m.prefix.length + 1) : (TOOL_LABELS[name] ?? name);
+  return mcpOf(name)?.tool ?? TOOL_LABELS[name] ?? name;
 }
 
 /** MCP 工具的來源標籤；內建工具是 null */
 export function toolSource(name: string): string | null {
-  const m = mcpOf(name);
+  const m = mcpOf(name)?.server;
   return m ? `${m.name} · MCP` : null;
 }
 
@@ -84,7 +82,7 @@ export function toolSource(name: string): string | null {
 export function mcpServersUsed(toolNames: readonly string[]): { id: string; name: string }[] {
   const out: { id: string; name: string }[] = [];
   for (const t of toolNames) {
-    const m = mcpOf(t);
+    const m = mcpOf(t)?.server;
     if (m && !out.some((o) => o.id === m.id)) out.push({ id: m.id, name: m.name });
   }
   return out;
@@ -123,15 +121,13 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `${items.length} 個項目 → ${basename(items[0]?.to)}${failed}`;
     case 'deleteFiles':
       return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目${failed}`;
-    case 'createReminder':
-      return typeof r.text === 'string' ? `${r.text} · ${String(r.time ?? '')}` : '';
     // 建立、修改、刪除（09 §29）：結果帶存好的名稱和時間
     case 'createTask':
     case 'updateTask':
     case 'deleteTask':
       return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : String(a.name ?? '');
-    case 'listReminders':
-      return Array.isArray(r.reminders) ? `${r.reminders.length} 個等待中` : '';
+    case 'listTasks':
+      return Array.isArray(r.tasks) ? `${r.tasks.length} 個` : '';
     case 'skill':
       return skillName(a.name);
     case 'skill_read':
@@ -147,9 +143,11 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return names.map((n) => toolLabel(n) + (toolSource(n) ? `（${toolSource(n)}）` : '')).join('、');
     }
     default: {
-      // MCP 工具回傳的圖片（UI-20）：「N 張圖片」
+      // MCP 工具：第一個參數（「repo: projectA」，UI-36 ⑦）；回傳的圖片（UI-20）：「N 張圖片」
+      const first = mcpOf(name) ? Object.entries(a)[0] : undefined;
+      const arg = first ? `${first[0]}: ${typeof first[1] === 'string' ? first[1] : JSON.stringify(first[1])}` : '';
       const pics = (mcpContent(r) ?? []).filter((i) => i.type === 'image').length;
-      return pics ? `${pics} 張圖片` : '';
+      return [arg.slice(0, 80), pics ? `${pics} 張圖片` : ''].filter(Boolean).join(' · ');
     }
   }
 }
@@ -172,26 +170,21 @@ export function stepResult(name: string, result: unknown): { text: string; cut?:
   return { text };
 }
 
-/** 確認卡的項目清單：[名稱, 所在的資料夾] */
-export function approvalItems(args: unknown): [string, string][] {
-  const a = obj(args);
-  const dir = (p: unknown) => {
-    const parts = String(p ?? '')
-      .split(/[\\/]/)
-      .filter(Boolean);
-    return parts.length > 1 ? (parts[parts.length - 2] ?? '') : '';
-  };
-  if (Array.isArray(a.items)) return (a.items as Obj[]).map((x) => [basename(x.from), dir(x.from)]);
-  if (Array.isArray(a.paths)) return (a.paths as unknown[]).map((p) => [basename(p), dir(p)]);
-  if (a.path) return [[basename(a.path), dir(a.path)]];
-  return [];
-}
-
 /**
- * 助理用「寫入檔案」存好的檔案（回答裡顯示檔案標籤，10 §6.3）：真實路徑。
- * Mastra 的 write_file 回傳「Wrote N bytes to /下載/x (resolved to C:\…\x)」，取括號裡的
+ * 卡片按了「允許」「建立」「儲存」「送出」、驗證完之後，那一步下面的結果小字（10 §2、UI-31）：
+ * 一般確認卡寫的是你的決定，按了就寫；其他的寫的是做成了什麼，那一步做成了（ok）才寫，沒做成回 null（只有失敗那一行）
  */
-export function savedFile(name: string, result: unknown): string | null {
-  if (name !== 'mastra_workspace_write_file' || typeof result !== 'string') return null;
-  return / \(resolved to (.+)\)$/m.exec(result.split('\n')[0] ?? '')?.[1] ?? null;
+export function allowedText(toolName: string, card: 'confirm' | 'login' | 'input', ok: boolean): string | null {
+  const done =
+    card === 'login'
+      ? '已重新登入'
+      : card === 'input'
+        ? '已回答'
+        : toolName === 'skill_create' || toolName === 'updateTask'
+          ? '已儲存'
+          : toolName === 'createTask'
+            ? '已建立'
+            : null;
+  if (!done) return '已允許這一次';
+  return ok ? done : null;
 }

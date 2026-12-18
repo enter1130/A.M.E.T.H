@@ -6,7 +6,7 @@ import { pad2, ymd, type ChatEvent } from '@projecta/shared';
 import { type Ctx, wait, type Check, type Tools } from './common.js';
 
 /**
- * 第 5 階段：提醒和背景執行（07 §5、09 §9）。通知不真的跳出：Main 在自動測試時記下來（ctx.notes），click() 等於點通知
+ * 第 5 階段：提醒（只提醒的任務）和背景執行（07 §5、09 §9）。通知不真的跳出：Main 在自動測試時記下來（ctx.notes），click() 等於點通知
  */
 export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
@@ -17,6 +17,14 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     return `${ymd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   };
   const script = (calls: { name: string; args: unknown }[]) => `TOOLCALLS ${JSON.stringify(calls)}`;
+  /**
+   * 單次的提醒：助理叫 createTask（名稱和提醒內容都是 text）；runWith 會在「建立任務」卡上按「建立」。
+   * 一次送出只放一個（同時兩張卡是已知限制）；幾秒後到點的至少給 3 秒，按「建立」時時間還沒過
+   */
+  const remind = (ms: number, text: string) => ({
+    name: 'createTask',
+    args: { name: text, schedule: 'once', time: local(ms), action: 'remind', text },
+  });
   const runWith = async (text: string, decide: 'allow' | 'deny' = 'allow', threadId?: string) => {
     const r = await t.send(text, threadId);
     created.add(r.threadId);
@@ -40,72 +48,80 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     while (ctx.notes.length < n && Date.now() - t0 < ms) await wait(100);
     return ctx.notes.length >= n;
   };
-  type Row = { id: string; text: string; status: string; threadTitle?: string | null };
+  type Row = { task: { id: string; name: string; status: string }; threadTitle?: string | null };
+  const rows = () => t.call<Row[]>('tasks.list()');
+  const waiting = async () => (await rows()).filter((x) => x.task.status === 'pending');
 
-  // 5-1. 在對話中建立提醒（2 秒後）→ 到點通知 → 清單裡沒有了
+  // 5-1. 在對話中建立提醒（2 秒後）→ 到點通知 → 移到已結束
   await t.call('threads.setCurrent(null)');
   const n0 = ctx.notes.length;
   const tc0 = await t.js<number>('window.__tc');
-  const r1 = await runWith(script([{ name: 'createReminder', args: { at: local(2_000), text: '喝水' } }]));
+  const r1 = await runWith(script([remind(3_000, '喝水')]));
   const res1 = results(r1.ev)[0] ?? {};
-  const list1 = await t.call<Row[]>('tasks.list()');
+  const list1 = await rows();
   const tc1 = await t.js<number>('window.__tc');
   const fired = await untilNote(n0 + 1);
   const note1 = ctx.notes[n0];
-  const list1b = await t.call<Row[]>('tasks.list()');
+  const list1b = await rows();
   check(
-    '5-1. 在對話中建立提醒：存起來、畫面收到變動；時間到發通知「提醒：喝水」，清單裡就沒有了',
-    typeof res1.id === 'string' &&
+    '5-1. 在對話中建立提醒：跳「建立任務」卡、按建立才存、畫面收到變動；時間到發通知「提醒：喝水」，移到已結束',
+    r1.ev.some((e) => e.type === 'approvalRequired' && e.toolName === 'createTask') &&
+      res1.name === '喝水' &&
       list1.length === 1 &&
-      list1[0]?.text === '喝水' &&
-      list1[0]?.status === 'pending' &&
+      list1[0]?.task.name === '喝水' &&
+      list1[0]?.task.status === 'pending' &&
       tc1 > tc0 &&
       fired &&
       note1?.title === '提醒' &&
       note1?.body === '喝水' &&
-      list1b.length === 0,
+      list1b.length === 1 &&
+      list1b[0]?.task.status === 'ended',
     { 工具結果: res1, 清單: list1, 通知: note1 && { title: note1.title, body: note1.body } },
   );
 
-  // 5-2. 時間已經過了、沒有內容：擋下，原因交回模型
-  const r2 = await runWith(
-    script([
-      { name: 'createReminder', args: { at: local(-60_000), text: '過去' } },
-      { name: 'createReminder', args: { at: local(60_000), text: ' ' } },
-    ]),
-  );
-  const res2 = results(r2.ev);
-  const list2 = await t.call<Row[]>('tasks.list()');
+  // 5-2. 時間已經過了：卡片上按「建立」存不了，卡片帶著原因再跳一次（UI-31）；按取消就沒有建立
+  const r2 = await t.send(script([remind(-60_000, '過去')]));
+  created.add(r2.threadId);
+  const cardsOf = async () => (await t.eventsOf(r2.runId)).flatMap((e) => (e.type === 'approvalRequired' ? [e] : []));
+  const untilCards = async (n: number) => {
+    const t0 = Date.now();
+    while ((await cardsOf()).length < n && Date.now() - t0 < 10_000) await wait(80);
+    return cardsOf();
+  };
+  const first = (await untilCards(1))[0];
+  if (first) await t.call(`chat.respondApproval(${JSON.stringify(first.toolCallId)}, 'allow')`);
+  const again = (await untilCards(2))[1];
+  if (again) await t.call(`chat.respondApproval(${JSON.stringify(again.toolCallId)}, 'deny')`);
+  await t.untilFinish(r2.runId);
+  const list2 = await waiting();
   check(
-    '5-2. 時間已經過了、內容空白：擋下，看得懂的原因交回模型',
-    // 失敗的那一步，結果就是原因那句話（工具丟錯，Mastra 標準）
-    /已經過了/.test(String(res2[0])) && /不能空白/.test(String(res2[1])) && list2.length === 0,
-    res2,
+    '5-2. 時間已經過了：按「建立」存不了，卡片帶著原因再跳一次；取消後沒有建立',
+    /已經過了/.test(again?.problem ?? '') && list2.length === 0,
+    { 原因: again?.problem ?? null, 等待中: list2.length },
   );
 
-  // 5-3. 刪除提醒（deleteTask，09 §29）：工具要確認（危險等級，拒絕就不刪）；設定頁的取消不用確認
-  const r3 = await runWith(
-    script([
-      { name: 'createReminder', args: { at: local(3_600_000), text: '開會' } },
-      { name: 'createReminder', args: { at: local(7_200_000), text: '繳電話費' } },
-    ]),
-  );
-  const ids = results(r3.ev).map((x) => String(x.id));
-  const deny = await runWith(script([{ name: 'deleteTask', args: { id: ids[0] } }]), 'deny', r3.threadId);
-  const afterDeny = await t.call<Row[]>('tasks.list()');
-  await runWith(script([{ name: 'deleteTask', args: { id: ids[0] } }]), 'allow', r3.threadId);
-  const afterAllow = await t.call<Row[]>('tasks.list()');
+  // 5-3. 刪除（deleteTask，09 §29）：工具要確認（危險等級，拒絕就不刪）；設定頁的刪除由畫面確認，都是真的刪掉
+  const r3 = await runWith(script([remind(3_600_000, '開會')]));
+  await runWith(script([remind(7_200_000, '繳電話費')]), 'allow', r3.threadId);
+  const ids = ['開會', '繳電話費'].map(async (n) => (await waiting()).find((x) => x.task.name === n)?.task.id ?? '');
+  const [id0, id1] = await Promise.all(ids);
+  const deny = await runWith(script([{ name: 'deleteTask', args: { id: id0 } }]), 'deny', r3.threadId);
+  const afterDeny = await waiting();
+  await runWith(script([{ name: 'deleteTask', args: { id: id0 } }]), 'allow', r3.threadId);
+  const afterAllow = await waiting();
   const card = deny.ev.find((e) => e.type === 'approvalRequired');
-  await t.call(`tasks.cancel(${JSON.stringify(ids[1])})`);
-  const afterUi = await t.call<Row[]>('tasks.list()');
+  await t.call(`tasks.remove(${JSON.stringify(id1)})`);
+  const afterUi = await waiting();
   check(
-    '5-3. 刪除提醒：工具要先確認（危險等級，卡片寫名稱和時間；拒絕就不刪）；設定頁的取消直接取消',
+    '5-3. 刪除：工具要先確認（危險等級，卡片寫「刪除任務」、名稱和時間；拒絕就不刪）；設定頁的刪除直接刪掉；刪掉的不留在檔案裡',
     card?.type === 'approvalRequired' &&
       card.level === 'danger' &&
-      /開會/.test(card.reason) &&
+      /^刪除任務「開會」/.test(card.reason) &&
       afterDeny.length === 2 &&
-      afterAllow.map((x) => x.text).join() === '繳電話費' &&
+      afterAllow.map((x) => x.task.name).join() === '繳電話費' &&
       afterUi.length === 0 &&
+      !ctx.tasks.get(id0!) &&
+      !ctx.tasks.get(id1!) &&
       (await t.js<number>('window.__tc')) > tc1,
     {
       確認卡: card?.type === 'approvalRequired' ? card.reason : null,
@@ -120,12 +136,9 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     `profiles.create(${JSON.stringify({ name: '私人', type: 'personal', color: 'green' })})`,
   );
   await t.call(`profiles.setCurrent(${JSON.stringify(bid)})`);
-  const rb = await runWith(
-    script([
-      { name: 'createReminder', args: { at: local(2_000), text: '繳電話費' } },
-      { name: 'createReminder', args: { at: local(3_600_000), text: '之後的' } },
-    ]),
-  );
+  // 1 小時後的先建，3 秒後到點的最後建（建完馬上開始等通知）
+  const later = await runWith(script([remind(3_600_000, '之後的')]));
+  const rb = await runWith(script([remind(3_000, '繳電話費')]), 'allow', later.threadId);
   await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);
   const n4 = ctx.notes.length;
   const fired4 = await untilNote(n4 + 1);
@@ -152,8 +165,8 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   // 5-5. 暫停通知：到點先不發，恢復時一次發出
   ctx.scheduler.pause();
   const n5 = ctx.notes.length;
-  await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '暫停中到點' } }]));
-  await wait(2_500);
+  await runWith(script([remind(3_000, '暫停中到點')]));
+  await wait(4_000);
   const during = ctx.notes.length - n5;
   const left = ctx.scheduler.pauseLeftMinutes();
   ctx.scheduler.resume();
@@ -168,7 +181,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   await wait(300);
   const hidden = !ctx.win.isDestroyed() && !ctx.win.isVisible();
   const n6 = ctx.notes.length;
-  await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '視窗關著' } }]));
+  await runWith(script([remind(3_000, '視窗關著')]));
   const fired6 = await untilNote(n6 + 1);
   check(
     '5-6. 按 ✕ 只是隱藏：App 還在、提醒照常通知；系統匣有圖示',
@@ -268,15 +281,15 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     }
     await t.untilFinish(r.runId);
     const saved = ctx.tasks.listFor(pid).find((x) => x.name === '每週整理');
-    // 建好之後問助理：「查看提醒和任務」要查得到這個任務（2026-12-01 使用者問「有哪些任務」，查詢工具只回單次提醒）
-    const listed = saved ? results((await runWith(script([{ name: 'listReminders', args: {} }]))).ev)[0] : undefined;
-    const inList = ((listed?.reminders ?? []) as { id: string; type?: string; time?: string }[]).find(
+    // 建好之後問助理：「查看任務」要查得到這個任務（2026-12-01 使用者問「有哪些任務」，查詢工具只回單次提醒）
+    const listed = saved ? results((await runWith(script([{ name: 'listTasks', args: {} }]))).ev)[0] : undefined;
+    const inList = ((listed?.tasks ?? []) as { id: string; what?: string; time?: string; status?: string }[]).find(
       (x) => x.id === saved?.id,
     );
     if (saved) ctx.tasks.remove(saved.id, pid);
     check(
-      '19-4b. 建好的任務，助理用「查看提醒和任務」查得到（類型「任務」、時間「每週五 16:00」）',
-      inList?.type === '任務' && inList.time === '每週五 16:00',
+      '19-4b. 建好的任務，助理用「查看任務」查得到（讓助理做事、時間「每週五 16:00」、等待中）',
+      inList?.what === '讓助理做事' && inList.time === '每週五 16:00' && inList.status === '等待中',
       { 查到: inList ?? listed },
     );
     check(
@@ -293,7 +306,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     );
   }
 
-  // 19-5. 任務卡（09 §19 決定 ⑤）：手動的任務用 chat.send 帶任務 ID、不寫補充 → 提問是「執行「名稱」」、
+  // 19-5. 任務卡（09 §19 決定 ⑤）：手動的任務用 chat.send 帶任務 ID、不寫補充 → 提問是任務的指令、
   // 主視窗畫面上回答最上面「執行任務：名稱」、執行紀錄記「完成」、重開對話讀得回來
   {
     const pid = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
@@ -317,8 +330,8 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     const run = ctx.tasks.get(card.id)?.runs?.[0];
     ctx.tasks.remove(card.id, pid);
     check(
-      '19-5. 任務卡：在目前的對話裡跑，提問「執行「名稱」」、畫面上「執行任務：名稱」、記一筆完成、重開對話讀得回來',
-      msgs[0]?.text === '執行「卡片測試」' &&
+      '19-5. 任務卡：在目前的對話裡跑，提問是任務的指令、畫面上「執行任務：名稱」、記一筆完成、重開對話讀得回來',
+      msgs[0]?.text === '任務卡的指令' &&
         line === '執行任務：卡片測試' &&
         run?.status === 'done' &&
         run.threadId === r.threadId &&
@@ -327,11 +340,13 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     );
   }
 
-  // 收尾：刪掉這段的對話；留一個「關掉 App 時還沒到點」的提醒，重開後檢查「錯過」（phaseRestart）
-  const rm = await runWith(script([{ name: 'createReminder', args: { at: local(1_500), text: '關掉時還沒到' } }]));
+  // 收尾：這段留下的任務（已結束的）、對話都刪掉；留一個「關掉 App 時還沒到點」的提醒，重開後檢查「錯過」（phaseRestart）
+  const me = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+  for (const x of ctx.tasks.listFor(me)) ctx.tasks.remove(x.id, me);
+  const rm = await runWith(script([remind(3_000, '關掉時還沒到')]));
   ctx.scheduler.stop(); // 這次不讓它響
   for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
   void rm;
   await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
-  await wait(1_600);
+  await wait(3_100);
 }

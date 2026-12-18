@@ -1,6 +1,6 @@
 // 點開步驟看到的結果（04 §7 規則 6）：工具結果只在這裡截
 import { describe, expect, it } from 'vitest';
-import { stepResult } from './toolText';
+import { allowedText, setMcpServers, stepDesc, stepResult } from './toolText';
 
 describe('stepResult', () => {
   it('沒有結果回 null；短的照原樣', () => {
@@ -22,5 +22,39 @@ describe('stepResult', () => {
 
   it('讀文件只顯示內容本身', () => {
     expect(stepResult('readDocument', { content: '第一頁', page: 1 })).toEqual({ text: '第一頁' });
+  });
+});
+
+describe('allowedText：按了允許之後那一步下面的結果小字', () => {
+  it('一般確認卡：寫你的決定，那一步後來失敗也寫', () => {
+    expect(allowedText('mastra_workspace_write_file', 'confirm', true)).toBe('已允許這一次');
+    expect(allowedText('mastra_workspace_write_file', 'confirm', false)).toBe('已允許這一次');
+  });
+
+  it('建立、儲存、回答、登入：那一步做成了才寫', () => {
+    expect(allowedText('createTask', 'confirm', true)).toBe('已建立');
+    expect(allowedText('updateTask', 'confirm', true)).toBe('已儲存');
+    expect(allowedText('skill_create', 'confirm', true)).toBe('已儲存');
+    expect(allowedText('mcp_x', 'input', true)).toBe('已回答');
+    expect(allowedText('mcp_x', 'login', true)).toBe('已重新登入');
+    for (const [name, card] of [
+      ['createTask', 'confirm'],
+      ['skill_create', 'confirm'],
+      ['mcp_x', 'input'],
+      ['mcp_x', 'login'],
+    ] as const)
+      expect(allowedText(name, card, false)).toBeNull();
+  });
+});
+
+describe('stepDesc：MCP 工具那一步的說明（UI-36 ⑦）', () => {
+  it('寫第一個參數；有圖片再加張數；內建、不認得的工具不寫參數', () => {
+    setMcpServers([{ id: 's1', prefix: 'github', name: 'GitHub' }]);
+    expect(stepDesc('github_list_issues', { repo: 'projectA', state: 'open' }, {})).toBe('repo: projectA');
+    expect(stepDesc('github_search', { query: { q: 'x' } }, {})).toBe('query: {"q":"x"}');
+    expect(
+      stepDesc('github_shot', { url: 'a' }, { content: [{ type: 'image', data: '', mimeType: 'image/png' }] }),
+    ).toBe('url: a · 1 張圖片');
+    expect(stepDesc('other_tool', { repo: 'x' }, {})).toBe('');
   });
 });

@@ -1,11 +1,12 @@
-// 任務（07 §5、§5.9）：第一版只有提醒（單次定時＋只提醒）；第二版（09 §19）加上重複、手動、讓助理做事
+// 任務（07 §5、§5.9、09 §19）：什麼時候（單次、重複、手動）＋做什麼（只提醒、讓助理做事）。提醒就是「只提醒」的任務，只有這一種資料
+import { NAME_MAX } from './models.js';
 import { pad2, WEEK_NAMES, WEEK_ORDER } from './util.js';
 
 /**
- * 狀態：等待中 / 已提醒（單次的到點了）/ 錯過（App 沒開時到點的單次提醒）/ 已取消（含錯過的按「知道了」）。
- * 重複和手動的任務一直是「等待中」（下一次的時間另外記），刪除才拿掉
+ * 狀態：等待中 / 錯過了（單次的提醒到點時 App 沒開，等使用者按「知道了」）/ 已結束（單次的到點了，或錯過的按了「知道了」；留 TASK_KEEP_DAYS 天）。
+ * 重複和手動的任務一直是「等待中」（下一次的時間另外記）。刪除就是從檔案拿掉
  */
-type TaskStatus = 'pending' | 'notified' | 'missed' | 'cancelled';
+export type TaskStatus = 'pending' | 'missed' | 'ended';
 
 /** 什麼時候（07 §5.9 ③）：單次、每天、工作日、每週（可多選星期，0 是星期日）、每月（沒有那一天就在最後一天）、手動（任務卡）；用電腦時區 */
 export type TaskTrigger =
@@ -21,15 +22,14 @@ export type TaskAction = { kind: 'remind'; text: string } | { kind: 'run'; promp
 
 /** 一次執行的紀錄（設定頁「最近執行」，點了打開那次的對話） */
 export interface TaskRun {
-  /** 開始的時間 */
+  /** 開始的時間（排隊中：排進去的時間） */
   at: string;
   /** 那次開的對話（只提醒沒有） */
   threadId?: string;
-  status: 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'missed';
+  /** queued：排隊中（還沒開始）；incomplete：沒做完（步數上限、被截斷、沒寫出回答，對話裡可以按「繼續」） */
+  status: 'queued' | 'running' | 'waiting' | 'done' | 'incomplete' | 'failed' | 'stopped' | 'missed';
   /** 錯過了、補做的那一次 */
   makeup?: boolean;
-  /** 任務卡在對話裡跑的那一次（09 §19 決定 ⑤；你在電腦前，不發完成通知） */
-  card?: boolean;
 }
 
 /** tasks.json 裡的一筆（Main 保存） */
@@ -38,8 +38,7 @@ export interface Task {
   profileId: string;
   /** 建立這個任務的對話 */
   threadId: string | null;
-  /** 任務名稱（重複的、讓助理做事的才有；單次提醒用提醒內容） */
-  name?: string;
+  name: string;
   trigger: TaskTrigger;
   action: TaskAction;
   /**
@@ -57,7 +56,7 @@ export interface Task {
   runs?: TaskRun[];
   createdAt: string;
   status: TaskStatus;
-  /** 狀態最後改變的時間（清掉 30 天前的已提醒、已取消用） */
+  /** 狀態最後改變的時間（已結束的從這裡算留幾天） */
   updatedAt: string;
 }
 
@@ -111,7 +110,10 @@ export interface CreateTaskArgs {
   notify?: boolean;
 }
 
-/** createTask 的參數 → 任務的內容（確認卡上可以改，按「建立」才存） */
+/**
+ * createTask 的參數 → 任務的內容（確認卡上可以改，按「建立」才存）。
+ * 模型沒填的不補預設值（時間空白、星期沒選、幾號是 0）：卡片照樣跳，checkTaskDraft 說少了什麼，使用者填了才能按「建立」
+ */
 export function draftFromArgs(a: CreateTaskArgs): TaskDraft {
   const time = String(a.time ?? '');
   const trigger: TaskTrigger =
@@ -120,7 +122,7 @@ export function draftFromArgs(a: CreateTaskArgs): TaskDraft {
       : a.schedule === 'weekly'
         ? { kind: 'weekly', time, days: a.weekdays ?? [] }
         : a.schedule === 'monthly'
-          ? { kind: 'monthly', time, day: a.monthDay ?? 1 }
+          ? { kind: 'monthly', time, day: a.monthDay ?? 0 }
           : a.schedule === 'manual'
             ? { kind: 'manual' }
             : { kind: a.schedule, time };
@@ -157,19 +159,107 @@ export function argsFromDraft(d: TaskDraft): CreateTaskArgs {
 
 /** 最近執行留幾次 */
 export const TASK_RUNS_KEEP = 10;
-/** 任務名稱最多幾個字 */
-export const TASK_NAME_MAX = 30;
 /** 讓助理做事的指令最多幾個字 */
 export const TASK_PROMPT_MAX = 2_000;
 
-/** 單次提醒（第一版就有的；對話中的 createReminder 建立這種） */
-export type Reminder = Task & { trigger: { kind: 'once'; at: string }; action: { kind: 'remind'; text: string } };
-export const isReminder = (t: Task): t is Reminder => t.trigger.kind === 'once' && t.action.kind === 'remind';
+/** 重複的（每天、工作日、每週、每月）：只有這種可以暫停 */
+export const isRecurring = (t: TaskTrigger): boolean => t.kind !== 'once' && t.kind !== 'manual';
 
-/** 任務的名稱：有名稱用名稱，單次提醒用提醒內容 */
-export const taskName = (t: Pick<Task, 'name' | 'action'>): string =>
-  t.name || (t.action.kind === 'remind' ? t.action.text : t.action.prompt.slice(0, TASK_NAME_MAX));
+/** 找不到（不是這個個人檔案的、已經刪掉的）：Main 和助理的工具同一句 */
+export const TASK_NOT_FOUND = '找不到這個任務，可能已經刪除了';
 
+/** 時間「16:00」「9:05」→「16:00」「09:05」；不是時間回 null（時間格式只在這裡判斷） */
+export function parseTime(v: unknown): string | null {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(v ?? '').trim());
+  return m ? `${m[1]!.padStart(2, '0')}:${m[2]}` : null;
+}
+
+/** 任務表單出問題的那一欄（原因顯示在那一列的標籤下面，UI-35） */
+export type TaskField = 'name' | 'mode' | 'at' | 'time' | 'days' | 'day' | 'kind' | 'text';
+type Bad = { problem: string; field: TaskField };
+
+/**
+ * 檢查任務的內容（只有這一份：設定頁的表單、對話裡的卡片用它擋「儲存」「建立」，Main 存之前再用它檢查一次）。
+ * 可以存：回整理好的內容（名稱去頭尾空白、時間統一成 HH:mm、單次的時間統一成 ISO）；不能存：回原因（給使用者看的一句話）和哪一欄。
+ * 預先允許的工具不在這裡檢查（要看 MCP 的權限，在 Main 的 TaskStore）
+ */
+export function checkTaskDraft(d: Partial<TaskDraft> | undefined, now: number): { draft: TaskDraft } | Bad {
+  const name = String(d?.name ?? '').trim();
+  if (!name) return { problem: '請填任務名稱', field: 'name' };
+  if (name.length > NAME_MAX) return { problem: `名稱最多 ${NAME_MAX} 個字`, field: 'name' };
+  const trigger = checkTrigger(d?.trigger, now);
+  if ('problem' in trigger) return trigger;
+  const action = checkAction(d?.action);
+  if ('problem' in action) return action;
+  if (trigger.kind === 'manual' && action.kind !== 'run') return { problem: '手動的任務只能讓助理做事', field: 'kind' };
+  // 做完通知、預先允許只有讓助理做事的有
+  const run = action.kind === 'run';
+  return {
+    draft: {
+      name,
+      trigger,
+      action,
+      ...(run ? { notify: d?.notify !== false } : {}),
+      ...(run && Array.isArray(d?.allow) ? { allow: d.allow } : {}),
+    },
+  };
+}
+
+function checkTrigger(t: TaskTrigger | undefined, now: number): TaskTrigger | Bad {
+  if (t?.kind === 'manual') return { kind: 'manual' };
+  if (t?.kind === 'once') {
+    const at = new Date(String(t.at ?? ''));
+    if (Number.isNaN(at.getTime())) return { problem: '請填日期和時間', field: 'at' };
+    if (at.getTime() <= now) return { problem: `這個時間已經過了：${fmtTaskTime(at)}`, field: 'at' };
+    return { kind: 'once', at: at.toISOString() };
+  }
+  if (t?.kind !== 'daily' && t?.kind !== 'weekdays' && t?.kind !== 'weekly' && t?.kind !== 'monthly')
+    return { problem: '請選什麼時候：單次、重複或手動', field: 'mode' };
+  const time = parseTime(t.time);
+  if (!time) return { problem: '請填時間，例如 16:00', field: 'time' };
+  if (t.kind === 'weekly') {
+    const days = [...new Set((Array.isArray(t.days) ? t.days : []).map(Number))].filter(
+      (x) => Number.isInteger(x) && x >= 0 && x <= 6,
+    );
+    if (!days.length) return { problem: '每週要選至少一天', field: 'days' };
+    return { kind: 'weekly', time, days: days.sort((a, b) => a - b) };
+  }
+  if (t.kind === 'monthly') {
+    const day = Number(t.day);
+    if (!Number.isInteger(day) || day < 1 || day > 31) return { problem: '每月要選 1～31 號', field: 'day' };
+    return { kind: 'monthly', time, day };
+  }
+  return { kind: t.kind, time };
+}
+
+function checkAction(a: TaskAction | undefined): TaskAction | Bad {
+  if (a?.kind === 'remind') {
+    const text = String(a.text ?? '').trim();
+    if (!text) return { problem: '請填提醒內容', field: 'text' };
+    if (text.length > TASK_TEXT_MAX) return { problem: `提醒內容最多 ${TASK_TEXT_MAX} 個字`, field: 'text' };
+    return { kind: 'remind', text };
+  }
+  if (a?.kind === 'run') {
+    const prompt = String(a.prompt ?? '').trim();
+    const id = typeof a.skill?.id === 'string' ? a.skill.id : '';
+    // 指定了 Skill：指令是選填的補充說明（照 Skill 的做法做就好）
+    if (!prompt && !id) return { problem: '請填要助理做的事，或選一個 Skill', field: 'text' };
+    if (prompt.length > TASK_PROMPT_MAX)
+      return { problem: `要助理做的事最多 ${TASK_PROMPT_MAX.toLocaleString()} 個字`, field: 'text' };
+    return { kind: 'run', prompt, ...(id ? { skill: { id } } : {}) };
+  }
+  return { problem: '請選做什麼：只提醒，或讓助理做事', field: 'kind' };
+}
+
+/**
+ * 執行任務時送給助理的提問（時間到、馬上執行一次、打 / 選的都是這一句，技術驗證 103、104）：任務的指令；
+ * 只指定 Skill、沒寫指令的是「請照指定的 Skill 做」（跟打 / 選 Skill 沒寫字一樣，10 §8）；打 / 選時補充的話換行接在後面
+ */
+export function taskPrompt(t: Pick<Task, 'action'>, extra = ''): string {
+  if (t.action.kind !== 'run') return '';
+  const prompt = t.action.prompt || (t.action.skill ? '請照指定的 Skill 做' : '');
+  return extra.trim() ? `${prompt}\n${extra.trim()}` : prompt;
+}
 /** 什麼時候到（計時用）：單次是設定的時間，重複的是下一次；手動、暫停是 null */
 export function dueAt(t: Pick<Task, 'trigger' | 'next' | 'paused'>): string | null {
   if (t.trigger.kind === 'manual' || t.paused) return null;
@@ -182,10 +272,9 @@ export function dueAt(t: Pick<Task, 'trigger' | 'next' | 'paused'>): string | nu
  */
 export function nextRun(trigger: TaskTrigger, after: Date): Date | null {
   if (trigger.kind === 'once' || trigger.kind === 'manual') return null;
-  const m = /^(\d{1,2}):(\d{2})$/.exec(trigger.time);
-  if (!m) return null;
-  const hh = Number(m[1]);
-  const mm = Number(m[2]);
+  const time = parseTime(trigger.time);
+  if (!time) return null;
+  const [hh, mm] = time.split(':').map(Number) as [number, number];
   const at = (y: number, mo: number, d: number) => new Date(y, mo, d, hh, mm, 0, 0);
   // 從 after 那一天開始往後找（最多一年多一點，一定找得到）
   for (let i = 0; i <= 400; i++) {
@@ -206,6 +295,12 @@ export function nextRun(trigger: TaskTrigger, after: Date): Date | null {
   return null;
 }
 
+/** 星期幾排成「一、三、五」（照一到日的順序） */
+export const fmtWeekdays = (days: readonly number[]): string =>
+  WEEK_ORDER.filter((d) => days.includes(d))
+    .map((d) => WEEK_NAMES[d])
+    .join('、');
+
 /** 介面上的「什麼時候」：每週五 16:00、工作日 09:00、每月 31 號 09:00、手動 */
 export function fmtTrigger(t: TaskTrigger): string {
   switch (t.kind) {
@@ -216,9 +311,7 @@ export function fmtTrigger(t: TaskTrigger): string {
     case 'weekdays':
       return `工作日 ${t.time}`;
     case 'weekly':
-      return `每週${WEEK_ORDER.filter((d) => t.days.includes(d))
-        .map((d) => WEEK_NAMES[d])
-        .join('、')} ${t.time}`;
+      return `每週${fmtWeekdays(t.days)} ${t.time}`;
     case 'monthly':
       return `每月 ${t.day} 號 ${t.time}`;
     case 'manual':
@@ -250,24 +343,18 @@ export function taskDraftChanges(filled: TaskDraft, saved: TaskDraft): string[] 
   return out;
 }
 
-/** 設定頁「任務」的一列（目前個人檔案的錯過和等待中，10 §4.6） */
+/** 設定頁「任務」的一列（目前個人檔案的錯過、等待中、已結束，10 §4.6） */
 export interface TaskInfo {
-  id: string;
-  text: string;
-  at: string;
-  status: 'pending' | 'missed';
-  threadId: string | null;
+  task: Task;
   /** 建立它的對話的標題；對話刪掉了是 null（「來自已刪除的對話」，09 §9 決定 ⑤）；讀不到（Agent 重新啟動中）時沒有 */
   threadTitle?: string | null;
-  /** 完整的任務（第二版：重複、手動、讓助理做事；設定頁清單和編輯用，09 §19 步驟 5） */
-  task: Task;
 }
 
 /** 提醒內容最多幾個字 */
 export const TASK_TEXT_MAX = 200;
 /** 一天的毫秒數 */
 export const DAY_MS = 24 * 60 * 60_000;
-/** 已提醒、已取消的保留幾天 */
+/** 已結束的保留幾天 */
 export const TASK_KEEP_DAYS = 30;
 
 /** 介面上的時間：11/28（五）17:00（任務、對話清單、回答的時間都用這個） */

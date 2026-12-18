@@ -4,8 +4,10 @@ import {
   ACCENT_COLORS,
   MAX_STEPS_DEFAULT,
   MAX_STEPS_RANGE,
-  PROFILE_NAME_MAX,
+  NAME_MAX,
+  nameProblem,
   PROFILE_TYPES,
+  uniqueName,
   type AccentColor,
   type AppInfo,
   type Appearance,
@@ -16,7 +18,8 @@ import { Confirm, DangerRow } from './Alert';
 import { IcCheck } from './icons';
 import { Menu, type MenuState } from './Menu';
 import { darkQuery } from '../page';
-import { Avatar, colorOf, Seg, Switch } from './controls';
+import { Avatar, colorOf, Lbl, Seg, Switch } from './controls';
+import { useRowErrs } from './useErr';
 
 const typeLabel = (t?: string) => PROFILE_TYPES.find(([v]) => v === t)?.[1] ?? '其他';
 
@@ -41,9 +44,10 @@ export function useAccent(color?: AccentColor) {
 
 /** 新增個人檔案（10 §3）：名稱「新的個人檔案」（重複就加數字）、類型其他、還沒用過的顏色；切過去並打開個人檔案頁改名 */
 async function createProfile(s: AppState) {
-  const names = new Set(s.profiles.map((p) => p.name));
-  let name = '新的個人檔案';
-  for (let i = 2; names.has(name); i++) name = `新的個人檔案 ${i}`;
+  const name = uniqueName(
+    '新的個人檔案',
+    s.profiles.map((p) => p.name),
+  );
   const used = new Set(s.profiles.map((p) => p.color));
   const color = (ACCENT_COLORS.find((c) => !used.has(c.id)) ?? ACCENT_COLORS[0]).id;
   const id = await api.profiles.create({ name, type: 'other', color });
@@ -101,13 +105,17 @@ export function ProfileMenu({ s, m }: { s: AppState; m: MenuState }) {
   );
 }
 
-/** 設定頁「個人檔案」（10 §4.1、UI-03） */
+/**
+ * 設定頁「個人檔案」（10 §4.1、UI-03、UI-35）：一個設定值改了就存（打字的欄位離開時存），不顯示「已儲存」；
+ * 存不進去、刪不掉的原因在那一列下面
+ */
 export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
   const p = s.profile;
   const [name, setName] = useState(p?.name ?? '');
   const [nick, setNick] = useState(p?.nickname ?? '');
   const [askDel, setAskDel] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const rows = useRowErrs();
 
   // 換個人檔案時重新帶入；剛新增的：名稱欄全選，直接改名
   useEffect(() => {
@@ -121,12 +129,14 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
 
   if (!p) return null;
   const n = name.trim();
-  const nameErr = !n
-    ? '名稱不能空白'
-    : s.profiles.some((x) => x.id !== p.id && x.name === n)
-      ? `已經有叫「${n}」的個人檔案`
-      : '';
-  const save = (u: Parameters<typeof api.profiles.update>[0]) => api.profiles.update(u).catch(() => {});
+  const nameErr = nameProblem(
+    n,
+    s.profiles.filter((x) => x.id !== p.id).map((x) => x.name),
+    '個人檔案',
+  );
+  /** 存一個設定值：存不進去的原因在 row 那一列下面 */
+  const save = (row: string, u: Omit<Parameters<typeof api.profiles.update>[0], 'id'>) =>
+    void rows.run(row, () => api.profiles.update({ id: p.id, ...u }));
   const only = s.profiles.length <= 1;
 
   return (
@@ -142,43 +152,36 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
       </div>
       <div className="group">
         <div className="gr">
-          <span className="lbl">
-            名稱
-            <small className="err">{nameErr}</small>
-          </span>
+          <Lbl err={nameErr || rows.of('name')}>名稱</Lbl>
           <input
             ref={nameRef}
             type="text"
-            maxLength={PROFILE_NAME_MAX}
+            maxLength={NAME_MAX}
             value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              // 合格就馬上套用（側欄、頭像一起換）；不合格時紅字說明，不套用
-              const v = e.target.value.trim();
-              if (v && v !== p.name && !s.profiles.some((x) => x.id !== p.id && x.name === v))
-                void save({ id: p.id, name: v });
-            }}
+            onChange={(e) => setName(e.target.value)}
+            // 離開欄位才存（側欄、頭像一起換）；不合格時紅字說明，不存
+            onBlur={() => !nameErr && n !== p.name && save('name', { name: n })}
           />
         </div>
         <div className="gr">
-          <span className="lbl">
-            怎麼稱呼你<small>新對話打招呼和助理稱呼你時用，可以不填</small>
-          </span>
+          <Lbl err={rows.of('nick')} note="新對話打招呼和助理稱呼你時用，可以不填">
+            怎麼稱呼你
+          </Lbl>
           <input
             type="text"
-            maxLength={PROFILE_NAME_MAX}
+            maxLength={NAME_MAX}
             placeholder="例如：小明"
             value={nick}
             onChange={(e) => setNick(e.target.value)}
-            onBlur={() => nick.trim() !== p.nickname && void save({ id: p.id, nickname: nick.trim() })}
+            onBlur={() => nick.trim() !== p.nickname && save('nick', { nickname: nick.trim() })}
           />
         </div>
         <div className="gr">
-          <span className="lbl">類型</span>
-          <Seg label="類型" value={p.type} items={PROFILE_TYPES} onPick={(v) => void save({ id: p.id, type: v })} />
+          <Lbl err={rows.of('type')}>類型</Lbl>
+          <Seg label="類型" value={p.type} items={PROFILE_TYPES} onPick={(v) => save('type', { type: v })} />
         </div>
         <div className="gr">
-          <span className="lbl">強調色</span>
+          <Lbl err={rows.of('color')}>強調色</Lbl>
           <div className="swatches">
             {ACCENT_COLORS.map((c) => (
               <button
@@ -187,42 +190,44 @@ export function ProfilePage({ s, fresh }: { s: AppState; fresh: boolean }) {
                 title={c.name}
                 className={c.id === p.color ? 'on' : ''}
                 style={{ background: c.fill }}
-                onClick={() => void save({ id: p.id, color: c.id })}
+                onClick={() => save('color', { color: c.id })}
               />
             ))}
           </div>
         </div>
       </div>
       <div className="group">
-        <DangerRow label="刪除個人檔案…" off={only && '至少要保留一個個人檔案'} onClick={() => setAskDel(true)} />
+        <DangerRow
+          label="刪除個人檔案…"
+          off={only && '至少要保留一個個人檔案'}
+          err={rows.of('del')}
+          onClick={() => setAskDel(true)}
+        />
       </div>
       <Confirm
         open={askDel}
         onClose={() => setAskDel(false)}
         title={`刪除「${p.name}」？`}
-        text="對話、記憶和設定都會刪除，無法復原。"
+        text="對話、記憶和設定都會刪除，無法復原；助理的資料夾會移到資源回收筒。"
         onConfirm={async () => {
-          const ok = await api.profiles.delete(p.id).then(
-            () => true,
-            () => false,
-          );
           // 刪掉後回到對話：換成剩下的個人檔案上次開著的對話（Main 已經切好）
-          if (ok) s.setView({ page: 'chat' });
+          if (await rows.run('del', () => api.profiles.delete(p.id))) s.setView({ page: 'chat' });
         }}
       />
     </>
   );
 }
 
-/** 設定頁「一般」（10 §4.7、UI-03） */
+/** 設定頁「一般」（10 §4.7、UI-03、UI-35）：改了就存；存不進去的原因在那一列下面，開關回到原本的位置 */
 export function GeneralPage({ s }: { s: AppState }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const rows = useRowErrs();
   useEffect(() => {
-    api.app.info().then(setInfo, () => {});
+    void rows.run('info', async () => setInfo(await api.app.info()));
   }, []);
   const st = s.settings;
   if (!st) return null;
-  const setSteps = (n: number) => api.app.setMaxSteps(n).catch(() => {});
+  const setSteps = (n: number) => void rows.run('steps', () => api.app.setMaxSteps(n));
   const looks: [Appearance, string][] = [
     ['system', '跟隨系統'],
     ['light', '淺色'],
@@ -233,31 +238,30 @@ export function GeneralPage({ s }: { s: AppState }) {
     <>
       <div className="group">
         <div className="gr">
-          <span className="lbl">
-            外觀<small>跟隨系統時，Windows / macOS 切換深色模式會自動跟著換</small>
-          </span>
+          <Lbl err={rows.of('look')} note="跟隨系統時，Windows / macOS 切換深色模式會自動跟著換">
+            外觀
+          </Lbl>
           <Seg
             label="外觀"
             value={st.appearance}
             items={looks}
-            onPick={(v) => void api.app.setAppearance(v).catch(() => {})}
+            onPick={(v) => void rows.run('look', () => api.app.setAppearance(v))}
           />
         </div>
       </div>
       <div className="group">
         <div className="gr">
-          <span className="lbl">
+          <Lbl
+            err={rows.of('steps')}
+            note={`每次回答最多呼叫幾次 LLM，${MAX_STEPS_RANGE[0]}～${MAX_STEPS_RANGE[1]}，預設 ${MAX_STEPS_DEFAULT}；下一則訊息生效`}
+          >
             步數上限
-            <small>
-              每次回答最多呼叫幾次 LLM，{MAX_STEPS_RANGE[0]}～{MAX_STEPS_RANGE[1]}，預設 {MAX_STEPS_DEFAULT}
-              ；下一則訊息生效
-            </small>
-          </span>
+          </Lbl>
           <div className="stepper">
             <button
               aria-label="減少"
               disabled={st.maxSteps <= MAX_STEPS_RANGE[0]}
-              onClick={() => void setSteps(st.maxSteps - 1)}
+              onClick={() => setSteps(st.maxSteps - 1)}
             >
               −
             </button>
@@ -265,36 +269,36 @@ export function GeneralPage({ s }: { s: AppState }) {
             <button
               aria-label="增加"
               disabled={st.maxSteps >= MAX_STEPS_RANGE[1]}
-              onClick={() => void setSteps(st.maxSteps + 1)}
+              onClick={() => setSteps(st.maxSteps + 1)}
             >
               ＋
             </button>
           </div>
         </div>
         <div className="gr">
-          <span className="lbl">
-            開機自動啟動<small>關掉視窗後 App 會留在系統匣，任務照常通知</small>
-          </span>
+          <Lbl err={rows.of('login')} note="關掉視窗後 App 會留在系統匣，任務照常通知">
+            開機自動啟動
+          </Lbl>
           <Switch
             on={st.launchAtLogin}
             label="開機自動啟動"
-            onChange={(on) => void api.app.setLaunchAtLogin(on).catch(() => {})}
+            onChange={(on) => void rows.run('login', () => api.app.setLaunchAtLogin(on))}
           />
         </div>
       </div>
       <div className="group">
         <div className="gr">
-          <span className="lbl">
-            日誌<small>回報問題時使用；不含對話內容和 API Key</small>
-          </span>
-          <button className="btn sm" onClick={() => void api.app.openLogsFolder()}>
+          <Lbl err={rows.of('logs')} note="回報問題時使用；不含對話內容和 API Key">
+            日誌
+          </Lbl>
+          <button className="btn sm" onClick={() => void rows.run('logs', () => api.app.openLogsFolder())}>
             打開日誌資料夾
           </button>
         </div>
       </div>
       <div className="group">
         <div className="gr">
-          <span className="lbl">版本</span>
+          <Lbl err={rows.of('info')}>版本</Lbl>
           <span className="val">{info ? `${info.name} ${info.version}` : ''}</span>
         </div>
         <div className="gr">

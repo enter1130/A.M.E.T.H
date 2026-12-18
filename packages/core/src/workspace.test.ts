@@ -6,7 +6,15 @@ import { describe, expect, it } from 'vitest';
 import { createWorkspaceTools } from '@mastra/core/workspace';
 import { createCodeTools, createFileTools, type TreeFilesystem } from '@projecta/tools';
 import { makePdf } from '@projecta/shared/node';
-import { buildWorkspace, READABLE_DIR, folderMounts, MCP_MOUNT, workspaceToolAsk } from './workspace.js';
+import {
+  buildWorkspace,
+  READABLE_DIR,
+  folderMounts,
+  MCP_MOUNT,
+  OWN_MOUNT,
+  savedFileOf,
+  workspaceToolAsk,
+} from './workspace.js';
 
 const W = process.platform === 'win32';
 
@@ -26,12 +34,33 @@ describe('掛載名稱（09 §24 決定 ⑦）', () => {
   });
 });
 
-describe('buildWorkspace', () => {
-  const mk = (folders: string[], attachmentDir: string) => buildWorkspace({ folders, attachmentDir });
+type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
+/** 測試用的助理的資料夾：放在測試資料夾的 own（還不存在） */
+const ownOf = (root: string) => path.join(root, 'own');
+const mountsOf = (ws: ReturnType<typeof buildWorkspace>) =>
+  (ws.filesystem as unknown as { mountPaths: string[] }).mountPaths;
 
-  it('沒有授權資料夾也沒有附件：不掛（沒有檔案工具）', () => {
+describe('buildWorkspace', () => {
+  const mk = (folders: string[], attachmentDir: string) =>
+    buildWorkspace({ folders, ownFolder: ownOf(path.dirname(attachmentDir)), attachmentDir });
+
+  it('助理的資料夾一直掛著（UI-34）：第一次用到才建；路徑只有檔名的存進去，檔案標籤的實際位置也在裡面（技術驗證 105）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
-    expect(mk([], path.join(root, 'att'))).toBeUndefined();
+    const ws = mk([], path.join(root, 'att'));
+    expect(mountsOf(ws)).toEqual([OWN_MOUNT]);
+    expect(fs.existsSync(ownOf(root))).toBe(false);
+    const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
+    const ctx = { workspace: ws };
+    await tools.mastra_workspace_write_file!.execute({ path: 'a.txt', content: 'x' }, ctx);
+    expect(fs.readFileSync(path.join(ownOf(root), 'a.txt'), 'utf8')).toBe('x');
+    // 回答裡的檔案標籤：用同一棵樹算實際位置（Mastra 的回傳只有絕對路徑才附）
+    const saved = savedFileOf(ws.filesystem);
+    expect(saved('mastra_workspace_write_file', { path: 'a.txt' })).toBe(path.join(ownOf(root), 'a.txt'));
+    expect(saved('mastra_workspace_write_file', { path: `${OWN_MOUNT}/a.txt` })).toBe(path.join(ownOf(root), 'a.txt'));
+    expect(saved('mastra_workspace_read_file', { path: 'a.txt' })).toBeUndefined();
+    await tools.mastra_workspace_mkdir!.execute({ path: '報告' }, ctx);
+    expect(fs.statSync(path.join(ownOf(root), '報告')).isDirectory()).toBe(true);
+    expect(String(await tools.mastra_workspace_read_file!.execute({ path: `${OWN_MOUNT}/a.txt` }, ctx))).toContain('x');
   });
 
   it('授權資料夾被刪掉了：不掛上去，也不會被建回來（技術驗證 26 第 5 部分）', async () => {
@@ -42,13 +71,13 @@ describe('buildWorkspace', () => {
     const att = path.join(root, 'att');
     fs.mkdirSync(path.join(att, READABLE_DIR), { recursive: true });
     fs.writeFileSync(path.join(att, READABLE_DIR, '1-0-規章.txt'), 'x');
-    const ws = mk([docs, gone], att)!;
+    const ws = mk([docs, gone], att);
     await ws.init();
     expect(fs.existsSync(gone)).toBe(false);
-    expect(await ws.filesystem!.readdir('/')).toEqual(
+    expect(await ws.filesystem.readdir('/')).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: '附件' }), expect.objectContaining({ name: '文件' })]),
     );
-    expect((await ws.filesystem!.readdir('/')).map((e) => e.name)).not.toContain('已刪除');
+    expect((await ws.filesystem.readdir('/')).map((e) => e.name)).not.toContain('已刪除');
   });
 
   it('MCP 的工作資料夾：裡面有東西才掛成 /MCP輸出（技術驗證 27）', async () => {
@@ -56,17 +85,18 @@ describe('buildWorkspace', () => {
     const mcpDir = path.join(root, 'tmp', 'mcp');
     const args = {
       folders: [],
+      ownFolder: ownOf(root),
       attachmentDir: path.join(root, 'att'),
     };
-    expect(buildWorkspace({ ...args, mcpDir })).toBeUndefined();
+    expect(mountsOf(buildWorkspace({ ...args, mcpDir }))).toEqual([OWN_MOUNT]);
     fs.mkdirSync(path.join(mcpDir, 'playwright'), { recursive: true });
     fs.writeFileSync(path.join(mcpDir, 'playwright', 'a.png'), 'x');
-    const ws = buildWorkspace({ ...args, mcpDir })!;
-    expect((ws.filesystem as unknown as { mountPaths: string[] }).mountPaths).toEqual([MCP_MOUNT]);
-    expect(await ws.filesystem!.exists(`${MCP_MOUNT}/playwright/a.png`)).toBe(true);
+    const ws = buildWorkspace({ ...args, mcpDir });
+    expect(mountsOf(ws)).toEqual([MCP_MOUNT, OWN_MOUNT]);
+    expect(await ws.filesystem.exists(`${MCP_MOUNT}/playwright/a.png`)).toBe(true);
   });
 
-  it('/MCP輸出 不能存檔、改檔、建資料夾、複製或搬進來，錯誤說授權資料夾在哪；搬出去、複製出去照舊（技術驗證 86）', async () => {
+  it('/MCP輸出 不能存檔、改檔、建資料夾、複製或搬進來，錯誤說可以存檔的資料夾在哪；搬出去、複製出去照舊（技術驗證 86）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const mcpDir = path.join(root, 'tmp', 'mcp');
     const docs = path.join(root, '文件');
@@ -76,13 +106,17 @@ describe('buildWorkspace', () => {
       fs.mkdirSync(path.dirname(path.join(mcpDir, 'playwright', f)), { recursive: true });
       fs.writeFileSync(path.join(mcpDir, 'playwright', f), f);
     }
-    const ws = buildWorkspace({ folders: [docs], attachmentDir: path.join(root, 'att'), mcpDir })!;
+    const ws = buildWorkspace({
+      folders: [docs],
+      ownFolder: ownOf(root),
+      attachmentDir: path.join(root, 'att'),
+      mcpDir,
+    });
     await ws.init();
-    type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
     const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
     const ctx = { workspace: ws };
     const refused =
-      /^\/MCP輸出 是 App 的暫存資料夾，不能在這裡存檔或建資料夾（只能把裡面的檔案搬出去、複製出去）。授權資料夾：\/文件$/;
+      /^\/MCP輸出 是 App 的暫存資料夾，不能在這裡存檔或建資料夾（只能把裡面的檔案搬出去、複製出去）。可以存檔的資料夾：\/助理的資料夾、\/文件$/;
     const err = (p: Promise<unknown>) =>
       p.then(
         () => 'ok',
@@ -102,7 +136,7 @@ describe('buildWorkspace', () => {
       ),
     ).resolves.toMatch(refused);
     // 複製進來、在裡面複製或改名都不行
-    const fsys = ws.filesystem!;
+    const fsys = ws.filesystem;
     await expect(err(fsys.copyFile('/文件/表.csv', '/MCP輸出/表.csv'))).resolves.toMatch(refused);
     await expect(err(fsys.copyFile('/MCP輸出/playwright/a.png', '/MCP輸出/c.png'))).resolves.toMatch(refused);
     await expect(err(fsys.moveFile('/MCP輸出/playwright/a.png', '/MCP輸出/c.png'))).resolves.toMatch(refused);
@@ -133,14 +167,13 @@ describe('buildWorkspace', () => {
     expect(fs.readdirSync(path.join(mcpDir, 'playwright')).sort()).toEqual(['b.png']);
   });
 
-  it('路徑不在任何資料夾裡：錯誤說授權資料夾在哪；列出「.」照原生的（技術驗證 88）', async () => {
+  it('寫了資料夾但對不到：錯誤說可以存檔的資料夾在哪，不會建在助理的資料夾裡；列出「.」照原生的（技術驗證 88、105）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const docs = path.join(root, 'private');
     fs.mkdirSync(docs);
     fs.writeFileSync(path.join(docs, 'a.txt'), 'a');
-    const ws = buildWorkspace({ folders: [docs], attachmentDir: path.join(root, 'att') })!;
+    const ws = buildWorkspace({ folders: [docs], ownFolder: ownOf(root), attachmentDir: path.join(root, 'att') });
     await ws.init();
-    type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
     const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
     const ctx = { workspace: ws };
     const err = (p: Promise<unknown>) =>
@@ -148,42 +181,85 @@ describe('buildWorkspace', () => {
         () => 'ok',
         (e: Error) => e.message,
       );
-    const note = (p: string) => `「${p}」不在授權資料夾裡。授權資料夾：/private`;
+    const note = (p: string) => `「${p}」不在任何資料夾裡。可以存檔的資料夾：/助理的資料夾、/private`;
     await expect(
       err(tools.mastra_workspace_write_file!.execute({ path: '/文件/餐廳.csv', content: 'x' }, ctx)),
     ).resolves.toBe(note('/文件/餐廳.csv'));
-    await expect(err(tools.mastra_workspace_mkdir!.execute({ path: '文件' }, ctx))).resolves.toBe(note('文件'));
-    await expect(err(ws.filesystem!.copyFile('/private/a.txt', '/文件/a.txt'))).resolves.toBe(note('/文件/a.txt'));
-    expect(String(await tools.mastra_workspace_list_files!.execute({ path: '.' }, ctx))).toContain('private');
-    expect(fs.readdirSync(root).sort()).toEqual(['private']);
+    await expect(err(tools.mastra_workspace_mkdir!.execute({ path: '文件/報告' }, ctx))).resolves.toBe(
+      note('文件/報告'),
+    );
+    await expect(err(ws.filesystem.copyFile('/private/a.txt', '/文件/a.txt'))).resolves.toBe(note('/文件/a.txt'));
+    // 只寫了掛上去的資料夾名稱（沒有 /）：是那個資料夾，不是助理的資料夾裡的新東西
+    expect(ws.filesystem.treePath('private')).toBe('/private');
+    expect(ws.filesystem.resolveAbsolutePath('private')).toBe(docs);
+    // / 開頭的是資料夾名稱，不是只有檔名：照樣說可以存檔的資料夾在哪
+    await expect(err(tools.mastra_workspace_mkdir!.execute({ path: '/文件' }, ctx))).resolves.toBe(note('/文件'));
+    await expect(err(tools.mastra_workspace_list_files!.execute({ path: '/文件' }, ctx))).resolves.toBe(note('/文件'));
+    const listed = String(await tools.mastra_workspace_list_files!.execute({ path: '.' }, ctx));
+    expect(listed).toContain('private');
+    expect(listed).toContain('助理的資料夾');
+    expect(fs.readdirSync(root).sort()).toEqual(['own', 'private']);
+    expect(fs.readdirSync(ownOf(root))).toEqual([]);
   });
 
-  it('存檔、改檔、建資料夾：路徑對到資料夾才問；對不到的不問（一定失敗，技術驗證 93）；沒有掛載樹照工具問', async () => {
+  it('存檔、改檔、建資料夾：存得了才問；對不到的、/附件、/MCP輸出 不問（一定失敗，技術驗證 93）；卡上放要做什麼（UI-33）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const docs = path.join(root, 'private');
     fs.mkdirSync(docs);
-    const ws = buildWorkspace({ folders: [docs], attachmentDir: path.join(root, 'att') })!;
+    fs.writeFileSync(path.join(docs, '報價單.csv'), '舊的');
+    const att = path.join(root, 'att');
+    fs.mkdirSync(path.join(att, READABLE_DIR), { recursive: true });
+    fs.writeFileSync(path.join(att, READABLE_DIR, '1-0-a.txt'), 'x');
+    const mcpDir = path.join(root, 'mcp');
+    fs.mkdirSync(mcpDir);
+    fs.writeFileSync(path.join(mcpDir, 'a.png'), 'x');
+    const ws = buildWorkspace({ folders: [docs], ownFolder: ownOf(root), attachmentDir: att, mcpDir });
     const ask = workspaceToolAsk(ws.filesystem);
-    expect(await ask('mastra_workspace_write_file', { path: '/private/餐廳.csv' })).toEqual({
+    expect(await ask('mastra_workspace_write_file', { path: '/private/餐廳.csv', content: 'a,b' })).toEqual({
       level: 'confirm',
       reason: '寫入「餐廳.csv」',
+      show: { kind: 'text', text: 'a,b' },
     });
-    expect(await ask('mastra_workspace_mkdir', { path: '/private/報告' })).toMatchObject({ level: 'confirm' });
-    expect(await ask('mastra_workspace_write_file', { path: 'restaurants.csv' })).toBeUndefined();
-    expect(await ask('mastra_workspace_edit_file', { path: '/文件/待辦.txt' })).toBeUndefined();
-    expect(await ask('mastra_workspace_read_file', { path: '/private/a.txt' })).toBeUndefined();
-    expect(await workspaceToolAsk()('mastra_workspace_write_file', { path: 'restaurants.csv' })).toMatchObject({
+    // 已經有這個檔案：說會蓋掉（Mastra 的 write_file 預設覆寫）；明說不覆寫的不說（會失敗，不會蓋掉）
+    expect(await ask('mastra_workspace_write_file', { path: '/private/報價單.csv', content: '新的' })).toMatchObject({
+      show: { kind: 'text', text: '新的', overwrite: true },
+    });
+    expect(
+      await ask('mastra_workspace_write_file', { path: '/private/報價單.csv', content: '新的', overwrite: false }),
+    ).toMatchObject({ show: { kind: 'text', text: '新的' } });
+    expect(
+      await ask('mastra_workspace_edit_file', { path: '/private/報價單.csv', old_string: '舊的', new_string: '新的' }),
+    ).toEqual({
       level: 'confirm',
+      reason: '修改「報價單.csv」',
+      show: { kind: 'edit', before: '舊的', after: '新的' },
     });
+    expect(await ask('mastra_workspace_mkdir', { path: '/private/報告' })).toEqual({
+      level: 'confirm',
+      reason: '建立資料夾「報告」',
+      show: { kind: 'items', items: [{ name: '報告', sub: 'private' }] },
+    });
+    // 只有檔名：存進助理的資料夾，問；卡上的位置是樹裡的完整路徑
+    expect(await ask('mastra_workspace_write_file', { path: 'restaurants.csv', content: 'x' })).toMatchObject({
+      reason: '寫入「restaurants.csv」',
+    });
+    expect(await ask('mastra_workspace_mkdir', { path: '報告' })).toMatchObject({
+      show: { kind: 'items', items: [{ name: '報告', sub: '助理的資料夾' }] },
+    });
+    expect(await ask('mastra_workspace_edit_file', { path: '/文件/待辦.txt' })).toBeUndefined();
+    expect(await ask('mastra_workspace_write_file', { path: `${MCP_MOUNT}/a.txt` })).toBeUndefined();
+    expect(await ask('mastra_workspace_write_file', { path: '/附件/a.txt' })).toBeUndefined();
+    expect(await ask('mastra_workspace_mkdir', { path: `${MCP_MOUNT}/x` })).toBeUndefined();
+    expect(await ask('mastra_workspace_read_file', { path: '/private/a.txt' })).toBeUndefined();
   });
 
-  it('/MCP輸出 的錯誤：沒有授權資料夾時說沒有', async () => {
+  it('/MCP輸出 的錯誤：沒有授權資料夾時只說助理的資料夾', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const mcpDir = path.join(root, 'tmp', 'mcp');
     fs.mkdirSync(mcpDir, { recursive: true });
     fs.writeFileSync(path.join(mcpDir, 'a.png'), 'x');
-    const ws = buildWorkspace({ folders: [], attachmentDir: path.join(root, 'att'), mcpDir })!;
-    await expect(ws.filesystem!.mkdir('/MCP輸出/x')).rejects.toThrow(/。目前沒有授權資料夾$/);
+    const ws = buildWorkspace({ folders: [], ownFolder: ownOf(root), attachmentDir: path.join(root, 'att'), mcpDir });
+    await expect(ws.filesystem.mkdir('/MCP輸出/x')).rejects.toThrow(/。可以存檔的資料夾：\/助理的資料夾$/);
   });
 });
 
@@ -194,9 +270,8 @@ describe('CSV 開頭補 BOM（2026-12-15）', () => {
     const work = path.join(root, '工作');
     fs.mkdirSync(docs);
     fs.mkdirSync(work);
-    const ws = buildWorkspace({ folders: [docs, work], attachmentDir: path.join(root, 'att') })!;
+    const ws = buildWorkspace({ folders: [docs, work], ownFolder: ownOf(root), attachmentDir: path.join(root, 'att') });
     await ws.init();
-    type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
     const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
     const ctx = { workspace: ws };
     const bytes = (f: string) => fs.readFileSync(f);
@@ -216,14 +291,12 @@ describe('CSV 開頭補 BOM（2026-12-15）', () => {
     expect(bytes(path.join(docs, '說明.txt')).toString('utf8')).toBe('文字');
     // 跨資料夾複製：照原樣（沒有 BOM 的不會被補）
     fs.writeFileSync(path.join(docs, '舊.csv'), 'x,y\n');
-    await ws.filesystem!.copyFile('/文件/舊.csv', '/工作/舊.csv');
+    await ws.filesystem.copyFile('/文件/舊.csv', '/工作/舊.csv');
     expect(bytes(path.join(work, '舊.csv')).toString('utf8')).toBe('x,y\n');
   });
 });
 
 describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一樣，2026-12-10）', () => {
-  type Tool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
-
   it('真的 Workspace：列出、搜尋、讀檔照 Mastra 原生的（二進位檔不當文字）；讀文件、讀表用樹裡的路徑讀原始檔', async () => {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'att-')));
     const full = path.join(dir, READABLE_DIR);
@@ -239,7 +312,7 @@ describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一�
     fs.writeFileSync(path.join(full, '1-1-報價.pdf'), makePdf(['TOTAL 128400']));
     fs.writeFileSync(path.join(full, '1-1-報價.pdf.txt'), '--- 第 1 頁 ---\nTOTAL 128400');
     const signal = new AbortController().signal;
-    const ws = buildWorkspace({ folders: [], attachmentDir: dir })!;
+    const ws = buildWorkspace({ folders: [], ownFolder: ownOf(dir), attachmentDir: dir });
     const wsTools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
     const use = async (name: string, input: unknown) => String(await wsTools[name]!.execute(input, { workspace: ws }));
 

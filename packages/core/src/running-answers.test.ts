@@ -12,31 +12,48 @@ const a = (runId: string, threadId = 't1') => ({
   text: `提問 ${runId}`,
   at: new Date(2026, 11, 8, 10, Number(runId.slice(1))).toISOString(),
 });
+const ends = (r: RunningAnswers, threadId: string) => r.endedIn(threadId).map((x) => [x.text, x.end]);
 
-describe('正在回答的紀錄（App 被關掉時找出被打斷的回答，技術驗證 49）', () => {
-  it('結束的回答不留；App 重開時還留著的算被打斷', () => {
+describe('還沒存進紀錄的回答（10 §6.3，技術驗證 49）', () => {
+  it('紀錄裡有這個回答的不留；App 重開時還沒結束的（回答中、排隊中）都算中途斷掉', () => {
     const f = file();
     const r1 = new RunningAnswers(f);
     r1.start(a('r1'));
     r1.start(a('r2', 't2'));
+    r1.start(a('r3', 't2'));
     r1.end('r1');
-    // 沒有結束 r2 就「關掉」：重開
+    // 沒有結束 r2、r3 就「關掉」：重開
     const r2 = new RunningAnswers(f);
-    expect(r2.interruptedIn('t1')).toEqual([]);
-    expect(r2.interruptedIn('t2').map((x) => x.text)).toEqual(['提問 r2']);
-    // 再重開一次還在（使用者還沒繼續）
-    expect(new RunningAnswers(f).interruptedIn('t2')).toHaveLength(1);
+    expect(r2.endedIn('t1')).toEqual([]);
+    expect(ends(r2, 't2')).toEqual([
+      ['提問 r2', { kind: 'cut' }],
+      ['提問 r3', { kind: 'cut' }],
+    ]);
   });
 
-  it('同一個對話開始新的回答（重試或繼續問）：被打斷的不再標', () => {
+  it('沒存進紀錄就結束的（出錯、停止）一直留著：再問新的、App 重開後都還在，照時間排', () => {
     const f = file();
-    new RunningAnswers(f).start(a('r1'));
     const r = new RunningAnswers(f);
-    expect(r.interruptedIn('t1')).toHaveLength(1);
+    r.start(a('r1'));
+    r.end('r1', { kind: 'error', category: 'network', message: '網路連線失敗' });
+    r.start(a('r2'));
+    r.end('r2', { kind: 'stopped' });
     r.start(a('r3'));
-    expect(r.interruptedIn('t1')).toEqual([]);
     r.end('r3');
-    expect(new RunningAnswers(f).interruptedIn('t1')).toEqual([]);
+    expect(ends(new RunningAnswers(f), 't1')).toEqual([
+      ['提問 r1', { kind: 'error', category: 'network', message: '網路連線失敗' }],
+      ['提問 r2', { kind: 'stopped' }],
+    ]);
+  });
+
+  it('還沒做完的那一步已經顯示的內容：沒存進紀錄就結束時一起留著', () => {
+    const f = file();
+    const r = new RunningAnswers(f);
+    r.start(a('r1'));
+    const step = { parts: [{ type: 'reasoning' as const, text: '想一下' }], snapshot: () => ({ parts: step.parts }) };
+    r.progress('r1', step as never);
+    r.end('r1', { kind: 'stopped' });
+    expect(new RunningAnswers(f).endedIn('t1')[0]).toMatchObject({ step: { parts: [{ text: '想一下' }] } });
   });
 
   it('刪除對話一起拿掉；檔案壞掉當成沒有', () => {
@@ -44,8 +61,8 @@ describe('正在回答的紀錄（App 被關掉時找出被打斷的回答，技
     new RunningAnswers(f).start(a('r1'));
     const r = new RunningAnswers(f);
     r.forgetThread('t1');
-    expect(new RunningAnswers(f).interruptedIn('t1')).toEqual([]);
+    expect(new RunningAnswers(f).endedIn('t1')).toEqual([]);
     fs.writeFileSync(f, '{壞掉');
-    expect(new RunningAnswers(f).interruptedIn('t1')).toEqual([]);
+    expect(new RunningAnswers(f).endedIn('t1')).toEqual([]);
   });
 });

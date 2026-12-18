@@ -45,9 +45,25 @@ export interface SkillSummary {
   imported: boolean;
   /** 目前的個人檔案有沒有啟用 */
   enabled: boolean;
-  /** 需要、但目前的個人檔案沒開啟的 MCP 伺服器名稱（有的話：助理拿不到這個 Skill，打 / 選了跳提示，07 §5.9 ⑤） */
-  missingMcp: string[];
+  /** 需要、但現在用不了的 MCP 伺服器（有的話：助理拿不到這個 Skill，打 / 選了跳提示，07 §5.9 ⑤、UI-36 ①） */
+  missingMcp: SkillMcpMissing[];
 }
+
+/** Skill 需要、現在用不了的 MCP 伺服器：這個個人檔案沒開啟，或開了但沒連上（需要登入、連不上） */
+export interface SkillMcpMissing {
+  name: string;
+  why: 'off' | 'login' | 'error';
+}
+const MISSING_WHY: Record<SkillMcpMissing['why'], string> = {
+  off: '這個個人檔案沒開啟',
+  login: '需要登入',
+  error: '連不上',
+};
+/** 為什麼用不了（畫面、送出時的錯誤同一份字） */
+export const mcpMissingWhy = (m: SkillMcpMissing): string => MISSING_WHY[m.why];
+/** 「Notion（需要登入）、GitHub（這個個人檔案沒開啟）」 */
+export const mcpMissingText = (list: readonly SkillMcpMissing[]): string =>
+  list.map((m) => `${m.name}（${mcpMissingWhy(m)}）`).join('、');
 
 /**
  * 上限（07 §5.9 ②；Mastra 的描述最多 1,024 字）。
@@ -55,7 +71,6 @@ export interface SkillSummary {
  * 所以每份最多 30,000 字（讀文件工具一次最多也是 30,000 字，同樣的理由）；2026-12-04 做法從 20,000 加大、參考檔從 10 個加到 30 個（使用者匯入的 Skill 超過）
  */
 export const SKILL_LIMITS = {
-  name: 30,
   description: 1_024,
   instructions: 30_000,
   references: 30,

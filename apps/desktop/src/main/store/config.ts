@@ -5,7 +5,11 @@ import {
   ACCENT_COLORS,
   CONTEXT_TOKENS_RANGE,
   isCustomKind,
-  PROFILE_NAME_MAX,
+  NAME_MAX,
+  nameProblem,
+  OLLAMA_DEFAULT_URL,
+  providerInUse,
+  providerUrlProblem,
   DEFAULT_PERSONA,
   PERSONA_MAX,
   PROFILE_TYPES,
@@ -22,10 +26,12 @@ import {
   type ModelChoice,
   type Profile,
   type ProfileUpdate,
+  type ProviderDraft,
   type ProviderInfo,
   type ProviderInput,
 } from '@projecta/shared';
-import { readJson, writeJson } from './json-file.js';
+import { assistantFilesRoot } from '@projecta/shared/node';
+import { hasList, isRecord, readJson, writeJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 
 interface StoredProfile extends Profile {
@@ -69,7 +75,7 @@ export class ConfigStore {
   private readonly f: { profiles: string; providers: string; settings: string };
 
   constructor(
-    dir: string,
+    private readonly dir: string,
     private readonly secrets: SecretStore,
   ) {
     this.f = {
@@ -77,18 +83,32 @@ export class ConfigStore {
       providers: path.join(dir, 'providers.json'),
       settings: path.join(dir, 'settings.json'),
     };
-    this.profiles = readJson<ProfilesFile>(this.f.profiles, { currentId: '', profiles: [] });
+    this.profiles = readJson<ProfilesFile>(this.f.profiles, { currentId: '', profiles: [] }, hasList('profiles'));
     // 第一次啟動：自動建立「我的」（10 §5.3）
     if (!this.profiles.profiles.length) {
       const id = newId('profile');
       this.profiles = {
         currentId: id,
-        profiles: [{ id, name: '我的', nickname: '', type: 'other', color: 'blue', model: null, currentThread: null }],
+        profiles: [
+          {
+            id,
+            name: '我的',
+            nickname: '',
+            type: 'other',
+            color: 'blue',
+            model: null,
+            currentThread: null,
+          },
+        ],
       };
       this.write(this.f.profiles, this.profiles);
     }
-    this.providers = readJson<{ providers: StoredProvider[] }>(this.f.providers, { providers: [] }).providers;
-    const s = readJson<Partial<AppSettings>>(this.f.settings, {});
+    this.providers = readJson<{ providers: StoredProvider[] }>(
+      this.f.providers,
+      { providers: [] },
+      hasList('providers'),
+    ).providers;
+    const s = readJson<Partial<AppSettings>>(this.f.settings, {}, isRecord);
     this.settings = {
       maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
       onboarded: s.onboarded ?? false,
@@ -179,13 +199,15 @@ export class ConfigStore {
     return this.current().id;
   }
 
-  /** 名稱：不能空白、不能跟其他個人檔案同名、最多 20 字（10 §4.1） */
+  /** 名稱：不能空白、不能跟其他個人檔案同名、最多 NAME_MAX 字（10 §4.1；跟畫面同一份 nameProblem） */
   private checkName(name: unknown, selfId?: string): string {
     const n = String(name ?? '').trim();
-    if (!n) throw new UserError('名稱不能空白');
-    if (n.length > PROFILE_NAME_MAX) throw new UserError(`名稱最多 ${PROFILE_NAME_MAX} 個字`);
-    if (this.profiles.profiles.some((p) => p.id !== selfId && p.name === n))
-      throw new UserError(`已經有叫「${n}」的個人檔案`);
+    const bad = nameProblem(
+      n,
+      this.profiles.profiles.filter((p) => p.id !== selfId).map((p) => p.name),
+      '個人檔案',
+    );
+    if (bad) throw new UserError(bad);
     return n;
   }
 
@@ -193,12 +215,11 @@ export class ConfigStore {
   createProfile(input: ProfileInput): string {
     const id = newId('profile');
     const model = this.current().model;
+    const name = this.checkName(input?.name);
     this.profiles.profiles.push({
       id,
-      name: this.checkName(input?.name),
-      nickname: String(input?.nickname ?? '')
-        .trim()
-        .slice(0, PROFILE_NAME_MAX),
+      name,
+      nickname: shortText(input?.nickname, '稱呼'),
       type: checkType(input?.type),
       color: checkColor(input?.color),
       model: model ? { ...model } : null,
@@ -212,10 +233,10 @@ export class ConfigStore {
     const p = this.profiles.profiles.find((x) => x.id === u?.id);
     if (!p) throw new UserError('找不到這個個人檔案');
     if (u.name !== undefined) p.name = this.checkName(u.name, p.id);
-    if (u.nickname !== undefined) p.nickname = String(u.nickname).trim().slice(0, PROFILE_NAME_MAX);
-    // 助理的名字（UI-10）：最多 20 字（跟稱呼一樣），空白＝沒取（不留欄位）
+    if (u.nickname !== undefined) p.nickname = shortText(u.nickname, '稱呼');
+    // 助理的名字（UI-10）：最多 NAME_MAX 字（跟稱呼一樣），空白＝沒取（不留欄位）
     if (u.assistantName !== undefined) {
-      const n = String(u.assistantName).trim().slice(0, PROFILE_NAME_MAX);
+      const n = shortText(u.assistantName, '助理的名字');
       if (n) p.assistantName = n;
       else delete p.assistantName;
     }
@@ -268,6 +289,21 @@ export class ConfigStore {
     return [...(p?.folders ?? [])];
   }
 
+  /**
+   * 助理的資料夾在電腦上的位置（UI-34）：App 資料夾的 files/<個人檔案 ID>。只用 ID（英數字）：路徑沒有中文，
+   * 別的程式打開也不會因為編碼出錯；個人檔案改名、改類型都不影響。沒給 ID 就是目前的個人檔案
+   */
+  ownFolder(profileId?: string): string {
+    const p = this.profileOf(profileId);
+    if (!p) throw new UserError('找不到這個個人檔案');
+    return path.join(assistantFilesRoot(this.dir), p.id);
+  }
+
+  /** 助理碰得到的資料夾：助理的資料夾＋授權資料夾（Main 替助理開檔案、移到資源回收筒前檢查用） */
+  fileRoots(profileId?: string): string[] {
+    return [this.ownFolder(profileId), ...this.folders(profileId)];
+  }
+
   addFolder(real: string): void {
     const p = this.current();
     p.folders = [...(p.folders ?? []), real];
@@ -276,6 +312,7 @@ export class ConfigStore {
 
   removeFolder(folder: string): void {
     const p = this.current();
+    if (!(p.folders ?? []).includes(folder)) throw new UserError('找不到這個資料夾，可能已經移除了');
     p.folders = (p.folders ?? []).filter((x) => x !== folder);
     this.write(this.f.profiles, this.profiles);
   }
@@ -335,67 +372,81 @@ export class ConfigStore {
       keyNeedsReentry: !!p.keyNeedsReentry,
       ...(p.serverModels?.length ? { models: [...p.serverModels] } : {}),
       ...(p.serverContext ? { modelContext: { ...p.serverContext } } : {}),
+      usedBy: this.usersOf(p.id),
     }));
   }
 
-  /** 測試連線查到伺服器上的模型時記下來，伺服器回報的上下文長度一起換新（09 §6 決定 ②） */
-  setServerModels(id: string, models: string[] | undefined, context?: Record<string, number>): void {
-    const p = this.providers.find((x) => x.id === id);
-    if (!p || !models?.length) return;
-    p.serverModels = models.slice(0, 200);
-    const kept = Object.entries(context ?? {}).filter(([m]) => p.serverModels!.includes(m));
-    if (kept.length) p.serverContext = Object.fromEntries(kept);
-    else delete p.serverContext;
-    this.saveProviders();
+  /** 用這個提供者的個人檔案名稱 */
+  private usersOf(providerId: string): string[] {
+    return this.profiles.profiles.filter((x) => x.model?.providerId === providerId).map((x) => x.name);
   }
 
+  /** 網址：自訂網址的空白用 Ollama 的預設（OpenAI 相容要自己填，providerUrlProblem 擋）；內建的提供者沒有網址 */
+  private urlOf(kind: string, url: unknown): string | undefined {
+    if (!isCustomKind(kind)) return undefined;
+    const u = String(url ?? '').trim() || (kind === 'ollama' ? OLLAMA_DEFAULT_URL : '');
+    const bad = providerUrlProblem(kind, u);
+    if (bad) throw new UserError(bad);
+    return u;
+  }
+
+  /**
+   * 新增或修改提供者（UI-35：按「儲存」一次存好，Key 一起）：Key 先寫進加密的地方，寫不進去就什麼都沒存（08F-5）。
+   * 換了種類：舊的 Key 清掉、用它的個人檔案的模型清掉（要重新選，08F-4）；換了種類或網址：伺服器的模型清單換成這次測試查到的，沒測就清掉
+   */
   async saveProvider(input: ProviderInput): Promise<string> {
-    const name = String(input?.name ?? '').trim();
     const kind = String(input?.kind ?? '').trim();
     if (!kind) throw new UserError('請選擇提供者');
-    if (!name) throw new UserError('名稱不能空白');
-    const custom = isCustomKind(kind);
-    const url = custom ? String(input.url ?? '').trim() : undefined;
-    if (custom && kind === 'openai-compatible' && !url) throw new UserError('請填網址');
-    if (url && !/^https?:\/\/\S+$/i.test(url)) throw new UserError('網址格式不正確，例如 http://localhost:11434/v1');
-    let p = input.id ? this.providers.find((x) => x.id === input.id) : undefined;
-    if (input.id && !p) throw new UserError('找不到這個提供者');
-    if (p) {
-      // 換提供者種類時 Key 清空（06 §3）
-      if (p.kind !== kind) this.secrets.delete(keyName(p.id));
-      // 換了種類或網址，伺服器上的模型要重新查
-      if (p.kind !== kind || p.url !== url) {
-        delete p.serverModels;
-        delete p.serverContext;
-      }
-      Object.assign(p, { kind, name, url });
-      if (!url) delete p.url;
-    } else {
-      p = { id: newId('provider'), kind, name, ...(url ? { url } : {}) };
-      this.providers.push(p);
+    const old = input.id ? this.providers.find((x) => x.id === input.id) : undefined;
+    if (input.id && !old) throw new UserError('找不到這個提供者');
+    const name = String(input.name ?? '').trim();
+    const bad = nameProblem(
+      name,
+      this.providers.filter((x) => x.id !== old?.id).map((x) => x.name),
+      '提供者',
+    );
+    if (bad) throw new UserError(bad);
+    const url = this.urlOf(kind, input.url);
+    const id = old?.id ?? newId('provider');
+    const kindChanged = !!old && old.kind !== kind;
+    const key = String(input.key ?? '').trim();
+    if (key) await this.secrets.set(keyName(id), key);
+    else if (kindChanged) this.secrets.delete(keyName(id));
+    const p: StoredProvider = { id, kind, name, ...(url ? { url } : {}) };
+    // Key 解不開要重新輸入：輸入了新的才算好
+    if (old?.keyNeedsReentry && !key && !kindChanged) p.keyNeedsReentry = true;
+    const models = input.models?.slice(0, 200);
+    if (models?.length) {
+      p.serverModels = models;
+      const ctx = Object.entries(input.modelContext ?? {}).filter(
+        ([m, n]) => models.includes(m) && Number.isInteger(n),
+      );
+      if (ctx.length) p.serverContext = Object.fromEntries(ctx);
+    } else if (old && !kindChanged && old.url === url) {
+      if (old.serverModels) p.serverModels = old.serverModels;
+      if (old.serverContext) p.serverContext = old.serverContext;
     }
-    this.saveProviders();
-    return p.id;
+    this.providers = old ? this.providers.map((x) => (x.id === id ? p : x)) : [...this.providers, p];
+    try {
+      this.saveProviders();
+    } catch (e) {
+      if (!old && key) this.secrets.delete(keyName(id));
+      throw e;
+    }
+    if (kindChanged) {
+      for (const prof of this.profiles.profiles) if (prof.model?.providerId === id) prof.model = null;
+      this.write(this.f.profiles, this.profiles);
+    }
+    return id;
   }
 
   deleteProvider(id: string): void {
-    if (this.profiles.profiles.some((p) => p.model?.providerId === id))
-      throw new UserError('有個人檔案正在使用這個提供者，請先換成別的模型');
+    if (!this.providers.some((p) => p.id === id)) throw new UserError('找不到這個提供者，可能已經刪除了');
+    const users = this.usersOf(id);
+    if (users.length) throw new UserError(providerInUse(users));
     this.providers = this.providers.filter((p) => p.id !== id);
     this.secrets.deletePrefix(`provider:${id}:`);
     this.saveProviders();
-  }
-
-  async setApiKey(id: string, key: string): Promise<void> {
-    const p = this.providers.find((x) => x.id === id);
-    if (!p) throw new UserError('找不到這個提供者');
-    const k = String(key ?? '').trim();
-    if (k) await this.secrets.set(keyName(id), k);
-    else this.secrets.delete(keyName(id));
-    if (p.keyNeedsReentry) {
-      delete p.keyNeedsReentry;
-      this.saveProviders();
-    }
   }
 
   setModel(choice: ModelChoice): void {
@@ -416,12 +467,29 @@ export class ConfigStore {
     this.write(this.f.profiles, this.profiles);
   }
 
-  /** providers.test：用這個提供者的設定和 Key；模型用目前個人檔案選的（同一個提供者時），否則空白讓 Agent 自己找 */
-  llmForProvider(id: string): LlmConfig {
-    const p = this.providers.find((x) => x.id === id);
-    if (!p) throw new UserError('找不到這個提供者');
+  /**
+   * providers.test：畫面上現在填的（還沒存，UI-35）。Key 沒填就用存著的（同一個 id、同一種提供者才用）；
+   * 模型用目前個人檔案選的（同一個提供者、網址沒改時），否則空白讓 Agent 自己找
+   */
+  llmForTest(d: ProviderDraft): LlmConfig {
+    const kind = String(d?.kind ?? '').trim();
+    if (!kind) throw new UserError('請選擇提供者');
+    const old = d.id ? this.providers.find((x) => x.id === d.id) : undefined;
+    if (d.id && !old) throw new UserError('找不到這個提供者');
+    const url = this.urlOf(kind, d.url);
+    const same = !!old && old.kind === kind;
+    const key = String(d.key ?? '').trim() || (same ? this.secrets.get(keyName(old.id)) : undefined);
     const m = this.current().model;
-    return this.llm(p, m?.providerId === id ? m : { providerId: id, model: '', vision: false, reasoning: false });
+    const model = same && m?.providerId === old.id && old.url === url ? m.model : '';
+    return {
+      kind,
+      providerName: old?.name ?? kind,
+      model,
+      ...(url ? { url } : {}),
+      ...(key ? { apiKey: key } : {}),
+      vision: false,
+      reasoning: false,
+    };
   }
 
   /** 對話（目前的個人檔案）或指定的個人檔案（例如任務所屬的）用的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
@@ -537,6 +605,12 @@ export class ConfigStore {
 }
 
 const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
+/** 稱呼、助理的名字：最多 NAME_MAX 字（畫面的欄位打不下，Main 也擋） */
+function shortText(v: unknown, what: string): string {
+  const t = String(v ?? '').trim();
+  if (t.length > NAME_MAX) throw new UserError(`${what}最多 ${NAME_MAX} 個字`);
+  return t;
+}
 function checkType(t: unknown): ProfileType {
   if (!PROFILE_TYPES.some(([v]) => v === t)) throw new UserError('類型不正確');
   return t as ProfileType;

@@ -37,6 +37,7 @@ export type IpcErrorCode =
   | 'agentUnavailable' // Agent 無法啟動或正在重新啟動
   | 'notAllowed' // 不在白名單的功能
   | 'unknownFunction' // 沒有這個功能
+  | 'rejected' // Main 擋下來（使用者看得懂的原因：名稱重複、時間已經過了…），訊息就是原因
   | 'failed'; // 處理時出錯
 
 /**
@@ -63,7 +64,6 @@ export const CRASH_MAX_IN_WINDOW = 3;
 /** Agent 可以向 Main 發的請求（03 §3.7 白名單）；不在這裡的一律拒絕 */
 export const AGENT_TO_MAIN_ALLOWED = [
   'files.trash',
-  'tasks.create',
   'tasks.list',
   // 對話中修改、刪除前拿那一筆，刪除（09 §29）
   'tasks.get',
@@ -88,5 +88,6 @@ export const IPC_ERROR_MESSAGES: Readonly<Record<IpcErrorCode, string>> = {
   agentUnavailable: 'Agent 目前無法使用',
   notAllowed: '不允許的功能',
   unknownFunction: '沒有這個功能',
+  rejected: '內容不正確',
   failed: '處理時發生錯誤',
 };

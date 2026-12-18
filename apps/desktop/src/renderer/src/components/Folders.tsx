@@ -1,49 +1,79 @@
-// 授權資料夾清單（07 §3.3、10 §4.3、UI-03）：每列右邊「移除」（紅字）；最後一列「加入資料夾…」（藍字），不能加的原因用紅字顯示
+// 授權資料夾頁（07 §3.3、10 §4.3、UI-03、UI-34）：最上面是助理的資料夾（實際位置、藍字「打開」，不能移除）；
+// 下面是你授權的資料夾，每列右邊「移除」（紅字，不先問：檔案不會刪，可以再加回來）；最後一列「加入資料夾…」（藍字）。
+// 讀不到、打不開、移除不了、不能加的原因都在那一列下面（UI-35）
 import { useEffect, useState } from 'react';
 import { api } from '../state';
 import { IcFolder } from './icons';
 import { basename } from '../util';
+import { useRowErrs } from './useErr';
+import { Lbl, LoadFailRow } from './controls';
 
 export function FolderList() {
-  const [folders, setFolders] = useState<string[]>([]);
-  const [err, setErr] = useState('');
-  const load = async () => {
-    setFolders(await api.folders.list());
-  };
+  const [own, setOwn] = useState('');
+  /** 還沒讀到是 null */
+  const [folders, setFolders] = useState<string[] | null>(null);
+  const rows = useRowErrs();
+  const load = () =>
+    rows.run('list', async () => {
+      const [o, list] = await Promise.all([api.folders.own(), api.folders.list()]);
+      setOwn(o);
+      setFolders(list);
+    });
   useEffect(() => {
     void load();
   }, []);
+  if (!folders) return rows.of('list') ? <LoadFailRow what="授權資料夾" err={rows.of('list')} onRetry={load} /> : null;
   return (
-    <div className="group">
-      {folders.length ? (
-        folders.map((p) => (
-          <div key={p} className="gr cap fd">
-            <IcFolder />
-            <span className="lbl">
-              {basename(p)}
-              <small>{p}</small>
-            </span>
-            <button className="act" onClick={() => void api.folders.remove(p).then(load)}>
-              移除
-            </button>
-          </div>
-        ))
-      ) : (
-        <div className="gr">
-          <span className="lbl val">還沒有授權任何資料夾，助理不能讀寫你的檔案</span>
+    <>
+      <p className="gtitle">助理的資料夾</p>
+      <p className="gnote">沒說存哪裡時，助理把檔案存在這裡。</p>
+      <div className="group">
+        <div className="gr cap fd">
+          <IcFolder />
+          <Lbl err={rows.of('own')} note={own}>
+            助理的資料夾
+          </Lbl>
+          <button className="act open" onClick={() => void rows.run('own', api.folders.openOwn)}>
+            打開
+          </button>
         </div>
-      )}
-      <div
-        className="gr link"
-        onClick={async () => {
-          setErr('');
-          const r = await api.folders.add();
-          if (r.reason) setErr(r.reason);
-          await load();
-        }}
-      >
-        <span className="lbl">加入資料夾…{err && <small className="ferr">{err}</small>}</span>
       </div>
-    </div>
+      <p className="gtitle">你授權的資料夾</p>
+      <div className="group">
+        {folders.length ? (
+          folders.map((p) => (
+            <div key={p} className="gr cap fd">
+              <IcFolder />
+              <Lbl err={rows.of(p)} note={p}>
+                {basename(p)}
+              </Lbl>
+              <button
+                className="act"
+                onClick={() => void rows.run(p, () => api.folders.remove(p)).then((ok) => ok && load())}
+              >
+                移除
+              </button>
+            </div>
+          ))
+        ) : (
+          <div className="gr">
+            <span className="lbl val">還沒有授權資料夾，助理碰不到你的檔案</span>
+          </div>
+        )}
+        <div
+          className="gr link"
+          onClick={() =>
+            void rows
+              .run('add', async () => {
+                const r = await api.folders.add();
+                if (r.reason) throw new Error(r.reason);
+              })
+              .then(load)
+          }
+        >
+          <Lbl err={rows.of('add')}>加入資料夾…</Lbl>
+        </div>
+      </div>
+    </>
   );
 }

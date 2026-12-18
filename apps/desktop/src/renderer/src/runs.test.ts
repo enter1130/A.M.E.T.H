@@ -1,7 +1,7 @@
 // 提問同步到每個視窗（2026-11-30 使用者回報：主視窗送的提問，懸浮球小面板看不到）
 import { describe, expect, it } from 'vitest';
 import type { LiveRun } from './state';
-import { withSent } from './runs';
+import { storedStep, withSent } from './runs';
 
 const sent = { runId: 'r1', threadId: 't1', text: '幫我整理報價單' };
 const started: LiveRun = {
@@ -43,11 +43,11 @@ describe('withSent', () => {
     });
   });
 
-  it('收到兩次（送出的視窗自己也會收到）：不重複、送出時間不變', () => {
-    const once = withSent([], sent, 200);
-    const twice = withSent(once, sent, 900);
+  it('收到兩次（chat.live 補上時又收到一次）：不重複、提問和送出時間都不變（04-1：任務卡不打字時不會被空字串蓋掉）', () => {
+    const once = withSent([], { ...sent, text: '執行「週報」' }, 200);
+    const twice = withSent(once, { ...sent, text: '' }, 900);
     expect(twice).toHaveLength(1);
-    expect(twice[0]!.sentAt).toBe(200);
+    expect(twice[0]).toMatchObject({ userText: '執行「週報」', sentAt: 200 });
   });
 
   it('附件一起帶過來；別的回答不受影響', () => {
@@ -108,5 +108,36 @@ describe('withSent', () => {
       kind: 'tools',
       steps: [{ toolCallId: 'c1' }, { toolCallId: 'c2' }, wait],
     });
+  });
+});
+
+describe('storedStep：存好的工具步驟（存好的回答、App 重開後補上的暫停中回答共用，06-10）', () => {
+  const tool = { type: 'tool' as const, toolCallId: 'c1', toolName: 'mastra_workspace_write_file', args: {} };
+  it('狀態、確認的決定、檔案、圖片照存好的；0 秒也是秒數', () => {
+    const img = [{ name: 'a.png', kind: 'image' as const, file: 'a.png' }];
+    const r = storedStep(
+      { ...tool, result: 'ok', file: 'C:/f/a.txt', images: img },
+      {
+        steps: { c1: { sec: 0, decided: 'allow' } },
+      },
+    );
+    expect(r).toEqual({
+      step: {
+        toolCallId: 'c1',
+        toolName: 'mastra_workspace_write_file',
+        args: {},
+        result: 'ok',
+        state: 'ok',
+        approval: { reason: '', decided: 'allow' },
+        file: 'C:/f/a.txt',
+        images: img,
+      },
+      sec: 0,
+    });
+  });
+  it('停止的、失敗的', () => {
+    expect(storedStep({ ...tool, result: { stopped: true } }, undefined).step.state).toBe('stop');
+    expect(storedStep(tool, { steps: { c1: { stopped: true } } }).step.state).toBe('stop');
+    expect(storedStep({ ...tool, isError: true }, undefined).step.state).toBe('bad');
   });
 });

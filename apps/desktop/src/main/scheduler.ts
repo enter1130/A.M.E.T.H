@@ -1,19 +1,28 @@
 // 任務的計時（07 §5.1、§5.5、§5.6、§5.9；09 §9、§19）：Main 計時、發系統通知、時間到請人執行「讓助理做事」
 // - 只對最近的一筆設計時器，最多等 1 分鐘再重算（setTimeout 有 24.8 天上限，也跟得上系統改時間）
-// - 啟動時已經過了的：單次提醒標錯過（App 沒開）；重複的提醒跳過、記一筆錯過；讓助理做事**只補做最近錯過的一次**（09 §19 決定 ④）
+// - 啟動時已經過了的：提醒不補發，記一筆「錯過」（單次的標成錯過了、等使用者按「知道了」，重複的跳到下一次）；
+//   讓助理做事**只補做最近錯過的一次**（09 §19 決定 ④）
 // - 之後到點的（包括電腦睡眠中到點、醒來才發現）：照常通知或執行（決定 ②）
 // - 暫停通知：到點的提醒照樣算到過，先不發；恢復時一次發出（提案-懸浮球 §5）。讓助理做事照樣執行
-// - 重複的到點了就算下一次
-import { dueAt, isReminder, type Task } from '@projecta/shared';
+// - 提醒：通知真的發出去才記一筆「完成」；暫停通知期間到點、還沒發就結束 App 的記「錯過」
+// - 到點了：單次的變成已結束（設定頁「已結束」那一組，留 30 天），重複的算下一次
+import { dueAt, type Task } from '@projecta/shared';
 import type { TaskStore } from './store/tasks.js';
 
 export const MAX_WAIT = 60_000;
 export const PAUSE_MS = 60 * 60_000;
 
+/** 到點的提醒：哪一個、什麼時候到點、提醒內容 */
+interface Due {
+  task: Task;
+  at: string;
+  text: string;
+}
+
 interface SchedulerDeps {
-  /** 提醒到點：發通知 */
-  notify: (tasks: Task[]) => void;
-  /** 讓助理做事到點（makeup：錯過了、補做的那一次）：交給任務的執行（09 §19 步驟 3），排隊一次一個 */
+  /** 提醒到點：發通知（text 是提醒內容，通知上顯示的字） */
+  notify: (due: Due[]) => void;
+  /** 讓助理做事到點（makeup：錯過了、補做的那一次）：交給任務的執行（09 §19 步驟 3），排隊、一次開始一個 */
   run?: (task: Task, o: { makeup: boolean }) => void;
   /** 任務清單有變動（通知畫面） */
   onChanged: () => void;
@@ -24,7 +33,8 @@ export class TaskScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pauseTimer: ReturnType<typeof setTimeout> | null = null;
   private pausedUntil = 0;
-  private held: Task[] = [];
+  /** 暫停通知期間到點、還沒發的提醒（at：到點的時間） */
+  private held: Due[] = [];
   private readonly now: () => number;
 
   constructor(
@@ -42,21 +52,19 @@ export class TaskScheduler {
     const now = this.now();
     const iso = new Date(now).toISOString();
     const over = this.store.pending().filter((t) => new Date(dueAt(t)!).getTime() <= now);
-    const missed = over.filter(isReminder);
-    this.store.setStatus(
-      missed.map((t) => t.id),
-      'missed',
-    );
+    const missed: Task[] = [];
     for (const t of over) {
-      if (isReminder(t)) continue;
+      const once = t.trigger.kind === 'once';
       if (t.action.kind === 'run') {
-        if (t.trigger.kind === 'once') this.store.setStatus([t.id], 'notified');
-        else this.store.advance(t.id);
+        this.passed(t);
         this.d.run?.(t, { makeup: true });
       } else {
-        // 重複的提醒：錯過的不補發，記一筆、跳到下一次
+        // 提醒：錯過的不補發，記一筆
         this.store.addRun(t.id, { at: iso, status: 'missed' });
-        this.store.advance(t.id);
+        if (once) {
+          this.store.setStatus([t.id], 'missed');
+          missed.push(t);
+        } else this.store.advance(t.id);
       }
     }
     if (over.length) this.d.onChanged();
@@ -64,7 +72,13 @@ export class TaskScheduler {
     return missed;
   }
 
-  /** 新增、修改、取消任務後，或電腦醒來時：重算 */
+  /** 到點了：單次的結束，重複的算下一次 */
+  private passed(t: Task): void {
+    if (t.trigger.kind === 'once') this.store.setStatus([t.id], 'ended');
+    else this.store.advance(t.id);
+  }
+
+  /** 新增、修改、刪除任務後，或電腦醒來時：重算 */
   reschedule(): void {
     this.tick();
   }
@@ -97,16 +111,25 @@ export class TaskScheduler {
     this.pauseTimer = null;
     const held = this.held;
     this.held = [];
-    if (held.length) this.d.notify(held);
+    this.deliver(held);
   }
 
-  /** 結束 App 時：暫停中到點、還沒發通知的單次提醒改成「錯過」，下次開啟時會列出來（不然就漏掉了） */
+  /** 發提醒的通知，這時才記一筆「完成」 */
+  private deliver(due: Due[]): void {
+    if (!due.length) return;
+    for (const { task, at } of due) this.store.addRun(task.id, { at, status: 'done' });
+    this.d.notify(due);
+  }
+
+  /** 結束 App 時：暫停中到點、還沒發通知的提醒算「錯過」（不然就漏掉了）：記一筆，單次的下次開啟時會列在錯過的 */
   holdToMissed(): void {
+    const held = this.held;
+    this.held = [];
+    for (const { task, at } of held) this.store.addRun(task.id, { at, status: 'missed' });
     this.store.setStatus(
-      this.held.filter(isReminder).map((t) => t.id),
+      held.filter((x) => x.task.trigger.kind === 'once').map((x) => x.task.id),
       'missed',
     );
-    this.held = [];
   }
 
   private tick(): void {
@@ -114,20 +137,14 @@ export class TaskScheduler {
     const iso = new Date(now).toISOString();
     const due = this.store.pending().filter((t) => new Date(dueAt(t)!).getTime() <= now);
     if (due.length) {
-      const remind: Task[] = [];
+      const remind: Due[] = [];
       for (const t of due) {
-        if (t.trigger.kind === 'once') this.store.setStatus([t.id], 'notified');
-        else this.store.advance(t.id);
+        this.passed(t);
         if (t.action.kind === 'run') this.d.run?.(t, { makeup: false });
-        else {
-          if (t.trigger.kind !== 'once') this.store.addRun(t.id, { at: iso, status: 'done' });
-          remind.push(t);
-        }
+        else remind.push({ task: t, at: iso, text: t.action.text });
       }
-      if (remind.length) {
-        if (this.paused) this.held.push(...remind);
-        else this.d.notify(remind);
-      }
+      if (this.paused) this.held.push(...remind);
+      else this.deliver(remind);
       this.d.onChanged();
     }
     this.arm();

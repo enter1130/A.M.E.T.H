@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { McpServerConfig, McpStatus } from '@projecta/shared';
 import { McpManager, type McpToolEnv } from './mcp.js';
 import { startFakeOAuthMcp, type FakeOAuthMcp } from './testing/fake-oauth-mcp.js';
+import { until } from './testing/kit.js';
 
 let fake: FakeOAuthMcp;
 beforeAll(async () => {
@@ -32,10 +33,7 @@ function setup() {
     },
   });
   const last = (profileId: string) => statuses.filter((s) => s.profileId === profileId).at(-1);
-  const until = async (f: () => boolean, ms = 20_000) => {
-    for (let t = 0; t < ms && !f(); t += 50) await new Promise((r) => setTimeout(r, 50));
-  };
-  return { mgr, statuses, saved, opened, last, until };
+  return { mgr, statuses, saved, opened, last };
 }
 const server = (
   profiles: Record<string, Record<string, string>>,
@@ -43,19 +41,21 @@ const server = (
 ): McpServerConfig => ({
   id: 'mcp-o',
   name: 'Notion',
+  prefix: 'notion',
   type: 'url',
   url: fake.url,
   permissions: { '*': 'allow' },
-  oauth: { ...(clientId ? { clientId } : {}), profiles },
+  profiles,
+  oauth: clientId ? { clientId } : {},
 });
 
-describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
+describe('MCP 伺服器的登入（OAuth）', () => {
   const t = setup();
   let savedWork: Record<string, string> = {};
 
   it('沒登入：每個個人檔案各自是「需要登入」；一般連線不會開瀏覽器', async () => {
     t.mgr.configure([server({ work: {}, home: {} })]);
-    await t.until(() => t.last('work')?.state === 'needsLogin' && t.last('home')?.state === 'needsLogin');
+    await until(() => t.last('work')?.state === 'needsLogin' && t.last('home')?.state === 'needsLogin', '要登入');
     expect(t.last('work')?.state).toBe('needsLogin');
     expect(t.last('home')?.state).toBe('needsLogin');
     expect(t.opened).toEqual([]);
@@ -64,7 +64,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
 
   it('在「工作」登入：開一次瀏覽器 → 已連線、顯示帳號、登入資料交給 Main；「私人」不受影響', async () => {
     t.mgr.login('mcp-o', 'work');
-    await t.until(() => t.last('work')?.state === 'connected');
+    await until(() => t.last('work')?.state === 'connected', '連上');
     expect(t.last('work')).toMatchObject({
       state: 'connected',
       toolCount: 1,
@@ -72,7 +72,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     });
     expect(t.opened).toHaveLength(1);
     expect(t.last('home')?.state).toBe('needsLogin');
-    await t.until(() => t.saved.some((x) => x.profileId === 'work' && 'tokens' in x.data));
+    await until(() => t.saved.some((x) => x.profileId === 'work' && 'tokens' in x.data), '登入資料存好');
     savedWork = t.saved.filter((x) => x.profileId === 'work').at(-1)!.data;
     expect(Object.keys(savedWork)).toContain('tokens');
     // 「私人」只會存到找登入伺服器的資料（不是機密），不會有 Token
@@ -91,7 +91,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
     const r = await tool.execute({}, { agent: { toolCallId: 'c1' } });
     expect(textOf(r)).toMatch(/@example\.com$/);
     expect(fake.seen.token.filter((g) => g === 'refresh_token').length).toBeGreaterThan(before);
-    await t.until(() => t.saved.length > n);
+    await until(() => t.saved.length > n, '登入資料存好');
     expect(t.saved.length).toBeGreaterThan(n);
     savedWork = t.saved.filter((x) => x.profileId === 'work').at(-1)!.data;
   });
@@ -99,7 +99,8 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
   it('Main 重送同樣的設定（例如改了權限）：不用重新連線，還是登入的', async () => {
     const n = t.statuses.length;
     t.mgr.configure([server({ work: {}, home: {} })]);
-    await new Promise((r) => setTimeout(r, 300));
+    // 拿工具（還在連線的會等它連完）：重新連線過的話狀態會多出來
+    await t.mgr.toolsFor(['mcp-o'], env, 'work');
     expect(t.statuses.slice(n).filter((s) => s.profileId === 'work')).toEqual([]);
     expect(t.last('work')?.state).toBe('connected');
   });
@@ -107,7 +108,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
   it('登出：回到「需要登入」，不開瀏覽器；交給 Main 保存的資料裡沒有 Token（Mastra 的 clear）', async () => {
     const opened = t.opened.length;
     await t.mgr.logout('mcp-o', 'work');
-    await t.until(() => t.last('work')?.state === 'needsLogin');
+    await until(() => t.last('work')?.state === 'needsLogin', '要登入');
     expect(t.last('work')?.state).toBe('needsLogin');
     expect(t.opened.length).toBe(opened);
     const kept = t.saved.filter((x) => x.profileId === 'work').at(-1)!.data;
@@ -118,7 +119,7 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
   it('重開 App：用 Main 存的登入資料，不用再登入', async () => {
     const r = setup();
     r.mgr.configure([server({ work: savedWork })]);
-    await r.until(() => r.last('work')?.state === 'connected');
+    await until(() => r.last('work')?.state === 'connected', '連上');
     expect(r.last('work')?.state).toBe('connected');
     expect(r.opened).toEqual([]);
     await r.mgr.closeAll();
@@ -127,35 +128,35 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
   it('改了用戶端 ID（或網址、用戶端密鑰）：不沿用記憶體裡的登入，回到「需要登入」（07 §7.2，2026-12-11）', async () => {
     const r = setup();
     r.mgr.configure([server({ work: savedWork })]);
-    await r.until(() => r.last('work')?.state === 'connected');
+    await until(() => r.last('work')?.state === 'connected', '連上');
     expect(r.last('work')?.state).toBe('connected');
     // Main 改了設定、清掉登入資料後重送
     r.mgr.configure([server({ work: {} }, 'other-client')]);
-    await r.until(() => r.last('work')?.state === 'needsLogin');
+    await until(() => r.last('work')?.state === 'needsLogin', '要登入');
     expect(r.last('work')?.state).toBe('needsLogin');
     expect(Object.keys(await r.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
     expect(r.opened).toEqual([]);
     await r.mgr.closeAll();
   });
 
-  it('取消登入：回到「需要登入」，可以再登入', async () => {
+  it('取消登入：回到「需要登入」、說「登入取消了」（UI-36 ②），可以再登入', async () => {
     const r = setup();
     // 這次瀏覽器「沒有登入」（使用者關掉了）
     const mgr = new McpManager((s) => r.statuses.push(s), { save: async () => {}, open: async () => {} });
     mgr.configure([server({ work: {} })]);
-    await r.until(() => r.last('work')?.state === 'needsLogin');
+    await until(() => r.last('work')?.state === 'needsLogin', '要登入');
     mgr.login('mcp-o', 'work');
-    await r.until(() => !!r.last('work')?.loggingIn);
+    await until(() => !!r.last('work')?.loggingIn, '登入中');
     expect(r.last('work')?.loggingIn).toBe(true);
     await mgr.cancelLogin('mcp-o', 'work');
-    await r.until(() => r.last('work')?.state === 'needsLogin' && !r.last('work')?.loggingIn);
+    await until(() => r.last('work')?.state === 'needsLogin' && !r.last('work')?.loggingIn, '登入結束');
     expect(r.last('work')).toMatchObject({ state: 'needsLogin' });
     expect(r.last('work')?.loggingIn).toBeFalsy();
-    expect(r.last('work')?.error).toBeUndefined();
+    expect(r.last('work')?.error).toBe('登入取消了');
     await mgr.closeAll();
   });
 
-  it('等瀏覽器太久：回到「需要登入」，不顯示錯誤', async () => {
+  it('等瀏覽器太久：回到「需要登入」，說幾分鐘內沒有完成登入（UI-36 ②）', async () => {
     const r = setup();
     // 瀏覽器一直沒登入；等 500 毫秒就算太久
     const mgr = new McpManager(
@@ -165,23 +166,24 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
       500,
     );
     mgr.configure([server({ work: {} })]);
-    await r.until(() => r.last('work')?.state === 'needsLogin');
+    await until(() => r.last('work')?.state === 'needsLogin', '要登入');
     mgr.login('mcp-o', 'work');
-    await r.until(() => !!r.last('work')?.loggingIn);
+    await until(() => !!r.last('work')?.loggingIn, '登入中');
     expect(r.last('work')?.loggingIn).toBe(true);
-    await r.until(() => !r.last('work')?.loggingIn, 5000);
+    await until(() => !r.last('work')?.loggingIn, '登入結束', 5000);
     expect(r.last('work')).toMatchObject({ state: 'needsLogin' });
     expect(r.last('work')?.loggingIn).toBeFalsy();
-    expect(r.last('work')?.error).toBeUndefined();
+    expect(r.last('work')?.error).toMatch(/分鐘內沒有完成登入/);
     await mgr.closeAll();
   });
 
   it('沒填用戶端 ID、伺服器不支援動態註冊：登入失敗，說要填用戶端 ID', async () => {
     const r = setup();
     r.mgr.configure([server({ work: {} }, '')]);
-    await r.until(() => r.last('work')?.state === 'needsLogin');
+    // 連線時就失敗（現在是英文的錯誤，全面檢查「MCP 設定和連線」那批處理）；按登入後才說要填用戶端 ID
+    await until(() => r.last('work')?.state === 'error', '連線結束');
     r.mgr.login('mcp-o', 'work');
-    await r.until(() => !!r.last('work')?.error && !r.last('work')?.loggingIn);
+    await until(() => !!r.last('work')?.error && !r.last('work')?.loggingIn, '登入失敗');
     expect(r.last('work')).toMatchObject({
       state: 'needsLogin',
       error: '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID',
@@ -191,16 +193,18 @@ describe('MCP 伺服器的登入（OAuth）', { timeout: 60_000 }, () => {
   });
 });
 
-describe('動態註冊（沒填用戶端 ID，09 §13）', { timeout: 60_000 }, () => {
+describe('動態註冊（沒填用戶端 ID，09 §13）', () => {
   it('伺服器支援動態註冊：直接登入；註冊資料跟登入資料一起交給 Main；重開不重新註冊', async () => {
     const dyn = await startFakeOAuthMcp({ dynamicRegistration: true });
     const cfg = (profiles: Record<string, Record<string, string>>): McpServerConfig => ({
       id: 'mcp-d',
       name: 'Linear',
+      prefix: 'linear',
       type: 'url',
       url: dyn.url,
       permissions: { '*': 'allow' },
-      oauth: { profiles },
+      profiles,
+      oauth: {},
     });
     try {
       const r = setup();
@@ -212,12 +216,12 @@ describe('動態註冊（沒填用戶端 ID，09 §13）', { timeout: 60_000 }, 
         },
       });
       mgr.configure([cfg({ work: {} })]);
-      await r.until(() => r.last('work')?.state === 'needsLogin');
+      await until(() => r.last('work')?.state === 'needsLogin', '要登入');
       mgr.login('mcp-d', 'work');
-      await r.until(() => r.last('work')?.state === 'connected');
+      await until(() => r.last('work')?.state === 'connected', '連上');
       expect(r.last('work')).toMatchObject({ state: 'connected', toolCount: 1 });
       expect(dyn.seen.register).toHaveLength(1);
-      await r.until(() => r.saved.some((x) => 'client_info' in x.data && 'tokens' in x.data));
+      await until(() => r.saved.some((x) => 'client_info' in x.data && 'tokens' in x.data), '登入資料存好');
       const data = r.saved.filter((x) => 'tokens' in x.data).at(-1)!.data;
       expect(JSON.parse(data.client_info!)).toMatchObject({ client_id: 'dyn-1' });
       await mgr.closeAll();
@@ -228,7 +232,7 @@ describe('動態註冊（沒填用戶端 ID，09 §13）', { timeout: 60_000 }, 
         open: async (u) => void r2.opened.push(u),
       });
       mgr2.configure([cfg({ work: data })]);
-      await r2.until(() => r2.last('work')?.state === 'connected');
+      await until(() => r2.last('work')?.state === 'connected', '連上');
       expect(r2.last('work')?.state).toBe('connected');
       expect(dyn.seen.register).toHaveLength(1);
       expect(r2.opened).toEqual([]);
@@ -239,7 +243,7 @@ describe('動態註冊（沒填用戶端 ID，09 §13）', { timeout: 60_000 }, 
   });
 });
 
-describe('用戶端密鑰（像 Google：換 Token 一定要帶，2026-12-08）', { timeout: 60_000 }, () => {
+describe('用戶端密鑰（像 Google：換 Token 一定要帶，2026-12-08）', () => {
   let g: FakeOAuthMcp;
   beforeAll(async () => {
     g = await startFakeOAuthMcp({ clientId: 'g-client', clientSecret: 'g-secret' });
@@ -250,24 +254,28 @@ describe('用戶端密鑰（像 Google：換 Token 一定要帶，2026-12-08）'
   const cfg = (clientSecret?: string): McpServerConfig => ({
     id: 'mcp-g',
     name: 'Google',
+    prefix: 'google',
     type: 'url',
     url: g.url,
     permissions: { '*': 'allow' },
-    oauth: { clientId: 'g-client', ...(clientSecret ? { clientSecret } : {}), profiles: { work: {} } },
+    profiles: { work: {} },
+    oauth: { clientId: 'g-client', ...(clientSecret ? { clientSecret } : {}) },
   });
   const run = async (clientSecret?: string) => {
     const statuses: McpStatus[] = [];
     const mgr = new McpManager((s) => statuses.push(s), { save: async () => {}, open: (u) => g.browse(u) });
     const last = () => statuses.filter((s) => s.profileId === 'work').at(-1);
     mgr.configure([cfg(clientSecret)]);
-    for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => last()?.state === 'needsLogin', '要登入');
     mgr.login('mcp-g', 'work');
-    for (
-      let i = 0;
-      i < 400 && !(last()?.state === 'connected' || (last()?.state !== 'connecting' && !last()?.loggingIn && i > 20));
-      i++
-    )
-      await new Promise((r) => setTimeout(r, 50));
+    // 連上，或至少過了 1 秒、已經不在連線和登入中（登入失敗）
+    const t0 = Date.now();
+    await until(
+      () =>
+        last()?.state === 'connected' ||
+        (Date.now() - t0 > 1000 && last()?.state !== 'connecting' && !last()?.loggingIn),
+      '登入結束',
+    );
     const out = { state: last()?.state, tools: Object.keys(await mgr.toolsFor(['mcp-g'], env, 'work')) };
     await mgr.closeAll();
     return out;
@@ -286,7 +294,7 @@ describe('用戶端密鑰（像 Google：換 Token 一定要帶，2026-12-08）'
   });
 });
 
-describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', { timeout: 60_000 }, () => {
+describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', () => {
   for (const kind of [401, 403] as const) {
     it(`沒 Token 是「需要登入」、不給工具；按登入開瀏覽器、拿到 Token 後用登入的身分執行（執行工具回 ${kind}）`, async () => {
       const g = await startFakeOAuthMcp({ openDiscovery: kind });
@@ -304,19 +312,21 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
         {
           id: 'mcp-g',
           name: 'Google',
+          prefix: 'google',
           type: 'url',
           url: g.url,
           permissions: { '*': 'allow' },
-          oauth: { clientId: g.clientId, profiles: { work: {} } },
+          profiles: { work: {} },
+          oauth: { clientId: g.clientId },
         },
       ]);
-      for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
+      await until(() => last()?.state === 'needsLogin', '要登入');
       expect(last()?.state).toBe('needsLogin');
       expect(Object.keys(await mgr.toolsFor(['mcp-g'], env, 'work'))).toEqual([]);
-      expect(mgr.listTools('mcp-g').length).toBeGreaterThan(0);
+      expect(mgr.listTools('mcp-g', 'work').length).toBeGreaterThan(0);
 
       mgr.login('mcp-g', 'work');
-      for (let i = 0; i < 400 && last()?.state !== 'connected'; i++) await new Promise((r) => setTimeout(r, 50));
+      await until(() => last()?.state === 'connected', '連上');
       expect(last()?.state).toBe('connected');
       expect(opened.length).toBe(1);
       const tools = (await mgr.toolsFor(['mcp-g'], env, 'work')) as Record<
@@ -331,7 +341,7 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
     });
   }
 
-  it('按登入後在瀏覽器取消：回到「需要登入」，不是錯誤（2026-12-08：原本用連上就算登入的判斷）', async () => {
+  it('按登入後在瀏覽器取消：回到「需要登入」、說「登入取消了」，不是連線錯誤（2026-12-08：原本用連上就算登入的判斷）', async () => {
     const g = await startFakeOAuthMcp({ openDiscovery: 401 });
     const statuses: McpStatus[] = [];
     let opened = 0;
@@ -341,53 +351,53 @@ describe('沒登入也能連線的伺服器（像 Google，技術驗證 44）', 
       {
         id: 'mcp-g',
         name: 'Google',
+        prefix: 'google',
         type: 'url',
         url: g.url,
         permissions: { '*': 'allow' },
-        oauth: { clientId: g.clientId, profiles: { work: {} } },
+        profiles: { work: {} },
+        oauth: { clientId: g.clientId },
       },
     ]);
-    for (let i = 0; i < 400 && last()?.state !== 'needsLogin'; i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => last()?.state === 'needsLogin', '要登入');
     mgr.login('mcp-g', 'work');
-    for (let i = 0; i < 400 && !opened; i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => opened, '打開登入頁');
     expect(opened).toBe(1);
     await mgr.cancelLogin('mcp-g', 'work');
-    for (let i = 0; i < 400 && (last()?.loggingIn || last()?.state !== 'needsLogin'); i++)
-      await new Promise((r) => setTimeout(r, 50));
+    await until(() => !last()?.loggingIn && last()?.state === 'needsLogin', '登入取消');
     expect(last()).toMatchObject({ state: 'needsLogin' });
-    expect(last()?.error).toBeUndefined();
+    expect(last()?.error).toBe('登入取消了');
     await mgr.closeAll();
     await g.close();
   });
 });
 
-describe('只能從 401 找到登入伺服器（固定網址都是 404）', { timeout: 60_000 }, () => {
+describe('只能從 401 找到登入伺服器（固定網址都是 404）', () => {
   it('登入 → 已連線；登出（找登入伺服器的資料也清掉）再登入 → 還是找得到', async () => {
     const h = await startFakeOAuthMcp({ headerOnlyDiscovery: true });
     const statuses: McpStatus[] = [];
     const mgr = new McpManager((s) => statuses.push(s), { save: async () => {}, open: (url) => h.browse(url) });
     const last = () => statuses.filter((s) => s.profileId === 'work').at(-1);
-    const until = async (f: () => boolean) => {
-      for (let i = 0; i < 400 && !f(); i++) await new Promise((r) => setTimeout(r, 50));
-    };
     mgr.configure([
       {
         id: 'mcp-h',
         name: 'Notion',
+        prefix: 'notion',
         type: 'url',
         url: h.url,
         permissions: { '*': 'allow' },
-        oauth: { clientId: h.clientId, profiles: { work: {} } },
+        profiles: { work: {} },
+        oauth: { clientId: h.clientId },
       },
     ]);
-    await until(() => last()?.state === 'needsLogin');
+    await until(() => last()?.state === 'needsLogin', '要登入');
     expect(last()?.state).toBe('needsLogin');
     for (const round of [1, 2]) {
       mgr.login('mcp-h', 'work');
-      await until(() => last()?.state === 'connected' || !!last()?.error);
+      await until(() => last()?.state === 'connected' || !!last()?.error, '連上');
       expect(last(), `第 ${round} 次登入`).toMatchObject({ state: 'connected' });
       await mgr.logout('mcp-h', 'work');
-      await until(() => last()?.state === 'needsLogin');
+      await until(() => last()?.state === 'needsLogin', '要登入');
       expect(last()?.state).toBe('needsLogin');
     }
     await mgr.closeAll();

@@ -15,10 +15,23 @@ interface RunContext<A> {
   out(body: ChatEventBody): void;
 }
 
-/** 產生一次回答（第一段）；回傳這一段怎麼結束。丟出例外時，佇列會送「App 內部錯誤」 */
+/** Runner 丟出例外時，佇列送的錯誤 */
+export const INTERNAL_ERROR = {
+  type: 'error',
+  category: 'internal',
+  message: '發生內部錯誤',
+  retryable: true,
+} as const;
+
+/** 產生一次回答（第一段）；回傳這一段怎麼結束。丟出例外時，佇列會送 INTERNAL_ERROR */
 export type Runner<A> = (ctx: RunContext<A>) => Promise<RunOutcome>;
+/** 使用者對暫停的那張卡的回覆 */
+export interface ResumeReply {
+  toolCallId: string;
+  reply: Reply;
+}
 /** 接回暫停的回答（使用者回覆了）：同一個回答 ID，接著送事件 */
-export type Resumer<A> = (ctx: RunContext<A>, r: { toolCallId: string; reply: Reply }) => Promise<RunOutcome>;
+export type Resumer<A> = (ctx: RunContext<A>, r: ResumeReply) => Promise<RunOutcome>;
 
 interface ChatQueueOptions<A> {
   runner: Runner<A>;
@@ -28,6 +41,10 @@ interface ChatQueueOptions<A> {
   newId?: (prefix: string) => string;
   /** 回答出錯（Runner 丟例外）時記日誌 */
   onRunnerError?: (err: unknown) => void;
+  /** 排進去、還沒開始的回答：記下來（App 關掉時還在，重開後可以重試；10 §6.3） */
+  queued?: (r: { runId: string; threadId: string; args: A }) => void;
+  /** 排隊中就取消的回答：拿掉 queued 記的 */
+  dropped?: (runId: string) => void;
 }
 
 /** 暫停中、等使用者確認的回答 */
@@ -78,9 +95,12 @@ export class ChatQueue<A extends { threadId?: string }> {
     this.queues.set(threadId, q);
     // 開頭固定（04 §7 規則 1）：開始 → 思考中；要排隊的改成 開始 → 排隊中
     this.out(run, { type: 'start', ...this.o.describe(args) });
-    if (q.length === 1) this.begin(run);
-    else this.out(run, { type: 'state', state: 'queued' });
-    return { runId: run.runId, threadId };
+    const queued = q.length > 1;
+    if (queued) {
+      this.o.queued?.({ runId: run.runId, threadId, args });
+      this.out(run, { type: 'state', state: 'queued' });
+    } else this.begin(run);
+    return { runId: run.runId, threadId, ...(queued ? { queued } : {}) };
   }
 
   /**
@@ -115,13 +135,19 @@ export class ChatQueue<A extends { threadId?: string }> {
     return true;
   }
 
-  /** chat.stop：只停止那一個回答；排隊中的直接取消；暫停中的＝停止（接回並馬上中止） */
+  /**
+   * chat.stop：只停止那一個回答；排隊中的直接取消；暫停中的＝停止（接回並馬上中止）。
+   * args：暫停中的回答沒有設定時用的（App 重開後找回來的才沒有）；有設定的一律用它自己的
+   */
   stop(runId: string, args?: A): boolean {
     const run = this.runs.get(runId);
     if (!run || run.ended) return false;
-    if (run.parked) return this.respond(runId, { decision: 'stopped' }, args);
+    if (run.parked) return this.respond(runId, { decision: 'stopped' }, run.args ?? args);
     if (run.started) run.ac.abort();
-    else this.end(run, { state: 'stopped', reason: 'stopped' });
+    else {
+      this.o.dropped?.(runId);
+      this.end(run, { state: 'stopped', reason: 'stopped' });
+    }
     return true;
   }
 
@@ -134,7 +160,7 @@ export class ChatQueue<A extends { threadId?: string }> {
     args?: (threadId: string) => A,
   ): Promise<number> {
     const runs = [...this.runs.values()].filter((r) => match(r));
-    for (const r of runs) this.stop(r.runId, r.args ?? args?.(r.threadId));
+    for (const r of runs) this.stop(r.runId, args?.(r.threadId));
     await Promise.all(runs.map((r) => r.done));
     return runs.length;
   }
@@ -191,8 +217,8 @@ export class ChatQueue<A extends { threadId?: string }> {
       .catch((err: unknown): RunOutcome => {
         this.o.onRunnerError?.(err);
         if (run.ac.signal.aborted) return { state: 'stopped', reason: 'stopped' };
-        this.out(run, { type: 'error', category: 'internal', message: '發生內部錯誤', retryable: true });
-        return { state: 'failed', reason: 'error' };
+        this.out(run, INTERNAL_ERROR);
+        return { state: 'failed', reason: 'error', error: { category: 'internal', message: INTERNAL_ERROR.message } };
       })
       .then((outcome) => {
         if (outcome.state === 'suspended') run.parked = outcome.toolCallId;

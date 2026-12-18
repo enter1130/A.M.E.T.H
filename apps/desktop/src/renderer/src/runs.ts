@@ -1,11 +1,37 @@
 // 送出了一則提問：建立或補上那次回答的提問文字和附件（03 §2 chat.onSent，2026-11-30）
-// 主視窗和懸浮球小面板都會收到（包含送出的那個視窗），所以收到幾次、跟「開始」事件誰先到都要一樣
-import type { ChatSent } from '@projecta/shared';
+// 提問只有這一個來源（Main 組好的，任務卡是「執行「名稱」」）：主視窗和懸浮球小面板都會收到（包含送出的那個視窗），
+// 補上進行中的回答時（chat.live）也用它；收到幾次、跟「開始」事件誰先到都要一樣
+import type { AnswerTiming, ChatSent, ThreadPart } from '@projecta/shared';
 import type { LivePart, LiveRun, LiveStep } from './state';
 
 /**
+ * 存好的工具步驟 → 畫面的步驟：存好的回答（Answer.tsx 的 storedParts）和 App 重開後補上的暫停中回答共用。
+ * 狀態、確認的決定、檔案、圖片照存好的；秒數另外給（存好的回答直接顯示，進行中的換成開始和結束）
+ */
+export function storedStep(
+  p: Extract<ThreadPart, { type: 'tool' }>,
+  timing: AnswerTiming | undefined,
+): { step: Omit<LiveStep, 'from' | 'to'>; sec?: number } {
+  const t = timing?.steps?.[p.toolCallId];
+  const res = p.result as { stopped?: boolean } | undefined;
+  return {
+    step: {
+      toolCallId: p.toolCallId,
+      toolName: p.toolName,
+      args: p.args,
+      result: p.result,
+      state: t?.stopped || res?.stopped ? 'stop' : p.isError ? 'bad' : 'ok',
+      ...(t?.decided ? { approval: { reason: '', decided: t.decided } } : {}),
+      ...(p.file ? { file: p.file } : {}),
+      ...(p.images?.length ? { images: p.images } : {}),
+    },
+    ...(t?.sec !== undefined ? { sec: t.sec } : {}),
+  };
+}
+
+/**
  * App 重開後補上的暫停中回答：暫停前存好的內容 → 進行中回答的內容（2026-12-15），之後的事件接在後面。
- * 秒數、確認的決定照存好的（開始、結束只用來算秒數，畫面看的是兩者的差）；步驟的狀態跟存好的紀錄同一個判斷（Answer.tsx 的 storedParts）
+ * 步驟用 storedStep；秒數換成開始 0、結束＝秒數（畫面看的是兩者的差）
  */
 function fromStored({ parts, timing }: NonNullable<ChatSent['stored']>) {
   const out: LivePart[] = [];
@@ -23,18 +49,8 @@ function fromStored({ parts, timing }: NonNullable<ChatSent['stored']>) {
     else if (p.type === 'organize') out.push({ kind: 'organize', from: 0, ms: p.sec * 1000 });
     else {
       toolSteps += 1;
-      const t = timing?.steps?.[p.toolCallId];
-      const res = p.result as { stopped?: boolean } | undefined;
-      const st: LiveStep = {
-        toolCallId: p.toolCallId,
-        toolName: p.toolName,
-        args: p.args,
-        result: p.result,
-        state: t?.stopped || res?.stopped ? 'stop' : p.isError ? 'bad' : 'ok',
-        from: 0,
-        ...(t?.sec ? { to: t.sec * 1000 } : {}),
-        ...(t?.decided ? { approval: { reason: '', decided: t.decided } } : {}),
-      };
+      const { step, sec } = storedStep(p, timing);
+      const st: LiveStep = { ...step, from: 0, ...(sec !== undefined ? { to: sec * 1000 } : {}) };
       if (last?.kind === 'tools') last.steps.push(st);
       else out.push({ kind: 'tools', steps: [st] });
     }
@@ -69,7 +85,7 @@ export function withSent(runs: LiveRun[], s: ChatSent, now: number): LiveRun[] {
         ? x
         : // 已經補過的不再改（第二次收到）；「開始」先到的那份還沒有文字，用這次的時間、存好的內容放在前面
           x.userText
-          ? { ...x, userText: s.text, ...extra }
+          ? x
           : {
               ...x,
               userText: s.text,

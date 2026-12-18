@@ -1,9 +1,10 @@
 // 對話裡一則回答的顯示（10 §6.3）：思考、步驟、回答內容、出錯行、附件和 Skill、任務卡
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ERROR_INFO,
   fmtTaskTime,
   type AnswerTiming,
+  type ApprovalDecision,
   type AttachmentInfo,
   type TaskCardInfo,
   type ThreadMessage,
@@ -15,7 +16,8 @@ import { FileButton, OPEN, type FileAction } from './FileButton';
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
 import { ToolImages } from './ToolImages';
-import { savedFile, skillIdOf, skillLabel } from './toolText';
+import { storedStep } from '../runs';
+import { skillIdOf, skillLabel } from './toolText';
 import { basename, obj } from '../util';
 
 /**
@@ -52,19 +54,27 @@ function answerTime(at: string | number): string {
 }
 
 /**
- * 錯誤：一行小字，只有圖示是紅色；可以重試的是「重試」，不能的是「前往設定」；「詳細資訊」展開。
+ * 回答最後一行的按鈕（10 §6.3「回答沒做完時的最後一行」）：只有對話最後一則、沒在回答時才有，舊的回答只留那行字。
+ * retry、newThread 送同一則提問（連同附件、Skill、任務卡）；continue 送「繼續」
+ */
+export interface AnswerActs {
+  retry: () => void;
+  newThread: () => void;
+  continue: () => void;
+}
+
+/**
+ * 錯誤：一行小字，只有圖示是紅色；「詳細資訊」展開。有按鈕時（act）：可以重試的是「重試」，不能的是「前往設定」；
  * 內容太長（2026-12-08）：重試一定再失敗，改成「在新對話重問」「設定上下文長度」
  */
-export function ErrorLine({
+function ErrorLine({
   e,
-  onRetry,
-  onNewThread,
+  act,
   onSettings,
   onModelSettings,
 }: {
   e: NonNullable<AnswerNote['error']>;
-  onRetry?: () => void;
-  onNewThread?: () => void;
+  act?: Pick<AnswerActs, 'retry' | 'newThread'> | undefined;
   onSettings: () => void;
   onModelSettings: () => void;
 }) {
@@ -78,29 +88,30 @@ export function ErrorLine({
     <div ref={ref} className={'errl' + (open ? ' open' : '')}>
       <div className="r">
         <IcAlert />
-        {e.message}。<span className="dot">·</span>
-        {e.category === 'contextTooLong' ? (
+        {e.message}。
+        {act && (
           <>
-            {onNewThread && (
+            <span className="dot">·</span>
+            {e.category === 'contextTooLong' ? (
               <>
-                <button className="lnk2" onClick={onNewThread}>
+                <button className="lnk2" onClick={act.newThread}>
                   在新對話重問
                 </button>
                 <span className="dot">·</span>
+                <button className="lnk2" onClick={onModelSettings}>
+                  設定上下文長度
+                </button>
               </>
+            ) : e.retryable ? (
+              <button className="lnk2" onClick={act.retry}>
+                重試
+              </button>
+            ) : (
+              <button className="lnk2" onClick={onSettings}>
+                前往設定
+              </button>
             )}
-            <button className="lnk2" onClick={onModelSettings}>
-              設定上下文長度
-            </button>
           </>
-        ) : e.retryable && onRetry ? (
-          <button className="lnk2" onClick={onRetry}>
-            重試
-          </button>
-        ) : (
-          <button className="lnk2" onClick={onSettings}>
-            前往設定
-          </button>
         )}
         <span className="dot">·</span>
         <span className="th0" onClick={() => setOpen(!open)}>
@@ -144,7 +155,19 @@ function FileChip({ path, name: shown, thumb }: { path: string; name?: string; t
   );
 }
 
-/** 一則回答＋下方的提示（步數上限、被模型切掉、已停止、錯誤） */
+/** 「· 按鈕」：有按鈕時才接在那一行後面 */
+function Act({ on, label }: { on: (() => void) | undefined; label: string }) {
+  return on ? (
+    <>
+      <span className="dot">·</span>
+      <button className="lnk2" onClick={on}>
+        {label}
+      </button>
+    </>
+  ) : null;
+}
+
+/** 一則回答＋下方的提示（步數上限、被模型切掉、已停止、沒回答完、錯誤；10 §6.3） */
 export function Answer(props: {
   /** 整則回答的純文字（複製用） */
   text: string;
@@ -156,12 +179,13 @@ export function Answer(props: {
   error?: NonNullable<AnswerNote['error']>;
   live?: boolean;
   maxSteps?: number;
-  onContinue: () => void;
-  onRetry?: () => void;
-  onNewThread?: () => void;
+  /** 最後一行的按鈕：只有對話最後一則、沒在回答時才有 */
+  act?: AnswerActs | undefined;
+  /** 中途斷掉、沒存進紀錄的回答（App 關掉、助理當掉、排隊中就關掉）：最後一行「沒回答完」 */
+  cut?: boolean;
   onSettings: () => void;
   onModelSettings: () => void;
-  onRespond?: (toolCallId: string, decision: 'allow' | 'allowAlways' | 'deny', content?: unknown) => void;
+  onRespond?: (toolCallId: string, decision: ApprovalDecision, content?: unknown) => Promise<void>;
   /** 打 / 指定的 Skill：還沒呼叫 skill 工具前就顯示（10 §8） */
   skillIds?: string[];
   /** 這則回答之前、這段對話用過的工具（存成 Skill 時找出用過的 MCP 伺服器，07 §5.9 ⑤） */
@@ -170,8 +194,6 @@ export function Answer(props: {
   taskCard?: TaskCardInfo | undefined;
   /** 回答完成的時間（存好的紀錄才有；出錯時放在錯誤那一行） */
   at?: string | undefined;
-  /** 底下那一列的其他提示（App 關掉時還沒回答完 · 重試） */
-  note?: ReactNode;
 }) {
   const n = props.timing;
   const showAt = !props.live && !!props.at && !props.error;
@@ -195,9 +217,7 @@ export function Answer(props: {
   ].filter((x): x is string => !!x);
   // 助理存好的檔案：回答結束後才放在最後面（進行中放最後會夾在還在長的步驟下面，2026-11-30 使用者回報）
   const files = (props.live ? [] : parts)
-    .flatMap((p) =>
-      p.kind === 'tools' ? p.steps.map((x) => (x.state === 'ok' ? savedFile(x.toolName, x.result) : null)) : [],
-    )
+    .flatMap((p) => (p.kind === 'tools' ? p.steps.map((x) => (x.state === 'ok' ? x.file : undefined)) : []))
     .filter((x): x is string => !!x);
   // MCP 工具產生的圖片（UI-20）：跟存好的檔案同一個規則，回答結束後放在最後面（存好的紀錄才有）
   const images = (props.live ? [] : parts).flatMap((p) =>
@@ -210,7 +230,7 @@ export function Answer(props: {
   const tail =
     n?.reason ||
     props.stopped ||
-    props.note ||
+    props.cut ||
     images.length ||
     files.length ||
     (!props.live && props.text) ||
@@ -227,10 +247,7 @@ export function Answer(props: {
         {n?.reason === 'stepLimit' && (
           <div className="endnote">
             已達步數上限{props.maxSteps ? `（${props.maxSteps} 步）` : ''}
-            <span className="dot">·</span>
-            <button className="lnk2" onClick={props.onContinue}>
-              繼續
-            </button>
+            <Act on={props.act?.continue} label="繼續" />
           </div>
         )}
         {/* 模型那邊切掉了回答（AI SDK 的 finishReason，2026-12-08）：原本顯示成正常完成 */}
@@ -243,15 +260,22 @@ export function Answer(props: {
                 : props.text
                   ? '回答太長，被模型的輸出上限截斷'
                   : '還沒寫出回答就到了模型的輸出上限'}
-            <span className="dot">·</span>
-            <button className="lnk2" onClick={props.onContinue}>
-              繼續
-            </button>
+            <Act on={props.act?.continue} label="繼續" />
           </div>
         )}
         {n?.reason === 'contentFilter' && <div className="endnote">回答被模型的內容過濾擋下，沒有說完</div>}
-        {props.stopped && <div className="endnote">已停止</div>}
-        {props.note}
+        {props.stopped && (
+          <div className="endnote">
+            已停止
+            <Act on={props.act?.retry} label="重試" />
+          </div>
+        )}
+        {props.cut && (
+          <div className="endnote">
+            沒回答完
+            <Act on={props.act?.retry} label="重試" />
+          </div>
+        )}
         {/* 最下面一行：「複製」和完成時間（最右邊）都是滑過回答才出現（UI-04，2026-12-02） */}
         {!props.live && (props.text || showAt) && (
           <div className="mact">
@@ -297,8 +321,7 @@ export function Answer(props: {
       {props.error && (
         <ErrorLine
           e={props.error}
-          {...(props.onRetry ? { onRetry: props.onRetry } : {})}
-          {...(props.onNewThread ? { onNewThread: props.onNewThread } : {})}
+          act={props.act}
           onSettings={props.onSettings}
           onModelSettings={props.onModelSettings}
         />
@@ -315,18 +338,8 @@ export function storedParts(m: ThreadMessage): ViewPart[] {
     else if (p.type === 'reasoning') out.push({ kind: 'reasoning', text: p.text, live: false });
     else if (p.type === 'organize') out.push({ kind: 'organize', live: false, sec: p.sec });
     else {
-      const extra = m.timing?.steps?.[p.toolCallId];
-      const res = p.result as { stopped?: boolean } | undefined;
-      const step: StepView = {
-        toolCallId: p.toolCallId,
-        toolName: p.toolName,
-        args: p.args,
-        result: p.result,
-        state: extra?.stopped || res?.stopped ? 'stop' : p.isError ? 'bad' : 'ok',
-        ...(extra?.sec !== undefined ? { sec: extra.sec } : {}),
-        ...(extra?.decided ? { approval: { reason: '', decided: extra.decided } } : {}),
-        ...(p.images?.length ? { images: p.images } : {}),
-      };
+      const { step: st, sec } = storedStep(p, m.timing);
+      const step: StepView = { ...st, ...(sec !== undefined ? { sec } : {}) };
       const last = out.at(-1);
       if (last?.kind === 'tools') last.steps.push(step);
       else out.push({ kind: 'tools', steps: [step], live: false });
@@ -360,15 +373,9 @@ export function liveParts(r: LiveRun): ViewPart[] {
       {
         kind: 'tools',
         live: !r.finished,
-        steps: p.steps.map((x) => ({
-          toolCallId: x.toolCallId,
-          toolName: x.toolName,
-          args: x.args,
-          state: x.state,
-          ...(x.to ? { sec: (x.to - x.from) / 1000 } : {}),
-          ...(x.result !== undefined ? { result: x.result } : {}),
-          ...(x.approval ? { approval: x.approval } : {}),
-          ...(x.remote ? { remote: x.remote } : {}),
+        steps: p.steps.map(({ from, to, ...x }) => ({
+          ...x,
+          ...(to !== undefined ? { sec: (to - from) / 1000 } : {}),
         })),
       },
     ];

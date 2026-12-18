@@ -10,16 +10,18 @@ import {
   SUPPORTED_EXTS,
   unsupportedAttachment,
   type AskedWith,
+  type AttachmentInfo,
   type ErrorCategory,
+  type SendAttachment,
   type ThreadMessage,
 } from '@projecta/shared';
-import { api, type AppState, type LiveRun, type SettingsCat } from '../state';
+import { api, type AppState, type Draft, type LiveRun, type Picked, type SettingsCat } from '../state';
 import { helloLine } from './hello';
 import { IcAlert, IcClip, IcFile, IcPlus, IcSend, IcStop, IcTasks } from './icons';
 import { Menu, useMenu } from './Menu';
 import { useErr } from './useErr';
 import { useSkillPicker } from './SkillPicker';
-import { Answer, AttachLine, ErrorLine, liveParts, storedParts } from './Answer';
+import { Answer, AttachLine, liveParts, storedParts, type AnswerActs } from './Answer';
 
 // 早安 5:00～11:59、午安 12:00～17:59、其他晚安（2026-12-02 使用者：11 點多說午安太早）
 const greet = (h = new Date().getHours()) => (h >= 5 && h < 12 ? '早安' : h >= 12 && h < 18 ? '午安' : '晚安');
@@ -28,10 +30,12 @@ const greet = (h = new Date().getHours()) => (h >= 5 && h < 12 ? '早安' : h >=
 const ACCEPT = SUPPORTED_EXTS.join(',');
 const fileSize = (n: number) =>
   n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
-interface Picked {
-  path: string;
-  name: string;
-  size: number;
+
+/** 一則提問（重試時再送）：文字、附件（App 資料夾裡的複本）、打 / 指定的 Skill、任務卡 */
+interface Question {
+  text: string;
+  attachments?: AttachmentInfo[] | undefined;
+  asked?: AskedWith | undefined;
 }
 
 /**
@@ -51,9 +55,11 @@ export function useChatBox(
     onOpenSettings?: () => void;
   } = {},
 ) {
-  const [text, setText] = useState('');
-  // 附件球（10 §6.4）：還沒送出的附件、清單有沒有打開
-  const [files, setFiles] = useState<Picked[]>([]);
+  // 還沒送出的字、附件、標籤：這個對話的草稿（AppState 記著，進設定頁、換對話都還在，10 §6.4）
+  const { text, files } = s.draft;
+  const setText = (v: string) => s.setDraft((d) => ({ ...d, text: v }));
+  const setFiles = (f: (cur: Picked[]) => Picked[]) => s.setDraft((d) => ({ ...d, files: f(d.files) }));
+  const setTag = (t: Draft['tag']) => s.setDraft(({ tag: _old, ...d }) => (t ? { ...d, tag: t } : d));
   /** 附件清單 */
   const pop = useMenu();
   const [popKey, setPopKey] = useState(0);
@@ -74,6 +80,8 @@ export function useChatBox(
   const sp = useSkillPicker(
     () => goSettings('mcp'),
     () => setText(''),
+    s.draft.tag,
+    setTag,
   );
   const has = !!text.trim() || !!sp.chosen;
   const blocked = s.status !== 'running' || !s.llmReady;
@@ -117,42 +125,47 @@ export function useChatBox(
   };
   useEffect(grow, [text]);
 
-  /** 送出；送不出（例如附件太大）時，把附件放回附件球，不用重新選 */
-  const doSend = async (value: string, picked: Picked[] = [], skillId?: string, taskId?: string, newThread = false) => {
-    // 任務卡可以不寫補充（提問氣泡寫「執行「名稱」」，Main 組）
-    if ((!value.trim() && !taskId) || blocked) return;
+  /** 送出；回傳送出去了沒有（送不出：錯誤顯示在輸入欄上方） */
+  const doSend = async (
+    value: string,
+    attachments: SendAttachment[] = [],
+    skillId?: string,
+    taskId?: string,
+    newThread = false,
+  ): Promise<boolean> => {
+    // 任務卡可以不寫補充（提問是任務的指令，Main 組）
+    if ((!value.trim() && !taskId) || blocked) return false;
     stick(true); // 送出（含重試）時一定跳到最新（2026-11-30）
-    const sent = await run(() =>
-      s.send(
-        value,
-        picked.map((f) => f.path),
-        skillId,
-        taskId,
-        newThread,
-      ),
-    );
-    if (!sent && picked.length && picked.every((p) => p.name)) setFiles((cur) => (cur.length ? cur : picked));
-  };
-  /** 送出（Enter、送出鈕）：只送出；停止只在 ■ 停止鈕和 Esc（10 §6.4） */
-  const submit = () => {
-    if (!has) return;
-    // 選了 Skill（打 /）：提問組好、帶上內部名稱（10 §8、09 §17）
-    const { text: v, skillId, taskId } = sp.take(text);
-    const picked = files;
-    setText('');
-    setFiles([]);
-    opts.onSent?.();
-    void doSend(v, picked, skillId, taskId);
+    return run(() => s.send(value, attachments, skillId, taskId, newThread));
   };
   /**
-   * 重試：同一則提問連同打 / 指定的 Skill、任務卡再送一次（只送文字的話，任務卡的提問只有「執行「名稱」」，模型看不到指令）。
-   * 附件：被打斷的用記下的複本；其他的用這次開著的 App 送出時記得的
+   * 送出（Enter、送出鈕）：只送出；停止只在 ■ 停止鈕和 Esc（10 §6.4）。
+   * 草稿先拿走（輸入欄清空，連按也不會送兩次）；送不出去（例如附件太大、Skill 沒啟用）整份放回，不用重打
    */
-  const retry = (
-    q: { text: string; asked?: AskedWith | undefined },
-    newThread = false,
-    picked: Picked[] = s.lastPaths(s.current).map((p) => ({ path: p, name: '', size: 0 })),
-  ) => void doSend(q.text, picked, q.asked?.skill?.id, q.asked?.taskCard?.id, newThread);
+  const submit = () => {
+    if (!has) return;
+    const { draft, restore } = s.takeDraft();
+    // 選了 Skill（打 /）：提問組好、帶上內部名稱（10 §8、09 §17）
+    const { text: v, skillId, taskId } = sp.request(draft);
+    opts.onSent?.();
+    void doSend(
+      v,
+      draft.files.map((f) => ({ path: f.path, name: f.name })),
+      skillId,
+      taskId,
+    ).then((sent) => {
+      if (!sent) restore();
+    });
+  };
+  /**
+   * 重試：同一則提問連同附件（App 資料夾裡的複本，Main 直接用）、打 / 指定的 Skill 再送一次；
+   * 任務卡重送的是補充的話和任務（提問由 Main 照任務現在的指令重組）
+   */
+  const retry = (q: Question, newThread = false) => {
+    const card = q.asked?.taskCard;
+    const attachments = (q.attachments ?? []).flatMap((a) => (a.path ? [{ path: a.path, name: a.name }] : []));
+    void doSend(card ? (card.extra ?? '') : q.text, attachments, q.asked?.skill?.id, card?.id, newThread);
+  };
 
   /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5）；拖到懸浮球上的是路徑 */
   const addPicked = (add: Picked[], bad = '') => {
@@ -215,62 +228,18 @@ export function useChatBox(
     (m.parts ?? []).flatMap((p) => (p.type === 'tool' ? [p.toolName] : [])),
   );
 
-  /** 接在對話最後的錯誤：重試送那則提問（紀錄裡沒存到時用錯誤記下的） */
-  const tailAsked = () =>
-    s.tailNote?.userText ? { text: s.tailNote.userText, asked: s.tailNote.asked } : lastAsked(s.messages.length);
-  /** 這個位置前面最後一則提問（重試送它） */
-  const lastAsked = (before: number) => {
-    const m = [...s.messages.slice(0, before)].reverse().find((x) => x.role === 'user');
-    return { text: m?.text ?? '', asked: m?.asked };
+  /** 這則回答的提問：沒存進紀錄的回答 Agent 記著提問；其他的是前面最後一則提問 */
+  const questionOf = (m: ThreadMessage, i: number): Question => {
+    if (m.unsaved) return m.unsaved;
+    const u = s.messages.slice(0, i).findLast((x) => x.role === 'user');
+    return { text: u?.text ?? '', attachments: u?.attachments, asked: u?.asked };
   };
 
+  /**
+   * 存好的訊息。回答最後一行 = 為什麼沒做完 · 你可以做什麼（10 §6.3）；
+   * 按鈕只在對話的最後一則、而且沒在回答時才有，舊的回答只留那行字
+   */
   const renderStored = (m: ThreadMessage, i: number) => {
-    // App 被關掉時還沒回答完（技術驗證 49）：還沒做完的那一步已經顯示的內容（2026-12-15），最後一行灰字「App 關掉時還沒回答完 · 重試」；
-    // 紀錄裡沒有這則提問（第一步還沒做完就被關掉）時先補上提問氣泡。Agent 單獨重新啟動時畫面已經有錯誤那一行，不重複
-    if (m.interrupted) {
-      if (s.tailNote?.error) return null;
-      const q = m.interrupted;
-      const asked = lastAsked(i).text === q.text;
-      const canRetry = i === s.messages.length - 1 && !busy && !!q.text.trim();
-      return (
-        <div key={m.id} style={{ display: 'contents' }}>
-          {!asked && q.text && <div className="u">{q.text}</div>}
-          {!asked && <AttachLine items={q.attachments} />}
-          <Answer
-            text=""
-            parts={storedParts(m)}
-            timing={m.timing}
-            onContinue={() => void doSend('繼續')}
-            onSettings={goProviders}
-            onModelSettings={goModel}
-            note={
-              <div className="endnote">
-                App 關掉時還沒回答完
-                {canRetry && (
-                  <>
-                    <span className="dot">·</span>
-                    <button
-                      className="lnk2"
-                      onClick={() =>
-                        retry(
-                          q,
-                          false,
-                          (q.attachments ?? []).flatMap((x) =>
-                            x.path ? [{ path: x.path, name: x.name, size: 0 }] : [],
-                          ),
-                        )
-                      }
-                    >
-                      重試
-                    </button>
-                  </>
-                )}
-              </div>
-            }
-          />
-        </div>
-      );
-    }
     if (m.role === 'user')
       return (
         <div key={m.id} style={{ display: 'contents' }}>
@@ -278,6 +247,9 @@ export function useChatBox(
           <AttachLine items={m.attachments} />
         </div>
       );
+    const q = questionOf(m, i);
+    // 沒存進紀錄的回答：提問也沒存到（第一步還沒做完就斷掉）時先補上提問氣泡
+    const lost = !!m.unsaved && !s.messages.some((x) => x.role === 'user' && x.runId === m.runId);
     const note = s.notes[m.id];
     const error = m.error
       ? (note?.error ?? {
@@ -289,25 +261,30 @@ export function useChatBox(
           model: '',
         })
       : undefined;
-    const isLast = i === s.messages.length - 1;
+    const act: AnswerActs | undefined =
+      i === s.messages.length - 1 && !busy
+        ? { retry: () => retry(q), newThread: () => retry(q, true), continue: () => void doSend('繼續') }
+        : undefined;
     return (
-      <Answer
-        key={m.id}
-        text={m.text}
-        parts={storedParts(m)}
-        timing={m.timing}
-        at={m.createdAt}
-        stopped={!!m.stopped}
-        {...(m.taskCard ? { taskCard: m.taskCard } : {})}
-        {...(error ? { error } : {})}
-        maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
-        onContinue={() => void doSend('繼續')}
-        {...(isLast && !busy
-          ? { onRetry: () => retry(lastAsked(i)), onNewThread: () => retry(lastAsked(i), true) }
-          : {})}
-        onSettings={goProviders}
-        onModelSettings={goModel}
-      />
+      <div key={m.id} style={{ display: 'contents' }}>
+        {lost && q.text && <div className="u">{q.text}</div>}
+        {lost && <AttachLine items={q.attachments} />}
+        <Answer
+          text={m.text}
+          parts={storedParts(m)}
+          timing={m.timing}
+          at={m.createdAt}
+          stopped={!!m.stopped}
+          cut={!!m.unsaved && !m.stopped && !m.error}
+          {...(q.asked?.skill ? { skillIds: [q.asked.skill.id] } : {})}
+          {...(q.asked?.taskCard ? { taskCard: q.asked.taskCard } : {})}
+          {...(error ? { error } : {})}
+          maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
+          act={act}
+          onSettings={goProviders}
+          onModelSettings={goModel}
+        />
+      </div>
     );
   };
 
@@ -333,12 +310,11 @@ export function useChatBox(
           priorTools={storedTools}
           {...(r.taskCard ? { taskCard: r.taskCard } : {})}
           live={!r.finished}
-          onRespond={(id, d, content) => void api.chat.respondApproval(id, d, content).catch(() => {})}
+          onRespond={(id, d, content) => api.chat.respondApproval(id, d, content)}
           stopped={r.finished === 'stopped'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
           {...(isCutReason(r.finished) ? { timing: { reason: r.finished } } : {})}
           maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}
-          onContinue={() => void doSend('繼續')}
           onSettings={goProviders}
           onModelSettings={goModel}
         />
@@ -346,22 +322,32 @@ export function useChatBox(
     </div>
   );
 
-  const empty = !s.messages.length && !s.runs.some((r) => r.threadId === s.current) && !s.tailNote;
+  const empty = !s.messages.length && !s.runs.some((r) => r.threadId === s.current);
   const nick = s.profile?.nickname?.trim();
-  // 打招呼第二行要知道這個個人檔案有幾個授權資料夾（10 §6.5）：出現空白畫面、換個人檔案、視窗回到前面時重讀
+  // 打招呼第二行要知道這個個人檔案有幾個授權資料夾、能用幾個外部工具（10 §6.5、UI-36 ⑦：連上的伺服器沒拒絕的工具）：
+  // 出現空白畫面、換個人檔案、連線狀態變了、視窗回到前面時重讀
   const [folderCount, setFolderCount] = useState(0);
+  const [mcpCount, setMcpCount] = useState(0);
+  const liveKey = s.mcp
+    .filter((m) => m.enabled && m.status?.state === 'connected')
+    .map((m) => m.id)
+    .join('|');
   useEffect(() => {
     if (!empty) return;
-    const load = () =>
+    const load = () => {
       void api.folders.list().then(
         (f) => setFolderCount(f.length),
         () => {},
       );
+      void Promise.all(liveKey ? liveKey.split('|').map((id) => api.mcp.listTools(id)) : []).then(
+        (lists) => setMcpCount(lists.flat().filter((t) => t.permission !== 'deny').length),
+        () => {},
+      );
+    };
     load();
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
-  }, [empty, s.profile?.id]);
-  const mcpCount = s.mcp.filter((m) => m.enabled && m.status.state === 'connected').length;
+  }, [empty, s.profile?.id, liveKey]);
   /** 打招呼的文字（10 §6.5）：主視窗旁邊有角色，小面板不放（球就在旁邊，10 §7） */
   const helloText = (
     <>
@@ -408,7 +394,7 @@ export function useChatBox(
     );
   const noLlm = s.status === 'running' && !s.llmReady;
 
-  /** 訊息（存好的＋進行中的＋接在最後的錯誤）；新對話時是 hello */
+  /** 訊息（存好的＋進行中的）；新對話時是 hello */
   const messages = (hello: React.ReactNode) =>
     empty ? (
       hello
@@ -428,29 +414,6 @@ export function useChatBox(
         })()}
         {s.messages.map(renderStored)}
         {s.runs.filter((r) => r.threadId === s.current).map(renderLive)}
-        {/* 出錯但紀錄裡沒有那則回答（例如 Agent 當掉）：錯誤接在最後 */}
-        {s.tailNote?.error && !busy && (
-          <>
-            {(s.tailNote.userText || s.tailNote.attachments?.length) &&
-              !(
-                s.messages.at(-1)?.role === 'user' &&
-                s.messages.at(-1)?.text === s.tailNote.userText &&
-                (s.messages.at(-1)?.attachments?.length ?? 0) === (s.tailNote.attachments?.length ?? 0)
-              ) && (
-                <>
-                  {s.tailNote.userText && <div className="u">{s.tailNote.userText}</div>}
-                  <AttachLine items={s.tailNote.attachments} />
-                </>
-              )}
-            <ErrorLine
-              e={s.tailNote.error}
-              onRetry={() => retry(tailAsked())}
-              onNewThread={() => retry(tailAsked(), true)}
-              onSettings={goProviders}
-              onModelSettings={goModel}
-            />
-          </>
-        )}
       </>
     );
 

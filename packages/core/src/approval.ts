@@ -2,53 +2,61 @@
 // 執行前的確認：Mastra 的 requireToolApproval（這裡的 gate 決定要不要問）＋ approveToolCall / declineToolCall。
 //   要不要問：安全不問；需確認的看這個對話按過「一律允許」、任務的預先允許；危險每次都問。
 //   這次提問用過 MCP 工具（讀了網頁、郵件等外部內容）之後，需確認的改成危險：每次都問、只能允許這一次（afterExternal，UI-27）。
-//   等級和確認卡的標題從工具呼叫算出來（每種工具自己的 Describe），不另外存；App 重開後還原確認卡也是重新算
-// 工具執行中的卡（新增 Skill、建立任務、MCP 驗證身分、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
-import type { ApprovalInput, ApprovalLevel, ApprovalLogin } from '@projecta/shared';
+//   等級、確認卡的標題和要做什麼從工具呼叫算出來（每種工具自己的 Describe），不另外存；App 重開後還原確認卡也是重新算
+// 工具執行中的卡（新增 Skill、建立任務、MCP 登入、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
+// 「一律允許」存在對話的 metadata（全面檢查 08C-26）：「這個對話」名實相符，Agent 重新啟動、App 重開後照樣算
+import type { ApprovalCard, ApprovalLevel } from '@projecta/shared';
 import { STOPPED_RESULT } from '@projecta/tools';
 import type { Ask, CardRequest, Describe } from '@projecta/tools';
 
-/** 確認卡要顯示的（事件「需要確認」、App 重開後找回來的暫停回答共用） */
-interface ApprovalCard {
-  toolName: string;
-  args: unknown;
-  reason: string;
-  level: ApprovalLevel;
-  note?: string;
-  login?: ApprovalLogin;
-  input?: ApprovalInput;
-}
+/**
+ * 卡片已經跳出來了，現在卻算不出等級（還原時工具已經不在、存的內容讀不懂）：當成危險，每次都問、沒有「一律允許」。
+ * 跟執行前「算不出來就不問」不同：那是本來就不用問的工具（Describe 回 undefined）
+ */
+const UNKNOWN_CARD: ApprovalLevel = 'danger';
 
 /**
- * 工具執行中的卡：從 Mastra 存的 suspendPayload 取，沒有的用 Mastra 工具呼叫本身的名稱和參數。
- * 沒寫等級的（不是我們的 suspend）當成危險：每次都問、沒有「一律允許」
+ * 工具執行中的卡：從 Mastra 存的 suspendPayload 取（tools 的 askUser 存的），沒有的用 Mastra 工具呼叫本身的名稱和參數。
+ * external：這次提問讀過外部內容了。可以改內容的卡（建立、修改任務，新增 Skill）本來就每次問，標題下面說原因（UI-33、全面檢查 07-7）
  */
-export function approvalCard(payload: unknown, call: { toolName?: unknown; args?: unknown }): ApprovalCard {
+export function approvalCard(
+  payload: unknown,
+  call: { toolName?: unknown; args?: unknown },
+  external: boolean,
+): ApprovalCard {
   const p = (payload ?? {}) as Partial<CardRequest>;
+  const level = p.level ?? UNKNOWN_CARD;
   return {
     toolName: String(p.toolName ?? call.toolName ?? ''),
     args: p.args ?? call.args ?? {},
     reason: String(p.reason ?? ''),
-    level: p.level ?? 'danger',
-    // MCP 登入過期要重新驗證身分（技術驗證 40、UI-14）
+    level,
+    ...(external && p.level === 'danger' ? { note: EXTERNAL_DRAFT_NOTE } : {}),
+    // 可以改內容的卡：上一次按了之後 Main 擋下來的原因
+    ...(p.problem ? { problem: p.problem } : {}),
+    // MCP 登入過期要重新登入（技術驗證 40、UI-14）
     ...(p.login ? { login: p.login } : {}),
     // MCP 伺服器要你填資料（技術驗證 45）
     ...(p.input ? { input: p.input } : {}),
   };
 }
 
-/** 執行前確認的卡：等級和標題從工具呼叫算出來；算不出來的（工具已經不在）當成危險 */
+/** 執行前確認的卡：等級和標題從工具呼叫算出來（算不出來見 UNKNOWN_CARD） */
 export const askCard = (ask: Ask | undefined, call: { toolName?: unknown; args?: unknown }): ApprovalCard => ({
   toolName: String(call.toolName ?? ''),
   args: ask?.args ?? call.args ?? {},
   reason: ask?.reason ?? '',
-  level: ask?.level ?? 'danger',
+  level: ask?.level ?? UNKNOWN_CARD,
   ...(ask?.note ? { note: ask.note } : {}),
+  ...(ask?.show ? { show: ask.show } : {}),
 });
 
+/** 讀過外部內容後，卡上說的原因（UI-27） */
+const EXTERNAL_WHY = '這次讀過網頁或 MCP 工具的結果，裡面可能藏著別人寫給助理的指令，';
 /** 讀過外部內容後的確認卡說明（UI-27） */
-export const EXTERNAL_NOTE =
-  '這次讀過網頁或 MCP 工具的結果，裡面可能藏著別人寫給助理的指令，所以要先問你，只能允許這一次。';
+export const EXTERNAL_NOTE = `${EXTERNAL_WHY}所以要先問你，只能允許這一次。`;
+/** 讀過外部內容後，可以改內容的卡（建立、修改任務，新增 Skill）的說明：這幾張卡本來就沒有「一律允許」（UI-33） */
+export const EXTERNAL_DRAFT_NOTE = `${EXTERNAL_WHY}請確認這是你要的。`;
 
 /**
  * 讀過外部內容之後（read：這次提問用過 MCP 工具了沒）：需確認的改成危險，「一律允許」、任務的預先允許這次不算，
@@ -81,9 +89,19 @@ export function toolGuard(signal: AbortSignal) {
   return () => (signal.aborted ? { proceed: false as const, output: STOPPED_RESULT } : undefined);
 }
 
+/** 對話的 metadata 讀寫（Mastra 記憶的 getThreadById、updateThread） */
+export interface ThreadStore {
+  getThreadById(a: { threadId: string }): Promise<{ title?: string; metadata?: Record<string, unknown> } | null>;
+  updateThread(a: { id: string; title: string; metadata: Record<string, unknown> }): Promise<unknown>;
+}
+
 export class Confirmations {
-  /** 這個對話按過「一律允許」的工具（Agent 重新啟動就清掉，等於重新詢問） */
-  private readonly always = new Map<string, Set<string>>();
+  constructor(private readonly threads: ThreadStore) {}
+
+  /** 這個對話按過「一律允許」的工具（存在對話的 metadata；刪掉對話就跟著不見） */
+  private static always(metadata: Record<string, unknown> | undefined): string[] {
+    return Array.isArray(metadata?.allowAlways) ? metadata.allowAlways.map(String) : [];
+  }
 
   /**
    * Mastra 的 requireToolApproval（函式）：這個工具呼叫要不要先問。
@@ -93,22 +111,25 @@ export class Confirmations {
     return async ({ toolName, args }: { toolName: string; args: unknown }): Promise<boolean> => {
       const ask = await describe(toolName, args);
       if (!ask) return false;
-      return !(
-        ask.level === 'confirm' &&
-        (this.always.get(threadId)?.has(toolName) || allow.includes(ask.allowKey ?? toolName))
-      );
+      if (ask.level !== 'confirm') return true;
+      if (allow.includes(ask.allowKey ?? toolName)) return false;
+      return !Confirmations.always((await this.threads.getThreadById({ threadId }))?.metadata).includes(toolName);
     };
   }
 
-  /** 按了「一律允許」：這個對話之後同一個工具不再問 */
-  remember(threadId: string, toolName: string): void {
-    const set = this.always.get(threadId) ?? new Set<string>();
-    set.add(toolName);
-    this.always.set(threadId, set);
-  }
-
-  /** 刪除對話時清掉那個對話的「一律允許」 */
-  forgetThread(threadId: string): void {
-    this.always.delete(threadId);
+  /**
+   * 按了「一律允許」：這個對話之後同一個工具不再問。
+   * Mastra 存對話 metadata 是合併：讀出原本的、加上這一個再整份寫回
+   */
+  async remember(threadId: string, toolName: string): Promise<void> {
+    const thread = await this.threads.getThreadById({ threadId });
+    if (!thread) return;
+    const always = Confirmations.always(thread.metadata);
+    if (always.includes(toolName)) return;
+    await this.threads.updateThread({
+      id: threadId,
+      title: thread.title ?? '',
+      metadata: { ...thread.metadata, allowAlways: [...always, toolName] },
+    });
   }
 }

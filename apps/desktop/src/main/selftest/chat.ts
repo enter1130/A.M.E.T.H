@@ -76,12 +76,13 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
 
   // ── 設定 LLM（設定精靈和設定頁會用的同一組功能） ──
   const catalog = await t.call<{ id: string }[]>('providers.catalog()');
+  // 設定頁和精靈的順序（UI-35）：先測試畫面上填的，再連同 Key 和查到的模型一次存好
+  const draft = { kind: 'openai-compatible', url: llm.url, key: KEY };
+  const test = await t.call<{ ok: boolean; models?: string[] }>(`providers.test(${JSON.stringify(draft)})`);
   const pid = await t.call<string>(
-    `providers.save(${JSON.stringify({ kind: 'openai-compatible', name: '假伺服器', url: llm.url })})`,
+    `providers.save(${JSON.stringify({ ...draft, name: '假伺服器', models: test.models })})`,
   );
-  await t.call(`providers.setApiKey(${JSON.stringify(pid)}, ${JSON.stringify(KEY)})`);
   const plist = await t.call<unknown[]>('providers.list()');
-  const test = await t.call<{ ok: boolean; models?: string[] }>(`providers.test(${JSON.stringify(pid)})`);
   await t.call(
     `providers.setModel(${JSON.stringify({ providerId: pid, model: 'fake-model', vision: false, reasoning: false })})`,
   );
@@ -242,11 +243,15 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   );
 
   // ── 錯誤（04 §6）：Key 錯誤 → 分類、不能重試；事件裡沒有 Key ──
-  await t.call(`providers.setApiKey(${JSON.stringify(pid)}, 'wrong-key-XYZ')`);
+  const saveKey = (key: string) =>
+    t.call(
+      `providers.save(${JSON.stringify({ id: pid, kind: 'openai-compatible', name: '假伺服器', url: llm.url, key })})`,
+    );
+  await saveKey('wrong-key-XYZ');
   const s4 = await t.send('這則會出錯');
   const ev4 = await t.untilFinish(s4.runId);
   const err4 = ev4.find((e) => e.type === 'error');
-  await t.call(`providers.setApiKey(${JSON.stringify(pid)}, ${JSON.stringify(KEY)})`);
+  await saveKey(KEY);
   check(
     '2a-4. 錯誤：Key 錯誤 → 「API Key 無效」、不能重試；事件裡沒有 Key',
     err4?.type === 'error' &&
@@ -479,26 +484,29 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
   }
   // 第 5 階段：上一次關掉時還沒到點的提醒 → 錯過（09 §9）
   const missedNote = ctx.notes.find((n) => n.body.includes('錯過的提醒'));
-  const ml = await t.call<{ id: string; status: string; threadTitle?: string | null }[]>('tasks.list()');
+  type TaskRow = { task: { id: string; status: string }; threadTitle?: string | null };
+  const ml = await t.call<TaskRow[]>('tasks.list()');
   const plist2 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
   missedNote?.click();
   await wait(500);
   const nav = await t.js<unknown[]>('window.__nav');
-  if (ml[0]) await t.call(`tasks.cancel(${JSON.stringify(ml[0].id)})`);
-  const ml2 = await t.call<unknown[]>('tasks.list()');
+  if (ml[0]) await t.call(`tasks.ack(${JSON.stringify(ml[0].task.id)})`);
+  const ml2 = await t.call<TaskRow[]>('tasks.list()');
   const plist3 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
   check(
-    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知、點了打開任務頁；紅點；「知道了」後消失；對話刪掉了顯示「來自已刪除的對話」',
+    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知、點了打開任務頁；紅點；「知道了」後移到已結束、紅點消失；對話刪掉了顯示「來自已刪除的對話」',
     missedNote?.body === '你有 1 個錯過的提醒' &&
       ml.length === 1 &&
-      ml[0]?.status === 'missed' &&
+      ml[0]?.task.status === 'missed' &&
       ml[0]?.threadTitle === null &&
       plist2.some((p) => p.hasMissed) &&
       JSON.stringify(nav).includes('"tasks"') &&
-      ml2.length === 0 &&
+      ml2.length === 1 &&
+      ml2[0]?.task.status === 'ended' &&
       !plist3.some((p) => p.hasMissed),
     { 通知: ctx.notes.map((n) => n.body), 清單: ml, 換頁: nav },
   );
+  if (ml[0]) await t.call(`tasks.remove(${JSON.stringify(ml[0].task.id)})`);
   // 6a：系統匣隱藏懸浮球，重開後還是隱藏（09 §10 決定 ⑤）
   await wait(500);
   const ballHidden = ctx.ball.hidden && !ctx.ball.state().visible;

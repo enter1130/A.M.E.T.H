@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：助理的資料夾</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 設定頁照 UI-13；對話照 UI-33；存好的檔案標籤照 UI-04 */
+.page{max-width:none}
+section.blk{margin:0 0 36px}
+section.blk > h2{font-size:15px;margin:0 0 4px}
+section.blk > p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 12px;line-height:1.7;max-width:900px}
+.row2{display:grid;grid-template-columns:repeat(2,640px);gap:24px;align-items:start}
+/* 路徑很長時在列裡換行，不蓋到右邊的按鈕 */
+.gr .lbl{flex:1;min-width:0}
+.gr .lbl small{overflow-wrap:anywhere}
+.cell > h3{font-size:13.5px;margin:0 0 8px;color:var(--ink-2);font-weight:600}
+.win.set{height:auto;min-height:300px}
+.win.set .settings{display:flex}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gr svg.fd{width:18px;height:18px;color:var(--ink-2);flex:none}
+/* 列上打開資料夾：藍字（跟「加入資料夾…」同色），不是紅字的「移除」 */
+.gr .act.open{color:var(--accent)}
+/* 分組標題下面的說明（App 的 apple.css 已經有，UI-24） */
+.gtitle + .gnote{margin:0 4px 8px}
+/* 對話 */
+.chatbg{background:var(--bg);border-radius:var(--r-win);box-shadow:var(--win-shadow);padding:18px 20px;box-sizing:border-box}
+.uq{margin-left:auto;width:fit-content;max-width:80%;background:var(--accent);color:#fff;border-radius:var(--r-bubble);padding:8px 14px;font-size:13px;margin-bottom:12px}
+.stl{font-size:12px;color:var(--ink-3);margin:0 0 4px}
+.stl b{color:var(--ink-2);font-weight:500}
+:root{--card-bg:#FFFFFF}
+[data-theme="dark"]{--card-bg:#2C2C2E}
+.card{background:var(--card-bg);width:100%;box-sizing:border-box;margin-top:8px}
+.card .acts{margin-top:12px}
+.card .res{display:block;margin-top:10px;background:var(--group);border-radius:8px;padding:8px 10px;font:12px/1.6 var(--mono);color:var(--ink-2);white-space:pre-wrap}
+.done{font-size:12px;color:var(--ink-3);margin:6px 0 12px}
+.ans{font-size:13.5px;color:var(--ink);margin:0 0 6px;line-height:1.7}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;background:var(--fill);font-size:12px;color:var(--ink-2);border:0;font-family:var(--sans)}
+.chip svg{width:14px;height:14px}
+.tip{display:inline-block;margin-left:8px;font-size:11.5px;color:var(--ink-3)}
+/* 刪除個人檔案的確認視窗：照 UI-03，直接顯示 */
+.alert-bg.show{position:relative;display:grid;place-items:center;height:200px;border-radius:var(--r-win)}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>助理的資料夾【已確認 2026-12-18】</h1>
+  <p class="sub">每個個人檔案在 App 自己的資料夾裡有一個「助理的資料夾」，一直掛著、不用授權。沒授權任何資料夾時助理也存得了檔，不會再跑去 /MCP輸出 存、跳卡、失敗。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+  </div>
+
+  <section class="blk">
+    <h2>① 設定 › 授權資料夾</h2>
+    <p class="d">最上面多一組「助理的資料夾」：一列，下面小字是實際位置，右邊藍字「打開」（用檔案總管打開），沒有「移除」。下面一組是你授權的資料夾，跟現在一樣。頁面的說明改一個字（「只能」→「可以」）：現在助理多了自己的資料夾。設定精靈的授權資料夾是同一個清單。</p>
+    <div class="row2">
+      <div class="cell">
+        <h3>有授權資料夾</h3>
+        <div class="desk"><div class="win set"><div class="settings">
+          <nav class="scat" data-nav></nav>
+          <div class="scon">
+            <h3>授權資料夾</h3>
+            <p class="hint">助理可以讀寫這裡列出的資料夾，包含子資料夾。</p>
+            <p class="gtitle">助理的資料夾</p>
+            <p class="gnote">沒說存哪裡時，助理把檔案存在這裡。</p>
+            <div class="group">
+              <div class="gr cap"><span data-i="folder"></span><span class="lbl">助理的資料夾<small>C:\Users\me\AppData\Roaming\ameth\files\profile-6d60259e</small></span><button class="act open">打開</button></div>
+            </div>
+            <p class="gtitle">你授權的資料夾</p>
+            <div class="group">
+              <div class="gr cap"><span data-i="folder"></span><span class="lbl">下載<small>C:\Users\me\Downloads</small></span><button class="act">移除</button></div>
+              <div class="gr cap"><span data-i="folder"></span><span class="lbl">專案 A<small>D:\工作\專案 A</small></span><button class="act">移除</button></div>
+              <div class="gr link"><span class="lbl">加入資料夾…</span></div>
+            </div>
+          </div>
+        </div></div></div>
+      </div>
+      <div class="cell">
+        <h3>一個都沒授權（新的個人檔案）</h3>
+        <div class="desk"><div class="win set"><div class="settings">
+          <nav class="scat" data-nav></nav>
+          <div class="scon">
+            <h3>授權資料夾</h3>
+            <p class="hint">助理可以讀寫這裡列出的資料夾，包含子資料夾。</p>
+            <p class="gtitle">助理的資料夾</p>
+            <p class="gnote">沒說存哪裡時，助理把檔案存在這裡。</p>
+            <div class="group">
+              <div class="gr cap"><span data-i="folder"></span><span class="lbl">助理的資料夾<small>C:\Users\me\AppData\Roaming\ameth\files\profile-6d60259e</small></span><button class="act open">打開</button></div>
+            </div>
+            <p class="gtitle">你授權的資料夾</p>
+            <div class="group">
+              <div class="gr"><span class="lbl val">還沒有授權資料夾，助理碰不到你的檔案</span></div>
+              <div class="gr link"><span class="lbl">加入資料夾…</span></div>
+            </div>
+          </div>
+        </div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>② 對話：沒說存哪裡</h2>
+    <p class="d">確認卡和存好的檔案標籤都照現在的（UI-33、UI-04），只是位置是「助理的資料夾」。寫入一樣要確認、可以一律允許（跟授權資料夾同一套）。檔案標籤點一下用預設程式開啟，右鍵「在資料夾中顯示」；滑過顯示的位置寫「助理的資料夾 › a.txt」。</p>
+    <div class="row2">
+      <div class="cell">
+        <div class="chatbg">
+          <div class="uq">幫我建立一個 a.txt，內容寫現在的時間和日期</div>
+          <p class="stl"><b>寫入檔案</b> · a.txt</p>
+          <div class="card"><span class="k">需要確認</span><b>寫入「a.txt」</b>
+            <div class="res">2026/12/18（五）09:07</div>
+            <div class="acts"><button class="btn txt">拒絕</button><button class="btn">一律允許</button><button class="btn pri">允許</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="cell">
+        <div class="chatbg">
+          <div class="uq">幫我建立一個 a.txt，內容寫現在的時間和日期</div>
+          <p class="stl"><b>寫入檔案</b> · a.txt</p>
+          <p class="done">已允許這一次</p>
+          <p class="ans">好了，存在助理的資料夾：</p>
+          <button class="chip"><span data-i="file"></span>a.txt</button><span class="tip">滑過：助理的資料夾 › a.txt</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk">
+    <h2>③ 刪除個人檔案</h2>
+    <p class="d">刪除個人檔案時，它的助理的資料夾移到資源回收筒（裡面可能有你要的檔案，救得回來），說明多一句。</p>
+    <div class="row2">
+      <div class="cell">
+        <div class="desk"><div class="alert-bg show"><div class="alert" role="alertdialog"><b>刪除「工作」？</b><p>對話、記憶和設定都會刪除，無法復原；助理的資料夾會移到資源回收筒。</p><div class="row"><button>取消</button><button class="del">刪除</button></div></div></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const I={
+  folder:'<path d="M3 7h6l2 2h10v10H3z"/>',
+  file:'<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  model:'<path d="M4 6h16v10H8l-4 4z"/>',
+  mcp:'<path d="M9 7V3M15 7V3M6 7h12v5a6 6 0 0 1-12 0zM12 18v3"/>',
+  memory:'<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 21h5"/>',
+  reminders:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+};
+const svg=(k,c='')=>'<svg viewBox="0 0 24 24" class="i '+c+'">'+I[k]+'</svg>';
+const NAV=[['model','助理設定'],['folder','授權資料夾',1],['mcp','MCP 伺服器'],['memory','長期記憶'],['reminders','任務']];
+document.querySelectorAll('[data-nav]').forEach(n=>{n.innerHTML='<button class="item acct"><span class="av" style="background:#0071E3">工</span><span class="who"><b>工作</b><small>個人檔案</small></span></button>'+NAV.map(x=>'<button class="item'+(x[2]?' on':'')+'">'+svg(x[0])+x[1]+'</button>').join('')});
+document.querySelectorAll('[data-i]').forEach(e=>{e.outerHTML=svg(e.dataset.i,e.dataset.i==='folder'?'fd':'')});
+document.querySelectorAll('#themeSeg button').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.v;document.querySelectorAll('#themeSeg button').forEach(x=>x.classList.toggle('on',x===b))});
+</script>
+</body>
+</html>

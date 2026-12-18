@@ -8,8 +8,8 @@ import type {
   LiveRunEvents,
   ModelChoice,
   ProfileUpdate,
+  ProviderDraft,
   ProviderInput,
-  ProviderTestResult,
   ThreadMessage,
   AttachmentInfo,
   TaskInfo,
@@ -18,14 +18,16 @@ import type {
   ProfileInput,
 } from '@projecta/shared';
 import {
+  APPROVAL_DECISIONS,
   ballPhraseHash,
-  dueAt,
   isExecutable,
   localPath,
+  mcpMissingText,
   pad2,
-  taskName,
+  taskPrompt,
   webLink,
   ymd,
+  type SkillMcpMissing,
   type Task,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
@@ -51,28 +53,26 @@ import {
 import { authOf, type McpStore } from './store/mcp.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
-import { taskPrompt } from './task-runner.js';
 import { saveSkill, saveTask } from './actions.js';
-import { AttachmentError, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
+import { AttachmentError, discardCopies, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
 
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** 任務執行送出的內容（task-runner.ts → tasks.startRun） */
+/** 任務開新對話執行（task-runner.ts → tasks.startRun）：哪個任務；新對話的固定標題、記著是哪個任務的哪一次 */
 export interface StartTaskRun {
-  profileId: string;
-  text: string;
-  skillId?: string;
-  allow?: string[];
-  /** 新對話的固定標題、記任務（任務卡在目前的對話裡跑走 chat.send，不經過這裡） */
-  task?: AgentChatSendArgs['task'];
+  task: Task;
+  thread: NonNullable<AgentChatSendArgs['task']>;
 }
 
+/** 同一個任務上一次還沒結束（馬上執行一次、打 / 選都一樣） */
+const TASK_BUSY = '這個任務正在執行或排隊中';
+
 export interface HandlerDeps {
-  /** 任務馬上執行一次（task-runner 的排隊） */
-  runTask: (t: Task) => void;
-  /** 任務卡在對話裡跑：記一筆執行、追蹤結束（task-runner） */
-  trackTaskCard: (t: Task, runId: string, threadId: string) => void;
+  /** 任務馬上執行一次（task-runner 的排隊）：busy 是這個任務上一次還沒結束，沒有排進去 */
+  runTask: (t: Task) => 'busy' | 'queued' | 'started';
+  /** 打 / 選的任務在目前的對話裡馬上開始（task-runner 的 runHere）：busy 是這個任務上一次還沒結束，沒有送出 */
+  runTaskHere: <T extends { runId: string; threadId: string }>(t: Task, send: () => Promise<T>) => Promise<T | 'busy'>;
   host: AgentHost;
   cfg: ConfigStore;
   log: Logger;
@@ -104,9 +104,10 @@ export interface HandlerDeps {
   pickSkillFile: () => Promise<string | null>;
   /** 開發時：folders.add 可以直接給路徑（畫面測試用，CDP 操作不了系統視窗）；打包後是 false */
   allowFolderArg: boolean;
-  /** 用系統預設程式開啟、在資料夾中顯示（Electron shell） */
+  /** 用系統預設程式開啟、在資料夾中顯示、移到資源回收筒（Electron shell） */
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
+  trashItem: (p: string) => Promise<void>;
   /** 系統的存檔視窗（預設檔名）；取消回 null */
   pickSavePath: (defaultName: string) => Promise<string | null>;
   /** 圖片檔放進剪貼簿（Electron 的 clipboard.write，轉成 PNG） */
@@ -118,10 +119,10 @@ export interface HandlerDeps {
   skills: SkillStore;
   /** MCP 伺服器設定（07 §7） */
   mcp: McpStore;
-  /** Agent 最後回報的伺服器狀態 */
-  mcpStatus: (serverId: string, profileId?: string) => McpStatus | undefined;
-  /** 這個伺服器 × 個人檔案登入好了：接回等它驗證身分的回答（UI-14） */
-  resumeLogin: (serverId: string, profileId: string) => void;
+  /** Agent 最後回報的伺服器 × 個人檔案的狀態 */
+  mcpStatus: (serverId: string, profileId: string) => McpStatus | undefined;
+  /** 這個伺服器 × 個人檔案登入好了：接回等它登入的回答（UI-14） */
+  resumeLogin: (toolCallId: string) => Promise<void>;
   /** 把所有個人檔案有啟用的伺服器送給 Agent（mcp.configure，03 §3.8） */
   configureMcp: () => Promise<void>;
   /** 任務（07 §5）：保存和計時都在 Main */
@@ -138,6 +139,13 @@ const str = (v: unknown, what: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new UserError(`缺少${what}`);
   return v;
 };
+
+/** 這個個人檔案給助理的授權資料夾、助理的資料夾和啟用的 MCP 伺服器（送出、App 重開後還原確認卡用同一份，UI-33、UI-34） */
+export const placesFor = (cfg: ConfigStore, mcp: McpStore, profileId: string) => ({
+  folders: cfg.folders(profileId),
+  ownFolder: cfg.ownFolder(profileId),
+  mcpServers: cfg.mcpEnabled(profileId).filter((id) => mcp.has(id)),
+});
 
 export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const { host, cfg, log, onCurrentThreadChanged } = d;
@@ -159,7 +167,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (!mine.some((t) => t.id === tid)) throw new UserError('找不到檔案');
       return real;
     }
-    const r = checkAccess(p, cfg.folders(), d.userData);
+    const r = checkAccess(p, cfg.fileRoots(), d.userData);
     if (!r.ok) throw new UserError('不在授權資料夾內');
     if (!fs.existsSync(r.real)) throw new UserError('找不到檔案');
     return r.real;
@@ -167,13 +175,22 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const resourceId = () => cfg.currentProfile().id;
 
   /**
-   * Skill 需要、但這個個人檔案沒開啟的 MCP 伺服器名稱（07 §5.9 ⑤）：伺服器還在就用現在的名稱，不在了（別台電腦匯入、被刪掉）用 Skill 裡記的
+   * Skill 需要、現在用不了的 MCP 伺服器（07 §5.9 ⑤、UI-36 ①）：這個個人檔案沒開啟，或開了但需要登入、連不上
+   * （連線中的算可以用：送出時會等它連好）。伺服器還在就用現在的名稱，不在了（別台電腦匯入、被刪掉）用 Skill 裡記的
    */
-  const missingMcp = (needs: readonly { id: string; name: string }[] | undefined, profileId: string): string[] => {
+  const missingMcp = (
+    needs: readonly { id: string; name: string }[] | undefined,
+    profileId: string,
+  ): SkillMcpMissing[] => {
     if (!needs?.length) return [];
     const on = new Set(cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)));
     const names = new Map(d.mcp.list().map((s) => [s.id, s.name]));
-    return needs.filter((n) => !on.has(n.id)).map((n) => names.get(n.id) ?? n.name);
+    return needs.flatMap((n): SkillMcpMissing[] => {
+      const name = names.get(n.id) ?? n.name;
+      if (!on.has(n.id)) return [{ name, why: 'off' }];
+      const st = d.mcpStatus(n.id, profileId)?.state;
+      return st === 'needsLogin' ? [{ name, why: 'login' }] : st === 'error' ? [{ name, why: 'error' }] : [];
+    });
   };
 
   /**
@@ -188,7 +205,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     if (skillId && !enabled.includes(skillId)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
     if (skillId) {
       const miss = missingMcp(d.skills.get(skillId).mcp, profileId);
-      if (miss.length) throw new UserError(`這個 Skill 需要的 MCP 伺服器，這個個人檔案還沒開啟：${miss.join('、')}`);
+      if (miss.length) throw new UserError(`這個 Skill 需要的 MCP 伺服器現在用不了：${mcpMissingText(miss)}`);
     }
     const usable = enabled.filter((id) => {
       try {
@@ -209,16 +226,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       assistantName: cfg.assistantName(profileId),
       // 整理長對話（觀察記憶，UI-16）：關掉時才帶
       ...(cfg.organizeOff(profileId) ? { organizeOff: true } : {}),
-      folders: cfg.folders(profileId),
-      // 這個個人檔案啟用的 MCP 伺服器（07 §7.3）
-      mcpServers: cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)),
+      // 授權資料夾、這個個人檔案啟用的 MCP 伺服器（07 §7.3）
+      ...placesFor(cfg, d.mcp, profileId),
       // 這個個人檔案啟用的 Skill（07 §5.9）
       ...(paths.length ? { skills: paths } : {}),
       ...(skillId ? { skill: { id: skillId, name: d.skills.get(skillId).name } } : {}),
       appDataDir: d.userData,
     };
   };
-  /** 暫停中、要重新驗證身分的回答：登入哪個伺服器、哪個個人檔案（那個回答的） */
+  /** 暫停中、要重新登入的回答：登入哪個伺服器、哪個個人檔案（那個回答的） */
   const loginTarget = (run: { profileId: string; login?: ApprovalLogin }) => ({
     serverId: String(run.login?.serverId ?? ''),
     profileId: run.login?.profileId ?? run.profileId,
@@ -236,44 +252,73 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     onCurrentThreadChanged(id);
   };
 
+  /**
+   * 執行任務送給 Agent 的內容（時間到、馬上執行一次、打 / 選的都是這一份，技術驗證 103、104）：任務所屬個人檔案的設定；
+   * 提問是任務的指令（打 / 選時補充的話接在後面）、任務指定的 Skill、預先允許
+   */
+  const taskArgs = (task: Task, threadId: string, extra = ''): AgentChatSendArgs => ({
+    ...agentArgs(
+      task.profileId,
+      threadId,
+      taskPrompt(task, extra),
+      task.action.kind === 'run' ? task.action.skill?.id : undefined,
+    ),
+    ...(task.allow?.length ? { allow: task.allow } : {}),
+  });
+
   return {
     // ---- 對話 ----
     'chat.send': async (args) => {
       const a = args as ChatSendArgs;
-      // 任務卡（09 §19 決定 ⑤）：打 / 選的任務，在目前的對話裡跑；補充的話可以空白（提問氣泡寫「執行「名稱」」）
-      const card = a?.task ? d.tasks.pendingOf(String(a.task), cfg.currentProfile().id) : undefined;
+      // 任務卡（09 §19 決定 ⑤）：打 / 選的任務，在目前的對話裡跑；提問是任務的指令，補充的話（可以空白）接在後面
+      const card = a?.task ? d.tasks.runnableOf(String(a.task), cfg.currentProfile().id) : undefined;
       if (card && card.action.kind !== 'run') throw new UserError('只提醒的任務不能在對話裡執行');
       const typed = typeof a?.text === 'string' ? a.text : '';
-      const text = card && !typed.trim() ? `執行「${taskName(card)}」` : typed;
+      const text = card ? taskPrompt(card, typed) : typed;
       // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
       if (!text.trim()) throw new UserError('請輸入問題');
       // 對話 ID：畫面送來的先檢查格式（之後拿來當附件資料夾名稱）；新對話由 Main 產生（附件要先複製到這個對話的資料夾）
       if (a.threadId && !THREAD_ID_RE.test(a.threadId)) throw new UserError('對話 ID 不正確');
       const threadId = a.threadId || newThreadId();
       // Main 附上目前個人檔案的設定；還沒設定 LLM 就在這裡擋下，不建立對話
-      const cardSkill = card?.action.kind === 'run' ? card.action.skill?.id : undefined;
-      const base = agentArgs(cfg.currentProfile().id, threadId, text, cardSkill ?? (a.skill || undefined));
-      const attachments = (() => {
+      const base = card
+        ? taskArgs(card, threadId, typed)
+        : agentArgs(cfg.currentProfile().id, threadId, text, a.skill || undefined);
+      // 記著是哪個任務（提問和回答的 metadata）：回答上方「執行任務：名稱 ›」；補充的話重試時再送
+      const taskCard = card
+        ? {
+            id: card.id,
+            name: card.name,
+            prompt: taskPrompt(card),
+            ...(typed.trim() ? { extra: typed.trim() } : {}),
+          }
+        : undefined;
+      /** 複製附件、送出 */
+      const post = async () => {
+        const { list: attachments, copied } = (() => {
+          try {
+            return prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
+          } catch (e) {
+            throw e instanceof AttachmentError ? new UserError(e.message) : e;
+          }
+        })();
+        const req: AgentChatSendArgs = {
+          ...base,
+          ...(attachments.length ? { attachments } : {}),
+          ...(taskCard ? { taskCard } : {}),
+        };
         try {
-          return prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
+          return { ...((await host.request('chat.send', req)) as ChatSendResult), attachments };
         } catch (e) {
-          throw e instanceof AttachmentError ? new UserError(e.message) : e;
+          // 送不出去（例如 Agent 沒有回應、對話不是這個個人檔案的）：這次新複製的檔案刪掉，資料夾空了也刪
+          discardCopies(copied, d.userData, threadId);
+          throw e;
         }
-      })();
-      const taskCard = card ? { id: card.id, name: taskName(card), prompt: taskPrompt(card) } : undefined;
-      const req: AgentChatSendArgs = {
-        ...base,
-        ...(attachments.length ? { attachments } : {}),
-        ...(taskCard ? { taskCard, ...(card?.allow?.length ? { allow: card.allow } : {}) } : {}),
       };
-      let r: ChatSendResult;
-      try {
-        r = (await host.request('chat.send', req)) as ChatSendResult;
-      } catch (e) {
-        // 送不出去（例如 Agent 沒有回應）：剛複製的檔案也刪掉
-        for (const x of attachments) fs.rmSync(x.path, { force: true });
-        throw e;
-      }
+      // 任務卡由任務執行那邊開始（同一個任務上一次還沒結束就不送）、記一筆執行、之後跟其他執行一樣通知
+      const sent = card ? await d.runTaskHere(card, post) : await post();
+      if (sent === 'busy') throw new UserError(TASK_BUSY);
+      const { attachments, ...r } = sent;
       if (attachments.length) log.info('附件', { count: attachments.length }); // 不記檔名（08 §3）
       // 新對話的第一則：Main 把新的對話 ID 設成目前的對話（03 §7）
       if (!a.threadId) setCurrent(r.threadId);
@@ -291,29 +336,22 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
           threadId: r.threadId,
           text,
           ...(shown.length ? { attachments: shown } : {}),
-          ...(req.skill ? { skill: req.skill } : {}),
+          ...(base.skill ? { skill: base.skill } : {}),
           ...(taskCard ? { taskCard } : {}),
         },
-        req.resourceId,
+        base.resourceId,
       );
-      // 任務卡也記一筆執行（設定頁「最近執行」），結束時由任務執行那邊更新狀態
-      if (card) d.trackTaskCard(card, r.runId, r.threadId);
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
     'chat.live': () => d.liveRuns(),
-    // 任務執行（09 §19 決定 ②，不開放給畫面）：照 chat.send 的路送出，用任務所屬的個人檔案；新對話先建好（固定標題、任務），帶預先允許
+    // 任務開新對話執行（時間到、馬上執行一次；09 §19 決定 ②，不開放給畫面）：新對話先建好（固定標題、記著任務）
     'tasks.startRun': async (arg) => {
       const o = arg as StartTaskRun;
-      const threadId = newThreadId();
-      const req: AgentChatSendArgs = {
-        ...agentArgs(o.profileId, threadId, o.text, o.skillId),
-        ...(o.allow?.length ? { allow: o.allow } : {}),
-        ...(o.task ? { task: o.task } : {}),
-      };
+      const req: AgentChatSendArgs = { ...taskArgs(o.task, newThreadId()), task: o.thread };
       const r = (await host.request('chat.send', req)) as ChatSendResult;
       d.onChatSent(
-        { runId: r.runId, threadId: r.threadId, text: o.text, ...(req.skill ? { skill: req.skill } : {}) },
-        o.profileId,
+        { runId: r.runId, threadId: r.threadId, text: req.text, ...(req.skill ? { skill: req.skill } : {}) },
+        req.resourceId,
       );
       return r;
     },
@@ -321,10 +359,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     // 回覆確認（09 §21）：接回暫停中的回答。設定用那個對話所屬個人檔案的（不是目前選的）；任務的那次帶任務的預先允許
     'chat.respondApproval': (args) => {
       const a = args as { toolCallId?: string; decision?: string; content?: unknown };
-      if (!['allow', 'allowAlways', 'deny'].includes(String(a?.decision))) throw new UserError('決定不正確');
+      if (!(APPROVAL_DECISIONS as readonly string[]).includes(String(a?.decision))) throw new UserError('決定不正確');
       const run = d.parkedRun(String(a?.toolCallId ?? ''));
       if (!run) throw new UserError('這個確認已經結束了');
-      // 「需要驗證身分」按了取消：瀏覽器那邊的登入也停掉（不等 5 分鐘逾時）
+      // 「需要登入」按了取消：瀏覽器那邊的登入也停掉（不等 5 分鐘逾時）
       if (run.login && a.decision === 'deny') void host.request('mcp.cancelLogin', loginTarget(run)).catch(() => {});
       const task = d.tasks
         .listAll()
@@ -342,21 +380,29 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       });
     },
 
-    // 「需要驗證身分」的卡（UI-14）：登入那個回答的個人檔案（不是目前選的）；登入完成由 index.ts 接回那個回答。
-    // 已經登入好了（例如在設定頁先登入了）就直接接回
+    // 「需要登入」的卡（UI-14）：登入那個回答的個人檔案（不是目前選的）；登入完成由 index.ts 接回那個回答。
+    // 已經登入好了（在設定頁先登入了，或卡片看到登入完成）就接回那一步；接不回丟原因給卡片（UI-31）
     'chat.verifyLogin': async (args) => {
       const a = args as { toolCallId?: string; reopen?: boolean };
       const run = d.parkedRun(String(a?.toolCallId ?? ''));
       if (!run?.login) throw new UserError('這個確認已經結束了');
       const t = loginTarget(run);
       const s = d.mcpStatus(t.serverId, t.profileId);
-      if (s?.state === 'connected' && !s.loggingIn) return d.resumeLogin(t.serverId, t.profileId);
+      if (s?.state === 'connected' && !s.loggingIn) return d.resumeLogin(String(a.toolCallId));
       if (a.reopen) await host.request('mcp.cancelLogin', t).catch(() => {});
       await host.request('mcp.login', t);
     },
 
     // ---- 授權資料夾（07 §7.5） ----
     'folders.list': () => cfg.folders(),
+    // 助理的資料夾（UI-34）：還沒存過東西時先建好，打開才看得到
+    'folders.own': () => cfg.ownFolder(),
+    'folders.openOwn': async () => {
+      const dir = cfg.ownFolder();
+      fs.mkdirSync(dir, { recursive: true });
+      const err = await d.openPath(dir);
+      if (err) throw new UserError('打不開助理的資料夾');
+    },
     'folders.add': async (arg) => {
       const picked = d.allowFolderArg && typeof arg === 'string' ? arg : await d.pickFolder();
       if (!picked) return { added: null };
@@ -437,9 +483,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         ...(m.parts?.some((p) => p.type === 'tool' && p.images)
           ? { parts: m.parts.map((p) => (p.type === 'tool' && p.images ? { ...p, images: withPath(p.images) } : p)) }
           : {}),
-        // 被打斷的回答（技術驗證 49）：重試時再送一次這些附件
-        ...(m.interrupted?.attachments?.length
-          ? { interrupted: { ...m.interrupted, attachments: withPath(m.interrupted.attachments) } }
+        // 沒存進紀錄的回答的提問（10 §6.3）：重試時再送一次這些附件
+        ...(m.unsaved?.attachments?.length
+          ? { unsaved: { ...m.unsaved, attachments: withPath(m.unsaved.attachments) } }
           : {}),
       }));
     },
@@ -463,24 +509,25 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     // MCP 伺服器（07 §7.5）：設定和機密 Main 保管；改了就 mcp.configure 通知 Agent
     'mcp.list': (): McpServerInfo[] => {
       const enabled = new Set(cfg.mcpEnabled());
-      const anywhere = cfg.mcpEnabledAnywhere();
       const pid = resourceId();
-      return d.mcp.list().map((s) => ({
-        id: s.id,
-        name: s.name,
-        type: s.type,
-        auth: authOf(s),
-        ...(s.oauthClientId ? { oauthClientId: s.oauthClientId } : {}),
-        ...(s.oauthClientSecret ? { oauthClientSecretSet: true } : {}),
-        ...(s.command ? { command: s.command, args: s.args ?? [] } : {}),
-        ...(s.url ? { url: s.url } : {}),
-        secretNames: s.secretNames,
-        enabled: enabled.has(s.id),
-        // OAuth 伺服器看目前個人檔案的那份（登入跟著個人檔案，09 §13）
-        status: anywhere.has(s.id)
-          ? (d.mcpStatus(s.id, s.auth === 'oauth' ? pid : undefined) ?? { serverId: s.id, state: 'connecting' })
-          : { serverId: s.id, state: 'off' },
-      }));
+      return d.mcp.list().map((s) => {
+        // 目前個人檔案那條連線的狀態（每個個人檔案一條，UI-36）；沒啟用、助理沒在運作時沒有
+        const status = enabled.has(s.id) ? d.mcpStatus(s.id, pid) : undefined;
+        return {
+          id: s.id,
+          name: s.name,
+          prefix: s.prefix,
+          type: s.type,
+          auth: authOf(s),
+          ...(s.oauthClientId ? { oauthClientId: s.oauthClientId } : {}),
+          ...(s.oauthClientSecret ? { oauthClientSecretSet: true } : {}),
+          ...(s.command ? { command: s.command, args: s.args ?? [] } : {}),
+          ...(s.url ? { url: s.url } : {}),
+          secretNames: s.secretNames,
+          enabled: enabled.has(s.id),
+          ...(status ? { status } : {}),
+        };
+      });
     },
     'mcp.save': async (input) => {
       const a = input as McpServerInput;
@@ -492,9 +539,33 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       await d.configureMcp();
       return id;
     },
+    // 貼上 JSON 一次新增好幾個（UI-36 ④）：一次存好，有一個不行就都不新增
+    'mcp.addMany': async (inputs) => {
+      if (!Array.isArray(inputs)) throw new UserError('格式不正確');
+      const ids = await d.mcp.addMany(inputs as McpServerInput[]);
+      for (const id of ids) cfg.setMcpEnabled(id, true);
+      log.info('新增 MCP 伺服器', { count: ids.length });
+      await d.configureMcp();
+      return ids;
+    },
+    // 刪伺服器的確認框列出受影響的（UI-36 ⑤）：需要它的 Skill、預先允許了它的工具的任務（所有個人檔案的）
+    'mcp.usage': (id) => {
+      const sid = str(id, '伺服器');
+      return {
+        skills: d.skills
+          .list()
+          .filter((s) => s.mcp?.some((n) => n.id === sid))
+          .map((s) => s.name),
+        tasks: d.tasks.usingMcp(sid).map((t) => t.name),
+      };
+    },
     'mcp.delete': async (id) => {
-      d.mcp.delete(str(id, '伺服器'));
-      cfg.removeMcpEverywhere(String(id));
+      const sid = str(id, '伺服器');
+      d.mcp.delete(sid);
+      cfg.removeMcpEverywhere(sid);
+      // 任務裡對它的預先允許一起拿掉；需要它的 Skill 留著，之後標「缺少 MCP」（2026-12-18 使用者決定）
+      d.tasks.dropMcp(sid);
+      log.info('刪除 MCP 伺服器');
       await d.configureMcp();
     },
     'mcp.setEnabled': async (args) => {
@@ -502,15 +573,22 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const id = str(a?.serverId, '伺服器');
       if (!d.mcp.has(id)) throw new UserError('找不到這個伺服器');
       cfg.setMcpEnabled(id, !!a.enabled);
+      log.info(a.enabled ? '啟用 MCP 伺服器' : '停用 MCP 伺服器');
       await d.configureMcp();
     },
     'mcp.setToolPermission': async (args) => {
       const a = args as { serverId?: string; tool?: string; permission?: McpPermission };
       d.mcp.setPermission(str(a?.serverId, '伺服器'), String(a?.tool ?? ''), a?.permission as McpPermission);
+      log.info('修改 MCP 工具權限', { permission: a?.permission }); // 不記工具名稱
       await d.configureMcp();
     },
-    'mcp.listTools': (serverId) => host.request('mcp.listTools', { serverId: str(serverId, '伺服器') }),
-    'mcp.reconnect': (serverId) => host.request('mcp.reconnect', { serverId: str(serverId, '伺服器') }),
+    'mcp.listTools': (serverId) => d.mcp.listTools(str(serverId, '伺服器')),
+    // 重新連線：目前個人檔案那一條
+    'mcp.reconnect': (serverId) => {
+      const id = str(serverId, '伺服器');
+      if (!cfg.mcpEnabled().includes(id)) throw new UserError('這個個人檔案沒有啟用這個伺服器');
+      return host.request('mcp.reconnect', { serverId: id, profileId: resourceId() });
+    },
     // OAuth（09 §13）：作用在目前的個人檔案；登入只是開始（打開瀏覽器），結果用狀態事件通知
     'mcp.login': (serverId) => host.request('mcp.login', oauthTarget(serverId)),
     'mcp.cancelLogin': (serverId) => host.request('mcp.cancelLogin', oauthTarget(serverId)),
@@ -560,23 +638,14 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       if (typeof text !== 'string') throw new UserError('記憶的內容不正確');
       return host.request('memory.update', { resourceId: resourceId(), text });
     },
-    // 任務（07 §5、10 §4.6）：目前個人檔案的錯過和等待中；標題從 Agent 的對話清單對（對話刪掉了是 null）
+    // 任務（07 §5、10 §4.6）：目前個人檔案的錯過、等待中、已結束；標題從 Agent 的對話清單對（對話刪掉了是 null）
     'tasks.list': async (): Promise<TaskInfo[]> => {
       const rid = resourceId();
       const threads = (await host.request('threads.list', { resourceId: rid }).catch(() => null)) as
         { id: string; title: string }[] | null;
-      // 單次提醒、重複的、手動的、讓助理做事的都列（09 §19 步驟 5）；task 是完整的內容
-      return d.tasks.listFor(rid).map((t) => {
-        const th = threads?.find((x) => x.id === t.threadId);
-        return {
-          id: t.id,
-          text: taskName(t),
-          at: dueAt(t) ?? '',
-          task: t,
-          status: t.status === 'missed' ? 'missed' : 'pending',
-          threadId: t.threadId,
-          ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}),
-        };
+      return d.tasks.listFor(rid).map((task) => {
+        const th = threads?.find((x) => x.id === task.threadId);
+        return { task, ...(threads ? { threadTitle: th ? th.title || '新對話' : null } : {}) };
       });
     },
     // 設定頁新增或修改任務（09 §19）：目前的個人檔案。不屬於任何對話（2026-12-08：原本記成當時剛好開著的對話，
@@ -597,12 +666,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     // 馬上執行一次（不影響排程）：只有讓助理做事的，開新對話跟時間到一樣；手動的任務卡在對話裡跑（步驟 6）
     'tasks.runNow': (id) => {
-      const t = d.tasks.pendingOf(str(id, '任務'), resourceId());
+      const t = d.tasks.runnableOf(str(id, '任務'), resourceId());
       if (t.action.kind !== 'run') throw new UserError('只提醒的任務不能馬上執行');
-      d.runTask(t);
+      const r = d.runTask(t);
+      if (r === 'busy') throw new UserError(TASK_BUSY);
+      return r;
     },
-    'tasks.cancel': (id) => {
-      d.tasks.cancel(str(id, '任務'), resourceId());
+    // 錯過的按「知道了」
+    'tasks.ack': (id) => {
+      d.tasks.ack(str(id, '任務'), resourceId());
       d.onTasksChanged();
     },
     'threads.getCurrent': () => cfg.currentThread,
@@ -619,18 +691,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       cfg.deleteProvider(str(id, '提供者'));
       log.info('刪除 LLM 提供者');
     },
-    'providers.setApiKey': async (args) => {
-      const a = args as { providerId?: string; key?: string };
-      await cfg.setApiKey(str(a?.providerId, '提供者'), String(a?.key ?? ''));
-      log.info('更新 API Key'); // 不記 Key
-    },
     'providers.setModel': (choice) => cfg.setModel(choice as ModelChoice),
-    'providers.test': async (id) => {
-      const pid = str(id, '提供者');
-      const r = (await host.request('providers.test', { llm: cfg.llmForProvider(pid) })) as ProviderTestResult;
-      cfg.setServerModels(pid, r.models, r.modelContext);
-      return r;
-    },
+    // 測試畫面上現在填的（還沒存）；查到的模型清單由畫面跟著「儲存」一起存（UI-35）
+    'providers.test': (draft) => host.request('providers.test', { llm: cfg.llmForTest(draft as ProviderDraft) }),
     'providers.catalog': () => host.request('providers.catalog'),
 
     // ---- 個人檔案（10 §3、§5；09 §8） ----
@@ -660,6 +723,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const r = (await host.request('profiles.purge', { resourceId: pid })) as { threadIds?: string[] };
       d.mcp.deleteAuthForProfile(pid); // 它在 MCP 伺服器的登入（09 §13）
       for (const t of r?.threadIds ?? []) removeAttachments(d.userData, t);
+      // 助理的資料夾（UI-34）：移到資源回收筒（裡面可能有使用者要的檔案，救得回來）
+      const own = cfg.ownFolder(pid);
+      if (fs.existsSync(own)) await d.trashItem(own);
       const wasCurrent = cfg.currentProfileId === pid;
       const skin = cfg.ballSkin();
       cfg.removeProfile(pid);

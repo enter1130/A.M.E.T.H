@@ -4,13 +4,13 @@
 import {
   mcpContent,
   type AgentState,
+  type ApprovalCard,
   type ChatEventBody,
   type FinishReason,
   type RemoteTaskStatus,
   type TokenUsage,
 } from '@projecta/shared';
 import { STOP_REASON, STOPPED_RESULT } from '@projecta/tools';
-import { approvalCard } from './approval.js';
 import { classifyError } from './errors.js';
 
 /**
@@ -63,7 +63,13 @@ export function toolResultForScreen(o: ToolOutcome): { result: unknown; isError:
  * 這次回答還沒結束，使用者回覆後用同一個回答 ID 接著跑）
  */
 export type RunOutcome =
-  | { state: Extract<AgentState, 'done' | 'failed' | 'stopped'>; reason: FinishReason; usage?: TokenUsage }
+  | {
+      state: Extract<AgentState, 'done' | 'failed' | 'stopped'>;
+      reason: FinishReason;
+      usage?: TokenUsage;
+      /** 出錯時：送給畫面的那個錯誤（分類過；收尾時記進紀錄） */
+      error?: { category: string; message: string };
+    }
   | { state: 'suspended'; toolCallId: string };
 
 interface Chunk {
@@ -74,6 +80,8 @@ interface Chunk {
 export class Translator {
   private state: AgentState = 'thinking';
   private errored = false;
+  /** 送給畫面的錯誤（一次回答只有一個） */
+  private failure: { category: string; message: string } | undefined;
   private aborted = false;
   private stepLimit = false;
   private cut: 'length' | 'contentFilter' | 'incomplete' | null = null;
@@ -82,6 +90,8 @@ export class Translator {
   private suspendedAt: string | null = null;
   /** 這一段是使用者拒絕（或等確認時按停止）後接回的：拒絕的原因（Mastra 的 tool-output-denied 不帶原因） */
   declineReason: string | null = null;
+  /** 做完的工具存好的檔案在哪（這次回答的掛載樹算的，workspace.ts savedFileOf）：工具結果帶給畫面 */
+  savedFile: (toolName: string, args: unknown) => string | undefined = () => undefined;
 
   constructor(private readonly ctx: { secrets?: readonly (string | undefined)[]; customUrl?: string } = {}) {}
 
@@ -112,17 +122,6 @@ export class Translator {
           args: p.args ?? {},
         });
         break;
-      // 工具執行中要問使用者（Mastra 的 suspend：可以改內容的卡、MCP 驗證身分、填資料）：這一段串流停在這裡，畫面跳卡（技術驗證 21）
-      case 'tool-call-suspended': {
-        this.suspendedAt = String(p.toolCallId);
-        setState('awaitingApproval');
-        out.push({
-          type: 'approvalRequired',
-          toolCallId: String(p.toolCallId),
-          ...approvalCard(p.suspendPayload, { toolName: p.toolName }),
-        });
-        break;
-      }
       // MCP 遠端工作（Tasks）的狀態：Mastra 寫進工具的輸出串流（spikes/17）
       case 'tool-output': {
         const o = p.output as { type?: string; status?: string; createdAt?: string } | undefined;
@@ -138,6 +137,7 @@ export class Translator {
       case 'tool-result':
       case 'tool-error': {
         const failed = chunk.type === 'tool-error' || p.isError === true;
+        const file = failed ? undefined : this.savedFile(String(p.toolName), p.args);
         out.push({
           type: 'toolResult',
           toolCallId: String(p.toolCallId),
@@ -146,6 +146,7 @@ export class Translator {
               ? { error: String((p.error as { message?: string })?.message ?? p.error ?? p.result) }
               : { ok: p.result },
           ),
+          ...(file ? { file } : {}),
         });
         break;
       }
@@ -168,6 +169,7 @@ export class Translator {
         if (this.errored) break; // 一次回答只報一個錯誤
         this.errored = true;
         const c = classifyError(p.error ?? p, this.ctx);
+        this.failure = { category: c.category, message: c.message };
         out.push({
           type: 'error',
           category: c.category,
@@ -204,6 +206,7 @@ export class Translator {
         if (stepResult?.reason === 'error' && !this.errored && this.cut !== 'length') {
           this.errored = true;
           const c = classifyError({ message: '回答中斷' }, this.ctx);
+          this.failure = { category: c.category, message: c.message };
           out.push({ type: 'error', category: c.category, message: c.message, retryable: c.retryable });
         }
         const u = (p.output as { usage?: Record<string, unknown> } | undefined)?.usage;
@@ -220,10 +223,10 @@ export class Translator {
   }
 
   /**
-   * 執行前要問使用者（Mastra 原生的 tool-call-approval，技術驗證 66）：這一段串流停在這裡，畫面跳確認卡。
-   * 卡片（等級、標題）由呼叫的人從工具呼叫算好
+   * 要問使用者：這一段串流停在這裡，畫面跳確認卡。兩種都走這裡：執行前的確認（Mastra 原生的 tool-call-approval，技術驗證 66）、
+   * 工具執行中的卡（Mastra 的 suspend，技術驗證 21）。卡片由呼叫的人算好（approval.ts）
    */
-  ask(toolCallId: string, card: ReturnType<typeof approvalCard>): ChatEventBody[] {
+  ask(toolCallId: string, card: ApprovalCard): ChatEventBody[] {
     this.suspendedAt = toolCallId;
     const out: ChatEventBody[] = [];
     if (this.state !== 'awaitingApproval') {
@@ -239,7 +242,8 @@ export class Translator {
     const usage = this.usage ? { usage: this.usage } : {};
     if (this.suspendedAt && !this.aborted && !this.errored) return { state: 'suspended', toolCallId: this.suspendedAt };
     if (this.aborted) return { state: 'stopped', reason: 'stopped', ...usage };
-    if (this.errored) return { state: 'failed', reason: 'error', ...usage };
+    if (this.errored)
+      return { state: 'failed', reason: 'error', ...usage, ...(this.failure ? { error: this.failure } : {}) };
     if (this.cut) return { state: 'done', reason: this.cut, ...usage };
     if (this.stepLimit) return { state: 'done', reason: 'stepLimit', ...usage };
     return { state: 'done', reason: 'complete', ...usage };

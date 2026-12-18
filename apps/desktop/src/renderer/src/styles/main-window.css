@@ -1165,7 +1165,7 @@ dialog.alert .row .pri:disabled {
 .tsteps .st .result {
   margin-left: 0;
 }
-/* 需要驗證身分的卡（UI-14）：等瀏覽器時按鈕裡的轉圈、「重新打開」、登入失敗的原因 */
+/* 需要登入的卡（UI-14）：等瀏覽器時按鈕裡的轉圈、「重新打開」 */
 .tsteps .st .card .wait {
   display: inline-flex;
   align-items: center;
@@ -1181,8 +1181,71 @@ dialog.alert .row .pri:disabled {
 .tsteps .st .card .acts .btn.txt.again:hover {
   background: var(--accent-soft);
 }
-.tsteps .st .card p.warnt {
+/* 卡片裡的原因（UI-31，cardReply 的 CardNote）：設定頁那種提醒（.warn），放在按鈕正上方；前面是標題時上面留空 */
+.card .warn {
+  margin: 10px 0 12px;
+}
+.card p + .warn,
+.card .cbody + .warn,
+.card .dform + .warn,
+.card .infld + .warn {
+  margin-top: 0;
+}
+/*
+ * 確認卡上這一步要做什麼（UI-33，Steps 的 CardShow）。間距只有一套：標題下面緊接著說明（灰字、橘字）；
+ * 內容（分組列表、內容框）跟上面空 10px、跟按鈕空 12px；「原本」「改成」小標和它的框空 4px
+ */
+.card .cbody {
+  margin: 10px 0 12px;
+}
+.card p + .cbody {
+  margin-top: 0;
+}
+.card .cbody .gr .val {
+  max-width: 62%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.card .cbody .gr.col .v {
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 96px;
+  overflow: auto;
+}
+.card .cbody .gr .lbl small {
+  overflow-wrap: anywhere;
+}
+/* 項目多時分組本身捲動 */
+.card .cbody.scroll {
+  max-height: 200px;
+  overflow: auto;
+}
+/* 內容框：跟步驟的結果框（.st .res）同一個樣子，在卡片裡一直顯示 */
+.card .res {
+  display: block;
+  margin-top: 0;
+}
+.card .cbody .cap2 {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  margin: 0 0 4px;
+}
+.card .cbody .res + .cap2 {
+  margin-top: 10px;
+}
+/* 會蓋掉舊檔：一行橘字（跟「需要確認」標籤同色），前面同色、跟字一樣大的警告圖示，不加底色 */
+.card p.over {
+  display: flex;
+  gap: 5px;
+  align-items: center;
   color: var(--warn-ink);
+}
+.card p.over svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
 }
 /* MCP 伺服器要你填資料的卡（技術驗證 45；2026-12-08 照 mockup A）：伺服器的說明放淡底預覽框，欄位跟「新增 Skill」確認卡一樣 */
 .card.incard .msg {
@@ -1249,9 +1312,13 @@ dialog.alert .row .pri:disabled {
   outline: 0;
 }
 .card.incard .infld input.num {
-  width: 140px;
-  text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* 填的不合伺服器的條件（UI-31）：欄位正下方一行紅色小字，跟設定頁的欄位錯誤（.gr .lbl small.err）同一種 */
+.card.incard .infld .ferr {
+  display: block;
+  color: var(--danger);
+  font-size: 11.5px;
 }
 .card.incard .infld input:focus-visible,
 .card.incard .infld select:focus-visible {
@@ -1599,10 +1666,10 @@ img.thumb {
   max-width: 480px;
   margin-top: 6px;
 }
-.card.dcard b {
-  margin-bottom: 10px;
+/* 間距跟一般確認卡同一套（UI-33）：標題下面緊接著說明（讀過外部內容後才有），表單跟上面空 10px、跟按鈕（或原因那一行）空 12px */
+.card.dcard b + .dform {
+  margin-top: 8px;
 }
-/* 表單和下面的按鈕（或橘字的原因）之間留空 */
 .card.dcard .dform {
   margin-bottom: 12px;
 }
@@ -1621,6 +1688,7 @@ img.thumb {
 }
 /* 卡片裡的列左右沒有內距：分組標題跟列對齊 */
 .card.dcard .dform .gtitle,
+.card.dcard .dform .gtitle + .gnote,
 .card.dcard .dform .ghead {
   margin-left: 0;
   margin-right: 0;
@@ -1751,10 +1819,6 @@ img.thumb {
   background: var(--warn-bg);
   color: var(--warn-ink);
 }
-.scon .hint.err {
-  color: var(--danger);
-  margin-top: 10px;
-}
 @media (prefers-reduced-motion: reduce) {
   .skins .pic {
     transition: none;
@@ -1803,9 +1867,6 @@ img.thumb {
   outline: 0;
   border-radius: 4px;
   box-shadow: 0 0 0 3px var(--focus);
-}
-.role .cnt .err {
-  color: var(--danger);
 }
 @media (prefers-reduced-motion: reduce) {
   .role textarea {

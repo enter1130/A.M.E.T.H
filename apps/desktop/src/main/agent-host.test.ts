@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentStatus, ChatEvent, IpcMessage } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import { AgentHost, type AgentProcess } from './agent-host.js';
+import { UserError } from './store/config.js';
 
 /** 假的 Agent 程序：可以設定要不要回心跳、要不要回覆 */
 class FakeProc extends EventEmitter implements AgentProcess {
@@ -144,8 +145,12 @@ describe('AgentHost', () => {
     procs[0]!.event({ runId: 'r1', threadId: 't1', seq: 2, type: 'state', state: 'thinking' });
     const waiting = h.request('chat.stop', { runId: 'r1' });
     const assertion = expect(waiting).rejects.toMatchObject({ code: 'agentRestarted' });
+    // 收尾事件送出時狀態已經改了：聽事件的人（任務的排隊）不會在 Agent 不在時開始下一個
+    const statusAtFinish: string[] = [];
+    h.on('event', (e: ChatEvent) => e.type === 'finish' && statusAtFinish.push(h.status));
     procs[0]!.crash();
     await assertion;
+    expect(statusAtFinish).toEqual(['restarting']);
     const tail = events.filter((e) => e.runId === 'r1').slice(-3);
     expect(tail.map((e) => e.type)).toEqual(['error', 'state', 'finish']);
     expect(tail.map((e) => e.seq)).toEqual([3, 4, 5]);
@@ -223,6 +228,34 @@ describe('AgentHost', () => {
     procs[0]!.emit('message', { kind: 'req', id: 99, fn: 'fs.deleteEverything' });
     const r = procs[0]!.sent.at(-1);
     expect(r).toMatchObject({ kind: 'res', id: 99, ok: false, error: { code: 'notAllowed' } });
+  });
+
+  it('Agent 的請求被 Main 擋下來（使用者看得懂的原因）：錯誤碼是 rejected、帶原因；其他的錯是 failed', async () => {
+    let err: Error = new UserError('這個時間已經過了');
+    const h = new AgentHost({
+      fork: () => {
+        const p = new FakeProc();
+        procs.push(p);
+        return p;
+      },
+      log,
+      now: () => now,
+      onAgentRequest: () => Promise.reject(err),
+    });
+    h.start();
+    await flush();
+    procs[0]!.emit('message', { kind: 'req', id: -1, fn: 'tasks.save' });
+    await flush();
+    expect(procs[0]!.sent.at(-1)).toMatchObject({
+      kind: 'res',
+      id: -1,
+      ok: false,
+      error: { code: 'rejected', message: '這個時間已經過了' },
+    });
+    err = new Error('boom');
+    procs[0]!.emit('message', { kind: 'req', id: -2, fn: 'tasks.save' });
+    await flush();
+    expect(procs[0]!.sent.at(-1)).toMatchObject({ kind: 'res', id: -2, ok: false, error: { code: 'failed' } });
   });
 
   it('App 結束時停止 Agent，不會重啟', async () => {

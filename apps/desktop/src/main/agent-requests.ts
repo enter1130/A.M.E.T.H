@@ -1,7 +1,7 @@
 // Agent 要 Main 代做的事（docs/03 §3.7）：一個功能一格，名稱就是白名單 AGENT_TO_MAIN_ALLOWED（少一格、多一格都編譯不過）。
 // 都只動送出訊息那個個人檔案的（resourceId 先檢查）；存任務、存 Skill 跟設定頁同一份（actions.ts）
-import { fmtTaskTime, fmtTrigger, isReminder, taskName, type AgentToMainFn, type Base64Image } from '@projecta/shared';
-import { checkAccess } from '@projecta/shared/node';
+import { fmtTrigger, type AgentToMainFn, type Base64Image, type Task } from '@projecta/shared';
+import { checkTrash } from '@projecta/shared/node';
 import { profileOf, saveSkill, saveTask, type ActionDeps } from './actions.js';
 import type { HandlerDeps } from './handlers.js';
 
@@ -14,6 +14,21 @@ interface AgentRequestDeps extends ActionDeps, Pick<HandlerDeps, 'mcp' | 'userDa
   trashItem: (p: string) => Promise<void>;
 }
 
+const STATUS_TEXT: Record<Task['status'], string> = { pending: '等待中', missed: '錯過了', ended: '已結束' };
+
+/**
+ * 給助理看的一筆任務（listTasks 的每一筆、修改和刪除前拿的那一筆都是這個樣子，技術驗證 101）。
+ * 名稱和內容分開給：只給名稱時，模型修改時會把名稱抄進內容、蓋掉原本的指令（技術驗證 78）
+ */
+const brief = (t: Task) => ({
+  id: t.id,
+  name: t.name,
+  time: fmtTrigger(t.trigger) + (t.paused ? '（已暫停）' : ''),
+  text: t.action.kind === 'remind' ? t.action.text : t.action.prompt,
+  what: t.action.kind === 'remind' ? '只提醒' : '讓助理做事',
+  status: STATUS_TEXT[t.status],
+});
+
 type Args = { resourceId?: unknown; threadId?: unknown; id?: unknown; [k: string]: unknown };
 
 export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, (args: unknown) => unknown> {
@@ -22,53 +37,21 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
   const threadOf = (a: Args) => (typeof a.threadId === 'string' && a.threadId ? a.threadId : null);
 
   return {
-    // 對話中建立提醒只建單次提醒（重複的、讓助理做事的用 createTask，09 §19 決定 ①）
-    'tasks.create': (args) => {
-      const a = argsOf(args);
-      const t = tasks.create({
-        profileId: profileOf(cfg, a.resourceId),
-        threadId: threadOf(a),
-        at: a.at,
-        text: a.text,
-      });
-      d.onTasksChanged();
-      log.info('建立提醒');
-      return { id: t.id, time: fmtTaskTime(t.trigger.at), text: t.action.text };
-    },
-    // 等待中的單次提醒和任務（2026-12-01 使用者問「有哪些任務」時只看得到提醒）
-    'tasks.list': (args) =>
-      tasks
-        .listFor(profileOf(cfg, argsOf(args).resourceId))
-        .filter((t) => t.status === 'pending')
-        .map((t) =>
-          isReminder(t)
-            ? { id: t.id, type: '提醒', time: fmtTaskTime(t.trigger.at), text: t.action.text }
-            : {
-                id: t.id,
-                type: '任務',
-                // 名稱和內容分開給：只給名稱時，模型修改時會把名稱抄進內容、蓋掉原本的指令（技術驗證 78）
-                name: taskName(t),
-                time: fmtTrigger(t.trigger) + (t.paused ? '（已暫停）' : ''),
-                text: t.action.kind === 'remind' ? t.action.text : t.action.prompt,
-                what: t.action.kind === 'remind' ? '只提醒' : '讓助理做事',
-              },
-        ),
-    // 修改、刪除前拿那一筆（09 §29）：只給這個個人檔案等待中的，沒有回 null
+    // 這個個人檔案的任務，跟設定頁「任務」同一份（錯過了、等待中、已結束）
+    'tasks.list': (args) => tasks.listFor(profileOf(cfg, argsOf(args).resourceId)).map(brief),
+    // 修改、刪除前拿那一筆（09 §29）：這個個人檔案的都給（清單上看得到的都拿得到），沒有回 null
     'tasks.get': (args) => {
       const a = argsOf(args);
       const rid = profileOf(cfg, a.resourceId);
       const t = tasks.get(String(a.id ?? ''));
-      if (!t || t.profileId !== rid || t.status !== 'pending') return null;
+      if (!t || t.profileId !== rid) return null;
       return {
-        id: t.id,
-        type: isReminder(t) ? '提醒' : '任務',
-        name: taskName(t),
-        time: isReminder(t) ? fmtTaskTime(t.trigger.at) : fmtTrigger(t.trigger),
+        ...brief(t),
         draft: {
           name: t.name,
           trigger: t.trigger,
           action: t.action,
-          notify: t.notify,
+          ...(t.notify === undefined ? {} : { notify: t.notify }),
           ...(t.allow ? { allow: t.allow } : {}),
         },
       };
@@ -78,15 +61,12 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       const a = argsOf(args);
       return saveTask(d, profileOf(cfg, a.resourceId), threadOf(a), a.draft, a.id);
     },
-    // 刪除（09 §29）：照設定頁的做法，單次提醒取消、任務刪除
+    // 刪除（09 §29）：跟設定頁同一個 remove
     'tasks.remove': (args) => {
       const a = argsOf(args);
-      const rid = profileOf(cfg, a.resourceId);
-      const t = tasks.pendingOf(String(a.id ?? ''), rid);
-      if (isReminder(t)) tasks.cancel(t.id, rid);
-      else tasks.remove(t.id, rid);
+      const t = tasks.remove(String(a.id ?? ''), profileOf(cfg, a.resourceId));
       d.onTasksChanged();
-      log.info(isReminder(t) ? '取消提醒' : '刪除任務');
+      log.info('刪除任務');
       return { removed: t.id };
     },
     // 「新增 Skill」卡片按了「儲存」（09 §21 決定 ③）：在那次回答的個人檔案啟用
@@ -123,13 +103,13 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       log.info('縮小工具的圖片', { from: data.length, to: r?.data.length ?? null });
       return r;
     },
-    // 移到資源回收筒：再檢查一次送出訊息那個個人檔案的白名單（沒帶個人檔案不會退回目前的）
+    // 移到資源回收筒：再檢查一次送出訊息那個個人檔案的助理的資料夾和授權資料夾（沒帶個人檔案不會退回目前的）
     'files.trash': async (args) => {
       const a = argsOf(args);
       const paths = Array.isArray(a.paths) ? a.paths.map(String) : [];
-      const folders = cfg.folders(profileOf(cfg, a.resourceId));
+      const folders = cfg.fileRoots(profileOf(cfg, a.resourceId));
       for (const p of paths) {
-        const r = checkAccess(p, folders, d.userData);
+        const r = checkTrash(p, folders, d.userData);
         if (!r.ok) throw new Error(r.reason);
         await d.trashItem(r.real);
       }

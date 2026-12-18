@@ -21,6 +21,7 @@ import {
   type McpStatus,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
+import { UserError } from './store/config.js';
 
 /** Agent 程序（utilityProcess 或測試用的假程序） */
 export interface AgentProcess {
@@ -220,7 +221,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
             kind: 'res',
             id: m.id,
             ok: false,
-            error: { code: 'failed', message: errText(err) },
+            error: { code: err instanceof UserError ? 'rejected' : 'failed', message: errText(err) },
           }),
       );
     }
@@ -266,6 +267,19 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       this.pending.delete(id);
       p.reject(new IpcError('agentRestarted'));
     }
+    // 當掉（不是 App 結束、手動重新啟動）：先改狀態再送收尾事件，聽事件的人（例如任務的排隊）這時已經知道 Agent 不在了；
+    // 手動重新啟動本來就是先改狀態（restart）
+    const crashed = !this.stopping && !this.manualRestart;
+    let giveUp = false;
+    if (crashed) {
+      const now = this.o.now();
+      this.crashes = this.crashes.filter((t) => now - t < this.o.crashWindowMs);
+      this.crashes.push(now);
+      this.o.log.error('Agent 結束', { code, crashesInWindow: this.crashes.length });
+      giveUp = this.crashes.length >= this.o.crashMax;
+      if (giveUp) this.o.log.error('Agent 短時間內當掉太多次，停止自動重新啟動', { windowMs: this.o.crashWindowMs });
+      this.setStatus(giveUp ? 'failed' : 'restarting');
+    }
     // 進行中和排隊中的回答：代替 Agent 送出 錯誤 → 狀態改變：失敗 → 結束。
     // 暫停等確認的不收尾：狀態存在資料庫裡，新的 Agent 啟動時會找回來（09 §21 決定 ④）
     for (const [runId, run] of this.runs) {
@@ -295,16 +309,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       this.start();
       return;
     }
-    const now = this.o.now();
-    this.crashes = this.crashes.filter((t) => now - t < this.o.crashWindowMs);
-    this.crashes.push(now);
-    this.o.log.error('Agent 結束', { code, crashesInWindow: this.crashes.length });
-    if (this.crashes.length >= this.o.crashMax) {
-      this.o.log.error('Agent 短時間內當掉太多次，停止自動重新啟動', { windowMs: this.o.crashWindowMs });
-      this.setStatus('failed');
-      return;
-    }
-    this.setStatus('restarting');
+    if (giveUp) return;
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
       this.start();

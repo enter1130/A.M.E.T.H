@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkAccess, checkFolderToAdd, isInside, normalizeInput, realPathDeep } from './paths.js';
+import {
+  assistantFilesRoot,
+  checkAccess,
+  checkFolderToAdd,
+  checkTrash,
+  isInside,
+  normalizeInput,
+  realPathDeep,
+} from './paths.js';
 
 let root: string;
 let docs: string;
@@ -60,6 +68,18 @@ describe('checkAccess', () => {
     expect(r).toMatchObject({ ok: false });
     expect(!r.ok && r.reason).toContain('App 自己的資料夾');
   });
+  it('助理的資料夾（App 資料夾的 files/ 裡，UI-34）：在白名單裡就可以；App 資料夾的其他地方照樣不行', () => {
+    const own = path.join(assistantFilesRoot(appData), 'profile-12345678');
+    fs.mkdirSync(own, { recursive: true });
+    expect(checkAccess(path.join(own, 'a.txt'), [own], appData)).toMatchObject({ ok: true });
+    expect(checkAccess(path.join(appData, 'secrets.bin'), [own, appData], appData)).toMatchObject({ ok: false });
+    // 資料夾本身不能刪，裡面的可以（跟授權資料夾一樣）
+    expect(checkTrash(own, [own], appData)).toMatchObject({ ok: false });
+    expect(checkTrash(path.join(own, 'a.txt'), [own], appData)).toMatchObject({ ok: true });
+    // 不用另外授權
+    const r = checkFolderToAdd(own, [], appData);
+    expect(!r.ok && r.reason).toBe('「profile-12345678」是助理的資料夾，不用另外授權');
+  });
   it('相對路徑不行', () => {
     expect(checkAccess('報價單.txt', wl(), appData)).toMatchObject({ ok: false });
   });
@@ -67,6 +87,19 @@ describe('checkAccess', () => {
     const long = path.join(docs, 'averyverylongfoldername');
     fs.mkdirSync(long, { recursive: true });
     expect(realPathDeep(long)).toBe(long);
+  });
+});
+
+describe('checkTrash', () => {
+  it('授權資料夾本身不能刪（結尾多斜線、大小寫不同也一樣），裡面的可以；用其他程式打開不受影響', () => {
+    const r = checkTrash(docs2, [docs2], appData);
+    expect(!r.ok && r.reason).toBe('「Docs2」是資料夾本身，不能刪除，只能刪它裡面的');
+    expect(checkTrash(docs2 + path.sep, [docs2], appData)).toMatchObject({ ok: false });
+    if (process.platform === 'win32')
+      expect(checkTrash(docs2.toUpperCase(), [docs2], appData)).toMatchObject({ ok: false });
+    expect(checkTrash(path.join(docs2, 'a.txt'), [docs2], appData)).toMatchObject({ ok: true });
+    expect(checkTrash(path.join(outside, 'secret.txt'), [docs2], appData)).toMatchObject({ ok: false });
+    expect(checkAccess(docs2, [docs2], appData)).toMatchObject({ ok: true });
   });
 });
 

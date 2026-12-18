@@ -1,16 +1,18 @@
 // 設定頁「Skill」（第二版，10 §8、UI-06、07 §5.9 ②）：清單和啟用開關、新增和編輯、匯入確認；
 // 編輯用 Skill 的表單（SkillForm，跟對話裡的「新增 Skill」卡共用，UI-26），這頁另外有參考檔和刪除；清單上缺 MCP 伺服器的標紅色「缺少 MCP」
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
+// 錯誤照 UI-35：一列的（開關、打開、匯入）在那一列下面；按「儲存」沒成功在按鈕左邊；改過沒存就離開先問
 import { useRef, useState } from 'react';
 import { SKILL_LIMITS, type SkillDraft, type SkillSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { useErr } from './useErr';
+import { useErr, useRowErrs } from './useErr';
 import { IcChev, IcFile, IcSkill, IcWarn } from './icons';
-import { PageHead, SHARED, Switch } from './controls';
+import { FormActions, Lbl, LoadFailRow, PageHead, SHARED, Switch } from './controls';
 import { useSkills } from './useSkills';
 import { McpMissingTag } from './McpNeeds';
 import { useSkillForm } from './SkillForm';
 import { Confirm } from './Alert';
+import { leave, useEditing } from './leave';
 
 const EMPTY: SkillDraft = { name: '', description: '', instructions: '', references: [] };
 
@@ -20,13 +22,7 @@ export function SkillsPage({ s, onBack }: { s: AppState; onBack: () => void }) {
   // 換個人檔案時重讀（開關跟著個人檔案）
   const { list, err: loadErr, load } = useSkills([s.profile?.id]);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
-  const { err: opErr, setErr, run } = useErr();
-  const err = opErr || loadErr;
-  /** 改完重讀：上一次的錯誤一起清掉 */
-  const reload = () => {
-    setErr('');
-    load();
-  };
+  const rows = useRowErrs();
 
   if (mode.kind === 'edit')
     return (
@@ -38,17 +34,18 @@ export function SkillsPage({ s, onBack }: { s: AppState; onBack: () => void }) {
         dropped={mode.dropped}
         onDone={() => {
           setMode({ kind: 'list' });
-          reload();
+          load();
         }}
         onGoMcp={() => s.setView({ page: 'settings', cat: 'mcp' })}
       />
     );
 
-  const open = (id: string) => void run(async () => setMode({ kind: 'edit', id, draft: await api.skills.get(id) }));
+  const open = (id: string) =>
+    void rows.run(id, async () => setMode({ kind: 'edit', id, draft: await api.skills.get(id) }));
   const toggle = (sk: SkillSummary) =>
-    void run(() => api.skills.setEnabled(sk.id, !sk.enabled)).then((ok) => ok && load());
+    void rows.run(sk.id, () => api.skills.setEnabled(sk.id, !sk.enabled)).then((ok) => ok && load());
   const pickImport = () =>
-    void run(async () => {
+    void rows.run('import', async () => {
       const r = await api.skills.pickImport();
       if (r) setMode({ kind: 'edit', draft: r.draft, skipped: r.skipped, dropped: r.dropped });
     });
@@ -62,18 +59,28 @@ export function SkillsPage({ s, onBack }: { s: AppState; onBack: () => void }) {
         hint="可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。"
       />
       <div className="group">
+        {!list && loadErr && <LoadFailRow what="Skill" err={loadErr} onRetry={load} />}
+        {list?.length === 0 && (
+          <div className="gr">
+            <span className="lbl val">還沒有 Skill</span>
+          </div>
+        )}
         {list?.map((sk) => (
           <div key={sk.id} className="gr row cap" onClick={() => open(sk.id)}>
             <IcSkill />
             <span className="lbl">
               {sk.name}
               {sk.imported && <span className="stag">匯入</span>}
-              {sk.missingMcp.length > 0 && <McpMissingTag names={sk.missingMcp} />}
-              <small className="one">
-                {sk.missingMcp.length
-                  ? '這個個人檔案缺少需要的 MCP 伺服器，助理不會用這個 Skill'
-                  : sk.description.split('\n')[0]}
-              </small>
+              {sk.missingMcp.length > 0 && <McpMissingTag list={sk.missingMcp} />}
+              {rows.of(sk.id) ? (
+                <small className="err">{rows.of(sk.id)}</small>
+              ) : (
+                <small className="one">
+                  {sk.missingMcp.length
+                    ? '需要的 MCP 伺服器現在用不了，助理不會用這個 Skill'
+                    : sk.description.split('\n')[0]}
+                </small>
+              )}
             </span>
             <Switch on={sk.enabled} label="在這個個人檔案啟用" onChange={() => toggle(sk)} />
             <IcChev />
@@ -83,12 +90,11 @@ export function SkillsPage({ s, onBack }: { s: AppState; onBack: () => void }) {
           新增 Skill…
         </div>
         <div className="gr link" onClick={pickImport}>
-          <span className="lbl">
-            匯入 Skill…<small>選一個 SKILL.md，同資料夾的文字檔會一起當參考檔</small>
-          </span>
+          <Lbl err={rows.of('import')} note="選一個 SKILL.md，同資料夾的文字檔會一起當參考檔">
+            匯入 Skill…
+          </Lbl>
         </div>
       </div>
-      {err && <p className="gnote err">{err}</p>}
     </>
   );
 }
@@ -111,26 +117,32 @@ function SkillEditor({
   const form = useSkillForm(initial, { id, onGoMcp });
   // 參考檔只在設定頁（對話裡的卡片沒有，存好後到這裡加）
   const [references, setReferences] = useState(() => [...initial.references]);
-  const { err, setErr, run } = useErr();
+  /** 加不進來的參考檔：原因在「加入參考檔…」那一列下面 */
+  const [refErr, setRefErr] = useState('');
+  const saving = useErr();
   const [askDel, setAskDel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const isNew = !id;
   const imported = isNew && !!initial.importedFrom;
+  const title = isNew ? (imported ? '匯入 Skill' : '新增 Skill') : initial.name;
+  const draft = { ...initial, ...form.fields, references };
+  const tooLong = references.some((r) => r.text.length > SKILL_LIMITS.referenceText);
+  useEditing(JSON.stringify([form.fields, references]) !== JSON.stringify([pick(initial), initial.references]), title);
 
-  const save = () =>
-    void run(() => api.skills.save({ ...initial, ...form.fields, references }, id)).then((ok) => ok && onDone());
+  const save = () => void saving.run(() => api.skills.save(draft, id)).then((ok) => ok && onDone());
   // 參考檔：畫面讀文字（沙盒裡讀得到使用者選的檔案），存的時候 Main 再檢查一次
   const addRefs = async (files: FileList | null) => {
     if (!files) return;
+    setRefErr('');
     const add: SkillDraft['references'] = [];
     for (const f of [...files]) {
       if (!/\.(md|txt)$/i.test(f.name)) {
-        setErr('參考檔只收 .md、.txt');
+        setRefErr('參考檔只收 .md、.txt');
         continue;
       }
       const text = await f.text();
       if (text.length > SKILL_LIMITS.referenceText) {
-        setErr(`參考檔「${f.name}」最多 ${SKILL_LIMITS.referenceText.toLocaleString()} 個字`);
+        setRefErr(`參考檔「${f.name}」最多 ${SKILL_LIMITS.referenceText.toLocaleString()} 個字`);
         continue;
       }
       add.push({ file: f.name, text });
@@ -142,8 +154,8 @@ function SkillEditor({
     <>
       <PageHead
         back="Skill"
-        onBack={onDone}
-        title={isNew ? (imported ? '匯入 Skill' : '新增 Skill') : initial.name}
+        onBack={() => leave(onDone)}
+        title={title}
         hint={imported ? `從 ${initial.importedFrom} 讀入，確認後再匯入。` : SHARED}
       />
       {!!skipped && (
@@ -169,7 +181,7 @@ function SkillEditor({
               <span className="lbl">
                 {r.file}
                 {r.text.length > SKILL_LIMITS.referenceText ? (
-                  <small className="over">
+                  <small className="err">
                     {r.text.length.toLocaleString()} 字，超過 {SKILL_LIMITS.referenceText.toLocaleString()} 字，請移除
                   </small>
                 ) : (
@@ -187,13 +199,12 @@ function SkillEditor({
           </div>
         )}
         <div className="gr link" onClick={() => fileRef.current?.click()}>
-          <span className="lbl">
+          <Lbl
+            err={refErr}
+            note={`範本、檢查清單等文字檔（.md、.txt），助理需要時才讀；最多 ${SKILL_LIMITS.references} 個，每個最多 ${SKILL_LIMITS.referenceText.toLocaleString()} 字`}
+          >
             加入參考檔…
-            <small>
-              範本、檢查清單等文字檔（.md、.txt），助理需要時才讀；最多 {SKILL_LIMITS.references} 個，每個最多{' '}
-              {SKILL_LIMITS.referenceText.toLocaleString()} 字
-            </small>
-          </span>
+          </Lbl>
         </div>
         <input
           ref={fileRef}
@@ -208,27 +219,30 @@ function SkillEditor({
         />
       </div>
 
-      {err && <p className="gnote err">{err}</p>}
-      <div className="frm">
-        {!isNew && (
-          <button className="btn txt del" onClick={() => setAskDel(true)}>
-            刪除這個 Skill…
-          </button>
-        )}
-        <button className="btn" onClick={onDone}>
-          取消
-        </button>
-        <button className="btn pri" onClick={save}>
-          {isNew ? (imported ? '匯入' : '新增') : '儲存'}
-        </button>
-      </div>
+      <FormActions
+        {...(isNew ? {} : { del: { label: '刪除這個 Skill…', onClick: () => setAskDel(true) } })}
+        err={saving.err}
+        busy={saving.busy}
+        can={!form.problem && !tooLong}
+        save={isNew ? (imported ? '匯入' : '新增') : '儲存'}
+        onCancel={onDone}
+        onSave={save}
+      />
       <Confirm
         open={askDel}
         onClose={() => setAskDel(false)}
         title={`刪除「${initial.name}」？`}
         text="所有個人檔案都不能再用這個 Skill，無法復原。"
-        onConfirm={() => id && run(() => api.skills.delete(id)).then((ok) => ok && onDone())}
+        onConfirm={() => id && saving.run(() => api.skills.delete(id)).then((ok) => ok && onDone())}
       />
     </>
   );
 }
+
+/** 表單一開始的值（跟 useSkillForm 的 fields 同樣的欄位）：比對有沒有改過 */
+const pick = (d: SkillDraft) => ({
+  name: d.name,
+  description: d.description,
+  instructions: d.instructions,
+  mcp: d.mcp ?? [],
+});

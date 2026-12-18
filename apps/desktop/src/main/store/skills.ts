@@ -8,6 +8,8 @@ import path from 'node:path';
 import { validateSkillContent } from '@mastra/core/skills';
 import {
   isSkillReferenceFile,
+  NAME_MAX,
+  nameProblem,
   SKILL_LIMITS,
   type SkillDetail,
   type SkillDraft,
@@ -47,8 +49,6 @@ function clean(d: SkillDraft): SkillDraft {
   const name = String(d.name ?? '').trim();
   const description = String(d.description ?? '').trim();
   const instructions = String(d.instructions ?? '').trim();
-  if (!name) throw new UserError('請填 Skill 的名稱');
-  if (name.length > SKILL_LIMITS.name) throw new UserError(`名稱最多 ${SKILL_LIMITS.name} 個字`);
   if (!description) throw new UserError('請填「什麼時候用」：助理靠這段判斷要不要用這個 Skill');
   if (description.length > SKILL_LIMITS.description)
     throw new UserError(`「什麼時候用」最多 ${SKILL_LIMITS.description.toLocaleString()} 個字`);
@@ -137,6 +137,15 @@ export class SkillStore {
   /** 新增（沒給 id）或修改；回傳內部名稱。寫完用 Mastra 的規則再檢查一次 */
   save(draft: SkillDraft, id?: string): string {
     const d = clean(draft);
+    // 名稱：不能空白、最多 NAME_MAX 字、不能跟別的 Skill 同名（跟畫面同一份 nameProblem，UI-35）
+    const bad = nameProblem(
+      d.name,
+      this.list()
+        .filter((s) => s.id !== id)
+        .map((s) => s.name),
+      'Skill',
+    );
+    if (bad) throw new UserError(bad);
     let sid = id;
     if (sid) {
       if (!fs.existsSync(path.join(this.dirOf(sid), 'SKILL.md'))) throw new UserError('找不到這個 Skill');
@@ -159,7 +168,9 @@ export class SkillStore {
   }
 
   delete(id: string): void {
-    fs.rmSync(this.dirOf(id), { recursive: true, force: true });
+    const dir = this.dirOf(id);
+    if (!fs.existsSync(path.join(dir, 'SKILL.md'))) throw new UserError('找不到這個 Skill，可能已經刪除了');
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 
   /**
@@ -192,7 +203,7 @@ export class SkillStore {
     }
     const { rawName: _raw, importedFrom: _from, ...rest } = p;
     return {
-      draft: { ...rest, name: rest.name.slice(0, SKILL_LIMITS.name), references, importedFrom: path.basename(dir) },
+      draft: { ...rest, name: rest.name.slice(0, NAME_MAX), references, importedFrom: path.basename(dir) },
       skipped,
       dropped,
     };

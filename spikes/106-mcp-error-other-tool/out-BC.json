@@ -1,0 +1,92 @@
+{
+  "每次": [
+    {
+      "情況": "B",
+      "次": 1,
+      "秒": 56,
+      "工具": "（沒有）",
+      "不帶條件的呼叫": 0,
+      "失敗後又不帶條件": 0,
+      "有沒有用V027查明細": false,
+      "回答開頭": "請問「福成實業有限」的**廠商代號**是多少呢？\n\n由於系統需要精確的比對條件，若能提供代號，我能立刻為您查詢該廠商的所有採購明細。",
+      "錯誤": ""
+    },
+    {
+      "情況": "B",
+      "次": 2,
+      "秒": 104,
+      "工具": "mastra_workspace_list_files(path) → mastra_workspace_list_files(path) → execute_typescript(code)✗ → summarize_amounts(ordered_at_from) → summarize_amounts(group_by,ordered_at_from) → get_order_items(vendor_code)",
+      "不帶條件的呼叫": 0,
+      "失敗後又不帶條件": 0,
+      "有沒有用V027查明細": true,
+      "回答開頭": "測試者，以下是「福成實業有限」（廠商代號：V027）的採購明細：\n\n| 訂單號碼 | 項次 | 指番 | 品名 | 數量 | 幣別 | 金額 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| PO2026-0101 | 1 | ME25-4718-0 | 軸承",
+      "錯誤": ""
+    },
+    {
+      "情況": "B",
+      "次": 3,
+      "秒": 67,
+      "工具": "mastra_workspace_list_files(path) → get_order_items(ordered_at_from,page_size) → summarize_amounts(group_by,ordered_at_from) → get_order_items(vendor_code)",
+      "不帶條件的呼叫": 0,
+      "失敗後又不帶條件": 0,
+      "有沒有用V027查明細": true,
+      "回答開頭": "測試者，以下是福成實業有限（廠商代碼：V027）的採購明細：\n\n| 訂單號碼 | 項次 | 指番 | 品名 | 數量 | 幣別 | 金額 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| PO2026-0101 | 1 | ME25-4718-0 | 軸承座 ",
+      "錯誤": ""
+    },
+    {
+      "情況": "B",
+      "次": 4,
+      "秒": 65,
+      "工具": "summarize_amounts(group_by)✗ → get_order_items(vendor_code) → get_order_items(vendor_code) → mastra_workspace_list_files(path)",
+      "不帶條件的呼叫": 1,
+      "失敗後又不帶條件": 0,
+      "有沒有用V027查明細": false,
+      "回答開頭": "很抱歉，我無法直接透過公司名稱「福成實業有限」找到採購明細，因為系統查詢工具需要精確的「廠商代號」（vendor_code）。\n\n為了能幫您查詢，請提供「福成實業有限」的**廠商代號**。如果您知道相關的**專案編號**（project_no）或**訂單號碼**（order_no），我也能從這些資訊入手為您搜尋。",
+      "錯誤": ""
+    },
+    {
+      "情況": "B",
+      "次": 5,
+      "秒": 90,
+      "工具": "mastra_workspace_list_files(path) → summarize_amounts(group_by)✗ → listTasks()✗ → mastra_workspace_list_files(path) → get_order_items(vendor_code) → summarize_amounts(ordered_at_from,ordered_at_to,group_by) → get_order_items(vendor_code)",
+      "不帶條件的呼叫": 1,
+      "失敗後又不帶條件": 0,
+      "有沒有用V027查明細": true,
+      "回答開頭": "測試者，以下是「福成實業有限」（廠商代碼：V027）的採購明細：\n\n| 訂單號碼 | 項次 | 指番 | 品名 | 數量 | 幣別 | 金額 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| PO2026-0101 | 1 | ME25-4718-0 | 軸承",
+      "錯誤": ""
+    },
+    {
+      "情況": "C",
+      "次": 1,
+      "秒": 77,
+      "工具": "summarize_amounts(group_by)✗ → get_order_items(page_size)✗ → mastra_workspace_list_files(path) → get_order_items(vendor_code) → get_order_items(vendor_code) → listTasks()✗",
+      "不帶條件的呼叫": 2,
+      "失敗後又不帶條件": 1,
+      "有沒有用V027查明細": false,
+      "回答開頭": "很抱歉，我無法直接透過「公司名稱」（如：福成實業有限）來搜尋採購明細，因為系統要求必須提供精確的**廠商代號 (vendor_code)** 或**指番 (project_no)** 等條件。\n\n為了能幫您查詢，能否請您提供以下資訊之一？\n1. **福成實業有限的廠商代號**\n2. **與該廠商相關的指番 (Proje",
+      "錯誤": ""
+    },
+    {
+      "情況": "C",
+      "次": 2,
+      "秒": 305,
+      "工具": "execute_typescript(code)✗ → execute_typescript(code) → execute_typescript(code) → execute_typescript(code) → execute_typescript(code) → summarize_amounts(group_by)✗ → get_order_items(page_size)✗ → mastra_workspace_list_files(path) → mastra_workspace_list_files(path)✗ → mastra_workspace_grep(pattern) → listTasks()✗ → get_order_items(ordered_at_from,ordered_at_to,page_size) → summarize_amounts(ordered_at_from,ordered_at_to) → get_order_items(inspected_at_from,inspected_at_to,page_size) → get_order_items(delivery_due_at_from,delivery_due_at_to,page_size) → summarize_amounts(group_by,ordered_at_from) → get_order_items(fields,vendor_code)",
+      "不帶條件的呼叫": 2,
+      "失敗後又不帶條件": 1,
+      "有沒有用V027查明細": true,
+      "回答開頭": "福成實業有限（廠商代碼：V027）的採購明細如下：\n\n| 訂單號碼 | 項次 | 指番 | 品名 | 數量 | 幣別 | 金額 (TWD) |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| PO2026-0101 | 1 | ME25-4718-0 | 軸承座",
+      "錯誤": ""
+    },
+    {
+      "情況": "C",
+      "次": 3,
+      "秒": 136,
+      "工具": "get_order_items(page_size)✗ → get_order_items(vendor_code) → get_order_items(ordered_at_from,page_size) → get_shortages(delivery_due_at_from) → get_order_items(ordered_at_from,page_size) → get_order_items(page_size,ordered_at_to) → summarize_amounts(group_by,ordered_at_from) → get_order_items(vendor_code)",
+      "不帶條件的呼叫": 1,
+      "失敗後又不帶條件": 0,
+      "有沒有用V027查明細": true,
+      "回答開頭": "福成實業有限（廠商代碼：V027）的採購明細如下：\n\n| 訂單號碼 | 項次 | 指番 | 品名 | 數量 | 幣別 | 金額 |\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n| PO2026-0101 | 1 | ME25-4718-0 | 軸承座 | 20 ",
+      "錯誤": ""
+    }
+  ]
+}

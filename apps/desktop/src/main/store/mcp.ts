@@ -4,20 +4,27 @@ import path from 'node:path';
 import {
   isBuiltinFileDuplicate,
   MCP_ALL_TOOLS,
+  mcpFieldProblem,
+  mcpLoginKept,
   mcpPermissionOf,
+  mcpPrefixFor,
   type McpAuth,
   type McpPermission,
   type McpServerConfig,
   type McpServerInput,
   type McpServerType,
+  type McpTool,
+  type McpToolInfo,
 } from '@projecta/shared';
 import { newId, UserError } from './config.js';
-import { readJson, writeJson } from './json-file.js';
+import { hasList, readJson, writeJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 
 interface StoredServer {
   id: string;
   name: string;
+  /** 工具名稱的前綴（模型看到「前綴_工具」）：新增、改名時決定，之後不會因為別台停用、重開 App 而變（全面檢查 08D-19） */
+  prefix: string;
   type: McpServerType;
   command?: string;
   args?: string[];
@@ -31,6 +38,19 @@ interface StoredServer {
   oauthClientId?: string;
   /** OAuth：有用戶端密鑰（值在 SecretStore） */
   oauthClientSecret?: true;
+  /** 上次連上時讀到的工具：沒連上也看得到、設得到權限（UI-36 ①） */
+  tools?: McpTool[];
+}
+
+/** 一次存檔要做的事：先算好、檢查完，再寫（貼上 JSON 一次新增好幾個時，有一個不行就都不寫） */
+interface Plan {
+  next: StoredServer;
+  /** 機密存成這樣（undefined＝不動） */
+  secrets?: Record<string, string>;
+  /** 用戶端密鑰：給值就換、null 刪掉、undefined 不動 */
+  clientSecret?: string | null;
+  /** 登入資料作廢（每個個人檔案都要重新登入） */
+  resetLogin: boolean;
 }
 
 const secretKey = (id: string) => `mcp:${id}:secrets`;
@@ -52,7 +72,17 @@ export class McpStore {
     private readonly secrets: SecretStore,
   ) {
     this.file = path.join(dir, 'mcp.json');
-    this.servers = readJson<{ servers: StoredServer[] }>(this.file, { servers: [] }).servers;
+    this.servers = readJson<{ servers: StoredServer[] }>(this.file, { servers: [] }, hasList('servers')).servers;
+    // 2026-12-18 以前存的沒有前綴：照現在的規則補上、存起來（之後就不變）
+    if (this.servers.some((s) => !s.prefix)) {
+      for (const s of this.servers)
+        if (!s.prefix)
+          s.prefix = mcpPrefixFor(
+            s.name,
+            this.servers.flatMap((x) => (x.prefix ? [x.prefix] : [])),
+          );
+      this.write();
+    }
   }
 
   list(): StoredServer[] {
@@ -67,64 +97,122 @@ export class McpStore {
 
   /** 新增或修改；回傳伺服器 ID */
   async save(input: McpServerInput): Promise<string> {
+    const plan = this.plan(input, this.servers);
+    await this.apply([plan]);
+    const id = plan.next.id;
+    this.servers = this.servers.some((s) => s.id === id)
+      ? this.servers.map((s) => (s.id === id ? plan.next : s))
+      : [...this.servers, plan.next];
+    this.write();
+    return id;
+  }
+
+  /**
+   * 貼上 JSON 一次新增好幾個（UI-36 ④）：全部先檢查（名稱跟已有的、跟同一批的都不能重複），
+   * 機密有一個存不進去就把這批已經存的機密刪掉，一個都不新增
+   */
+  async addMany(inputs: McpServerInput[]): Promise<string[]> {
+    if (!inputs.length) throw new UserError('沒有要新增的伺服器');
+    const plans: Plan[] = [];
+    for (const input of inputs) {
+      if (input.id) throw new UserError('這裡只能新增');
+      try {
+        plans.push(this.plan(input, [...this.servers, ...plans.map((p) => p.next)]));
+      } catch (e) {
+        throw new UserError(`「${String(input.name ?? '').trim()}」：${(e as Error).message}`);
+      }
+    }
+    try {
+      await this.apply(plans);
+    } catch (e) {
+      for (const p of plans) {
+        this.secrets.delete(secretKey(p.next.id));
+        this.secrets.delete(clientSecretKey(p.next.id));
+      }
+      throw new UserError(`存不進去：${(e as Error).message}。這次都沒有新增`);
+    }
+    this.servers = [...this.servers, ...plans.map((p) => p.next)];
+    this.write();
+    return plans.map((p) => p.next.id);
+  }
+
+  /** 檢查、算出存檔後的樣子（還不寫）；all：現在的伺服器（加上同一批先算好的） */
+  private plan(input: McpServerInput, all: readonly StoredServer[]): Plan {
     const name = String(input?.name ?? '').trim();
-    if (!name) throw new UserError('請輸入名稱');
     if (input.type !== 'local' && input.type !== 'url') throw new UserError('類型不正確');
     const command = String(input.command ?? '').trim();
     const url = String(input.url ?? '').trim();
-    if (input.type === 'local' && !command) throw new UserError('請輸入指令');
-    if (input.type === 'url') {
-      try {
-        const u = new URL(url);
-        if (!/^https?:$/.test(u.protocol)) throw new Error();
-      } catch {
-        throw new UserError('網址不正確，請輸入 http:// 或 https:// 開頭的網址');
-      }
-    }
+    const old = input.id ? all.find((s) => s.id === input.id) : undefined;
+    if (input.id && !old) throw new UserError('找不到這個伺服器');
+    const others = all.filter((s) => s !== old);
+    // 名稱、指令、網址：跟畫面同一份檢查（UI-35）；同名分不出是哪一台（UI-36 ③）
+    const bad = mcpFieldProblem(
+      { name, type: input.type, command, url },
+      others.map((s) => s.name),
+    );
+    if (bad) throw new UserError(bad.problem);
     if (input.secrets !== undefined && (typeof input.secrets !== 'object' || input.secrets === null))
       throw new UserError('機密資料的格式不正確');
     if (input.auth !== undefined && !['none', 'key', 'oauth'].includes(input.auth))
       throw new UserError('驗證方式不正確');
     if (input.auth === 'oauth' && input.type !== 'url') throw new UserError('在瀏覽器登入只適用於「網址」類型的伺服器');
-    const old = input.id ? this.servers.find((s) => s.id === input.id) : undefined;
-    if (input.id && !old) throw new UserError('找不到這個伺服器');
+    if (input.args !== undefined && !(Array.isArray(input.args) && input.args.every((a) => typeof a === 'string')))
+      throw new UserError('參數的格式不正確');
     const id = old?.id ?? newId('mcp');
-    // 驗證方式：沒給（貼上設定匯入的、修改時沒改驗證方式）就看有沒有機密，有是 key，修改時照原本的；改成 oauth 或 none 時機密清掉
-    const auth: McpAuth =
-      input.auth ?? (input.secrets && Object.keys(input.secrets).length ? 'key' : old ? authOf(old) : 'none');
-    if (auth !== 'key') input = { ...input, secrets: {} };
+    // 可以照舊的舊設定：類型換了（本機程式 ↔ 網址）就沒有。驗證方式、機密、登入資料都不沿用：
+    // 環境變數和 HTTP 標頭不是同一種東西，沿用的話舊的機密會送到新的地方
+    const kept = old?.type === input.type ? old : undefined;
+    const given = Object.entries(input.secrets ?? {}).map(([k, v]) => [String(k).trim(), v] as const);
+    // 驗證方式：沒給（貼上 JSON）就看有沒有機密，修改時照原本的
+    const auth: McpAuth = input.auth ?? (given.some(([, v]) => v !== null) ? 'key' : kept ? authOf(kept) : 'none');
+    // 機密（UI-36 ③）：照舊的（同一種類型、原本也是 API Key）再一組一組改，null 移除；不是 API Key 就清空
+    let secrets: Record<string, string> | undefined;
+    if (auth !== 'key') secrets = old?.secretNames.length ? {} : undefined;
+    else if (given.length || !(kept && authOf(kept) === 'key')) {
+      const base = kept && authOf(kept) === 'key' ? this.secretsOf(id) : {};
+      for (const [k, v] of given) {
+        if (!k) throw new UserError('機密要填名稱');
+        if (v === null) delete base[k];
+        else if (!String(v)) throw new UserError(`「${k}」要填值`);
+        else base[k] = String(v);
+      }
+      if (!Object.keys(base).length) throw new UserError('要填至少一組名稱和值');
+      secrets = base;
+    }
     // 用戶端密鑰：離開 oauth 時刪掉；給了值就換、空字串刪掉、沒給照舊
-    const clientSecret = input.oauthClientSecret === undefined ? undefined : String(input.oauthClientSecret);
-    const secretChanged =
-      clientSecret !== undefined &&
-      clientSecret !== (old?.oauthClientSecret ? (this.secrets.get(clientSecretKey(id)) ?? '') : '');
-    const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (old?.oauthClientId ?? '') : '')).trim();
-    // 登入資料屬於「網址＋client ID＋用戶端密鑰」這一組（07 §7.2，2026-12-11）：不再用瀏覽器登入、或這三個有一個改了，
-    // 舊的作廢，每個個人檔案都要重新登入（不然舊伺服器的 Token 會送給新的伺服器）
-    const sameLogin =
-      auth === 'oauth' &&
-      old?.auth === 'oauth' &&
-      old.url === url &&
-      (old.oauthClientId ?? '') === clientId &&
-      !secretChanged;
-    if (!sameLogin) this.secrets.deletePrefix(authPrefix(id));
-    if (auth !== 'oauth' || clientSecret === '') this.secrets.delete(clientSecretKey(id));
-    else if (clientSecret) await this.secrets.set(clientSecretKey(id), clientSecret);
+    const given2 = input.oauthClientSecret === undefined ? undefined : String(input.oauthClientSecret);
+    const oldSecret = kept?.oauthClientSecret ? (this.secrets.get(clientSecretKey(id)) ?? '') : '';
+    const clientSecret =
+      auth !== 'oauth'
+        ? old?.oauthClientSecret
+          ? null
+          : undefined
+        : given2 === undefined
+          ? undefined
+          : given2 || null;
+    const clientId = String(input.oauthClientId ?? (auth === 'oauth' ? (kept?.oauthClientId ?? '') : '')).trim();
+    const resetLogin = !mcpLoginKept(kept && { auth: authOf(kept), url: kept.url, clientId: kept.oauthClientId }, {
+      auth,
+      url,
+      clientId,
+      secretChanged: given2 !== undefined && given2 !== oldSecret,
+    });
     const hasClientSecret =
-      auth === 'oauth' && (clientSecret ? true : clientSecret === '' ? false : !!old?.oauthClientSecret);
-    const secrets = input.secrets
-      ? Object.fromEntries(
-          Object.entries(input.secrets)
-            .map(([k, v]) => [String(k).trim(), String(v)] as const)
-            .filter(([k]) => k),
-        )
-      : undefined;
+      auth === 'oauth' && (clientSecret === undefined ? !!kept?.oauthClientSecret : clientSecret !== null);
     const next: StoredServer = {
       id,
       name,
+      // 改名才重新取前綴（2026-12-04：模型要看到新名稱）；別台的變動不影響它
+      prefix:
+        old && old.name === name
+          ? old.prefix
+          : mcpPrefixFor(
+              name,
+              others.map((s) => s.prefix),
+            ),
       type: input.type,
       ...(input.type === 'local' ? { command, args: (input.args ?? []).map(String) } : { url }),
-      secretNames: secrets ? Object.keys(secrets) : (old?.secretNames ?? []),
+      secretNames: secrets ? Object.keys(secrets) : (kept?.secretNames ?? []),
       permissions: old?.permissions ?? {},
       ...(auth === 'oauth'
         ? {
@@ -133,14 +221,33 @@ export class McpStore {
             ...(hasClientSecret ? { oauthClientSecret: true as const } : {}),
           }
         : {}),
+      ...(old?.tools ? { tools: old.tools } : {}),
     };
-    if (secrets) {
-      if (Object.keys(secrets).length) await this.secrets.set(secretKey(id), JSON.stringify(secrets));
-      else this.secrets.delete(secretKey(id));
+    return {
+      next,
+      resetLogin: !!old && resetLogin,
+      ...(secrets ? { secrets } : {}),
+      ...(clientSecret !== undefined ? { clientSecret } : {}),
+    };
+  }
+
+  /** 寫機密：先寫新的（寫不進去就丟錯，設定檔還沒動），再刪舊的 */
+  private async apply(plans: Plan[]): Promise<void> {
+    for (const p of plans) {
+      if (p.secrets && Object.keys(p.secrets).length)
+        await this.secrets.set(secretKey(p.next.id), JSON.stringify(p.secrets));
+      if (p.clientSecret) await this.secrets.set(clientSecretKey(p.next.id), p.clientSecret);
     }
-    this.servers = old ? this.servers.map((s) => (s.id === id ? next : s)) : [...this.servers, next];
-    this.write();
-    return id;
+    for (const p of plans) {
+      if (p.secrets && !Object.keys(p.secrets).length) this.secrets.delete(secretKey(p.next.id));
+      if (p.clientSecret === null) this.secrets.delete(clientSecretKey(p.next.id));
+      if (p.resetLogin) this.secrets.deletePrefix(authPrefix(p.next.id));
+    }
+  }
+
+  private secretsOf(id: string): Record<string, string> {
+    const raw = this.secrets.get(secretKey(id));
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   }
 
   delete(id: string): void {
@@ -156,6 +263,21 @@ export class McpStore {
   asks(id: string, tool: string): boolean {
     const s = this.servers.find((x) => x.id === id);
     return !!s && mcpPermissionOf(s.permissions, tool) === 'ask';
+  }
+
+  /** 連上時讀到的工具（Main 收到「已連線」時存）；跟存著的一樣就不寫檔 */
+  setTools(id: string, tools: McpTool[]): void {
+    const s = this.servers.find((x) => x.id === id);
+    if (!s || JSON.stringify(s.tools ?? []) === JSON.stringify(tools)) return;
+    s.tools = tools;
+    this.write();
+  }
+
+  /** 上次連上時讀到的工具和各自的權限（設定頁、任務表單；沒連上也有，UI-36 ①） */
+  listTools(id: string): McpToolInfo[] {
+    const s = this.servers.find((x) => x.id === id);
+    if (!s) throw new UserError('找不到這個伺服器');
+    return (s.tools ?? []).map((t) => ({ ...t, permission: mcpPermissionOf(s.permissions, t.name) }));
   }
 
   /**
@@ -198,33 +320,36 @@ export class McpStore {
     for (const s of this.servers) this.secrets.delete(authKey(s.id, profileId));
   }
 
-  /** 交給 Agent 的設定（含解密後的機密和登入資料，只在記憶體裡）；profilesOf：有啟用這個伺服器的個人檔案 */
+  /**
+   * 交給 Agent 的設定（含解密後的機密和登入資料，只在記憶體裡）；profilesOf：有啟用這個伺服器的個人檔案，
+   * 每個個人檔案一條連線（UI-36）
+   */
   configs(ids: Iterable<string>, profilesOf: (id: string) => string[] = () => []): McpServerConfig[] {
     const want = new Set(ids);
     return this.servers
       .filter((s) => want.has(s.id))
       .map((s) => {
-        const raw = this.secrets.get(secretKey(s.id));
-        const secrets = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+        const secrets = this.secretsOf(s.id);
         return {
           id: s.id,
           name: s.name,
+          prefix: s.prefix,
           type: s.type,
           ...(s.type === 'local'
             ? { command: s.command, args: s.args ?? [], env: secrets }
             : { url: s.url, headers: secrets }),
           permissions: { ...s.permissions },
+          profiles: Object.fromEntries(
+            profilesOf(s.id).map((pid) => {
+              const raw = s.auth === 'oauth' ? this.secrets.get(authKey(s.id, pid)) : undefined;
+              return [pid, raw ? (JSON.parse(raw) as Record<string, string>) : {}];
+            }),
+          ),
           ...(s.auth === 'oauth'
             ? {
                 oauth: {
                   ...(s.oauthClientId ? { clientId: s.oauthClientId } : {}),
                   ...(s.oauthClientSecret ? { clientSecret: this.secrets.get(clientSecretKey(s.id)) ?? '' } : {}),
-                  profiles: Object.fromEntries(
-                    profilesOf(s.id).map((pid) => {
-                      const raw = this.secrets.get(authKey(s.id, pid));
-                      return [pid, raw ? (JSON.parse(raw) as Record<string, string>) : {}];
-                    }),
-                  ),
                 },
               }
             : {}),

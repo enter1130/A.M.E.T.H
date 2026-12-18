@@ -3,6 +3,9 @@
 /** 錯誤訊息的文字（Error 的 message；其他的轉成字串） */
 export const errText = (e: unknown): string => String((e as Error)?.message ?? e);
 
+/** 中文接英文時中間空一格（「的 Skill」「讀不到 Skill」），接中文不空 */
+export const zhJoin = (zh: string, word: string): string => `${zh}${/^[A-Za-z0-9]/.test(word) ? ' ' : ''}${word}`;
+
 /** 補成兩位數 */
 export const pad2 = (n: number): string => String(n).padStart(2, '0');
 /** 本機時間的日期：2026-12-11 */

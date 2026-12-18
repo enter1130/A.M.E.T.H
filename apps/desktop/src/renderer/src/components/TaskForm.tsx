@@ -4,18 +4,24 @@
 // 不用問就可以做的操作（UI-22、09 §34）：內建的用開關；MCP 工具每個伺服器一列，點進去（設定頁整頁、對話裡整張卡換成那個伺服器的工具清單）選
 import { useState, type ReactNode } from 'react';
 import {
+  checkTaskDraft,
+  fmtWeekdays,
   mcpPreallowKey,
+  NAME_MAX,
   pad2,
   TASK_PREALLOW,
+  TASK_PROMPT_MAX,
+  TASK_TEXT_MAX,
   WEEK_NAMES,
   WEEK_ORDER,
   ymd,
   type TaskAction,
   type TaskDraft,
+  type TaskField,
   type TaskTrigger,
 } from '@projecta/shared';
 import { DateField, DayField, TimeField } from './Pickers';
-import { PageHead, Seg, Switch } from './controls';
+import { Count, PageHead, Seg, Switch } from './controls';
 import { IcChev, IcMcp } from './icons';
 import { useMcpAsk } from './useMcpAsk';
 import { useSkills } from './useSkills';
@@ -74,7 +80,7 @@ export function useTaskForm(
   /** 點進了 MCP 伺服器（el 是那個伺服器的工具清單）：外面只放 el，其他的（標題、按鈕）先收起來 */
   sub: boolean;
   draft: () => TaskDraft;
-  /** 還不能建立的原因（沒填時間、Skill 對不到啟用中的等）；可以建立是 null */
+  /** 還不能建立、儲存的原因（沒填名稱或時間、時間已經過了、Skill 對不到啟用中的等；表單在那一欄下面顯示，UI-35）；可以是 null */
   problem: string | null;
 } {
   const f0 = fieldsOf(init);
@@ -93,8 +99,8 @@ export function useTaskForm(
   /** 點進去的 MCP 伺服器 */
   const [srvId, setSrvId] = useState<string | null>(null);
   const mcp = useMcpAsk();
-  // 啟用的伺服器全部列（UI-26）：有「詢問」工具的才點得進去；全部允許的灰字「都不用問」、沒連上的「沒有連線」
-  const srv = mcp.find((m) => m.id === srvId && m.tools?.length);
+  // 伺服器全部列（UI-36 ⑥）：有「詢問」工具的才點得進去，其他的寫原因
+  const srv = mcp.find((m) => m.id === srvId && m.tools.length);
   // 點進去後斷線、權限改掉（沒有工具可選了）：回到表單，重新連上時不會又跑進去（React 在畫面算的時候調整狀態的做法）
   if (srvId && !srv) setSrvId(null);
   const keysOf = (id: string, tools: string[]) => tools.map((t) => mcpPreallowKey(id, t));
@@ -108,18 +114,6 @@ export function useTaskForm(
   const sk = skills.find((x) => x.id === skill);
   // 填的 Skill 對不到啟用中的（例如模型填了中文名稱，技術驗證 55）：確認卡擋住「建立」，請使用者重選
   const skillMissing = loaded && kind === 'run' && !!skill && !sk;
-  // 確認卡擋住「建立」的原因（助理沒填時間等；存檔時 Main 也會擋，這裡先擋，不用存失敗再跳一次卡，2026-12-09）
-  const problem =
-    mode === 'once' && !fullAt(at)
-      ? '還沒填日期和時間。'
-      : mode === 'repeat' && !/^\d{1,2}:\d{2}$/.test(time)
-        ? '還沒填時間。'
-        : mode === 'repeat' && rep === 'weekly' && !days.length
-          ? '每週要選至少一天。'
-          : skillMissing
-            ? '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」。'
-            : null;
-
   const draft = (): TaskDraft => {
     const trigger: TaskTrigger =
       mode === 'once'
@@ -138,13 +132,23 @@ export function useTaskForm(
     return { name, trigger, action, ...(kind === 'run' ? { notify, allow } : {}) };
   };
 
+  // 擋住「建立」「儲存」的原因：內容的檢查跟 Main 存之前是同一份（checkTaskDraft；時間已過、沒填的都在這裡先擋，
+  // 確認卡不用存失敗再跳一次）；Skill 有沒有啟用只有畫面知道
+  const check = checkTaskDraft(draft(), Date.now());
+  const bad: { field: TaskField | 'skill'; problem: string } | null =
+    'problem' in check
+      ? check
+      : skillMissing
+        ? { field: 'skill', problem: '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」' }
+        : null;
+  const problem = bad?.problem ?? null;
+  /** 出問題的那一欄：標籤下面紅字（取代原本的說明） */
+  const errOf = (f: TaskField | 'skill', note?: string) =>
+    bad?.field === f ? <small className="err">{bad.problem}</small> : note ? <small>{note}</small> : null;
+
   // 修改任務：跟原本不一樣的列加 chg（控制項藍框），「原本 X」放在控制項前面
   const b = before ? fieldsOf(before) : null;
   const bKind: TaskAction['kind'] | undefined = b ? (b.mode === 'manual' ? 'run' : b.what) : undefined;
-  const dayNames = (ds: number[]) =>
-    WEEK_ORDER.filter((d) => ds.includes(d))
-      .map((d) => WEEK_NAMES[d])
-      .join('、');
   const skillName = (id: string) => (id ? (all?.find((x) => x.id === id)?.name ?? id) : '不使用');
   const was = (changed: boolean, old: string) =>
     changed ? { cls: 'gr chg', note: <span className="was">原本 {old}</span> } : { cls: 'gr', note: null };
@@ -154,7 +158,7 @@ export function useTaskForm(
     rep: was(!!b && b.mode === 'repeat' && b.rep !== rep, b ? REP_L[b.rep] : ''),
     date: was(!!b && b.mode === 'once' && dateOf(b.at) !== dateOf(at), b ? dateOf(b.at) : ''),
     otime: was(!!b && b.mode === 'once' && timeOf(b.at) !== timeOf(at), b ? timeOf(b.at) : ''),
-    days: was(!!b && b.rep === 'weekly' && dayNames(b.days) !== dayNames(days), b ? dayNames(b.days) : ''),
+    days: was(!!b && b.rep === 'weekly' && fmtWeekdays(b.days) !== fmtWeekdays(days), b ? fmtWeekdays(b.days) : ''),
     day: was(!!b && b.rep === 'monthly' && b.day !== day, b ? `${b.day} 日` : ''),
     time: was(!!b && b.mode === 'repeat' && b.time !== time, b?.time ?? ''),
     kind: was(!!b && bKind !== kind, bKind ? KIND_L[bKind] : ''),
@@ -168,13 +172,13 @@ export function useTaskForm(
     <div className="dform">
       <div className="group">
         <div className={c.name.cls}>
-          <span className="lbl">名稱</span>
+          <span className="lbl">名稱{errOf('name')}</span>
           {c.name.note}
           <input
             type="text"
             className="wide"
             value={name}
-            maxLength={30}
+            maxLength={NAME_MAX}
             placeholder="例如：週報草稿"
             onChange={(e) => setName(e.target.value)}
           />
@@ -182,7 +186,7 @@ export function useTaskForm(
       </div>
       <div className="group">
         <div className={c.mode.cls}>
-          <span className="lbl">什麼時候</span>
+          <span className="lbl">什麼時候{errOf('mode')}</span>
           {c.mode.note}
           <Seg
             label="什麼時候"
@@ -199,7 +203,7 @@ export function useTaskForm(
           // 日期、時間各一列，跟重複的「時間」同一個位置（2026-12-09 使用者決定）
           <>
             <div className={c.date.cls}>
-              <span className="lbl">日期</span>
+              <span className="lbl">日期{errOf('at')}</span>
               {c.date.note}
               <DateField value={dateOf(at)} onChange={(d) => setAt(joinAt(d, timeOf(at)))} />
             </div>
@@ -229,9 +233,7 @@ export function useTaskForm(
             </div>
             {rep === 'weekly' && (
               <div className={c.days.cls}>
-                <span className="lbl">
-                  星期<small>可以多選</small>
-                </span>
+                <span className="lbl">星期{errOf('days', '可以多選')}</span>
                 {c.days.note}
                 <div className="days" role="group" aria-label="星期幾">
                   {WEEK_ORDER.map((d) => (
@@ -255,15 +257,13 @@ export function useTaskForm(
             )}
             {rep === 'monthly' && (
               <div className={c.day.cls}>
-                <span className="lbl">
-                  日期<small>那個月沒有這一天時，在最後一天執行</small>
-                </span>
+                <span className="lbl">日期{errOf('day', '那個月沒有這一天時，在最後一天執行')}</span>
                 {c.day.note}
                 <DayField value={day} onChange={setDay} />
               </div>
             )}
             <div className={c.time.cls}>
-              <span className="lbl">時間</span>
+              <span className="lbl">時間{errOf('time')}</span>
               {c.time.note}
               <TimeField value={time} onChange={setTime} />
             </div>
@@ -277,7 +277,7 @@ export function useTaskForm(
       </div>
       <div className="group">
         <div className={c.kind.cls}>
-          <span className="lbl">做什麼</span>
+          <span className="lbl">做什麼{errOf('kind')}</span>
           {c.kind.note}
           <Seg
             label="做什麼"
@@ -295,12 +295,13 @@ export function useTaskForm(
         </div>
         {kind === 'remind' ? (
           <div className={c.text.cls}>
-            <span className="lbl">提醒內容</span>
+            <span className="lbl">提醒內容{errOf('text')}</span>
             {c.text.note}
             <input
               type="text"
               className="wide"
               value={text}
+              maxLength={TASK_TEXT_MAX}
               placeholder="例如：交電費"
               onChange={(e) => setText(e.target.value)}
             />
@@ -309,9 +310,7 @@ export function useTaskForm(
           <>
             {/* 先選「怎麼做」（Skill）再寫「這次要做什麼」，跟對話裡打 / 選 Skill 再補充同一個順序；選了 Skill 指令就是選填的補充 */}
             <div className={c.skill.cls}>
-              <span className="lbl">
-                使用 Skill<small>選填；指定了就一定照它的做法</small>
-              </span>
+              <span className="lbl">使用 Skill{errOf('skill', '選填；指定了就一定照它的做法')}</span>
               {c.skill.note}
               <select className="sm" value={skill} onChange={(e) => setSkill(e.target.value)} aria-label="使用 Skill">
                 <option value="">不使用</option>
@@ -326,15 +325,18 @@ export function useTaskForm(
             <div className={`${c.text.cls} col`}>
               <span>
                 {skill ? '補充說明（選填）' : '指令'}
+                {errOf('text')}
                 {c.text.note}
               </span>
               <textarea
                 className="ta"
                 value={text}
+                maxLength={TASK_PROMPT_MAX}
                 placeholder={skill ? '這個 Skill 要用的資料、要特別注意的事' : '例如：把今天的對話重點整理成三點'}
                 onChange={(e) => setText(e.target.value)}
                 aria-label={skill ? '補充說明' : '指令'}
               />
+              <Count n={text.length} max={TASK_PROMPT_MAX} />
             </div>
             {/* 做完要不要通知跟「做什麼」放在一起，權限的兩組留在最後（UI-25） */}
             <div className={c.notify.cls}>
@@ -359,33 +361,39 @@ export function useTaskForm(
           {!!mcp.length && (
             <>
               <div className="gtitle">MCP 工具</div>
+              <p className="gnote">打開的工具，執行這個任務時不用先問你。</p>
               <div className="group">
                 {mcp.map((m) => {
-                  const open = !!m.tools?.length;
-                  const n = m.tools ? keysOf(m.id, m.tools).filter((k) => allow.includes(k)).length : 0;
+                  const open = m.tools.length > 0;
+                  const n = keysOf(m.id, m.tools).filter((k) => allow.includes(k)).length;
                   return (
                     <div
                       key={m.id}
-                      className={'gr cap' + (open ? ' row' : ' off')}
+                      className={'gr cap' + (open ? ' row' : '')}
                       onClick={open ? () => setSrvId(m.id) : undefined}
                     >
                       <IcMcp />
-                      <span className="lbl">{m.name}</span>
-                      <span className="val">
-                        {!m.tools ? '沒有連線' : !open ? '都不用問' : n ? `${n} 個不用問` : '都要問'}
+                      <span className="lbl">
+                        {m.name}
+                        {m.note ? (
+                          <small className={m.note.err ? 'err' : undefined}>{m.note.text}</small>
+                        ) : (
+                          <small>打開了 {n} 個工具</small>
+                        )}
                       </span>
                       {open && <IcChev />}
                     </div>
                   );
                 })}
               </div>
+              <p className="gnote">讀過 MCP 的資料之後，要修改或刪除東西時還是會先問你。</p>
             </>
           )}
         </>
       )}
     </div>
   );
-  if (srv?.tools) {
+  if (srv) {
     const keys = keysOf(srv.id, srv.tools);
     const allOn = keys.every((k) => allow.includes(k));
     return {
@@ -395,7 +403,7 @@ export function useTaskForm(
             back={back}
             onBack={() => setSrvId(null)}
             title={srv.name}
-            hint="打開的工具，這個任務執行時不用問你。"
+            hint="打開的工具，執行這個任務時不用先問你。"
           />
           <div className="ghead">
             <span className="gtitle">工具</span>

@@ -36,9 +36,9 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
   const parked: SuspendedRun[] = [];
   const runner = new TaskRunner({
     store,
-    start: async (s) => {
+    start: async (task, thread) => {
       if (o.fail) throw new Error(o.fail);
-      started.push(s);
+      started.push({ task, thread });
       n++;
       return { runId: `run-${n}`, threadId: `thread-${n}` };
     },
@@ -71,17 +71,14 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe('任務執行', () => {
-  it('用任務所屬個人檔案送出：指令、Skill、預先允許、新對話標題「名稱（12/4）」；完成記一筆、通知寫回答的第一行', async () => {
+  it('開新對話送出：哪個任務、新對話標題「名稱（12/4）」；完成記一筆、通知寫回答的第一行', async () => {
     const { store, runner, started, notes, ev } = setup();
     const t = store.save('p2', null, draft());
     runner.enqueue(t);
     await flush();
     expect(started[0]).toMatchObject({
-      profileId: 'p2',
-      text: '整理這週的週報',
-      skillId: 'skill-7f3a',
-      allow: ['mastra_workspace_write_file'],
-      task: { id: t.id, name: '週報', title: '週報（12/4）' },
+      task: { id: t.id, profileId: 'p2' },
+      thread: { id: t.id, name: '週報', title: '週報（12/4）' },
     });
     expect(store.get(t.id)?.runs?.[0]).toMatchObject({ status: 'running', threadId: 'thread-1' });
     ev('run-1', { type: 'text', text: '## 本週完成\n- 報價系統上線' });
@@ -98,10 +95,170 @@ describe('任務執行', () => {
     runner.enqueue(b);
     runner.enqueue(b);
     await flush();
-    expect(started.map((s) => s.task?.name)).toEqual(['A']);
+    expect(started.map((s) => s.task.name)).toEqual(['A']);
     ev('run-1', { type: 'finish', reason: 'complete' });
     await flush();
-    expect(started.map((s) => s.task?.name)).toEqual(['A', 'B']);
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'B']);
+    expect(notes).toEqual([]);
+  });
+
+  it('排進去的結果：開始了、排著、上一次還沒結束（不排）；到點時上一次還沒結束記一筆錯過', async () => {
+    const { store, runner, started, ev } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    await flush();
+    expect(runner.enqueue(a)).toBe('started');
+    expect(runner.enqueue(b)).toBe('queued');
+    expect(store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['queued']);
+    expect(runner.enqueue(a)).toBe('busy');
+    expect(runner.enqueue(b)).toBe('busy');
+    await flush();
+    vi.advanceTimersByTime(60_000);
+    runner.due(a, false);
+    runner.due(b, false);
+    expect(store.get(a.id)?.runs?.map((r) => r.status)).toEqual(['missed', 'running']);
+    expect(store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['missed', 'queued']);
+    ev('run-1', { type: 'finish', reason: 'complete' });
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'B']);
+    // 結束了就可以再排
+    expect(runner.enqueue(a)).toBe('queued');
+  });
+
+  it('排隊中結束 App：紀錄還在，重開後接著跑；正在跑的那次重開後記失敗並通知（跟當掉同一條路）', async () => {
+    const { store, runner, started } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    runner.enqueue(a);
+    runner.enqueue(b, true);
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A']);
+    runner.shutdown();
+    expect(store.get(a.id)?.runs?.[0]?.status).toBe('running');
+    expect(store.get(b.id)?.runs?.[0]).toMatchObject({ status: 'queued', makeup: true });
+    const again = setup();
+    await flush();
+    expect(again.store.get(a.id)?.runs?.[0]?.status).toBe('failed');
+    expect(again.notes).toEqual(['任務沒有做完：A｜App 結束時還在執行，這次沒有做完｜thread-1']);
+    expect(again.started.map((s) => s.task.name)).toEqual(['B']);
+    expect(again.started[0]?.thread).toMatchObject({ makeup: true });
+    expect(again.store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['running']);
+  });
+
+  it('上次結束 App 時還在執行的任務，重開時要補做（Agent 還沒好就到點）：照樣排進去；舊的那次記失敗，補做的開始', async () => {
+    const { store } = setup();
+    const t = store.save('p', null, draft());
+    store.addRun(t.id, { at: 'x1', threadId: 'th-old', status: 'running' });
+    const again = setup({ ready: false });
+    again.runner.due(again.store.get(t.id)!, true);
+    expect(again.store.get(t.id)?.runs?.map((r) => r.status)).toEqual(['queued', 'running']);
+    again.setReady(true);
+    await again.runner.agentUp();
+    await flush();
+    expect(again.store.get(t.id)?.runs?.map((r) => r.status)).toEqual(['running', 'failed']);
+    expect(again.started[0]?.thread).toMatchObject({ name: '週報', makeup: true });
+    expect(again.notes).toEqual(['任務沒有做完：週報｜App 結束時還在執行，這次沒有做完｜th-old']);
+  });
+
+  it('等你確認的不佔位置：下一個先開始；回覆後接著跑、各自結束；兩個都在等時各自算 24 小時', async () => {
+    const { store, runner, started, stopped, notes, ev, park } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    const c = store.save('p', null, draft({ name: 'C' }));
+    for (const t of [a, b, c]) runner.enqueue(t);
+    await flush();
+    park('run-1', 'thread-1');
+    ev('run-1', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'B']);
+    // A 回覆後跟 B 同時在跑：C 等它們都不在跑了才開始
+    ev('run-1', { type: 'userResponded', toolCallId: 'c1', decision: 'allow' });
+    ev('run-2', { type: 'finish', reason: 'complete' });
+    await flush();
+    expect(started).toHaveLength(2);
+    ev('run-1', { type: 'finish', reason: 'complete' });
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'B', 'C']);
+    expect(store.get(a.id)?.runs?.[0]?.status).toBe('done');
+    expect(store.get(b.id)?.runs?.[0]?.status).toBe('done');
+
+    // 兩個都在等：先暫停的先到期
+    const d = store.save('p', null, draft({ name: 'D' }));
+    park('run-3', 'thread-3');
+    ev('run-3', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
+    await flush();
+    runner.enqueue(d);
+    await flush();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    park('run-4', 'thread-4');
+    ev('run-4', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
+    await flush();
+    await vi.advanceTimersByTimeAsync(WAIT_MAX_MS - 60 * 60_000);
+    expect(stopped).toEqual(['run-3']);
+    ev('run-3', { type: 'finish', reason: 'stopped' });
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(stopped).toEqual(['run-3', 'run-4']);
+    expect(notes.at(-1)).toMatch(/^任務已停止：C｜24 小時沒有回應/);
+  });
+
+  it('沒做完（步數上限、被截斷、沒寫出回答）：記「沒做完」，做完通知關掉也通知，叫你打開對話按繼續', async () => {
+    const { store, runner, notes, ev } = setup();
+    const t = store.save('p', null, draft({ notify: false }));
+    runner.enqueue(t);
+    await flush();
+    ev('run-1', { type: 'text', text: '做到一半' });
+    ev('run-1', { type: 'finish', reason: 'stepLimit' });
+    expect(store.get(t.id)?.runs?.[0]?.status).toBe('incomplete');
+    expect(notes).toEqual(['任務沒做完：週報｜已達步數上限，打開對話按「繼續」｜thread-1']);
+    runner.enqueue(t);
+    await flush();
+    ev('run-2', { type: 'finish', reason: 'noAnswer' });
+    expect(notes.at(-1)).toBe('任務沒做完：週報｜回答沒有說完，打開對話按「繼續」｜thread-2');
+  });
+
+  it('Agent 當掉（先改狀態、再送收尾事件）：正在跑的只記一次失敗、通知一次；排隊的等 Agent 回來才開始', async () => {
+    const { store, runner, started, notes, ev, setReady } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    runner.enqueue(a);
+    runner.enqueue(b);
+    await flush();
+    setReady(false);
+    runner.agentDown();
+    ev('run-1', { type: 'error', category: 'internal', message: '內部錯誤', retryable: true });
+    ev('run-1', { type: 'finish', reason: 'error' });
+    await flush();
+    expect(store.get(a.id)?.runs?.map((r) => r.status)).toEqual(['failed']);
+    expect(notes).toEqual(['任務失敗：A｜助理重新啟動，這次沒有做完｜thread-1']);
+    expect(store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['queued']);
+    expect(started).toHaveLength(1);
+    setReady(true);
+    void runner.agentUp();
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'B']);
+  });
+
+  it('排隊期間刪掉或暫停的任務：輪到時跳過，不開對話、不記執行、不通知，接著跑下一個（全面檢查第一組 ①）', async () => {
+    const { store, runner, started, notes, ev } = setup();
+    const a = store.save('p', null, draft({ name: 'A', notify: false }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    const c = store.save('p', null, draft({ name: 'C' }));
+    const d = store.save('p', null, draft({ name: 'D', notify: false }));
+    for (const t of [a, b, c, d]) runner.enqueue(t);
+    await flush();
+    const e = store.save('p', null, draft({ name: 'E' }));
+    runner.enqueue(e);
+    store.remove(b.id, 'p');
+    store.setPaused(c.id, 'p', true);
+    // 排隊期間改成只提醒：也不做
+    store.save('p', null, draft({ name: 'E', action: { kind: 'remind', text: '記得' } }), e.id);
+    ev('run-1', { type: 'finish', reason: 'complete' });
+    await flush();
+    ev('run-2', { type: 'finish', reason: 'complete' });
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'D']);
+    expect(store.get(c.id)?.runs).toBeUndefined();
+    expect(store.get(e.id)?.runs).toBeUndefined();
     expect(notes).toEqual([]);
   });
 
@@ -112,7 +269,7 @@ describe('任務執行', () => {
     await flush();
     ev('run-1', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
     expect(store.get(t.id)?.runs?.[0]).toMatchObject({ status: 'waiting', makeup: true });
-    expect(notes[0]).toMatch(/^任務等你確認：週報（補做）/);
+    expect(notes[0]).toMatch(/^任務等你確認：週報（補做）｜有一個操作要先問你，打開對話確認（24 小時內）｜/);
     ev('run-1', { type: 'userResponded', toolCallId: 'c1', decision: 'allow' });
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('running');
     park('run-1', 'thread-1');
@@ -177,12 +334,12 @@ describe('任務執行', () => {
     ]);
   });
 
-  it('等你確認中 App 重開（09 §21）：暫停的狀態還在就接回來照樣等，不算失敗；之後結束照常通知；任務卡的那次也接回', async () => {
+  it('等你確認中 App 重開（09 §21）：暫停的狀態還在就接回來照樣等，不算失敗；之後結束照常通知；打 / 在對話裡開始的那次也一樣', async () => {
     const { store } = setup();
     const t = store.save('p', null, draft());
     const c = store.save('p', null, draft({ name: '卡' }));
     store.addRun(t.id, { at: 'x1', threadId: 'th-t', status: 'waiting' });
-    store.addRun(c.id, { at: 'x2', threadId: 'th-c', status: 'waiting', card: true });
+    store.addRun(c.id, { at: 'x2', threadId: 'th-c', status: 'waiting' });
     const again = setup({ ready: false });
     again.park('run-t', 'th-t');
     again.park('run-c', 'th-c');
@@ -197,7 +354,90 @@ describe('任務執行', () => {
     again.ev('run-c', { type: 'finish', reason: 'complete' });
     expect(again.store.get(t.id)?.runs?.[0]?.status).toBe('done');
     expect(again.store.get(c.id)?.runs?.[0]?.status).toBe('done');
-    expect(again.notes).toEqual(['任務完成：週報｜已完成｜th-t']);
+    expect(again.notes).toEqual(['任務完成：週報｜已完成｜th-t', '任務完成：卡｜已完成｜th-c']);
+  });
+
+  it('打 / 選的任務（09 §19 決定 ⑤）：在對話裡馬上開始、不排隊；開始之後跟其他執行一樣（紀錄、通知、佔一個位置）', async () => {
+    const { store, runner, started, notes, ev } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    const c = store.save('p', null, draft({ name: 'C' }));
+    runner.enqueue(a);
+    await flush();
+    // 排隊的 A 正在跑：B 在對話裡照樣馬上開始
+    expect(await runner.runHere(b, async () => ({ runId: 'run-b', threadId: 'th-chat', more: 1 }))).toEqual({
+      runId: 'run-b',
+      threadId: 'th-chat',
+      more: 1,
+    });
+    expect(store.get(b.id)?.runs?.[0]).toMatchObject({ status: 'running', threadId: 'th-chat' });
+    // B 還沒結束：再選一次、馬上執行一次、時間到都不重複跑
+    let sent = 0;
+    expect(await runner.runHere(b, async () => ({ runId: `x${++sent}`, threadId: 'th-chat' }))).toBe('busy');
+    expect(sent).toBe(0);
+    expect(runner.enqueue(b)).toBe('busy');
+    // A 做完了，B 還在跑：排隊的 C 等 B
+    ev('run-1', { type: 'finish', reason: 'complete' });
+    expect(runner.enqueue(c)).toBe('queued');
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['A']);
+    ev('run-b', { type: 'approvalRequired', toolCallId: 'c1', toolName: 'moveFiles', args: {}, reason: '搬移' });
+    expect(store.get(b.id)?.runs?.[0]?.status).toBe('waiting');
+    await flush();
+    // 等你確認的不佔位置：C 開始
+    expect(started.map((s) => s.task.name)).toEqual(['A', 'C']);
+    ev('run-b', { type: 'userResponded', toolCallId: 'c1', decision: 'allow' });
+    ev('run-b', { type: 'text', text: '搬好了' });
+    ev('run-b', { type: 'finish', reason: 'complete' });
+    expect(store.get(b.id)?.runs?.[0]?.status).toBe('done');
+    expect(notes).toEqual([
+      '任務完成：A｜已完成｜thread-1',
+      expect.stringMatching(/^任務等你確認：B｜.*｜th-chat$/),
+      '任務完成：B｜搬好了｜th-chat',
+    ]);
+  });
+
+  it('打 / 選的任務排在那個對話前一個回答後面（例如前一個停在確認卡）：還沒輪到時不佔位置，時間到的任務照樣開始', async () => {
+    const { store, runner, started, ev } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    await flush();
+    await runner.runHere(a, async () => ({ runId: 'run-a', threadId: 'th-chat', queued: true }));
+    expect(runner.enqueue(b)).toBe('started');
+    await flush();
+    expect(started.map((s) => s.task.name)).toEqual(['B']);
+    ev('run-1', { type: 'finish', reason: 'complete' });
+    // 輪到了：開始佔位置
+    ev('run-a', { type: 'state', state: 'thinking' });
+    const c = store.save('p', null, draft({ name: 'C' }));
+    expect(runner.enqueue(c)).toBe('queued');
+  });
+
+  it('打 / 選的任務還沒輪到時助理當掉：跟正在跑的一樣記失敗並通知；App 剛開、還在對上次留下的紀錄時選的，不會被當成上次留下的', async () => {
+    const { store, runner, notes } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    await runner.runHere(a, async () => ({ runId: 'run-a', threadId: 'th-chat', queued: true }));
+    runner.agentDown();
+    expect(store.get(a.id)?.runs?.[0]?.status).toBe('failed');
+    expect(notes).toEqual(['任務失敗：A｜助理重新啟動，這次沒有做完｜th-chat']);
+  });
+
+  it('打 / 選的任務送不出去：不記執行，錯誤照樣丟出來；位置空出來，排隊的接著跑；同一個任務可以再選', async () => {
+    const { store, runner, started } = setup();
+    const a = store.save('p', null, draft({ name: 'A' }));
+    const b = store.save('p', null, draft({ name: 'B' }));
+    let fail!: (e: Error) => void;
+    const going = runner.runHere(a, () => new Promise<{ runId: string; threadId: string }>((_, no) => (fail = no)));
+    // A 正在送出：排隊的 B 先等
+    expect(runner.enqueue(b)).toBe('queued');
+    await flush();
+    expect(started).toEqual([]);
+    fail(new Error('Agent 沒有回應'));
+    await expect(going).rejects.toThrow('Agent 沒有回應');
+    await flush();
+    expect(store.get(a.id)?.runs ?? []).toEqual([]);
+    expect(started.map((s) => s.task.name)).toEqual(['B']);
+    expect(await runner.runHere(a, async () => ({ runId: 'run-a', threadId: 'th-a' }))).not.toBe('busy');
   });
 
   it('等你確認中 Agent 停了：不算失敗，照樣等（Agent 回來會接回）', async () => {
@@ -211,7 +451,7 @@ describe('任務執行', () => {
     expect(notes).toEqual([expect.stringMatching(/^任務等你確認/)]);
   });
 
-  it('MCP 伺服器要你填資料：通知寫「等你回答」和伺服器名稱（不是「沒有預先允許」）', async () => {
+  it('MCP 伺服器要你填資料：通知寫「等你回答」和伺服器名稱（不是「有一個操作要先問你」）', async () => {
     const { store, runner, ev, notes } = setup();
     const t = store.save('p', null, draft());
     runner.enqueue(t);

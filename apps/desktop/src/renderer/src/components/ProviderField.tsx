@@ -59,6 +59,8 @@ export function ProviderField(p: {
     if (v !== p.value) p.onChange(v);
   };
   const onKey = (e: KeyboardEvent) => {
+    // 輸入法選字中的方向鍵、Enter、Esc 是輸入法的（全面檢查 08G-32）
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) return show();

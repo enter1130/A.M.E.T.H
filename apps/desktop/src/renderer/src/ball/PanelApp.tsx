@@ -87,7 +87,9 @@ export function PanelApp() {
     const key = (e: KeyboardEvent) => {
       // 選單開著時 Esc 只關選單（瀏覽器關）；輸入法選字中的 Esc 是取消選字（UI-38 ⑤）
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
-      if ((e.target as HTMLElement).tagName === 'TEXTAREA' || menuOpen()) return;
+      // 在任何輸入欄裡（輸入欄自己處理；卡片裡的欄位按 Esc 不停止整個回答，全面檢查 08C-17）、選單開著時不做
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || ['TEXTAREA', 'INPUT', 'SELECT'].includes(t.tagName) || menuOpen()) return;
       if (box.busyRun) s.stop(box.busyRun.runId);
       else requestClose();
     };

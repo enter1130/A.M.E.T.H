@@ -3,7 +3,7 @@
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useEffect, useState } from 'react';
 import { fmtTrigger, mcpMissingWhy, type SkillSummary, type TaskInfo } from '@projecta/shared';
-import { api, type Draft } from '../state';
+import { api, type Draft, type SettingsCat } from '../state';
 import { IcSkill, IcTasks } from './icons';
 import { McpMissingTag } from './McpNeeds';
 import { useSkills } from './useSkills';
@@ -15,12 +15,12 @@ function compose(skill: SkillSummary, extra: string): string {
 }
 
 /**
- * onGoMcp：缺伺服器的提示按「前往設定」（主視窗到 MCP 頁，小面板打開主視窗的設定頁）。
+ * goSettings：缺伺服器的提示按「前往設定」到 MCP 頁、清單沒有 Skill 時點「設定 → Skill」到 Skill 頁（主視窗換頁，小面板打開主視窗的設定頁，全面檢查 43b）。
  * clearText：選了清單裡的一項就清空輸入欄（拿掉打的「/…」）；按 Enter 和用滑鼠點都一樣（2026-12-09 滑鼠點的會留下「/」）。
  * tag、setTag：選了的 Skill 或任務卡，放在這個對話的草稿裡（跟打的字一樣，換對話、進設定頁都還在，10 §6.4）
  */
 export function useSkillPicker(
-  onGoMcp: () => void,
+  goSettings: (cat: SettingsCat) => void,
   clearText: () => void,
   tag: Draft['tag'],
   setTag: (t: Draft['tag']) => void,
@@ -151,7 +151,24 @@ export function useSkillPicker(
         )
       ) : (
         <div className="sempty">
-          {skills.length ? '沒有符合的 Skill' : '這個個人檔案還沒有啟用的 Skill（設定 → Skill）'}
+          {skills.length ? (
+            '沒有符合的 Skill'
+          ) : (
+            <>
+              這個個人檔案還沒有啟用的 Skill（
+              <button
+                className="lnk2"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setMenu(null);
+                  goSettings('skills');
+                }}
+              >
+                設定 → Skill
+              </button>
+              ）
+            </>
+          )}
         </div>
       )}
       {/* 任務卡（09 §19 決定 ⑤）：手動的、定時的「讓助理做事」任務；在目前的對話裡跑 */}
@@ -209,7 +226,7 @@ export function useSkillPicker(
           className="ok"
           onClick={() => {
             setNeed(null);
-            onGoMcp();
+            goSettings('mcp');
           }}
         >
           前往設定

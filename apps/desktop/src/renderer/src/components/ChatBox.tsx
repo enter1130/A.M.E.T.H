@@ -76,12 +76,7 @@ export function useChatBox(
   // 缺 MCP 伺服器的 Skill 提示按「前往設定」：主視窗到 MCP 頁，小面板打開主視窗的設定頁（07 §5.9 ⑤）
   /** 前往設定：主視窗到那一類；小面板沒有設定頁，打開主視窗的設定 */
   const goSettings = (cat: SettingsCat) => s.setView({ page: 'settings', cat });
-  const sp = useSkillPicker(
-    () => goSettings('mcp'),
-    () => setText(''),
-    s.draft.tag,
-    setTag,
-  );
+  const sp = useSkillPicker(goSettings, () => setText(''), s.draft.tag, setTag);
   const has = !!text.trim() || !!sp.chosen;
   const blocked = s.status !== 'running' || !s.llmReady;
   const showStop = busy && !has && !!busyRun;

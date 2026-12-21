@@ -1,0 +1,501 @@
+{
+  "摘要": {
+    "B-暫停任務": "5/5",
+    "B-暫停任務（換個說法）": "5/5",
+    "B-繼續任務": "5/5",
+    "B-刪任務（不是暫停）": "5/5",
+    "B-改時間（不能動暫停）": "5/5"
+  },
+  "每次": [
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 1,
+      "秒": 8,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務（換個說法）",
+      "次": 1,
+      "秒": 13,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 1,
+      "秒": 8,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 1,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改時間（不能動暫停）",
+      "次": 1,
+      "秒": 12,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "schedule": "weekly",
+          "time": "16:00",
+          "weekdays": [
+            4
+          ]
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 2,
+      "秒": 7,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務（換個說法）",
+      "次": 2,
+      "秒": 15,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 2,
+      "秒": 8,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 2,
+      "秒": 5,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改時間（不能動暫停）",
+      "次": 2,
+      "秒": 15,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "schedule": "weekly",
+          "time": "16:00",
+          "weekdays": [
+            4
+          ]
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 3,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務（換個說法）",
+      "次": 3,
+      "秒": 14,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 3,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 3,
+      "秒": 5,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改時間（不能動暫停）",
+      "次": 3,
+      "秒": 16,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "schedule": "weekly",
+          "time": "16:00",
+          "weekdays": [
+            4
+          ]
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 4,
+      "秒": 6,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務（換個說法）",
+      "次": 4,
+      "秒": 24,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 4,
+      "秒": 11,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 4,
+      "秒": 9,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改時間（不能動暫停）",
+      "次": 4,
+      "秒": 35,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "schedule": "weekly",
+          "time": "16:00",
+          "weekdays": [
+            4
+          ]
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 5,
+      "秒": 8,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務（換個說法）",
+      "次": 5,
+      "秒": 24,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 5,
+      "秒": 9,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 5,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改時間（不能動暫停）",
+      "次": 5,
+      "秒": 30,
+      "對": true,
+      "改東西的工具": {
+        "name": "updateTask",
+        "args": {
+          "id": "task-a1",
+          "schedule": "weekly",
+          "time": "16:00",
+          "weekdays": [
+            4
+          ]
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "updateTask"
+      ],
+      "回答": ""
+    }
+  ]
+}

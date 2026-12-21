@@ -59,6 +59,7 @@ function fieldsOf(init: Partial<TaskDraft>) {
     skill: a0.kind === 'run' ? (a0.skill?.id ?? '') : '',
     notify: init.notify !== false,
     allow: init.allow ?? [],
+    paused: init.paused === true,
   };
 }
 const MODE_L: Record<Mode, string> = { once: '單次', repeat: '重複', manual: '手動' };
@@ -99,6 +100,7 @@ export function useTaskForm(
   const [skill, setSkill] = useState(f0.skill);
   const [notify, setNotify] = useState(f0.notify);
   const [allow, setAllow] = useState<string[]>(f0.allow);
+  const [paused, setPaused] = useState(f0.paused);
   /** 點進去的 MCP 伺服器 */
   const [srvId, setSrvId] = useState<string | null>(null);
   const mcp = useMcpAsk();
@@ -134,7 +136,13 @@ export function useTaskForm(
       kind === 'remind'
         ? { kind: 'remind', text }
         : { kind: 'run', prompt: text, ...(skill ? { skill: { id: skill } } : {}) };
-    return { name, trigger, action, ...(kind === 'run' ? { notify, allow } : {}) };
+    return {
+      name,
+      trigger,
+      action,
+      ...(kind === 'run' ? { notify, allow } : {}),
+      ...(mode === 'repeat' && paused ? { paused: true } : {}),
+    };
   };
 
   // 擋住「建立」「儲存」的原因：跟 Main 存之前是同一份（checkTaskDraft、taskSkillProblem；時間已過、沒填的、
@@ -170,6 +178,7 @@ export function useTaskForm(
     days: was(!!b && b.rep === 'weekly' && fmtWeekdays(b.days) !== fmtWeekdays(days), b ? fmtWeekdays(b.days) : ''),
     day: was(!!b && b.rep === 'monthly' && b.day !== day, b ? `${b.day} 日` : ''),
     time: was(!!b && b.mode === 'repeat' && b.time !== time, b?.time ?? ''),
+    paused: was(!!b && b.mode === 'repeat' && b.paused !== paused, b?.paused ? '開' : '關'),
     kind: was(!!b && bKind !== kind, bKind ? KIND_L[bKind] : ''),
     text: was(!!b && bKind === kind && b.text !== text, short(b?.text ?? '')),
     skill: was(!!b && bKind === 'run' && b.skill !== skill, skillName(b?.skill ?? '')),
@@ -275,6 +284,12 @@ export function useTaskForm(
               <span className="lbl">時間{errOf('time')}</span>
               {c.time.note}
               <TimeField value={time} onChange={setTime} />
+            </div>
+            {/* 暫停（UI-42）：設定頁編輯、對話的修改任務卡同一列；清單上的開關照舊 */}
+            <div className={c.paused.cls}>
+              <span className="lbl">暫停</span>
+              {c.paused.note}
+              <Switch on={paused} label="暫停" onChange={setPaused} />
             </div>
           </>
         )}

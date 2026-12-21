@@ -154,11 +154,18 @@ export function createTaskTools(env: TaskToolEnv) {
     updateTask: createTool({
       id: 'updateTask',
       description:
-        '修改一個任務（ID 用 listTasks 查），只填要改的欄位。App 會跳出確認卡讓使用者修改、按「儲存變更」，你直接呼叫即可。',
+        '修改一個任務（ID 用 listTasks 查），只填要改的欄位；暫停、繼續重複的任務也用這個。App 會跳出確認卡讓使用者修改、按「儲存變更」，你直接呼叫即可。',
+      // 暫停、繼續併在這裡，不另外一個工具（技術驗證 108 第二輪：25/25 對）
       inputSchema: z
         .object(TASK_FIELDS)
         .partial()
-        .extend({ id: z.string().describe('任務的 ID') }),
+        .extend({
+          id: z.string().describe('任務的 ID'),
+          paused: z
+            .boolean()
+            .optional()
+            .describe('重複的任務要暫停填 true（時間到不會執行，任務還在）、要繼續填 false；不改就不填'),
+        }),
       execute: async ({ id, ...edit }, ctx) => {
         const t = await taskOf(call, id);
         if (!t) throw new Error(NOT_FOUND);

@@ -80,3 +80,30 @@ export const SKILL_LIMITS = {
 
 /** 參考檔只收文字檔；腳本和其他檔案不帶、不執行（決定 ⑤） */
 export const isSkillReferenceFile = (file: string): boolean => /\.(md|txt)$/i.test(file) && !/^skill\.md$/i.test(file);
+
+/** 刪 Skill 時，指定它的任務那一句（設定頁的確認框、對話裡的確認卡同一句，UI-40、UI-42）；沒有任務是空字串 */
+export const skillUsageText = (tasks: readonly string[]): string =>
+  tasks.length
+    ? `任務${tasks.map((n) => `「${n}」`).join('')}指定了它，重複的會暫停，要改成別的 Skill 才能再執行。`
+    : '';
+
+/**
+ * 使用者在「新增 Skill」「修改 Skill」卡上改了哪些（filled：助理填的，saved：按「儲存」「儲存變更」存的）。
+ * 工具照這個告訴模型，模型才不會照自己原本填的說（跟任務同一個做法，技術驗證 96；全面檢查第二組 10）
+ */
+export function skillDraftChanges(
+  filled: Pick<SkillDraft, 'name' | 'description' | 'instructions'> & { mcp?: readonly SkillMcpNeed[] },
+  saved: Pick<SkillDraft, 'name' | 'description' | 'instructions'> & { mcp?: readonly SkillMcpNeed[] },
+): string[] {
+  const out: string[] = [];
+  if (filled.name.trim() !== saved.name.trim()) out.push(`名稱「${filled.name.trim()}」→「${saved.name.trim()}」`);
+  if (filled.description.trim() !== saved.description.trim()) out.push('什麼時候用改了');
+  if (filled.instructions.trim() !== saved.instructions.trim()) out.push('做法改了');
+  const mcp = (m?: readonly SkillMcpNeed[]) =>
+    (m ?? [])
+      .map((x) => x.id)
+      .sort()
+      .join();
+  if (filled.mcp && mcp(filled.mcp) !== mcp(saved.mcp)) out.push('需要的 MCP 伺服器改了');
+  return out;
+}

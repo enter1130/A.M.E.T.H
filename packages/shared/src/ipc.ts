@@ -71,6 +71,10 @@ export const AGENT_TO_MAIN_ALLOWED = [
   // 可以改內容的卡片按了之後，工具用改好的內容存（09 §21 決定 ③）
   'tasks.save',
   'skills.save',
+  // 對話中查看、修改、刪除 Skill（UI-42）
+  'skills.list',
+  'skills.get',
+  'skills.remove',
   // MCP 的 OAuth（09 §13）：保存登入資料（Main 加密）、用系統瀏覽器打開登入網址
   'mcp.saveAuth',
   'mcp.openAuthUrl',

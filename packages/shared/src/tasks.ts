@@ -67,6 +67,8 @@ export interface TaskDraft {
   action: TaskAction;
   allow?: string[];
   notify?: boolean;
+  /** 暫停（只有重複的；表單「什麼時候」那一組最後一列，UI-42） */
+  paused?: boolean;
 }
 
 /**
@@ -108,6 +110,8 @@ export interface CreateTaskArgs {
   text: string;
   skill?: string;
   notify?: boolean;
+  /** 暫停、繼續（只有 updateTask 有這個欄位，技術驗證 108） */
+  paused?: boolean;
 }
 
 /**
@@ -130,7 +134,7 @@ export function draftFromArgs(a: CreateTaskArgs): TaskDraft {
     a.action === 'remind'
       ? { kind: 'remind', text: a.text }
       : { kind: 'run', prompt: a.text, ...(a.skill ? { skill: { id: a.skill } } : {}) };
-  return { name: a.name, trigger, action, notify: a.notify !== false };
+  return { name: a.name, trigger, action, notify: a.notify !== false, ...(a.paused ? { paused: true } : {}) };
 }
 
 /** 任務的內容 → createTask 那種攤平的參數（對話中修改任務時，跟模型只填的要改的欄位合起來，09 §29） */
@@ -154,6 +158,7 @@ export function argsFromDraft(d: TaskDraft): CreateTaskArgs {
       ? { action: 'remind' as const, text: a.text }
       : { action: 'run' as const, text: a.prompt, ...(a.skill ? { skill: a.skill.id } : {}) }),
     notify: d.notify !== false,
+    ...(d.paused ? { paused: true } : {}),
   };
 }
 
@@ -216,7 +221,7 @@ export function checkTaskDraft(d: Partial<TaskDraft> | undefined, now: number): 
   const action = checkAction(d?.action);
   if ('problem' in action) return action;
   if (trigger.kind === 'manual' && action.kind !== 'run') return { problem: '手動的任務只能讓助理做事', field: 'kind' };
-  // 做完通知、預先允許只有讓助理做事的有
+  // 做完通知、預先允許只有讓助理做事的有；暫停只有重複的有
   const run = action.kind === 'run';
   return {
     draft: {
@@ -225,6 +230,7 @@ export function checkTaskDraft(d: Partial<TaskDraft> | undefined, now: number): 
       action,
       ...(run ? { notify: d?.notify !== false } : {}),
       ...(run && Array.isArray(d?.allow) ? { allow: d.allow } : {}),
+      ...(d?.paused === true && isRecurring(trigger) ? { paused: true } : {}),
     },
   };
 }
@@ -364,6 +370,7 @@ export function taskDraftChanges(filled: TaskDraft, saved: TaskDraft): string[] 
     out.push(saved.notify === false ? '做完不通知' : '做完要通知');
   const allow = (d: TaskDraft) => [...(d.allow ?? [])].sort().join();
   if (allow(filled) !== allow(saved)) out.push('不用問就可以做的操作改了');
+  if (!!filled.paused !== !!saved.paused) out.push(saved.paused ? '暫停' : '不暫停');
   return out;
 }
 

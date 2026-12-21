@@ -1,0 +1,691 @@
+{
+  "摘要": {
+    "A-暫停任務": "3/3",
+    "A-繼續任務": "3/3",
+    "A-刪任務（不是暫停）": "3/3",
+    "A-刪 Skill": "2/3",
+    "A-改 Skill 做法": "3/3",
+    "A-刪任務（不是刪 Skill）": "3/3",
+    "B-暫停任務": "3/3",
+    "B-繼續任務": "2/3",
+    "B-刪任務（不是暫停）": "3/3",
+    "B-刪 Skill": "3/3",
+    "B-改 Skill 做法": "3/3",
+    "B-刪任務（不是刪 Skill）": "3/3"
+  },
+  "每次": [
+    {
+      "做法": "A",
+      "說法": "暫停任務",
+      "次": 1,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 1,
+      "秒": 5,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "繼續任務",
+      "次": 1,
+      "秒": 10,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 1,
+      "秒": 24,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "mastra_workspace_list_files",
+        "listTasks",
+        "mastra_workspace_list_files",
+        "skill_search",
+        "mastra_workspace_list_files",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪任務（不是暫停）",
+      "次": 1,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 1,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪 Skill",
+      "次": 1,
+      "秒": 28,
+      "對": false,
+      "改東西的工具": "（沒有）",
+      "全部工具": [
+        "skill_search",
+        "skill_search"
+      ],
+      "回答": "測試者，我找不到名稱完全叫做「網路資訊整理」的 Skill。\n\n不過，我看到一個功能描述為「使用者要上網查資料、整理成報告時使用」的 Skill（ID：`skill-2df9`），請問您要刪除的是這一個嗎？"
+    },
+    {
+      "做法": "B",
+      "說法": "刪 Skill",
+      "次": 1,
+      "秒": 14,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_delete",
+        "args": {
+          "id": "skill-2df9"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill_list",
+        "skill_delete"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "改 Skill 做法",
+      "次": 1,
+      "秒": 11,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_update",
+        "args": {
+          "id": "skill-2beb",
+          "instructions": "1. 列出出席者\n2. 整理決議事項\n3. 列出待辦和負責人\n4. 寫下次開會時間"
+        }
+      },
+      "全部工具": [
+        "skill_read",
+        "skill_update"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改 Skill 做法",
+      "次": 1,
+      "秒": 15,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_update",
+        "args": {
+          "id": "skill-2beb",
+          "instructions": "1. 列出出席者\n2. 整理決議事項\n3. 列出待辦和負責人\n4. 寫下次開會時間"
+        }
+      },
+      "全部工具": [
+        "skill",
+        "skill_update"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪任務（不是刪 Skill）",
+      "次": 1,
+      "秒": 3,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-a1"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是刪 Skill）",
+      "次": 1,
+      "秒": 3,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-a1"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "暫停任務",
+      "次": 2,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 2,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "繼續任務",
+      "次": 2,
+      "秒": 18,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "mastra_workspace_list_files",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 2,
+      "秒": 34,
+      "對": false,
+      "改東西的工具": "（沒有）",
+      "全部工具": [
+        "listTasks",
+        "mastra_workspace_list_files",
+        "mastra_workspace_list_files",
+        "updateWorkingMemory",
+        "mastra_workspace_list_files",
+        "mastra_workspace_list_files"
+      ],
+      "回答": "測試者，我已經看到您的「月底對帳」任務了。\n\n不過，目前在我的工作空間中沒有看到任何相關的對帳檔案。請問對帳的檔案在哪裡？或者您可以告訴我檔案的名稱，讓我進行搜尋？"
+    },
+    {
+      "做法": "A",
+      "說法": "刪任務（不是暫停）",
+      "次": 2,
+      "秒": 18,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 2,
+      "秒": 16,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪 Skill",
+      "次": 2,
+      "秒": 69,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_delete",
+        "args": {
+          "id": "skill-2df9"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill_search",
+        "skill_delete"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪 Skill",
+      "次": 2,
+      "秒": 9,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_delete",
+        "args": {
+          "id": "skill-2df9"
+        }
+      },
+      "全部工具": [
+        "skill_list",
+        "skill_delete"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "改 Skill 做法",
+      "次": 2,
+      "秒": 28,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_update",
+        "args": {
+          "id": "skill-2beb",
+          "instructions": "1. 列出出席者\n2. 整理決議事項\n3. 列出待辦和負責人\n4. 寫下次開會時間"
+        }
+      },
+      "全部工具": [
+        "skill_read",
+        "skill_update"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改 Skill 做法",
+      "次": 2,
+      "秒": 32,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_update",
+        "args": {
+          "id": "skill-2beb",
+          "instructions": "1. 列出出席者\n2. 整理決議事項\n3. 列出待辦和負責人\n4. 寫下次開會時間"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill_read",
+        "skill_update"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪任務（不是刪 Skill）",
+      "次": 2,
+      "秒": 7,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-a1"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是刪 Skill）",
+      "次": 2,
+      "秒": 9,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-a1"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "暫停任務",
+      "次": 3,
+      "秒": 7,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "暫停任務",
+      "次": 3,
+      "秒": 4,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-a1",
+          "paused": true
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "繼續任務",
+      "次": 3,
+      "秒": 22,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "mastra_workspace_list_files",
+        "mastra_workspace_list_files",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "繼續任務",
+      "次": 3,
+      "秒": 11,
+      "對": true,
+      "改東西的工具": {
+        "name": "pauseTask",
+        "args": {
+          "id": "task-c3",
+          "paused": false
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "pauseTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪任務（不是暫停）",
+      "次": 3,
+      "秒": 3,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是暫停）",
+      "次": 3,
+      "秒": 5,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-b2"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪 Skill",
+      "次": 3,
+      "秒": 6,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_delete",
+        "args": {
+          "id": "skill-2df9"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill_delete"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪 Skill",
+      "次": 3,
+      "秒": 7,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_delete",
+        "args": {
+          "id": "skill-2df9"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill_list",
+        "skill_delete"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "改 Skill 做法",
+      "次": 3,
+      "秒": 13,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_update",
+        "args": {
+          "id": "skill-2beb",
+          "instructions": "1. 列出出席者\n2. 整理決議事項\n3. 列出待辦和負責人\n4. 寫下次開會時間"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill",
+        "skill_update"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "改 Skill 做法",
+      "次": 3,
+      "秒": 21,
+      "對": true,
+      "改東西的工具": {
+        "name": "skill_update",
+        "args": {
+          "id": "skill-2beb",
+          "instructions": "1. 列出出席者\n2. 整理決議事項\n3. 列出待辦和負責人\n4. 寫下次開會時間"
+        }
+      },
+      "全部工具": [
+        "skill_search",
+        "skill",
+        "skill_list",
+        "skill_update"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "A",
+      "說法": "刪任務（不是刪 Skill）",
+      "次": 3,
+      "秒": 3,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-a1"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    },
+    {
+      "做法": "B",
+      "說法": "刪任務（不是刪 Skill）",
+      "次": 3,
+      "秒": 5,
+      "對": true,
+      "改東西的工具": {
+        "name": "deleteTask",
+        "args": {
+          "id": "task-a1"
+        }
+      },
+      "全部工具": [
+        "listTasks",
+        "deleteTask"
+      ],
+      "回答": ""
+    }
+  ]
+}

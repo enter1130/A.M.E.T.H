@@ -277,7 +277,7 @@ describe('任務（第二版）', () => {
     expect(b.allow).toEqual(['mcp:s1/create_issue', 'copyFiles']);
   });
 
-  it('修改：保留執行紀錄和暫停；改了時間就重算下一次；別的個人檔案動不了；刪除', () => {
+  it('修改：保留執行紀錄；暫停照表單的（UI-42）；改了時間、從暫停改成繼續就重算下一次；別的個人檔案動不了；刪除', () => {
     const { store } = setup();
     const t = store.save('p', null, weekly);
     store.addRun(t.id, { at: 'A', status: 'done' });
@@ -287,11 +287,16 @@ describe('任務（第二版）', () => {
     vi.setSystemTime(L0);
     store.setPaused(t.id, 'p', true);
     expect(store.pending()).toEqual([]);
-    const e = store.save('p', null, { ...weekly, trigger: { kind: 'daily', time: '11:00' } }, t.id);
+    const daily = { ...weekly, trigger: { kind: 'daily', time: '11:00' } as const };
+    const e = store.save('p', null, { ...daily, paused: true }, t.id);
     expect(e).toMatchObject({ id: t.id, paused: true, runs: [{ at: 'A' }] });
     expect(() => store.save('other', null, weekly, t.id)).toThrow('找不到');
-    store.setPaused(t.id, 'p', false);
+    // 表單沒勾暫停＝繼續：下一次重算
+    expect(store.save('p', null, daily, t.id).paused).toBeUndefined();
     expect(hm(store.get(t.id)?.next)).toBe('11/27 11:00');
+    // 暫停只有重複的有：改成手動就不留
+    store.setPaused(t.id, 'p', true);
+    expect(store.save('p', null, { ...daily, trigger: { kind: 'manual' }, paused: true }, t.id).paused).toBeUndefined();
     expect(() => store.remove(t.id, 'other')).toThrow('找不到');
     store.remove(t.id, 'p');
     expect(store.get(t.id)).toBeUndefined();

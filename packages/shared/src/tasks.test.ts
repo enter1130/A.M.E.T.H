@@ -175,6 +175,7 @@ describe('使用者在確認卡上改了哪些（技術驗證 96）', () => {
         action: { kind: 'run', prompt: '提醒我倒垃圾', skill: { id: 'skill-1' } },
         notify: false,
         allow: ['mastra_workspace_write_file'],
+        paused: true,
       }),
     ).toEqual([
       '名稱「丟垃圾」→「倒垃圾」',
@@ -183,6 +184,7 @@ describe('使用者在確認卡上改了哪些（技術驗證 96）', () => {
       '換了 Skill',
       '做完不通知',
       '不用問就可以做的操作改了',
+      '暫停',
     ]);
     expect(taskDraftChanges(filled, { ...filled, action: { kind: 'remind', text: '丟垃圾' } })).toEqual([
       '改成只提醒',

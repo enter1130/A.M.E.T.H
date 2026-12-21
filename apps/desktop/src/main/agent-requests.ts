@@ -1,8 +1,8 @@
 // Agent 要 Main 代做的事（docs/03 §3.7）：一個功能一格，名稱就是白名單 AGENT_TO_MAIN_ALLOWED（少一格、多一格都編譯不過）。
 // 都只動送出訊息那個個人檔案的（resourceId 先檢查）；存任務、存 Skill 跟設定頁同一份（actions.ts）
-import { fmtTrigger, type AgentToMainFn, type Base64Image, type Task } from '@projecta/shared';
+import { fmtTrigger, skillUsageText, type AgentToMainFn, type Base64Image, type Task } from '@projecta/shared';
 import { checkTrash } from '@projecta/shared/node';
-import { profileOf, saveSkill, saveTask, type ActionDeps } from './actions.js';
+import { deleteSkill, profileOf, saveSkill, saveTask, type ActionDeps } from './actions.js';
 import type { HandlerDeps } from './handlers.js';
 
 interface AgentRequestDeps extends ActionDeps, Pick<HandlerDeps, 'mcp' | 'userData'> {
@@ -53,6 +53,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
           action: t.action,
           ...(t.notify === undefined ? {} : { notify: t.notify }),
           ...(t.allow ? { allow: t.allow } : {}),
+          ...(t.paused ? { paused: true } : {}),
         },
       };
     },
@@ -69,10 +70,37 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       log.info('刪除任務');
       return { removed: t.id };
     },
-    // 「新增 Skill」卡片按了「儲存」（09 §21 決定 ③）：在那次回答的個人檔案啟用
+    // 「新增 Skill」「修改 Skill」卡片按了「儲存」「儲存變更」（09 §21 決定 ③、UI-42）：新增的在那次回答的個人檔案啟用
     'skills.save': (args) => {
       const a = argsOf(args);
-      return saveSkill(d, profileOf(cfg, a.resourceId), a.draft, undefined);
+      return saveSkill(d, profileOf(cfg, a.resourceId), a.draft, a.id);
+    },
+    // 對話中的 Skill（UI-42，技術驗證 108）：Mastra 的 Skill 清單沒有中文名稱，使用者講中文名稱時助理先查這裡。
+    // 跟設定頁同一份（所有的，標出這個個人檔案有沒有啟用）
+    'skills.list': (args) => {
+      const on = new Set(cfg.skillsEnabled(profileOf(cfg, argsOf(args).resourceId)));
+      return d.skills.list().map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        instructions: s.instructions,
+        enabled: on.has(s.id),
+      }));
+    },
+    // 修改、刪除前拿那一筆：完整內容（修改卡帶入原本的）和刪除確認卡上指定它的任務那一句；沒有回 null
+    'skills.get': (args) => {
+      const a = argsOf(args);
+      profileOf(cfg, a.resourceId);
+      const id = String(a.id ?? '');
+      if (!d.skills.ids().includes(id)) return null;
+      return { ...d.skills.get(id), id, usage: skillUsageText(d.tasks.usingSkill(id).map((t) => t.name)) };
+    },
+    // 刪除（UI-42）：跟設定頁同一個 deleteSkill
+    'skills.remove': (args) => {
+      const a = argsOf(args);
+      profileOf(cfg, a.resourceId);
+      deleteSkill(d, String(a.id ?? ''));
+      return { removed: a.id };
     },
     // MCP 的 OAuth（09 §13）：Agent 交來登入資料（Mastra 換到、更新 Token 時），Main 加密保存；不記內容
     'mcp.saveAuth': async (args) => {

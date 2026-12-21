@@ -133,6 +133,33 @@ describe('Agent 的請求', () => {
     expect(tasks.get(other)?.paused).toBeUndefined();
   });
 
+  it('對話中的 Skill（UI-42）：清單有中文名稱和有沒有啟用；拿那一筆帶指定它的任務那一句；修改照 ID；刪除跟設定頁同一個（任務暫停）', async () => {
+    const { cfg, skills, tasks, me, onTasksChanged, req } = await setup();
+    const sid = skills.save(skill);
+    cfg.setSkillEnabled(sid, true, me);
+    const t = req['tasks.save']({
+      resourceId: me,
+      draft: { ...draft, action: { kind: 'run', prompt: '', skill: { id: sid } } },
+    }) as string;
+    expect(req['skills.list']({ resourceId: me })).toEqual([
+      { id: sid, name: '整理會議紀錄', description: '整理會議紀錄時', instructions: '列出決定和待辦', enabled: true },
+    ]);
+    expect(req['skills.get']({ resourceId: me, id: sid })).toMatchObject({
+      id: sid,
+      name: '整理會議紀錄',
+      usage: '任務「週報」指定了它，重複的會暫停，要改成別的 Skill 才能再執行。',
+    });
+    expect(req['skills.get']({ resourceId: me, id: 'skill-none' })).toBeNull();
+    expect(() => req['skills.get']({ resourceId: 'nobody', id: sid })).toThrow('找不到這個個人檔案');
+    req['skills.save']({ resourceId: me, id: sid, draft: { ...skill, name: '會議紀錄' } });
+    expect(skills.get(sid).name).toBe('會議紀錄');
+    req['skills.remove']({ resourceId: me, id: sid });
+    expect(skills.ids()).not.toContain(sid);
+    expect(cfg.skillsEnabled(me)).not.toContain(sid);
+    expect(tasks.get(t)?.paused).toBe(true);
+    expect(onTasksChanged).toHaveBeenCalled();
+  });
+
   it('助理看到的任務跟設定頁同一份：每筆同一種樣子，錯過的、已結束的也在；清單上的都拿得到、改得了、刪得掉', async () => {
     const { tasks, me, onTasksChanged, req } = await setup();
     const day = 86_400_000;

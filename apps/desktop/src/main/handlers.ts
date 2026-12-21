@@ -54,7 +54,7 @@ import {
 import { authOf, type McpStore } from './store/mcp.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
-import { saveSkill, saveTask } from './actions.js';
+import { deleteSkill, saveSkill, saveTask } from './actions.js';
 import { AttachmentError, discardCopies, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
 
 import fs from 'node:fs';
@@ -640,15 +640,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     // 刪除的確認列出指定它的任務（UI-40）
     'skills.usage': (id) => ({ tasks: d.tasks.usingSkill(str(id, 'Skill')).map((t) => t.name) }),
-    'skills.delete': (id) => {
-      const sid = str(id, 'Skill');
-      d.skills.delete(sid);
-      cfg.removeSkillEverywhere(sid);
-      // 指定它的重複任務暫停（UI-40）；單次、手動的到時候記失敗、通知「指定的 Skill 已刪除」
-      d.tasks.pauseForSkill(sid);
-      d.onTasksChanged();
-      log.info('刪除 Skill');
-    },
+    'skills.delete': (id) => deleteSkill(d, str(id, 'Skill')),
     'skills.setEnabled': (a) => {
       const x = (a ?? {}) as { id?: unknown; enabled?: unknown };
       const sid = str(x.id, 'Skill');

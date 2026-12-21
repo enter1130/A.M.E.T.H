@@ -122,6 +122,12 @@ describe('mergeTaskEdit', () => {
     const m = mergeTaskEdit(infos.t1!.draft, { time: '08:30' });
     expect(m).toEqual({ ...infos.t1!.draft, trigger: { kind: 'weekly', time: '08:30', days: [5] } });
   });
+  it('暫停、繼續併在修改裡（UI-42，技術驗證 108）：填了就改，沒填照原本的', () => {
+    const paused = mergeTaskEdit(infos.t1!.draft, { paused: true });
+    expect(paused.paused).toBe(true);
+    expect(mergeTaskEdit(paused, { time: '08:30' }).paused).toBe(true);
+    expect(mergeTaskEdit(paused, { paused: false }).paused).toBeUndefined();
+  });
   it('單次的只改時間（HH:mm）：留原本的日期', () => {
     expect(mergeTaskEdit(remind, { time: '9:00' }).trigger).toEqual({ kind: 'once', at: '2026-12-15T09:00' });
     expect(mergeTaskEdit(remind, { time: '2026-12-16T10:00' }).trigger).toEqual({

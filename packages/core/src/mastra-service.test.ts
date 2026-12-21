@@ -1448,7 +1448,7 @@ describe('Skill（第二版，09 §17）', () => {
     expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain(
       '已存成 Skill「報價單計算」（skill-7f3a）',
     );
-    expect(saved).toEqual([['skills.save', { draft, resourceId: 'me' }]]);
+    expect(saved).toEqual([['skills.save', { draft, resourceId: 'me', threadId: expect.any(String) }]]);
     events.length = 0;
     answer('deny');
     const r2 = await send(call);

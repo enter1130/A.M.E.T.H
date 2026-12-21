@@ -38,6 +38,7 @@ import {
   createTaskTools,
   DENY_REASON,
   fileToolAsk,
+  skillToolAsk,
   STOP_REASON,
   taskToolAsk,
   type Describe,
@@ -404,14 +405,9 @@ export class MastraService {
     // 計算（Code mode，技術驗證 62～64、68、73）：一直都有（說明固定在指示裡）；程式可以呼叫讀表、讀文件、讀文字檔
     const codeTools = createCodeTools({ workspace, readDocument: fileTools.readDocument });
     // 任務（07 §5.3）：保存和計時在 Main
-    const taskTools = createTaskTools({ request: this.taskRequest(args.resourceId, threadId) });
-    // 從對話存成 Skill（09 §17 步驟 6）：一直都有；按「儲存」後用改好的內容經 Main 存，在這次回答的個人檔案啟用（09 §21 決定 ③）
-    const skillTools = createSkillTools({
-      request: async (fn, a) => {
-        if (!this.bridge) throw new Error('目前無法存成 Skill');
-        return this.bridge.request(fn, { ...a, resourceId: args.resourceId });
-      },
-    });
+    const taskTools = createTaskTools({ request: this.mainRequest(args.resourceId, threadId) });
+    // 對話中的 Skill（09 §17 步驟 6、UI-42）：新增、查看、修改、刪除都經 Main，跟設定頁同一份（新增的在這次回答的個人檔案啟用，09 §21 決定 ③）
+    const skillTools = createSkillTools({ request: this.mainRequest(args.resourceId, threadId) });
     // MCP 工具很多時（09 §14、spikes/15）：用 Mastra 的工具搜尋，MCP 工具不直接送，模型需要時「搜尋 → 載入 → 使用」；
     // 內建工具一直看得到。工具少時照舊直接送（不用多兩次往返）
     const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;
@@ -631,10 +627,10 @@ export class MastraService {
     });
   }
 
-  /** 任務的工具向 Main 發請求：附上送出訊息的個人檔案和對話 */
-  private taskRequest(resourceId: string, threadId: string) {
+  /** 任務、Skill 的工具向 Main 發請求：附上送出訊息的個人檔案和對話 */
+  private mainRequest(resourceId: string, threadId: string) {
     return async (fn: string, a: Record<string, unknown>) => {
-      if (!this.bridge) throw new Error('目前無法使用任務');
+      if (!this.bridge) throw new Error('目前無法使用這個功能，請重試');
       return this.bridge.request(fn, { ...a, resourceId, threadId });
     };
   }
@@ -652,7 +648,7 @@ export class MastraService {
     tree: FilesWorkspace['filesystem'],
     allow: readonly string[] = [],
   ): Describe {
-    const request = this.taskRequest(resourceId, threadId);
+    const request = this.mainRequest(resourceId, threadId);
     // 這次提問用過 MCP 工具之後，需確認的每次都問（UI-27）；記號跟著暫停的狀態存，還原的卡照樣算
     const external = () => !!run?.state.external;
     return afterExternal(
@@ -660,6 +656,7 @@ export class MastraService {
         fileToolAsk(tree),
         workspaceToolAsk(tree),
         taskToolAsk(request),
+        skillToolAsk(request),
         ...(this.mcp ? [this.mcp.ask(resourceId)] : []),
         (toolName, args) => (external() ? memoryToolAsk(toolName, args) : undefined),
       ]),

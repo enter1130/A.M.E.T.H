@@ -48,3 +48,12 @@ export function saveSkill(d: ActionDeps, profileId: string, draft: unknown, id: 
   d.log.info(editId ? '修改 Skill' : '新增 Skill'); // 不記名稱和內容
   return sid;
 }
+
+/** 刪除 Skill（設定頁、對話裡的 skill_delete，UI-42）：所有個人檔案都不能再用；指定它的重複任務暫停（UI-40），單次、手動的到時候記失敗 */
+export function deleteSkill(d: ActionDeps, sid: string): void {
+  d.skills.delete(sid);
+  d.cfg.removeSkillEverywhere(sid);
+  d.tasks.pauseForSkill(sid);
+  d.onTasksChanged();
+  d.log.info('刪除 Skill');
+}

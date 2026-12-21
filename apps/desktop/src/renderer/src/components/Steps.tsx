@@ -147,11 +147,13 @@ function Step({
               ? '你拒絕回答'
               : s.toolName === 'skill_create'
                 ? '已取消，沒有存'
-                : s.toolName === 'createTask'
-                  ? '已取消，沒有建立'
-                  : s.toolName === 'updateTask'
-                    ? '已取消，沒有修改'
-                    : '你拒絕了這個操作'}
+                : s.toolName === 'skill_update'
+                  ? '已取消，沒有修改'
+                  : s.toolName === 'createTask'
+                    ? '已取消，沒有建立'
+                    : s.toolName === 'updateTask'
+                      ? '已取消，沒有修改'
+                      : '你拒絕了這個操作'}
         </span>
       )}
       {allowed && <span className="result">{allowed}</span>}
@@ -160,10 +162,11 @@ function Step({
         <>
           {/* 存成 Skill（09 §17 步驟 6）、建立任務（09 §19 步驟 4）、修改任務（09 §29）：可以改的確認卡，
               按了把改好的內容回覆給助理，由工具經 Main 存（09 §21 決定 ③） */}
-          {s.toolName === 'skill_create' ? (
+          {s.toolName === 'skill_create' || s.toolName === 'skill_update' ? (
             <SkillDraftCard
               args={s.approval.args}
               usedTools={usedTools}
+              edit={s.toolName === 'skill_update'}
               {...(s.approval.note ? { note: s.approval.note } : {})}
               {...(s.approval.problem ? { problem: s.approval.problem } : {})}
               onRespond={respond}

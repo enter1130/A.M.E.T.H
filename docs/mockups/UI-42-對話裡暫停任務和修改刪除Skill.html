@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup：對話裡暫停任務、修改和刪除 Skill</title>
+<link rel="stylesheet" href="apple.css">
+<style>
+/* 對話裡的一步和它的確認卡：照 UI-33 */
+.page{max-width:none}
+.grid{display:grid;grid-template-columns:repeat(2,440px);gap:24px;align-items:start}
+.cell>h2{font-size:15px;margin:0 0 4px}
+.cell>p.d{color:var(--ink-3);font-size:12.5px;margin:0 0 10px;line-height:1.7;min-height:110px}
+section.blk{margin:0 0 36px}
+.chatbg{background:var(--bg);border-radius:var(--r-win);box-shadow:var(--win-shadow);padding:18px 20px;box-sizing:border-box}
+.uq{margin-left:auto;width:fit-content;max-width:80%;background:var(--accent);color:#fff;border-radius:var(--r-bubble);padding:8px 14px;font-size:13px;margin-bottom:12px}
+.stl{font-size:12px;color:var(--ink-3);margin:0 0 4px}
+.stl b{color:var(--ink-2);font-weight:500}
+.ans{font-size:13px;color:var(--ink);line-height:1.7;margin:8px 0 0}
+:root{--card-bg:#FFFFFF}
+[data-theme="dark"]{--card-bg:#2C2C2E}
+.card{background:var(--card-bg);width:100%;box-sizing:border-box;margin-top:8px}
+.card .acts{margin-top:12px}
+.card b + p{margin:0}
+/* 卡片裡的表單（同 UI-26、UI-32、UI-33） */
+.card.fm .group{background:transparent;border-radius:0;margin-top:0;overflow:visible}
+.card.fm > .group:first-of-type{margin-top:10px}
+.card.fm .group + .group{border-top:.5px solid var(--line-soft)}
+.card.fm .gr{padding-left:0;padding-right:0}
+.card.fm .gr input.wide{width:auto;flex:1;min-width:0}
+.gr textarea.ta{width:100%;box-sizing:border-box;font:13px/1.6 var(--sans);field-sizing:content;min-height:44px;margin:0}
+.gr input.tm{width:70px;font-variant-numeric:tabular-nums}
+/* 修改的卡：改過的欄位控制項藍框，前面小字「原本 X」（照 App 的 .dform .gr.chg、.was） */
+.gr .was{flex:none;color:var(--accent);font-size:11.5px}
+.gr.col .was{margin-left:8px}
+.gr.chg > :last-child{box-shadow:0 0 0 2px var(--accent);border-radius:8px}
+.gr .days{display:flex;gap:4px}
+.gr .days span{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--fill);color:var(--ink-2)}
+.gr .days span.on{background:var(--accent);color:#fff}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:5px;padding:1px 6px;margin-right:6px;vertical-align:1px}
+.tag.new{background:var(--info-bg);color:var(--info-ink)}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>對話裡暫停任務、修改和刪除 Skill【已確認 2026-12-21】</h1>
+  <p class="sub">全面檢查第二組 1、2、10（技術驗證 108）：任務和 Skill 在對話裡一樣能新增、查看、修改、刪除。暫停、繼續不另外做，併進「修改任務」。卡片都照現在的：修改是可以改的表單卡（改過的欄位藍框、小字「原本」），刪除是一般的確認卡（只有拒絕、允許）。</p>
+  <div class="bar">
+    <span class="lab">外觀</span>
+    <div class="seg" id="themeSeg"><button data-v="light" class="on">淺色</button><button data-v="dark">深色</button></div>
+  </div>
+
+  <section class="blk">
+    <div class="grid">
+      <div class="cell">
+        <h2><span class="tag new">新增</span>① 修改任務卡多一列「暫停」</h2>
+        <p class="d">重複的任務才有這一列，放在「什麼時候」那一組最後。你說「週報先暫停」，助理跳修改任務的卡，「暫停」打開、藍框、小字「原本 關」；按「儲存變更」才算。設定頁編輯任務是同一個表單，也有這一列；清單上的開關照舊。</p>
+        <div class="chatbg">
+          <div class="uq">週報先暫停</div>
+          <p class="stl"><b>查看任務</b> · 3 個</p>
+          <p class="stl"><b>修改任務</b> · 週報</p>
+          <div class="card fm"><span class="k info">修改任務</span><b>確認要改的地方，可以直接改</b>
+            <div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="週報"></div></div>
+            <div class="group">
+              <div class="gr"><span class="lbl">什麼時候</span><span class="seg sm"><button>單次</button><button class="on">重複</button><button>手動</button></span></div>
+              <div class="gr"><span class="lbl">重複</span><span class="seg sm"><button>每天</button><button>工作日</button><button class="on">每週</button><button>每月</button></span></div>
+              <div class="gr"><span class="lbl">星期</span><span class="days"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span class="on">五</span><span>六</span></span></div>
+              <div class="gr"><span class="lbl">時間</span><input type="text" class="tm" value="16:00"></div>
+              <div class="gr chg"><span class="lbl">暫停</span><span class="was">原本 關</span><button class="switch on" aria-label="暫停"></button></div>
+            </div>
+            <div class="group">
+              <div class="gr"><span class="lbl">做什麼</span><span class="seg sm"><button>只提醒</button><button class="on">讓助理做事</button></span></div>
+              <div class="gr col"><span>指令</span><textarea class="ta">整理這週的工作，寫成週報</textarea></div>
+            </div>
+            <div class="acts"><button class="btn txt">取消</button><button class="btn pri">儲存變更</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cell">
+        <h2><span class="tag new">新增</span>② 修改 Skill 的卡</h2>
+        <p class="d">跟「新增 Skill」同一張表單卡，標籤寫「修改 Skill」，帶入原本的內容加上助理的修改；改過的欄位藍框、小字「原本 …」（太長的截短），按「儲存變更」才存。你在卡上又改過的，存好後告訴助理照存好的說（跟任務一樣）。</p>
+        <div class="chatbg">
+          <div class="uq">「會議紀錄整理」的做法最後加一步：寫下次開會時間</div>
+          <p class="stl"><b>查看 Skill</b> · 2 個</p>
+          <p class="stl"><b>修改 Skill</b> · 會議紀錄整理</p>
+          <div class="card fm"><span class="k info">修改 Skill</span><b>確認要改的地方，可以直接改</b>
+            <div class="group"><div class="gr"><span class="lbl">名稱</span><input type="text" class="wide" value="會議紀錄整理"></div></div>
+            <div class="group">
+              <div class="gr col"><span>什麼時候用</span><textarea class="ta">使用者貼上會議內容、要整理成正式紀錄時使用</textarea></div>
+              <div class="gr col chg"><span>做法<span class="was">原本 1. 列出出席者 2. 整理決議事項 3. 列出待辦…</span></span><textarea class="ta">1. 列出出席者
+2. 整理決議事項
+3. 列出待辦和負責人
+4. 寫下次開會時間</textarea></div>
+            </div>
+            <div class="acts"><button class="btn txt">取消</button><button class="btn pri">儲存變更</button></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="blk">
+    <div class="grid">
+      <div class="cell">
+        <h2><span class="tag new">新增</span>③ 刪除 Skill 的卡</h2>
+        <p class="d">一般的確認卡，跟刪除任務一樣：橘色「需要確認」，標題寫名稱，只有拒絕、允許。有任務指定它時，下面一行跟設定頁刪除的確認同一句（UI-40）。刪掉後跟設定頁刪除一樣：重複的任務暫停。</p>
+        <div class="chatbg">
+          <div class="uq">把「網路資訊整理」那個 Skill 刪掉</div>
+          <p class="stl"><b>查看 Skill</b> · 2 個</p>
+          <p class="stl"><b>刪除 Skill</b> · 網路資訊整理</p>
+          <div class="card"><span class="k">需要確認</span><b>刪除 Skill「網路資訊整理」</b>
+            <p>任務「科技新聞」指定了它，重複的會暫停，要改成別的 Skill 才能再執行。</p>
+            <div class="acts"><button class="btn txt">拒絕</button><button class="btn pri">允許</button></div>
+          </div>
+          <p class="stl" style="margin-top:16px"><b>刪除 Skill</b> · 網路資訊整理 · 已允許這一次</p>
+          <p class="ans">已經刪掉「網路資訊整理」。任務「科技新聞」暫停了，要再執行的話請改成別的 Skill。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="fine">頁面元件都用 apple.css（UI-01）；卡片、表單、「原本」小字照 App 現在的修改任務卡（UI-06、UI-33）。</p>
+</div>
+<script>
+document.getElementById('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  document.documentElement.dataset.theme=b.dataset.v;
+  document.getElementById('themeSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+});
+</script>
+</body>
+</html>

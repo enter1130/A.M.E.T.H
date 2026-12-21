@@ -3,7 +3,7 @@
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
 // 錯誤照 UI-35：一列的（開關、打開、匯入）在那一列下面；按「儲存」沒成功在按鈕左邊；改過沒存就離開先問
 import { useRef, useState } from 'react';
-import { SKILL_LIMITS, type SkillDraft, type SkillSummary } from '@projecta/shared';
+import { SKILL_LIMITS, skillUsageText, type SkillDraft, type SkillSummary } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { IcChev, IcFile, IcSkill, IcWarn } from './icons';
@@ -240,12 +240,7 @@ function SkillEditor({
         open={!!askDel}
         onClose={() => setAskDel(null)}
         title={`刪除「${initial.name}」？`}
-        text={
-          '所有個人檔案都不能再用這個 Skill，無法復原。' +
-          (askDel?.tasks.length
-            ? `任務${askDel.tasks.map((n) => `「${n}」`).join('')}指定了它，重複的會暫停，要改成別的 Skill 才能再執行。`
-            : '')
-        }
+        text={'所有個人檔案都不能再用這個 Skill，無法復原。' + skillUsageText(askDel?.tasks ?? [])}
         onConfirm={() => id && saving.run(() => api.skills.delete(id)).then((ok) => ok && onDone())}
       />
     </>

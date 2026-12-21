@@ -66,18 +66,19 @@ export class TaskStore {
 
   /**
    * 新增或修改任務（設定頁、對話中的「建立任務」「修改任務」卡，09 §19）：檢查內容（跟表單同一份 checkTaskDraft）、算下一次。
-   * 修改：這個個人檔案的都可以改（等待中、錯過了、已結束），存完回到等待中；保留執行紀錄、暫停（改成單次、手動的不留暫停）。
-   * 「什麼時候」沒改的等待中任務，下一次的時間不動
+   * 修改：這個個人檔案的都可以改（等待中、錯過了、已結束），存完回到等待中；保留執行紀錄。
+   * 暫停照表單的（UI-42，只有重複的有）。「什麼時候」沒改、也不是從暫停改成繼續的等待中任務，下一次的時間不動
    */
   save(profileId: string, threadId: string | null, draft: TaskDraft, id?: string): Task {
     const old = id ? this.mine(id, profileId) : undefined;
     const r = checkTaskDraft(draft, this.now());
     if ('problem' in r) throw new UserError(r.problem);
-    const { name, trigger, action, notify } = r.draft;
+    const { name, trigger, action, notify, paused } = r.draft;
     // 預先允許只留現在還可以預先允許的（需確認等級的，09 §19、§34）：MCP 工具的權限之後改成「允許」「封鎖」，
     // 任務上留著的那一筆表單已經不列，存的時候在這裡拿掉
     const allow = [...new Set((r.draft.allow ?? []).filter((x) => this.preallowed(x)))];
-    const sameTime = old?.status === 'pending' && JSON.stringify(old.trigger) === JSON.stringify(trigger);
+    const sameTime =
+      old?.status === 'pending' && !(old.paused && !paused) && JSON.stringify(old.trigger) === JSON.stringify(trigger);
     const iso = new Date(this.now()).toISOString();
     const task: Task = {
       id: old?.id ?? newId('task'),
@@ -88,8 +89,7 @@ export class TaskStore {
       action,
       ...(allow.length ? { allow } : {}),
       ...(notify === undefined ? {} : { notify }),
-      // 暫停只有重複的任務有：改成單次、手動就不留
-      ...(old?.paused && isRecurring(trigger) ? { paused: true } : {}),
+      ...(paused ? { paused: true } : {}),
       next: sameTime ? old.next : this.nextOf(trigger),
       ...(old?.runs ? { runs: old.runs } : {}),
       createdAt: old?.createdAt ?? iso,

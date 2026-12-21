@@ -30,8 +30,11 @@ const TOOL_LABELS: Record<string, string> = {
   skill: '使用 Skill',
   skill_read: '讀 Skill 的參考檔',
   skill_search: '搜尋 Skill',
-  // 從對話存成 Skill（09 §17 步驟 6）
+  // 對話中的 Skill（09 §17 步驟 6、UI-42）
+  skill_list: '查看 Skill',
   skill_create: '新增 Skill',
+  skill_update: '修改 Skill',
+  skill_delete: '刪除 Skill',
   // 任務（09 §19 步驟 4、§29）；提醒就是只提醒的任務
   createTask: '建立任務',
 };
@@ -136,6 +139,11 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `「${String(a.query ?? '')}」`;
     case 'skill_create':
       return String(a.name ?? '');
+    case 'skill_list':
+      return Array.isArray(r.skills) ? `${r.skills.length} 個` : '';
+    case 'skill_update':
+    case 'skill_delete':
+      return typeof r.name === 'string' ? r.name : skillName(a.id);
     case 'search_tools':
       return `「${String(a.query ?? '')}」${Array.isArray(r.results) ? ` · 找到 ${r.results.length} 個` : ''}`;
     case 'load_tool': {
@@ -180,7 +188,7 @@ export function allowedText(toolName: string, card: 'confirm' | 'login' | 'input
       ? '已重新登入'
       : card === 'input'
         ? '已回答'
-        : toolName === 'skill_create' || toolName === 'updateTask'
+        : toolName === 'skill_create' || toolName === 'skill_update' || toolName === 'updateTask'
           ? '已儲存'
           : toolName === 'createTask'
             ? '已建立'

@@ -137,12 +137,14 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       const a = argsOf(args);
       const paths = Array.isArray(a.paths) ? a.paths.map(String) : [];
       const folders = cfg.fileRoots(checkedProfileId(cfg, a.resourceId));
-      for (const p of paths) {
+      // 全部檢查過才開始刪：有一個不行就一個都不刪（全面檢查 02-9）
+      const real = paths.map((p) => {
         const r = checkTrash(p, folders, d.userData);
         // 檢查不過：原因給模型看（跟 Main 其他檢查一樣用 UserError，日誌記成擋下來，不是失敗，全面檢查 02-27）
         if (!r.ok) throw new UserError(r.reason);
-        await d.trashItem(r.real);
-      }
+        return r.real;
+      });
+      for (const p of real) await d.trashItem(p);
       log.info('移到資源回收筒', { count: paths.length });
       return { trashed: paths.length };
     },

@@ -355,6 +355,8 @@ const skinDir = (skin: BallSkin) => skinLoad.skins.get(skin)?.dir; // 白球（'
 
 // 設定和機密：app ready 之後才能用 safeStorage，所以在 whenReady 裡建立
 let handlers: Record<string, (args: unknown) => unknown> = {};
+/** 任務開新對話執行（task-runner 用，畫面叫不到） */
+let startTaskRun: ReturnType<typeof createHandlers>['startTaskRun'] | undefined;
 
 const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'app.info': (): AppInfo => ({
@@ -732,8 +734,7 @@ app.whenReady().then(async () => {
   // 任務執行（09 §19）：時間到、馬上執行一次開新對話，打 / 選的在目前的對話；點通知打開那個對話
   const runner = new TaskRunner({
     store: tasks,
-    start: (task, thread) =>
-      handlers['tasks.startRun']!({ task, thread }) as Promise<{ runId: string; threadId: string }>,
+    start: (task, thread) => startTaskRun!({ task, thread }),
     stop: (runId) => host.request('chat.stop', { runId }),
     notify: (title, body, open) =>
       notifier.post({
@@ -815,7 +816,7 @@ app.whenReady().then(async () => {
     runner.shutdown();
   };
 
-  handlers = createHandlers({
+  const created = createHandlers({
     host,
     cfg,
     runTask: (t) => runner.enqueue(t),
@@ -909,6 +910,8 @@ app.whenReady().then(async () => {
       return process.platform === 'win32' ? st.executableWillLaunchAtLogin : st.openAtLogin;
     },
   });
+  handlers = created.handlers;
+  startTaskRun = created.startTaskRun;
   protocol.handle(ATTACHMENT_SCHEME, (req) => {
     const u = new URL(req.url);
     const threadId = u.hostname;

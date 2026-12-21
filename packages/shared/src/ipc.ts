@@ -49,6 +49,8 @@ const LONG_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = {
   'providers.test': 30_000,
   // 刪除個人檔案：停止回答、刪對話、清記憶（09 §8）
   'profiles.purge': 60_000,
+  // 助理請 Main 移到資源回收筒：大的資料夾、很多個檔案要比較久（全面檢查 01-19：原本 10 秒逾時後 Main 還在刪）
+  'files.trash': 120_000,
 };
 export const timeoutFor = (fn: string): number => LONG_REQUEST_TIMEOUT_MS[fn] ?? REQUEST_TIMEOUT_MS;
 

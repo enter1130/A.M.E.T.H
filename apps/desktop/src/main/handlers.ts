@@ -167,7 +167,11 @@ export const placesFor = (cfg: ConfigStore, mcp: McpStore, profileId: string) =>
   mcpServers: cfg.mcpEnabled(profileId).filter((id) => mcp.has(id)),
 });
 
-export function createHandlers(d: HandlerDeps): Record<string, Handler> {
+/** handlers：畫面叫得到的（RENDERER_FUNCTIONS）；startTaskRun：任務執行用，畫面叫不到 */
+export function createHandlers(d: HandlerDeps): {
+  handlers: Record<string, Handler>;
+  startTaskRun: (o: StartTaskRun) => Promise<ChatSendResult>;
+} {
   const { host, cfg, log, onCurrentThreadChanged } = d;
   /** 換了個人檔案（09 §22）：懸浮球、系統匣換成那個個人檔案的造型；跟原本一樣就不動（不播換造型的動畫） */
   const skinFollowsProfile = (before: string) => {
@@ -293,7 +297,21 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     ...(task.allow?.length ? { allow: task.allow } : {}),
   });
 
-  return {
+  /**
+   * 任務開新對話執行（task-runner 用；時間到、馬上執行一次；09 §19 決定 ②）：新對話先建好（固定標題、記著任務）。
+   * 不開放給畫面，所以不放在 handler 表裡（全面檢查 33）
+   */
+  const startTaskRun = async (o: StartTaskRun): Promise<ChatSendResult> => {
+    const req: AgentChatSendArgs = { ...taskArgs(o.task, newThreadId()), task: o.thread };
+    const r = (await host.request('chat.send', req)) as ChatSendResult;
+    d.onChatSent(
+      { runId: r.runId, threadId: r.threadId, text: req.text, ...(req.skill ? { skill: req.skill } : {}) },
+      req.resourceId,
+    );
+    return r;
+  };
+
+  const handlers: Record<string, Handler> = {
     // ---- 對話 ----
     'chat.send': async (args) => {
       const a = args as ChatSendArgs;
@@ -367,17 +385,6 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       return { ...r, ...(shown.length ? { attachments: shown } : {}) };
     },
     'chat.live': () => d.liveRuns(),
-    // 任務開新對話執行（時間到、馬上執行一次；09 §19 決定 ②，不開放給畫面）：新對話先建好（固定標題、記著任務）
-    'tasks.startRun': async (arg) => {
-      const o = arg as StartTaskRun;
-      const req: AgentChatSendArgs = { ...taskArgs(o.task, newThreadId()), task: o.thread };
-      const r = (await host.request('chat.send', req)) as ChatSendResult;
-      d.onChatSent(
-        { runId: r.runId, threadId: r.threadId, text: req.text, ...(req.skill ? { skill: req.skill } : {}) },
-        req.resourceId,
-      );
-      return r;
-    },
     'chat.stop': async (args) => {
       const r = (await host.request('chat.stop', args)) as { dropped: boolean };
       if (r.dropped) d.queuedCopies.discard(String((args as { runId?: string })?.runId ?? ''));
@@ -847,4 +854,5 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.applyLaunchAtLogin(on === true);
     },
   };
+  return { handlers, startTaskRun };
 }

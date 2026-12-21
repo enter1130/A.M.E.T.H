@@ -1,6 +1,6 @@
 // Agent 向 Main 發請求（docs/03 §3.7）：例如移到資源回收筒只有 Main 能做（files.trash）
 // 格式跟 Main → Agent 一樣；Main 只接受白名單裡的功能；逾時 10 秒
-import { REQUEST_TIMEOUT_MS, type IpcMessage, type IpcReply } from '@projecta/shared';
+import { timeoutFor, type IpcMessage, type IpcReply } from '@projecta/shared';
 import { Rejected } from '@projecta/tools';
 
 /** 等 Main 回應逾時：工具的結果、確認卡上看得到 */
@@ -20,7 +20,7 @@ export function createMainBridge(post: (m: IpcMessage) => void): MainBridge {
     { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }
   >();
   return {
-    request<T>(fn: string, args?: unknown, timeoutMs = REQUEST_TIMEOUT_MS) {
+    request<T>(fn: string, args?: unknown, timeoutMs = timeoutFor(fn)) {
       const id = nextId--;
       return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => {

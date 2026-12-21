@@ -56,14 +56,10 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
   } as unknown as AgentHost;
   const notes: string[] = [];
   // handlers 和 runner 互相需要對方（跟 index.ts 一樣）
-  const box: { handlers?: ReturnType<typeof createHandlers> } = {};
+  const box: { created?: ReturnType<typeof createHandlers> } = {};
   const runner = new TaskRunner({
     store: tasks,
-    start: (task, thread) =>
-      box.handlers!['tasks.startRun']!({ task, thread } satisfies StartTaskRun) as Promise<{
-        runId: string;
-        threadId: string;
-      }>,
+    start: (task, thread) => box.created!.startTaskRun({ task, thread } satisfies StartTaskRun),
     stop: async () => {},
     notify: (t, b) => notes.push(`${t}｜${b}`),
     onChanged: () => {},
@@ -104,8 +100,8 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
     onTasksChanged: () => {},
     onSkillsChanged: () => {},
   };
-  box.handlers = createHandlers({ ...deps, ...over } as HandlerDeps);
-  const call = async (name: string, args?: unknown) => box.handlers![name]!(args);
+  box.created = createHandlers({ ...deps, ...over } as HandlerDeps);
+  const call = async (name: string, args?: unknown) => box.created!.handlers[name]!(args);
   const save = (over: Partial<TaskDraft> = {}) =>
     tasks.save(me, null, {
       name: '週報',

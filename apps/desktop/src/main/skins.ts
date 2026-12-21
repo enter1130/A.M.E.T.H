@@ -57,7 +57,9 @@ const readSmall = (f: string): string | null => {
   try {
     const st = fs.statSync(f);
     if (!st.isFile()) return null;
-    if (st.size > MAX_FILE) throw new Error(path.basename(f) + ' 太大（上限 256 KB）');
+    // 跟附件同一種寫法：「名稱」太大（多大），最多多大（全面檢查 08E-48）
+    if (st.size > MAX_FILE)
+      throw new Error(`「${path.basename(f)}」太大（${Math.ceil(st.size / 1024)} KB），最多 ${MAX_FILE / 1024} KB`);
     return fs.readFileSync(f, 'utf8');
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;

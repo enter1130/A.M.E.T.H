@@ -289,9 +289,9 @@ export function useAppState() {
         for (const r of list) {
           if (r.sent) {
             const sent = r.sent;
-            setRuns((rs) => withSent(rs, sent, Date.now()));
+            setRuns((rs) => withSent(rs, sent, r.sentAt ?? Date.now()));
           }
-          for (const e of r.events) onEvent(e);
+          for (const e of r.events) onEvent(e, e.at);
         }
       },
       () => {},
@@ -336,8 +336,9 @@ export function useAppState() {
     };
   }, []);
 
-  const onEvent = (e: ChatEvent) => {
-    const now = Date.now();
+  /** at：事件的時間（補上進行中的回答時是 Main 收到的時間，08B-31）；平常是現在 */
+  const onEvent = (e: ChatEvent, at?: number) => {
+    const now = at ?? Date.now();
     setRuns((rs) => {
       let r = rs.find((x) => x.runId === e.runId);
       if (r && e.seq <= (r.lastSeq ?? 0)) return rs;

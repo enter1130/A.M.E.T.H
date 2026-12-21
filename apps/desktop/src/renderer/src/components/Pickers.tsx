@@ -81,10 +81,10 @@ function TimePanel(p: { value: string; onChange: (v: string) => void }) {
 }
 
 /** 時間欄（HH:mm；沒填是空字串） */
-export function TimeField(p: { value: string; onChange: (v: string) => void; label?: string }) {
+export function TimeField(p: { value: string; onChange: (v: string) => void }) {
   return (
     <PickField
-      label={p.label ?? '時間'}
+      label="時間"
       text={p.value || '-- : --'}
       empty={!p.value}
       icon={<IcTasks />}
@@ -157,11 +157,11 @@ function CalPanel(p: { value: string; onPick: (v: string) => void }) {
 }
 
 /** 日期欄（YYYY-MM-DD；沒填是空字串） */
-export function DateField(p: { value: string; onChange: (v: string) => void; label?: string }) {
+export function DateField(p: { value: string; onChange: (v: string) => void }) {
   const d = parseYmd(p.value);
   return (
     <PickField
-      label={p.label ?? '日期'}
+      label="日期"
       text={
         d
           ? `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}（${WEEK_NAMES[d.getDay()]}）`
@@ -183,10 +183,10 @@ export function DateField(p: { value: string; onChange: (v: string) => void; lab
 }
 
 /** 每月幾號（1～31）：跟月曆同一種格子，一列 7 格；選了就關 */
-export function DayField(p: { value: number; onChange: (v: number) => void; label?: string }) {
+export function DayField(p: { value: number; onChange: (v: number) => void }) {
   return (
     <PickField
-      label={p.label ?? '每月幾號'}
+      label="每月幾號"
       text={p.value ? `${p.value} 號` : '-- 號'}
       empty={!p.value}
       icon={<IcCalendar />}

@@ -23,7 +23,7 @@ import { Confirm, DangerRow } from './Alert';
 import { IcCheck } from './icons';
 import { Menu, type MenuState } from './Menu';
 import { darkQuery } from '../page';
-import { Avatar, colorOf, FormActions, Lbl, Seg, Switch } from './controls';
+import { Avatar, colorOf, FormActions, Lbl, PAGE_HINT, Seg, Switch } from './controls';
 import { useErr, useRowErrs } from './useErr';
 
 const typeLabel = (t?: string) => PROFILE_TYPES.find(([v]) => v === t)?.[1] ?? '其他';
@@ -313,7 +313,7 @@ export function NewProfileForm({ s, onBack }: { s: AppState; onBack: () => void 
         )}
       </div>
       <p className="gtitle">授權資料夾</p>
-      <p className="gnote">助理可以讀寫這裡的資料夾，包含子資料夾；可以不加，之後在「授權資料夾」加。</p>
+      <p className="gnote">{PAGE_HINT.folders}可以不加，之後在「授權資料夾」加。</p>
       <FolderRows
         folders={folders}
         errOf={rows.of}

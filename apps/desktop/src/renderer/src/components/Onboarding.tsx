@@ -18,6 +18,7 @@ import { kindGroups, ProviderField } from './ProviderField';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
+import { PAGE_HINT } from './controls';
 
 /** 設定精靈先列幾個模型（其他的按「顯示全部」） */
 const MODELS_SHOWN = 8;
@@ -276,7 +277,8 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           </div>
           <h2>授權資料夾</h2>
           <p>
-            助理可以讀寫你加入的資料夾（包含子資料夾）。
+            {/* 跟設定頁同一句（全面檢查 08E-40） */}
+            {PAGE_HINT.folders}
             <br />
             可以先略過，之後在設定頁加入。
           </p>

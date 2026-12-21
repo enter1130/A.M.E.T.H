@@ -36,6 +36,7 @@ import {
   type ChatEvent,
   type ChatEventBody,
   type ChatSent,
+  type LiveRunEvents,
   type McpStatus,
   type McpTool,
   type MainWindowPlace,
@@ -156,7 +157,7 @@ const activeRuns = new Set<string>();
  * 進行中的回答：送出通知和到目前為止的事件（回答結束就清掉）。畫面載入或重新載入時用 chat.live 補上，
  * 才接得上正在進行的回答（2026-11-30 使用者回報：懸浮球重新建立後，小面板看不到主視窗正在跑的回答）
  */
-const liveRuns = new Map<string, { sent?: ChatSent; events: ChatEvent[] }>();
+const liveRuns = new Map<string, LiveRunEvents>();
 /** 排隊中的訊息這次新複製的附件：排隊中就取消時刪掉，開始回答就留著（全面檢查 08E-29） */
 const queuedCopies = new QueuedCopies(userData);
 type WaitingCard = Extract<ChatEvent, { type: 'approvalRequired' }>;
@@ -197,7 +198,7 @@ const onChatEvent = (e: ChatEvent) => {
     runProfiles.delete(e.runId);
   } else {
     const r = liveRuns.get(e.runId) ?? { events: [] };
-    r.events.push(e);
+    r.events.push({ ...e, at: Date.now() });
     liveRuns.set(e.runId, r);
   }
   broadcast(CHANNELS.chatEvent, e);
@@ -879,7 +880,7 @@ app.whenReady().then(async () => {
     skills,
     onChatSent: (s, profileId) => {
       const r = liveRuns.get(s.runId) ?? { events: [] };
-      liveRuns.set(s.runId, { ...r, sent: s });
+      liveRuns.set(s.runId, { ...r, sent: s, sentAt: Date.now() });
       runProfiles.set(s.runId, profileId);
       broadcast(CHANNELS.chatSent, s);
     },
@@ -1052,7 +1053,8 @@ app.whenReady().then(async () => {
         one.size === 1
           ? titleFor(`錯過的提醒：${missed.length} 個`, missed[0]!.profileId)
           : `錯過的提醒：${missed.length} 個`,
-      body: missed.map((t) => t.name).join('、'),
+      // 好幾個個人檔案的：別的個人檔案的在名稱後面加個人檔案（跟一個時標題的寫法一樣，全面檢查 08G-19）
+      body: missed.map((t) => (one.size === 1 ? t.name : titleFor(t.name, t.profileId))).join('、'),
       open: { kind: 'tasks', ...(target ? { profileId: target } : {}) },
     });
   }

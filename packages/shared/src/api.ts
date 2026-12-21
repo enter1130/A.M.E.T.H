@@ -84,7 +84,9 @@ export interface ChatSent {
 /** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */
 export interface LiveRunEvents {
   sent?: ChatSent;
-  events: ChatEvent[];
+  /** Main 收到提問、每個事件的時間：畫面後來才載入時，秒數照這個算，不是補上的時間（全面檢查 08B-31） */
+  sentAt?: number;
+  events: (ChatEvent & { at: number })[];
 }
 
 export interface AppInfo {

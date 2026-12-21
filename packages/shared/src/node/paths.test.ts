@@ -123,6 +123,10 @@ describe('checkFolderToAdd', () => {
     const r = checkFolderToAdd(path.join(docs, '發票'), [docs], appData);
     expect(!r.ok && r.reason).toBe('「發票」已經包含在「Docs」裡');
   });
+  it('要加的是已授權資料夾的上層：請先移除裡面那個（全面檢查 08E-34）', () => {
+    const r = checkFolderToAdd(docs2, [path.join(docs2, '發票')], appData);
+    expect(!r.ok && r.reason).toBe('「Docs2」裡面已經有授權的「發票」，請先移除「發票」再加');
+  });
   it('一般資料夾可以；檔案不行；不存在不行', () => {
     expect(checkFolderToAdd(outside, [docs], appData)).toMatchObject({ ok: true });
     expect(checkFolderToAdd(path.join(docs, '報價單.txt'), [], appData)).toMatchObject({ ok: false });

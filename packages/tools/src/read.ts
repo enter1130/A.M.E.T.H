@@ -83,10 +83,10 @@ export async function readPages(
   return pdfPages(file);
 }
 
-/** Office 檔讀不出來時的原因（讀文件、讀表同一句） */
-export const OFFICE_BROKEN = '檔案損壞、有密碼或格式不正確';
+/** PDF、Office 檔讀不出來時的原因（讀文件、讀表同一句） */
+export const FILE_BROKEN = '檔案損壞、有密碼或格式不正確';
 
-/** 用 officeparser 讀 Office 檔（讀文件、讀表共用，用到才載入）；壞掉、有密碼的會丟英文錯誤，這裡回 null 讓呼叫的人寫 OFFICE_BROKEN */
+/** 用 officeparser 讀 Office 檔（讀文件、讀表共用，用到才載入）；壞掉、有密碼的會丟英文錯誤，這裡回 null 讓呼叫的人寫 FILE_BROKEN */
 export async function parseOfficeFile(file: string) {
   const { parseOffice } = await import('officeparser');
   return parseOffice(file, { extractAttachments: false, ocr: false }).catch(() => null);
@@ -99,7 +99,7 @@ export async function parseOfficeFile(file: string) {
  */
 async function officePages(file: string): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string }> {
   const ast = await parseOfficeFile(file);
-  if (!ast) return { ok: false, reason: OFFICE_BROKEN };
+  if (!ast) return { ok: false, reason: FILE_BROKEN };
   ast.metadata = {} as typeof ast.metadata;
   const all = ast.content;
   const units = all.some((n) => n.type === 'slide' || n.type === 'sheet') ? all.map((n) => [n]) : [all];
@@ -119,8 +119,12 @@ async function officePages(file: string): Promise<{ ok: true; pages: string[] } 
 
 async function pdfPages(
   file: string,
-): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned: true }> {
-  const { text } = await extractText(await openPdf(file), { mergePages: false });
+): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned?: true }> {
+  // 壞掉、有密碼的 PDF：pdf.js 丟英文錯誤，換成跟 Office 檔同一句（全面檢查 08E-41）
+  const doc = await openPdf(file).catch(() => null);
+  if (!doc) return { ok: false, reason: FILE_BROKEN };
+  // 用完釋放 pdf.js 的文件物件（全面檢查 01-9）
+  const { text } = await extractText(doc, { mergePages: false }).finally(() => void doc.loadingTask.destroy());
   const pages = text.map((t) => String(t).trim());
   if (!pages.some(Boolean)) return { ok: false, reason: '這份 PDF 沒有文字（可能是掃描的圖片）', scanned: true };
   return { ok: true, pages };
@@ -195,15 +199,20 @@ export async function renderPdfPages(
   Object.assign(globalThis, { DOMMatrix, ...('Path2D' in globalThis ? {} : { Path2D }) });
   registerImageDecoders();
   const doc = await openPdf(file, { CanvasFactory, FilterFactory, disableFontFace: true });
-  const out: Uint8Array[] = [];
-  const last = Math.min(doc.numPages, range.from + range.count - 1);
-  for (let i = Math.max(1, range.from); i <= last; i++) {
-    const page = await doc.getPage(i);
-    const viewport = page.getViewport({ scale: PAGE_SCALE });
-    const { canvas } = new CanvasFactory().create(viewport.width, viewport.height);
-    await page.render({ canvas: canvas as never, viewport }).promise;
-    out.push(new Uint8Array(await canvas.encode('png')));
-    page.cleanup();
+  try {
+    const out: Uint8Array[] = [];
+    const last = Math.min(doc.numPages, range.from + range.count - 1);
+    for (let i = Math.max(1, range.from); i <= last; i++) {
+      const page = await doc.getPage(i);
+      const viewport = page.getViewport({ scale: PAGE_SCALE });
+      const { canvas } = new CanvasFactory().create(viewport.width, viewport.height);
+      await page.render({ canvas: canvas as never, viewport }).promise;
+      out.push(new Uint8Array(await canvas.encode('png')));
+      page.cleanup();
+    }
+    return { pages: doc.numPages, images: out };
+  } finally {
+    // 用完釋放 pdf.js 的文件物件（全面檢查 01-9）
+    void doc.loadingTask.destroy();
   }
-  return { pages: doc.numPages, images: out };
 }

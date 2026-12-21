@@ -62,16 +62,27 @@ export function prepareAttachments(
   });
   const stamp = Date.now();
   const copied: string[] = [];
-  const list = checked.map((c, i) => {
-    if (c.mine) return { path: c.src, name: c.name, kind: c.kind, file: path.basename(c.src) };
-    const file = attachmentCopyName(stamp, i, c.name);
-    const dest = path.join(dir, file);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(c.src, dest);
-    copied.push(dest);
-    return { path: dest, name: c.name, kind: c.kind, file };
-  });
-  return { list, copied };
+  try {
+    const list = checked.map((c, i) => {
+      if (c.mine) return { path: c.src, name: c.name, kind: c.kind, file: path.basename(c.src) };
+      const file = attachmentCopyName(stamp, i, c.name);
+      const dest = path.join(dir, file);
+      fs.mkdirSync(dir, { recursive: true });
+      try {
+        fs.copyFileSync(c.src, dest);
+      } catch {
+        // 系統的錯誤是英文、還有電腦上的路徑：只說是哪個檔案（全面檢查 08E-14）
+        throw new UserError(`「${c.name}」複製不了，可能正在被別的程式使用`);
+      }
+      copied.push(dest);
+      return { path: dest, name: c.name, kind: c.kind, file };
+    });
+    return { list, copied };
+  } catch (e) {
+    // 複製到一半出錯：前面已經複製的刪掉，不留半套（全面檢查 08E-14）
+    discardCopies(copied, userData, threadId);
+    throw e;
+  }
 }
 
 /** 送不出去：刪掉這次新複製的；資料夾空了也一起刪 */

@@ -11,6 +11,7 @@ import {
   parseTime,
   TASK_NOT_FOUND,
   taskDraftChanges,
+  pad2,
   ymd,
   type CreateTaskArgs,
   type TaskDraft,
@@ -65,13 +66,22 @@ export function taskToolAsk(request: TaskToolEnv['request']): Describe {
   };
 }
 
-/** 修改：模型只填要改的欄位，跟原本的合起來（技術驗證 78）；單次的只改時間（HH:mm）時留原本的日期 */
-export function mergeTaskEdit(old: TaskDraft, edit: Partial<CreateTaskArgs>): TaskDraft {
+/**
+ * 修改：模型只填要改的欄位，跟原本的合起來（技術驗證 78）。時間的格式跟著頻率（全面檢查 01-18）：
+ * 單次的時間只有 HH:mm 時補日期（原本是單次的留原本的日期，不然是下一個到得了的那天）；重複的只留 HH:mm
+ */
+export function mergeTaskEdit(old: TaskDraft, edit: Partial<CreateTaskArgs>, now = new Date()): TaskDraft {
   const patch = Object.fromEntries(Object.entries(edit).filter(([, v]) => v !== undefined)) as Partial<CreateTaskArgs>;
   const m: CreateTaskArgs = { ...argsFromDraft(old), ...patch };
-  if (m.schedule === 'once' && old.trigger.kind === 'once' && parseTime(patch.time)) {
-    const d = new Date(old.trigger.at);
-    m.time = `${ymd(d)}T${parseTime(patch.time)}`;
+  const hm = parseTime(m.time);
+  if (m.schedule === 'once' && hm) {
+    let d = old.trigger.kind === 'once' ? new Date(old.trigger.at) : new Date(now);
+    if (old.trigger.kind !== 'once' && new Date(`${ymd(d)}T${hm}`) <= now) d = new Date(d.getTime() + 86_400_000);
+    m.time = `${ymd(d)}T${hm}`;
+  } else if (m.schedule !== 'once' && m.schedule !== 'manual' && typeof m.time === 'string' && m.time.includes('T')) {
+    // 單次的時間（存的是 ISO，或模型填的 2026-12-05T16:00）→ 那個時刻在這台電腦的 HH:mm
+    const d = new Date(m.time);
+    if (!Number.isNaN(d.getTime())) m.time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
   return { ...draftFromArgs(m), ...(old.allow ? { allow: old.allow } : {}) };
 }

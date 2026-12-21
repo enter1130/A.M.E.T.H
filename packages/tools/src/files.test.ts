@@ -88,6 +88,8 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
         ],
       }),
     ).toMatchObject({
+      // 標題照實際做的：有改名也有搬移（全面檢查 37b）
+      reason: '搬移 / 改名 2 個項目',
       show: {
         items: [
           { name: '筆記.txt', sub: '改名為 筆記-定稿.txt' },

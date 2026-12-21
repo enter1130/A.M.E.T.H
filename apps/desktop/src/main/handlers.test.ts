@@ -213,14 +213,20 @@ describe('「需要登入」的卡（chat.verifyLogin）', () => {
   it('已經登入好了：等接回那一步的結果，接不回時把原因丟給卡片', async () => {
     const asked: string[] = [];
     let fail = '';
-    const { call } = await setup({
-      parkedRun: (id) => (id === 'c1' ? parked : null),
-      mcpStatus: () => ({ serverId: 'hr', profileId: 'p1', state: 'connected' }),
+    let profileId = '';
+    const { call, cfg, me } = await setup({
+      mcp: { has: () => true, list: () => [], isOAuth: () => true } as unknown as McpStore,
+      parkedRun: (id) => (id === 'c1' ? { ...parked, profileId } : null),
+      mcpStatus: () => ({ serverId: 'hr', profileId, state: 'connected' }),
       resumeLogin: async (id) => {
         asked.push(id);
         if (fail) throw new Error(fail);
       },
     });
+    profileId = me;
+    // 這個個人檔案沒有啟用：跟設定頁的登入同一個檢查（全面檢查 14）
+    await expect(call('chat.verifyLogin', { toolCallId: 'c1' })).rejects.toThrow('這個個人檔案沒有啟用這個伺服器');
+    cfg.setMcpEnabled('hr', true);
     await call('chat.verifyLogin', { toolCallId: 'c1' });
     expect(asked).toEqual(['c1']);
     fail = '助理目前無法使用';

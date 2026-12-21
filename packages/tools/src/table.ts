@@ -9,7 +9,7 @@ import { newQuickJSWASMModuleFromVariant, newVariant, RELEASE_SYNC } from 'quick
 import { z } from 'zod';
 import { attachmentKind, extsText, isTable } from '@projecta/shared';
 import { fileLocator, readDocumentSpec, type TreeFilesystem } from './files.js';
-import { OFFICE_BROKEN, parseOfficeFile, stripBom, tooBig } from './read.js';
+import { FILE_BROKEN, parseOfficeFile, stripBom, tooBig } from './read.js';
 // WebAssembly 的型別（只有型別，執行時沒有這個檔）
 import type {} from './webassembly.js';
 
@@ -32,7 +32,7 @@ export async function readTable(file: string): Promise<{ sheets: Sheet[] }> {
   const big = await tooBig(file);
   if (big) throw new Error(big);
   const ast = await parseOfficeFile(file);
-  if (!ast) throw new Error(OFFICE_BROKEN);
+  if (!ast) throw new Error(FILE_BROKEN);
   const one = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim();
   const sheets: Sheet[] = [];
   for (const sheet of ast.content as Node[]) {

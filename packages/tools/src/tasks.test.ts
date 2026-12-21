@@ -135,6 +135,18 @@ describe('mergeTaskEdit', () => {
       at: '2026-12-16T10:00',
     });
   });
+  it('換了頻率：時間格式跟著換（單次改每天只留時間，每週改單次補上下一個到得了的日期）', () => {
+    expect(mergeTaskEdit(remind, { schedule: 'daily' }).trigger).toEqual({ kind: 'daily', time: '15:00' });
+    const now = new Date('2026-12-20T17:00');
+    expect(mergeTaskEdit(infos.t1!.draft, { schedule: 'once' }, now).trigger).toEqual({
+      kind: 'once',
+      at: '2026-12-21T16:00',
+    });
+    expect(mergeTaskEdit(infos.t1!.draft, { schedule: 'once', time: '18:00' }, now).trigger).toEqual({
+      kind: 'once',
+      at: '2026-12-20T18:00',
+    });
+  });
 });
 
 describe('updateTask', () => {

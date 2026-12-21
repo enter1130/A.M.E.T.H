@@ -13,7 +13,7 @@ import {
   type AskedWith,
   type AttachmentInfo,
 } from '@projecta/shared';
-import { readFullText, renderPdfPages, SCANNED_PAGES_SHOWN, type ReadResult } from '@projecta/tools';
+import { FILE_BROKEN, readFullText, renderPdfPages, SCANNED_PAGES_SHOWN, type ReadResult } from '@projecta/tools';
 import {
   documentNote,
   imageNote,
@@ -68,7 +68,7 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
     ];
   }
   // 壞掉的 PDF、Office 檔會直接丟錯（英文訊息），換成看得懂的原因
-  const r: ReadResult = await readFullText(a.path).catch(() => ({ ok: false, reason: '檔案損壞或格式不正確' }));
+  const r: ReadResult = await readFullText(a.path).catch(() => ({ ok: false, reason: FILE_BROKEN }));
   if (!r.ok && r.scanned) {
     const pages = (await renderPdfPages(a.path).catch(() => undefined))?.images;
     if (!pages?.length) return unreadable('這份 PDF 沒有文字，轉成圖片也失敗');

@@ -329,7 +329,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
       }),
     );
     await until(() => s.asks(r.runId).length === 1, '確認卡');
-    expect(s.asks(r.runId)[0]).toMatchObject({ toolName: 'moveFiles', level: 'confirm', reason: '搬移 1 個項目' });
+    expect(s.asks(r.runId)[0]).toMatchObject({ toolName: 'moveFiles', level: 'confirm', reason: '改名 1 個項目' });
     s.q.respond(r.runId, { decision: 'deny' });
     await s.finished(r.runId);
     expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });

@@ -139,7 +139,14 @@ class DynamicOAuthProvider extends MCPOAuthClientProvider {
   }
   override clientInformation() {
     const raw = this.store.get(CLIENT_INFO_KEY);
-    return (raw ? JSON.parse(raw) : undefined) as ReturnType<MCPOAuthClientProvider['clientInformation']>;
+    // 存的用戶端資料壞掉：當作沒有，重新註冊（不讓連線直接丟錯，全面檢查 01-24）
+    let info: unknown;
+    try {
+      info = raw ? JSON.parse(raw) : undefined;
+    } catch {
+      info = undefined;
+    }
+    return info as ReturnType<MCPOAuthClientProvider['clientInformation']>;
   }
   saveClientInformation(info: unknown): void {
     this.store.set(CLIENT_INFO_KEY, JSON.stringify(info));
@@ -736,7 +743,9 @@ export class McpManager {
 
   private oauthConn(serverId: string, profileId: string): Conn {
     const c = this.conns.get(connIdOf(serverId, profileId));
-    if (!c || !c.cfg.oauth) throw new Error('這個個人檔案沒有啟用這個伺服器');
+    if (!c) throw new Error('這個個人檔案沒有啟用這個伺服器');
+    // 跟 Main 同一句（全面檢查 23）
+    if (!c.cfg.oauth) throw new Error('這個伺服器不是用瀏覽器登入');
     return c;
   }
 

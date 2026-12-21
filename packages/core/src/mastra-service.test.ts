@@ -549,7 +549,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     const files = [attIn(threadId, '筆記2.txt', '代號 KITE-9'), attIn(threadId, '壞.pdf', 'not a pdf', 'pdf')];
     const r = await makeQueue().send('比較這兩份', { threadId, attachments: files } as Partial<AgentChatSendArgs>);
     const sent = JSON.stringify(streams().at(-1)!.body.messages);
-    expect(sent).toContain('kind=\\"pdf\\" 說明=\\"無法讀取：檔案損壞或格式不正確\\"/>');
+    expect(sent).toContain('kind=\\"pdf\\" 說明=\\"無法讀取：檔案損壞、有密碼或格式不正確\\"/>');
     expect(fs.existsSync(readable(threadId, '1-0-壞.pdf.txt'))).toBe(false);
     expect(fs.existsSync(readable(threadId, '1-0-壞.pdf'))).toBe(false);
     expect(fs.existsSync(readable(threadId, '1-0-筆記2.txt'))).toBe(true);

@@ -96,7 +96,11 @@ export const fileToolAsk =
     });
     if (toolName === 'moveFiles') {
       if (!items.some((x) => fs.canSave(x.to) && !fs.getFilesystemForPath(x.from)?.readOnly)) return undefined;
-      return { level: 'confirm', reason: `搬移 ${items.length} 個項目`, show: await moves() };
+      // 標題照實際做的：全部在原本的資料夾裡是改名，全部移走是搬移，兩種都有寫「搬移 / 改名」（全面檢查 37b）
+      const show = await moves();
+      const renames = show.items.filter((x) => x.sub.startsWith('改名為')).length;
+      const verb = renames === items.length ? '改名' : renames ? '搬移 / 改名' : '搬移';
+      return { level: 'confirm', reason: `${verb} ${items.length} 個項目`, show };
     }
     if (toolName === 'copyFiles') {
       if (!items.some((x) => fs.canSave(x.to))) return undefined;

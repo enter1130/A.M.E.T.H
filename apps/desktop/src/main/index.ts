@@ -1034,9 +1034,10 @@ app.whenReady().then(async () => {
   const missed = scheduler.start();
   if (missed.length) {
     const withMissed = tasks.profilesWithMissed();
+    // 點了到哪個個人檔案的任務頁：有「錯過」紅點的優先（目前的優先），只有重複提醒錯過時到第一個錯過的
     const target = withMissed.has(cfg.currentProfileId)
       ? cfg.currentProfileId
-      : cfg.listProfiles().find((p) => withMissed.has(p.id))?.id;
+      : (cfg.listProfiles().find((p) => withMissed.has(p.id))?.id ?? missed[0]!.profileId);
     const one = new Set(missed.map((t) => t.profileId));
     notifier.post({
       title:

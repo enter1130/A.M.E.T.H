@@ -39,7 +39,7 @@ export class TaskScheduler {
   }
 
   /**
-   * App 啟動時：已經過了的處理掉，回傳錯過的單次提醒（發一則「你有 N 個錯過的提醒」）；其他的開始計時。
+   * App 啟動時：已經過了的處理掉，回傳錯過的提醒（單次、重複的都算，發一則「錯過的提醒：N 個」）；其他的開始計時。
    * 讓助理做事的不管錯過幾次，只補做最近的一次
    */
   start(): Task[] {
@@ -55,10 +55,10 @@ export class TaskScheduler {
       } else {
         // 提醒：錯過的不補發，記一筆
         this.store.addRun(t.id, { at: iso, status: 'missed' });
-        if (once) {
-          this.store.setStatus([t.id], 'missed');
-          missed.push(t);
-        } else this.store.advance(t.id);
+        // 單次的變成「錯過」（紅點、知道了）；重複的照樣排下一次。兩種都算進那一則通知（全面檢查 08A-19：原本重複的不通知）
+        if (once) this.store.setStatus([t.id], 'missed');
+        else this.store.advance(t.id);
+        missed.push(t);
       }
     }
     if (over.length) this.d.onChanged();

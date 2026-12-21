@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Task, TaskDraft } from '@projecta/shared';
+import { dueAt, type Task, type TaskDraft } from '@projecta/shared';
 import { MAX_WAIT, TaskScheduler } from './scheduler.js';
 import { TaskStore } from './store/tasks.js';
 
@@ -208,6 +208,21 @@ describe('計時', () => {
     expect(fired).toEqual([]);
     expect(changed).toBe(1);
     expect(s2.profilesWithMissed()).toEqual(new Set(['p']));
+  });
+
+  it('啟動時已經過了的重複提醒：也算進錯過的通知，但照樣排下一次（全面檢查 08A-19）', () => {
+    const { store } = setup();
+    const t = store.save('p', null, {
+      name: '每天站會',
+      trigger: { kind: 'daily', time: '09:00' },
+      action: { kind: 'remind', text: '站會' },
+    }).id;
+    vi.setSystemTime(new Date(dueAt(store.get(t)!)!).getTime() + 60_000);
+    const s2 = new TaskStore(dir, () => false);
+    const sch = new TaskScheduler(s2, { notify: () => {}, onChanged: () => {} });
+    expect(sch.start().map((x) => x.name)).toEqual(['每天站會']);
+    expect(s2.get(t)?.status).toBe('pending');
+    expect(s2.get(t)?.runs?.at(-1)?.status).toBe('missed');
   });
 
   it('電腦睡眠中到點：醒來重算時照常通知（不是錯過）', () => {
@@ -419,8 +434,10 @@ describe('任務（第二版）', () => {
     const missed = sch.start();
     expect(ran).toEqual(['每天整理（補做）']);
     expect(fired).toEqual([]);
+    // 重複的提醒也算進錯過的通知，但照樣排下一次（還是等待中，全面檢查 08A-19）
     expect(missed.map((t) => [t.name, s2.get(t.id)?.status, s2.get(t.id)?.runs?.[0]?.status])).toEqual([
       ['開會', 'missed', 'missed'],
+      ['喝水', 'pending', 'missed'],
     ]);
     expect(s2.get(r.id)?.runs?.[0]?.status).toBe('missed');
     expect(s2.pending().map((t) => [t.name, hm(t.next)])).toEqual([

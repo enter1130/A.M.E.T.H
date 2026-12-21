@@ -153,5 +153,11 @@ export function checkFolderToAdd(folder: string, whitelist: readonly string[], a
   if (bad) return { ok: false, reason: bad };
   const parent = whitelist.find((w) => isInside(real, realPathDeep(w)));
   if (parent) return { ok: false, reason: `「${name}」已經包含在「${path.basename(parent) || parent}」裡` };
+  // 反過來：要加的是已授權資料夾的上層（全面檢查 08E-34）。兩個都留著會重疊，請先移除裡面那個
+  const child = whitelist.find((w) => isInside(realPathDeep(w), real));
+  if (child) {
+    const c = path.basename(child) || child;
+    return { ok: false, reason: `「${name}」裡面已經有授權的「${c}」，請先移除「${c}」再加` };
+  }
   return { ok: true, real };
 }

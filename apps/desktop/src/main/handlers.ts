@@ -253,17 +253,19 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     };
   };
   /** 暫停中、要重新登入的回答：登入哪個伺服器、哪個個人檔案（那個回答的） */
-  const loginTarget = (run: { profileId: string; login?: ApprovalLogin }) => ({
+  /** OAuth 的對象：有啟用的、用瀏覽器登入的伺服器（設定頁、對話裡的登入卡同一個檢查，全面檢查 14） */
+  const checkOAuth = (serverId: string, profileId: string) => {
+    if (!d.mcp.isOAuth(serverId)) throw new UserError('這個伺服器不是用瀏覽器登入');
+    if (!cfg.mcpEnabled(profileId).includes(serverId)) throw new UserError('這個個人檔案沒有啟用這個伺服器');
+    return { serverId, profileId };
+  };
+  /** 登入卡等的那個伺服器：回答所屬的個人檔案（登入卡記的優先） */
+  const loginOf = (run: { profileId: string; login?: ApprovalLogin }) => ({
     serverId: String(run.login?.serverId ?? ''),
     profileId: run.login?.profileId ?? run.profileId,
   });
-  /** OAuth 的對象：目前個人檔案、有啟用的 OAuth 伺服器 */
-  const oauthTarget = (serverId: unknown) => {
-    const id = str(serverId, '伺服器');
-    if (!d.mcp.isOAuth(id)) throw new UserError('這個伺服器不是用瀏覽器登入');
-    if (!cfg.mcpEnabled().includes(id)) throw new UserError('這個個人檔案沒有啟用這個伺服器');
-    return { serverId: id, profileId: resourceId() };
-  };
+  /** 設定頁的登入、登出：目前的個人檔案 */
+  const oauthTarget = (serverId: unknown) => checkOAuth(str(serverId, '伺服器'), resourceId());
   const setCurrent = (id: string | null) => {
     if (cfg.currentThread === id) return;
     cfg.setCurrentThread(id);
@@ -375,7 +377,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const run = d.parkedRun(String(a?.toolCallId ?? ''));
       if (!run) throw new UserError('這個確認已經結束了');
       // 「需要登入」按了取消：瀏覽器那邊的登入也停掉（不等 5 分鐘逾時）
-      if (run.login && a.decision === 'deny') void host.request('mcp.cancelLogin', loginTarget(run)).catch(() => {});
+      if (run.login && a.decision === 'deny') void host.request('mcp.cancelLogin', loginOf(run)).catch(() => {});
       const task = d.tasks
         .listAll()
         .find((t) => t.runs?.some((x) => x.threadId === run.threadId && x.status === 'waiting'));
@@ -398,7 +400,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const a = args as { toolCallId?: string; reopen?: boolean };
       const run = d.parkedRun(String(a?.toolCallId ?? ''));
       if (!run?.login) throw new UserError('這個確認已經結束了');
-      const t = loginTarget(run);
+      const l = loginOf(run);
+      const t = checkOAuth(l.serverId, l.profileId);
       const s = d.mcpStatus(t.serverId, t.profileId);
       if (s?.state === 'connected' && !s.loggingIn) return d.resumeLogin(String(a.toolCallId));
       if (a.reopen) await host.request('mcp.cancelLogin', t).catch(() => {});

@@ -447,7 +447,8 @@ export class McpManager {
     try {
       cb = await createOAuthCallbackServer({ redirectUrl: OAUTH_REDIRECT_URL, state });
       c.callback = cb;
-      if (c.loginStopped) await cb.close();
+      // 等瀏覽器的伺服器開好之前就按了取消：不往下走（不開瀏覽器），login 的 catch 照「登入取消了」處理（全面檢查 01-20）
+      if (c.loginStopped) throw new Error('登入取消了');
       provider.applyResolvedRedirectUrl(cb.url);
       if ((await auth(provider, { serverUrl })) === 'AUTHORIZED') return;
       // Mastra 這裡一定有自己的逾時：設得比我們的長，時間到一定是我們先停（login 的計時）
@@ -554,7 +555,7 @@ export class McpManager {
               const answer = answerOf(r, parkedPayload.input.fields);
               const now = this.conns.get(cid);
               const t = now?.tools[name];
-              if (!now?.client || !t?.execute) throw new Error('這個伺服器已經關閉，工作沒有做完');
+              if (!now?.client || !t?.execute) throw new Error('遠端工作沒有做完：這個伺服器已經關閉');
               try {
                 return await this.track(now, me, env, toolCallId, (writer) =>
                   t.execute!(input, {
@@ -576,10 +577,10 @@ export class McpManager {
             // 用當下的連線和工具（登入過期重新連線後，連線換了一條）
             const run = async (): Promise<unknown> => {
               const now = this.conns.get(cid);
-              if (!now) throw new Error('這個伺服器已經關閉');
+              if (!now) throw new Error('執行失敗：這個伺服器已經關閉');
               if (now.status.state !== 'connected') return NEEDS_LOGIN;
               const t = now.tools[name];
-              if (!t?.execute) throw new Error('這個工具沒辦法執行');
+              if (!t?.execute) throw new Error('執行失敗：這個伺服器沒有這個工具了');
               try {
                 const before = now.cwd ? await fileStamps(now.cwd) : undefined;
                 // 按停止時帶著這次回答的停止訊號：MCP 的 SDK 會通知伺服器取消（05「正在執行 MCP 工具」）
@@ -932,7 +933,10 @@ export class McpManager {
     return { ...(result as object), content: [...content, { type: 'text', text: `檔案實際位置：${shown}` }] };
   }
 
-  /** 工具失敗給模型的錯誤：只放清過的訊息，不帶原本的錯誤（cause），裡面可能有機密、路徑 */
+  /**
+   * 工具失敗給模型的錯誤：只放清過的訊息，不帶原本的錯誤（cause），裡面可能有機密、路徑。
+   * 開頭一律「執行失敗：」，接回遠端工作的是「遠端工作沒有做完：」（伺服器關掉、工具不見也一樣，全面檢查 01-40）
+   */
   private toolError(what: string, c: Conn, e: unknown): Error {
     return new Error(`${what}：${this.clean(c, e, true)}`);
   }

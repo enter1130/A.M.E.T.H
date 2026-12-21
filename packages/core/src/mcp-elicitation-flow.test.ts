@@ -340,7 +340,7 @@ describe('MCP 伺服器要你填資料：遠端工作（Tasks）', () => {
     });
     const r = s.q.send(s.args({ text: call('jobs_approve_job', { n: 9 }), mcpServers: ['jobs'] }));
     await until(() => s.asks(r.runId).length === 1, '卡片');
-    expect(s.q.stop(r.runId, s.args({ threadId: r.threadId }))).toBe(true);
+    expect(s.q.stop(r.runId, s.args({ threadId: r.threadId }))).toBe('stopped');
     await s.finished(r.runId);
     expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
     await until(() => cancelled.length, '伺服器上的工作取消');

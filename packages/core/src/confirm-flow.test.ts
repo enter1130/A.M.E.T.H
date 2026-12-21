@@ -130,7 +130,7 @@ describe('暫停等確認、接回（09 §21）', () => {
     const target = path.join(docs, '不要建');
     const r = s.q.send(s.args({ text: mkdirCall(docs, '不要建') }));
     await until(() => s.of(r.runId).some((e) => e.type === 'approvalRequired'), '確認卡');
-    expect(s.q.stop(r.runId)).toBe(true);
+    expect(s.q.stop(r.runId)).toBe('stopped');
     await s.finished(r.runId);
     expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
     // 停止不送「使用者已回覆」（04 §7）
@@ -225,7 +225,7 @@ describe('暫停等確認、接回（09 §21）', () => {
     const appDir = s2.args().appDataDir;
     expect(
       s2.q.stop(r.runId, s2.args({ threadId: r.threadId, folders: [], ownFolder: path.join(appDir, 'files') })),
-    ).toBe(true);
+    ).toBe('stopped');
     await s2.finished(r.runId);
     expect(s2.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'stopped' });
     expect(fs.existsSync(path.join(appDir, 'files'))).toBe(false);

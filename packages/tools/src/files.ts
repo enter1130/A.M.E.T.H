@@ -157,7 +157,7 @@ export function createFileTools(env: FileToolEnv) {
    */
   const run = <T>(ctx: unknown, body: () => Promise<T>) => env.track(toolCallIdOf(ctx), body());
   /** 樹裡的路徑 → 真實路徑（Mastra 原生的 resolveAbsolutePath；沒掛上去、跑出去的是 undefined） */
-  const real = (p: string) => fs.resolveAbsolutePath(p) ?? fail(`不在任何資料夾裡：${p}`);
+  const real = (p: string) => fs.resolveAbsolutePath(p) ?? fail(`「${p}」不在任何資料夾裡`);
   const locate = fileLocator(fs);
   /** 唯讀的（/附件）不能刪、不能搬走：跟 Mastra 自己的寫入檢查看同一個屬性 */
   const readOnly = (p: string) => !!fs.getFilesystemForPath(p)?.readOnly;

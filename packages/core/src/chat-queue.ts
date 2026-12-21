@@ -137,18 +137,20 @@ export class ChatQueue<A extends { threadId?: string }> {
 
   /**
    * chat.stop：只停止那一個回答；排隊中的直接取消；暫停中的＝停止（接回並馬上中止）。
-   * args：暫停中的回答沒有設定時用的（App 重開後找回來的才沒有）；有設定的一律用它自己的
+   * args：暫停中的回答沒有設定時用的（App 重開後找回來的才沒有）；有設定的一律用它自己的。
+   * 回傳 dropped：排隊中直接取消的（提問不會存進紀錄，Main 刪掉這次複製的附件，全面檢查 08E-29）
    */
-  stop(runId: string, args?: A): boolean {
+  stop(runId: string, args?: A): false | 'stopped' | 'dropped' {
     const run = this.runs.get(runId);
     if (!run || run.ended) return false;
-    if (run.parked) return this.respond(runId, { decision: 'stopped' }, run.args ?? args);
-    if (run.started) run.ac.abort();
-    else {
-      this.o.dropped?.(runId);
-      this.end(run, { state: 'stopped', reason: 'stopped' });
+    if (run.parked) return this.respond(runId, { decision: 'stopped' }, run.args ?? args) && 'stopped';
+    if (run.started) {
+      run.ac.abort();
+      return 'stopped';
     }
-    return true;
+    this.o.dropped?.(runId);
+    this.end(run, { state: 'stopped', reason: 'stopped' });
+    return 'dropped';
   }
 
   /**

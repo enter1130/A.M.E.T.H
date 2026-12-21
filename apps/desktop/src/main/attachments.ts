@@ -92,6 +92,29 @@ export function discardCopies(copied: string[], userData: string, threadId: stri
   if (fs.existsSync(dir) && !fs.readdirSync(dir).length) fs.rmdirSync(dir);
 }
 
+/**
+ * 排隊中的訊息這次新複製的附件（全面檢查 08E-29）：排隊中就取消的，提問不會存進紀錄，複本刪掉；
+ * 開始回答後提問會存進紀錄（之後重試也用這些複本），不再刪
+ */
+export class QueuedCopies {
+  private readonly runs = new Map<string, { threadId: string; copied: string[] }>();
+  constructor(private readonly userData: string) {}
+  add(runId: string, threadId: string, copied: string[]): void {
+    if (copied.length) this.runs.set(runId, { threadId, copied });
+  }
+  /** 開始回答了 */
+  keep(runId: string): void {
+    this.runs.delete(runId);
+  }
+  /** 排隊中就取消了 */
+  discard(runId: string): void {
+    const r = this.runs.get(runId);
+    if (!r) return;
+    this.runs.delete(runId);
+    discardCopies(r.copied, this.userData, r.threadId);
+  }
+}
+
 /** 刪除對話時，一起刪掉它的附件（07 §4.7） */
 export function removeAttachments(userData: string, threadId: string): void {
   if (!THREAD_ID_RE.test(threadId)) return;

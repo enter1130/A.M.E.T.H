@@ -47,7 +47,7 @@ import {
 } from '@projecta/shared';
 import { attachmentsDir, createLogger, mcpWorkDir, pasteDir, THREAD_ID_RE } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
-import { withAttachmentPaths } from './attachments.js';
+import { QueuedCopies, withAttachmentPaths } from './attachments.js';
 import { createAgentRequests } from './agent-requests.js';
 import { createHandlers, placesFor } from './handlers.js';
 import { runSelftest } from './selftest/index.js';
@@ -156,6 +156,8 @@ const activeRuns = new Set<string>();
  * 才接得上正在進行的回答（2026-11-30 使用者回報：懸浮球重新建立後，小面板看不到主視窗正在跑的回答）
  */
 const liveRuns = new Map<string, { sent?: ChatSent; events: ChatEvent[] }>();
+/** 排隊中的訊息這次新複製的附件：排隊中就取消時刪掉，開始回答就留著（全面檢查 08E-29） */
+const queuedCopies = new QueuedCopies(userData);
 type WaitingCard = Extract<ChatEvent, { type: 'approvalRequired' }>;
 /** 這個回答正在等的確認卡（最後一個事件是 approvalRequired）；沒在等是 undefined */
 const waitingCard = (runId: string): WaitingCard | undefined => {
@@ -183,6 +185,7 @@ const onChatEvent = (e: ChatEvent) => {
   if (e.type === 'start') activeRuns.add(e.runId);
   // 暫停等確認不算進行中（存在資料庫裡，App 結束也接得回來，09 §21）；回覆後又算
   if (e.type === 'state' && e.state === 'awaitingApproval') activeRuns.delete(e.runId);
+  if (e.type === 'state' && e.state === 'thinking') queuedCopies.keep(e.runId);
   if (e.type === 'userResponded') {
     activeRuns.add(e.runId);
     resuming.delete(e.toolCallId);
@@ -822,6 +825,7 @@ app.whenReady().then(async () => {
     configureMcp: () => configureMcp(),
     log,
     userData,
+    queuedCopies,
     onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id),
     onOnboarded: () => startShell(),
     switchProfile: (profileId) => navigate({ profileId }),

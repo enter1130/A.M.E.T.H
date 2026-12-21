@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentChatSendArgs, ChatSent, SkillDraft, TaskDraft } from '@projecta/shared';
 import { attachmentsDir } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
+import { QueuedCopies } from './attachments.js';
 import { createHandlers, type HandlerDeps, type StartTaskRun } from './handlers.js';
 import { ConfigStore } from './store/config.js';
 import type { McpStore } from './store/mcp.js';
@@ -45,6 +46,8 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
   const host = {
     status: 'running',
     request: vi.fn(async (name: string, args: AgentChatSendArgs) => {
+      // 停止：測試裡都當成排隊中就取消
+      if (name === 'chat.stop') return { dropped: true };
       if (name !== 'chat.send') return [];
       if (fail) throw new Error(fail);
       sent.push(args);
@@ -78,6 +81,7 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
     | 'skills'
     | 'mcp'
     | 'userData'
+    | 'queuedCopies'
     | 'runTask'
     | 'runTaskHere'
     | 'onChatSent'
@@ -92,6 +96,7 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
     skills,
     mcp: { has: () => true, list: () => [] } as unknown as McpStore,
     userData: dir,
+    queuedCopies: new QueuedCopies(dir),
     runTask: (t) => runner.enqueue(t),
     runTaskHere: (t, send) => runner.runHere(t, send),
     onChatSent: (s) => shown.push(s),
@@ -185,6 +190,20 @@ describe('執行任務送給 Agent 的內容', () => {
     setFail('');
     await call('chat.send', { text: '', task: t.id, threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] });
     expect(sent[0]?.attachments).toHaveLength(1);
+  });
+
+  it('排隊中就取消：這次複製的附件刪掉（全面檢查 08E-29）', async () => {
+    const { call } = await setup();
+    const file = path.join(dir, '會議紀錄.txt');
+    fs.writeFileSync(file, 'x');
+    const threadId = `thread-${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`;
+    const send = () =>
+      call('chat.send', { text: '整理', threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] }) as Promise<{
+        runId: string;
+      }>;
+    const first = await send();
+    await call('chat.stop', { runId: first.runId });
+    expect(fs.existsSync(attachmentsDir(dir, threadId))).toBe(false);
   });
 });
 

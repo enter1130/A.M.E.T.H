@@ -55,6 +55,7 @@ import type { TaskStore } from './store/tasks.js';
 import { deleteSkill, saveSkill, saveTask } from './actions.js';
 import {
   discardCopies,
+  type QueuedCopies,
   withAttachmentPaths,
   newThreadId,
   prepareAttachments,
@@ -111,6 +112,8 @@ export interface HandlerDeps {
   markSkinCssBad: (r: { pack: string; css: string; reason: string }) => boolean;
   /** App 資料夾（檔案工具一律不能碰，07 §3.3） */
   userData: string;
+  /** 排隊中的訊息這次新複製的附件（排隊中就取消時刪掉） */
+  queuedCopies: QueuedCopies;
   /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
   pickFolder: () => Promise<string | null>;
   /** 打開系統的選檔視窗選 SKILL.md（Skill 匯入）；取消回傳 null */
@@ -185,7 +188,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       return real;
     }
     const r = checkAccess(p, cfg.fileRoots(), d.userData);
-    if (!r.ok) throw new UserError('不在授權資料夾內');
+    if (!r.ok) throw new UserError(r.reason);
     if (!fs.existsSync(r.real)) throw new UserError(MISSING_FILE);
     return r.real;
   };
@@ -322,7 +325,9 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
           ...(taskCard ? { taskCard } : {}),
         };
         try {
-          return { ...((await host.request('chat.send', req)) as ChatSendResult), attachments };
+          const r = (await host.request('chat.send', req)) as ChatSendResult;
+          d.queuedCopies.add(r.runId, r.threadId, copied);
+          return { ...r, attachments };
         } catch (e) {
           // 送不出去（例如 Agent 沒有回應、對話不是這個個人檔案的）：這次新複製的檔案刪掉，資料夾空了也刪
           discardCopies(copied, d.userData, threadId);
@@ -369,7 +374,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       );
       return r;
     },
-    'chat.stop': (args) => host.request('chat.stop', args),
+    'chat.stop': async (args) => {
+      const r = (await host.request('chat.stop', args)) as { dropped: boolean };
+      if (r.dropped) d.queuedCopies.discard(String((args as { runId?: string })?.runId ?? ''));
+    },
     // 回覆確認（09 §21）：接回暫停中的回答。設定用那個對話所屬個人檔案的（不是目前選的）；任務的那次帶任務的預先允許
     'chat.respondApproval': (args) => {
       const a = args as { toolCallId?: string; decision?: string; content?: unknown };

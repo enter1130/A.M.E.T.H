@@ -45,13 +45,19 @@ export async function tooBig(file: string): Promise<string | null> {
   return `檔案太大（${mbText(size)}），最多 ${mbText(ATTACHMENT_MAX_FILE_BYTES)}`;
 }
 
-/** 讀之前的檢查（種類、大小）：通過回傳 null */
-async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
+/**
+ * 讀之前的檢查（種類、大小）：通過回傳 null。
+ * withText：文字檔也讀（讀全文）；讀文件只讀 PDF 和 Office 檔，原因照各自讀得到的寫（全面檢查 01-33）
+ */
+async function precheck(file: string, withText: boolean): Promise<{ ok: false; reason: string } | null> {
   const kind = attachmentKind(file);
-  if (kind !== 'text' && kind !== 'pdf' && kind !== 'office')
+  if (kind === 'text' && !withText) return { ok: false, reason: '這是文字檔，讀文件只讀 PDF 和 Office 檔' };
+  if (kind !== 'pdf' && kind !== 'office' && !(withText && kind === 'text'))
     return {
       ok: false,
-      reason: `只能讀文字類（${extsText('text')}）、PDF 和 Office 檔（${extsText('office')}）`,
+      reason: withText
+        ? `只能讀文字類（${extsText('text')}）、PDF 和 Office 檔（${extsText('office')}）`
+        : `讀文件只讀 PDF 和 Office 檔（${extsText('office')}）`,
     };
   const big = await tooBig(file);
   return big ? { ok: false, reason: big } : null;
@@ -75,12 +81,9 @@ const openPdf = async (file: string, extra: Record<string, unknown> = {}) => {
 export async function readPages(
   file: string,
 ): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string; scanned?: true }> {
-  const bad = await precheck(file);
+  const bad = await precheck(file, false);
   if (bad) return bad;
-  const kind = attachmentKind(file);
-  if (kind === 'office') return officePages(file);
-  if (kind !== 'pdf') return { ok: false, reason: '這是文字檔，讀文件只讀 PDF 和 Office 檔' };
-  return pdfPages(file);
+  return attachmentKind(file) === 'office' ? officePages(file) : pdfPages(file);
 }
 
 /** PDF、Office 檔讀不出來時的原因（讀文件、讀表同一句） */
@@ -137,7 +140,7 @@ export const markPage = (n: number, text: string) => `--- 第 ${n} 頁 ---\n${te
  * 讀出全文、不截斷（附件放進 /附件 讓模型自己讀，07 §4.9）：PDF、Office 檔每頁前面標「--- 第 N 頁 ---」
  */
 export async function readFullText(file: string): Promise<ReadResult> {
-  const bad = await precheck(file);
+  const bad = await precheck(file, true);
   if (bad) return bad;
   if (attachmentKind(file) === 'text') return { ok: true, text: await readPlain(file) };
   const r = await readPages(file);

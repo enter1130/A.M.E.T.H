@@ -114,7 +114,10 @@ export const attachmentsDir = (appDataDir: string, threadId: string) => {
 /** 貼上的圖片（Ctrl+V 的截圖，2026-12-08）：先存成 PNG 放這裡，送出時照一般附件複製進那個對話的附件資料夾；7 天後清掉 */
 export const pasteDir = (appDataDir: string) => path.join(appDataDir, 'tmp', 'paste');
 
-/** Main 要動某個路徑前的檢查（用其他程式打開；移到資源回收筒再加 checkTrash）；訊息會回給助理的刪除工具，所以寫成給它看的 */
+/**
+ * Main 要動某個路徑前的檢查（用其他程式打開；移到資源回收筒再加 checkTrash）。原因畫面和助理的刪除工具都會看到：
+ * 只寫名稱，不寫電腦上的完整路徑（給模型的不放使用者名稱這類，全面檢查 01-6）
+ */
 export function checkAccess(input: string, whitelist: readonly string[], appDataDir: string): PathCheck {
   const p = normalizeInput(input);
   if (!p) return { ok: false, reason: '路徑要是完整路徑，例如 C:\\Users\\me\\Documents\\報價單.pdf' };
@@ -122,7 +125,7 @@ export function checkAccess(input: string, whitelist: readonly string[], appData
   const bad = forbiddenReason(real, appDataDir);
   if (bad) return { ok: false, reason: bad };
   if (!whitelist.some((w) => isInside(real, realPathDeep(w))))
-    return { ok: false, reason: `這個資料夾沒有授權：${real}。請使用者先到設定頁「授權資料夾」加入` };
+    return { ok: false, reason: `「${path.basename(real) || real}」不在授權資料夾裡` };
   return { ok: true, real };
 }
 

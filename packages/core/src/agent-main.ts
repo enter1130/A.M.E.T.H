@@ -144,8 +144,7 @@ const handlers: Record<string, Handler> = {
   'chat.stop': (args) => {
     const runId = String((args as { runId?: string })?.runId ?? '');
     const run = chat.parkedRuns().find((r) => r.runId === runId);
-    chat.stop(runId, run ? stopArgsOf(runId, run.threadId) : undefined);
-    return undefined;
+    return { dropped: chat.stop(runId, run ? stopArgsOf(runId, run.threadId) : undefined) === 'dropped' };
   },
   // 暫停中、等使用者確認的回答（Main 用它還原確認卡、任務的 24 小時；09 §21 決定 ④）
   'chat.suspended': (args) => svc.suspendedRuns(args as SuspendedRunsArgs, APP_DIR),

@@ -60,7 +60,7 @@ describe('ChatQueue 的事件符合 04 的規則', () => {
     const a = make();
     const { runId } = a.send({ text: '你好' });
     vi.advanceTimersByTime(35);
-    expect(a.stop(runId)).toBe(true);
+    expect(a.stop(runId)).toBe('stopped');
     const before = of(runId).length;
     await vi.runAllTimersAsync();
     // 停止後只多了結尾兩個事件，沒有再送文字
@@ -104,6 +104,16 @@ describe('ChatQueue 的事件符合 04 的規則', () => {
     expect(types(r2.runId).slice(-2)).toEqual(['state:done', 'finish']);
   });
 
+  it('排隊中的取消：回傳 dropped（Main 刪掉這次複製的附件，全面檢查 08E-29）', async () => {
+    const a = make();
+    const r1 = a.send({ text: 'A' });
+    const r2 = a.send({ text: 'B', threadId: r1.threadId });
+    expect(a.stop(r2.runId)).toBe('dropped');
+    expect(a.stop(r1.runId)).toBe('stopped');
+    await vi.runAllTimersAsync();
+    expect(a.stop(r1.runId)).toBe(false);
+  });
+
   it('停止暫停中的回答：用它自己的設定；補的設定只給沒有設定的（App 重開後找回來的）', async () => {
     const resumed: { text: string }[] = [];
     const q = new ChatQueue<{ text: string; threadId?: string }>((e) => events.push(e), {
@@ -119,10 +129,10 @@ describe('ChatQueue 的事件符合 04 的規則', () => {
     const r = q.send({ text: '真的設定' });
     await vi.runAllTimersAsync();
     expect(q.parkedRuns()).toMatchObject([{ runId: r.runId, toolCallId: 'c1' }]);
-    expect(q.stop(r.runId, { text: '補的設定' })).toBe(true);
+    expect(q.stop(r.runId, { text: '補的設定' })).toBe('stopped');
     await vi.runAllTimersAsync();
     q.adopt({ runId: 'run-old', threadId: 'thread-old', toolCallId: 'c2' });
-    expect(q.stop('run-old', { text: '補的設定' })).toBe(true);
+    expect(q.stop('run-old', { text: '補的設定' })).toBe('stopped');
     await vi.runAllTimersAsync();
     expect(resumed.map((a) => a.text)).toEqual(['真的設定', '補的設定']);
     expect(types(r.runId).slice(-2)).toEqual(['state:stopped', 'finish']);

@@ -304,6 +304,11 @@ describe('讀文件', () => {
     await expect(call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/筆記.txt' })).rejects.toThrow(
       '這是文字檔，讀文件只讀 PDF 和 Office 檔',
     );
+    // 其他種類：只說讀文件讀得到的（全面檢查 01-33）
+    fs.writeFileSync(path.join(docs, '下載', '圖.png'), 'x');
+    await expect(call(createFileTools(env()), 'readDocument', { path: '/Docs/下載/圖.png' })).rejects.toThrow(
+      /讀文件只讀 PDF 和 Office 檔（/,
+    );
   });
 
   it('很長的 PDF 不截斷：整頁為單位分段，告訴模型下一次從第幾頁讀，讀得到最後一頁（2026-12-08）', async () => {

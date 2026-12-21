@@ -16,7 +16,7 @@ import {
 import { api, type AppState } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { IcBell, IcChev, IcPlay, IcTasks } from './icons';
-import { FormActions, Lbl, LoadFailRow, PageHead, Switch } from './controls';
+import { FormActions, Lbl, LoadFailRow, PAGE_HINT, PageHead, Switch } from './controls';
 import { useTaskForm } from './TaskForm';
 import { useSkills } from './useSkills';
 import { Confirm } from './Alert';
@@ -72,14 +72,7 @@ export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void
     load();
     return api.tasks.onChanged(load);
   }, [s.profile?.id, s.status]);
-  const head = (
-    <PageHead
-      back="對話"
-      onBack={onBack}
-      title="任務"
-      hint="時間到自動執行，或在輸入欄打 / 選來執行。在對話中說「每週五下午 4 點整理週報」也能建立。"
-    />
-  );
+  const head = <PageHead back="對話" onBack={onBack} title="任務" hint={PAGE_HINT.tasks} />;
   if (!list)
     return (
       <>

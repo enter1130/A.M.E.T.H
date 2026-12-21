@@ -402,9 +402,9 @@ export class MastraService {
     const fileTools = createFileTools({
       fs: workspace.filesystem,
       signal,
+      // 跟任務、Skill 同一個向 Main 發請求的方法：Main 沒連上時同一句（全面檢查 01-38）
       trash: async (paths) => {
-        if (!this.bridge) throw new Error('無法使用資源回收筒');
-        await this.bridge.request('files.trash', { paths, resourceId: args.resourceId });
+        await this.mainRequest(args.resourceId, threadId)('files.trash', { paths });
       },
       track,
     });
@@ -635,7 +635,7 @@ export class MastraService {
     });
   }
 
-  /** 任務、Skill 的工具向 Main 發請求：附上送出訊息的個人檔案和對話 */
+  /** 任務、Skill、刪除檔案的工具向 Main 發請求：附上送出訊息的個人檔案和對話 */
   private mainRequest(resourceId: string, threadId: string) {
     return async (fn: string, a: Record<string, unknown>) => {
       if (!this.bridge) throw new Error('目前無法使用這個功能，請重試');

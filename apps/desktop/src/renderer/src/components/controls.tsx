@@ -7,6 +7,20 @@ import { IcBack } from './icons';
 /** 伺服器、提供者、Skill 這類所有個人檔案一起用的設定頁的說明 */
 export const SHARED = '所有個人檔案共用。';
 
+/** 設定頁每一頁標題下面的說明：全部放這裡（全面檢查 03-45：原本一半在 Settings、任務和 Skill 各自寫） */
+export const PAGE_HINT = {
+  profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
+  newProfile: 'MCP 伺服器、記憶和對話是空的；MCP 建好後在「MCP 伺服器」開。',
+  model: '這個個人檔案的助理：用哪個模型、叫什麼、怎麼說話',
+  folders: '助理可以讀寫這裡列出的資料夾，包含子資料夾。',
+  mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
+  skills: '可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。',
+  memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
+  tasks: '時間到自動執行，或在輸入欄打 / 選來執行。在對話中說「每週五下午 4 點整理週報」也能建立。',
+  providers: 'API Key 和連線，所有個人檔案共用。',
+  general: SHARED,
+};
+
 /** 設定頁每一頁最上面：返回（回到哪裡）、標題、灰字說明 */
 export function PageHead(p: { back: string; onBack: () => void; title: ReactNode; hint: ReactNode }) {
   return (

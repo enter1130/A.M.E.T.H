@@ -327,7 +327,7 @@ describe('設定（profiles、providers、settings）', () => {
     a.updateProfile({ id: a.currentProfile().id, nickname: '  小明 ' });
     a.setCurrentThread('thread-1');
     a.finishOnboarding();
-    expect(() => a.setMaxSteps(51)).toThrow('超出範圍');
+    expect(() => a.setMaxSteps(51)).toThrow('步數上限要在');
     a.setMaxSteps(30);
     const b = (await open()).cfg;
     expect(b.currentProfile().nickname).toBe('小明');

@@ -7,7 +7,7 @@ import { SKILL_LIMITS, skillUsageText, type SkillDraft, type SkillSummary } from
 import { api, type AppState } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { IcChev, IcFile, IcSkill, IcWarn } from './icons';
-import { FormActions, Lbl, LoadFailRow, PageHead, SHARED, Switch } from './controls';
+import { FormActions, Lbl, LoadFailRow, PAGE_HINT, PageHead, SHARED, Switch } from './controls';
 import { useSkills } from './useSkills';
 import { McpMissingTag } from './McpNeeds';
 import { useSkillForm } from './SkillForm';
@@ -52,12 +52,7 @@ export function SkillsPage({ s, onBack }: { s: AppState; onBack: () => void }) {
 
   return (
     <>
-      <PageHead
-        back="對話"
-        onBack={onBack}
-        title="Skill"
-        hint="可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。"
-      />
+      <PageHead back="對話" onBack={onBack} title="Skill" hint={PAGE_HINT.skills} />
       <div className="group">
         {!list && loadErr && <LoadFailRow what="Skill" err={loadErr} onRetry={load} />}
         {list?.length === 0 && (

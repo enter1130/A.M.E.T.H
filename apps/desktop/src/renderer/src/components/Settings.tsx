@@ -40,20 +40,11 @@ import { SkillsPage } from './Skills';
 import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
 import { GeneralPage, NewProfileForm, ProfilePage } from './Profiles';
-import { Avatar, Count, FormActions, Lbl, PageHead, SHARED, Switch } from './controls';
+import { Avatar, Count, FormActions, Lbl, PAGE_HINT, PageHead, SHARED, Switch } from './controls';
 import { TasksPage } from './Tasks';
 import { Confirm } from './Alert';
 import { kindGroups, ProviderField } from './ProviderField';
 
-const DESC = {
-  profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
-  model: '這個個人檔案的助理：用哪個模型、叫什麼、怎麼說話',
-  folders: '助理可以讀寫這裡列出的資料夾，包含子資料夾。',
-  mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
-  memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
-  providers: 'API Key 和連線，所有個人檔案共用。',
-  general: SHARED,
-};
 /** 分類的名稱（返回鈕用） */
 const CAT_NAME: Record<SettingsCat, string> = {
   profile: '個人檔案',
@@ -135,7 +126,7 @@ export function Settings({ s }: { s: AppState }) {
       <div className="scon" key={s.visit}>
         {v.cat === 'profile' && !v.edit && (
           <>
-            {head('個人檔案', DESC.profile)}
+            {head('個人檔案', PAGE_HINT.profile)}
             <ProfilePage s={s} />
           </>
         )}
@@ -146,7 +137,7 @@ export function Settings({ s }: { s: AppState }) {
               back={v.from ? CAT_NAME[v.from] : '對話'}
               onBack={v.from ? () => go(v.from!) : toChat}
               title="新增個人檔案"
-              hint="MCP 伺服器、記憶和對話是空的；MCP 建好後在「MCP 伺服器」開。"
+              hint={PAGE_HINT.newProfile}
             />
             <NewProfileForm s={s} onBack={v.from ? () => go(v.from!) : toChat} />
           </>
@@ -154,14 +145,14 @@ export function Settings({ s }: { s: AppState }) {
         {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} onBack={toChat} pick={v.edit} />}
         {v.cat === 'general' && (
           <>
-            {head('一般', DESC.general)}
+            {head('一般', PAGE_HINT.general)}
             <GeneralPage s={s} />
           </>
         )}
         {v.cat === 'model' && (
           <>
             {/* 解開過造型才提「長什麼樣子」：沒解開的看不出有這個功能（09 §22） */}
-            {head('助理設定', DESC.model + (hasSkins ? '、長什麼樣子。' : '。'))}
+            {head('助理設定', PAGE_HINT.model + (hasSkins ? '、長什麼樣子。' : '。'))}
             <div className="ghd">模型</div>
             <ModelPage
               key={s.profile?.id}
@@ -177,14 +168,14 @@ export function Settings({ s }: { s: AppState }) {
         )}
         {v.cat === 'folders' && (
           <>
-            {head('授權資料夾', DESC.folders)}
+            {head('授權資料夾', PAGE_HINT.folders)}
             <FolderList key={s.profile?.id} />
           </>
         )}
         {v.cat === 'skills' && <SkillsPage key={s.profile?.id} s={s} onBack={toChat} />}
         {v.cat === 'mcp' && !v.edit && (
           <>
-            {head('MCP 伺服器', DESC.mcp)}
+            {head('MCP 伺服器', PAGE_HINT.mcp)}
             <McpList s={s} onOpen={(id) => go('mcp', id)} {...(mcpFocus ? { focus: mcpFocus } : {})} />
           </>
         )}
@@ -205,13 +196,13 @@ export function Settings({ s }: { s: AppState }) {
         )}
         {v.cat === 'memory' && (
           <>
-            {head('長期記憶', DESC.memory)}
+            {head('長期記憶', PAGE_HINT.memory)}
             <MemoryPage key={s.profile?.id} s={s} />
           </>
         )}
         {v.cat === 'providers' && !v.edit && (
           <>
-            {head('LLM 提供者', DESC.providers)}
+            {head('LLM 提供者', PAGE_HINT.providers)}
             <div className="group">
               {s.providers.length === 0 && (
                 <div className="gr">

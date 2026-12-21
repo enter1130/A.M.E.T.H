@@ -634,7 +634,8 @@ export class ConfigStore {
   }
 
   setMaxSteps(n: number): void {
-    if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1]) throw new UserError('超出範圍');
+    if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1])
+      throw new UserError(`步數上限要在 ${MAX_STEPS_RANGE[0]}～${MAX_STEPS_RANGE[1]} 之間`);
     this.settings.maxSteps = n;
     this.write(this.f.settings, this.settings);
   }

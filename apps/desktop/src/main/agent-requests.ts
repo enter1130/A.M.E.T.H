@@ -4,6 +4,7 @@ import { fmtTrigger, skillUsageText, type AgentToMainFn, type Base64Image, type 
 import { checkTrash } from '@projecta/shared/node';
 import { checkedProfileId, deleteSkill, saveSkill, saveTask, type ActionDeps } from './actions.js';
 import type { HandlerDeps } from './handlers.js';
+import { UserError } from './store/config.js';
 
 interface AgentRequestDeps extends ActionDeps, Pick<HandlerDeps, 'mcp' | 'userData'> {
   /** 打開 MCP 登入網址（正式用系統瀏覽器） */
@@ -138,7 +139,8 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       const folders = cfg.fileRoots(checkedProfileId(cfg, a.resourceId));
       for (const p of paths) {
         const r = checkTrash(p, folders, d.userData);
-        if (!r.ok) throw new Error(r.reason);
+        // 檢查不過：原因給模型看（跟 Main 其他檢查一樣用 UserError，日誌記成擋下來，不是失敗，全面檢查 02-27）
+        if (!r.ok) throw new UserError(r.reason);
         await d.trashItem(r.real);
       }
       log.info('移到資源回收筒', { count: paths.length });

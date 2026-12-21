@@ -29,6 +29,8 @@ export function maskSecrets(text: string, secrets: readonly (string | undefined)
 
 /** 伺服器回應內容最多留幾個字（詳細資訊、日誌用；2026-11-27） */
 export const RESPONSE_BODY_MAX = 500;
+/** 詳細資訊最多幾個字（全面檢查 01-34：原本寫死在下面） */
+const DETAIL_MAX = 800;
 
 const NETWORK =
   /ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|Cannot connect|fetch failed|network|socket hang up/i;
@@ -90,5 +92,5 @@ export function classifyError(
       .join(' · '),
     ctx.secrets ?? [],
   );
-  return { category, message, retryable: info.retryable, detail: detail.slice(0, 800) };
+  return { category, message, retryable: info.retryable, detail: detail.slice(0, DETAIL_MAX) };
 }

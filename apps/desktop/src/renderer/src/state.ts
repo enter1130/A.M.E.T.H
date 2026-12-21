@@ -20,12 +20,14 @@ import {
   type ProviderInfo,
   type RemoteTaskStatus,
   type SendAttachment,
+  type SettingsCat,
   type SkillSummary,
   type TaskCardInfo,
   type TaskInfo,
   type ThreadMessage,
   type ThreadSummary,
 } from '@projecta/shared';
+import { runChat } from './components/chatErr';
 import { isEditing, leave } from './components/leave';
 import { setMcpServers } from './components/toolText';
 import { withSent } from './runs';
@@ -98,7 +100,7 @@ export interface AnswerNote {
   error?: LiveRun['error'] & { provider: string; model: string };
 }
 
-/** 還沒送出的附件：路徑、名稱、大小（附件清單顯示用；拖到懸浮球上的不知道大小，是 0） */
+/** 還沒送出的附件：路徑、名稱、大小（附件清單顯示用；讀不到大小是 0） */
 export interface Picked {
   path: string;
   name: string;
@@ -116,29 +118,48 @@ export interface Draft {
 }
 const EMPTY_DRAFT: Draft = { text: '', files: [] };
 
-/** 設定頁的分類：model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁 */
-export type SettingsCat =
-  'profile' | 'model' | 'folders' | 'mcp' | 'skills' | 'memory' | 'tasks' | 'providers' | 'general';
+export type { SettingsCat };
 
 /** edit：打開的那一筆（'new' 是新增）；from：從哪一頁來的，做完回那一頁（助理設定 → 新增提供者，08F-8） */
 type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new'; from?: SettingsCat };
 
 /**
- * 目前個人檔案的顏色（懸浮球用）：懸浮球只要這個，不用整套 useAppState——
+ * 新增個人檔案（10 §3、UI-39）：改過沒存的先問，再打開設定頁的新增表單（還沒建立，按「建立」才存）；
+ * 主視窗、小面板（經過 Main 叫主視窗做）同一條。from：按之前那一頁，按「取消」回去
+ */
+function newProfile(show: (v: View) => void, from: View) {
+  leave(() =>
+    show({ page: 'settings', cat: 'profile', edit: 'new', ...(from.page === 'settings' ? { from: from.cat } : {}) }),
+  );
+}
+
+/** 這個個人檔案能不能用（選了模型、提供者有 Key 或是自架的）：主視窗、懸浮球同一個判斷 */
+function llmReadyOf(profile: Profile | null | undefined, providers: ProviderInfo[]): boolean {
+  const m = profile?.model;
+  const p = m && providers.find((x) => x.id === m.providerId);
+  return !!p && (isCustomKind(p.kind) || p.hasKey);
+}
+
+/**
+ * 目前個人檔案的顏色、能不能用（懸浮球用：球的顏色、拖檔案收不收）：懸浮球只要這些，不用整套 useAppState——
  * 那會收每個字的事件、每次回答結束還向 Agent 重讀對話（2026-12-07）
  */
-export function useProfileColor(): Profile['color'] | undefined {
-  const [color, setColor] = useState<Profile['color']>();
+export function useBallProfile(): { color?: Profile['color']; llmReady: boolean } {
+  const [v, setV] = useState<{ color?: Profile['color']; llmReady: boolean }>({ llmReady: false });
   useEffect(() => {
+    // 讀不到的那一半當成沒有（顏色是預設、不收拖來的檔案），另一半照用
     const load = () =>
-      void api.profiles.getCurrent().then(
-        (p) => setColor(p?.color),
-        () => {},
-      );
+      void Promise.allSettled([api.profiles.getCurrent(), api.providers.list()]).then(([p, providers]) => {
+        const profile = p.status === 'fulfilled' ? p.value : null;
+        setV({
+          color: profile?.color,
+          llmReady: providers.status === 'fulfilled' && llmReadyOf(profile, providers.value),
+        });
+      });
     load();
     return api.app.onConfigChanged(load);
   }, []);
-  return color;
+  return v;
 }
 
 export function useAppState() {
@@ -154,14 +175,17 @@ export function useAppState() {
   const [notes, setNotes] = useState<Record<string, AnswerNote>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [view, setView] = useState<View>({ page: 'chat' });
+  /** 現在的頁（Main 送來的事件是先註冊好的，要讀最新的） */
+  const viewRef = useRef(view);
+  viewRef.current = view;
   /** 第幾次換頁：設定頁的內容用它當 key，換到同一個分類也回到那一頁的清單（編輯到一半按「放棄」，UI-35） */
   const [visit, setVisit] = useState(0);
+  const show = (v: View) => {
+    setView(v);
+    setVisit((n) => n + 1);
+  };
   /** 換頁（設定頁裡的、Main 要換頁）只有這一條：表單改過沒存的先問 */
-  const go = (v: View) =>
-    leave(() => {
-      setView(v);
-      setVisit((n) => n + 1);
-    });
+  const go = (v: View) => leave(() => show(v));
   /** 提供者和模型清單（Agent 從 Mastra 讀）：Agent 運作中才讀得到，讀到一次就留著 */
   const [catalog, setCatalog] = useState<CatalogProvider[]>([]);
   /** MCP 伺服器（07 §7）：設定頁的清單；步驟時間軸用它顯示「GitHub · MCP」 */
@@ -266,19 +290,26 @@ export function useAppState() {
     // Main 要換頁、換個人檔案或對話（點通知、點跳動的球、系統匣的「設定」、小面板換個人檔案；UI-37 ⑤⑧）：
     // 全部一起經過「改過沒存的先問」，按「繼續編輯」就什麼都不換。只換個人檔案（沒給頁面）時主視窗可能藏著，要問就先叫出來
     const offNav = api.app.onNavigate((to) => {
+      if (to.newProfile) return newProfile(show, viewRef.current);
       if (!to.page && isEditing()) void api.app.openMainWindow();
       leave(() => {
         void (async () => {
-          if (to.profileId && to.profileId !== profileId.current)
-            await api.profiles.setCurrent(to.profileId).catch(() => {});
-          if (to.threadId) await api.threads.setCurrent(to.threadId).catch(() => {});
+          // 換不了的原因寫在輸入膠囊上方（UI-38 ⑧），後面的不做
+          const pid = to.profileId;
+          if (
+            pid &&
+            pid !== profileId.current &&
+            !(await runChat(() => api.profiles.setCurrent(pid), '換不了個人檔案'))
+          )
+            return;
+          const tid = to.threadId;
+          if (tid && !(await runChat(() => api.threads.setCurrent(tid), '打不開這段對話'))) return;
           if (!to.page) return;
-          setView(
+          show(
             to.page === 'chat'
               ? { page: 'chat' }
               : { page: 'settings', cat: to.cat ?? 'model', ...(to.taskId ? { edit: to.taskId } : {}) },
           );
-          setVisit((n) => n + 1);
         })();
       });
     });
@@ -542,11 +573,7 @@ export function useAppState() {
     return { draft: d, restore };
   };
 
-  const llmReady = useMemo(() => {
-    const m = profile?.model;
-    const p = m && providers.find((x) => x.id === m.providerId);
-    return !!p && (isCustomKind(p.kind) || p.hasKey);
-  }, [profile, providers]);
+  const llmReady = useMemo(() => llmReadyOf(profile, providers), [profile, providers]);
 
   const threadTitle = (id: string | null) => {
     if (!id) return '新對話';
@@ -571,6 +598,8 @@ export function useAppState() {
     visit,
     /** 換頁：表單改過沒存的先問（UI-35） */
     setView: go,
+    /** 新增個人檔案（個人檔案選單） */
+    newProfile: () => newProfile(show, view),
     llmReady,
     pendingTitles: pendingTitles.current,
     threadTitle,

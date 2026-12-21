@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ballPhraseHash } from '@projecta/shared';
-import { checkCss, checkHtml, loadSkins, skinOfPhrase, skinsView } from './skins.js';
+import { checkCss, checkHtml, loadSkins, skinOfPhrase, skinsView, withCssProblems } from './skins.js';
 
 const BUILTIN = path.resolve(import.meta.dirname, '../../skins');
 const tmp: string[] = [];
@@ -63,6 +63,20 @@ describe('內建的造型包', () => {
     expect(JSON.stringify(v)).not.toMatch(/phrase|"dir"|builtin/);
     // 包被拿掉的造型當白球
     expect(skinsView(load, 'gone', {}).current).toBe('ball');
+  });
+
+  it('畫面檢查 style.css 不過的包當成讀不進來：造型不給、目前用的當白球、寫原因；CSS 改過就不算（UI-38 ⑬）', () => {
+    const pack = load.packs[0]!;
+    const skin = [...load.skins.values()].find((s) => s.pack === pack.id)!.id;
+    const bad = withCssProblems(load, new Map([[pack.id, { css: pack.css, reason: '「.x」沒有 .y' }]]));
+    expect(bad.skins.has(skin)).toBe(false);
+    expect(bad.packs.some((p) => p.id === pack.id)).toBe(false);
+    expect(bad.problems).toEqual([{ pack: pack.id, reason: 'style.css：「.x」沒有 .y' }]);
+    const v = skinsView(bad, skin, { unlockedSkins: [skin] });
+    expect(v.current).toBe('ball');
+    expect(v.skins.some((s) => s.id === skin)).toBe(false);
+    // 記的是舊的 CSS：改過重新載入就不算
+    expect(withCssProblems(load, new Map([[pack.id, { css: 'old', reason: 'x' }]]))).toBe(load);
   });
 
   it('設定頁的名字：造型包裡的 name（內建的也有），跟出現條件不一樣也沒關係；內建的不算自己做的', () => {

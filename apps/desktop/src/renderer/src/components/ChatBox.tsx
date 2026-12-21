@@ -19,7 +19,8 @@ import { api, type AppState, type Draft, type LiveRun, type Picked, type Setting
 import { helloLine } from './hello';
 import { IcAlert, IcClip, IcFile, IcPlus, IcSend, IcStop, IcTasks } from './icons';
 import { Menu, useMenu } from './Menu';
-import { useErr } from './useErr';
+import { openingSystemDialog } from './systemDialog';
+import { runChat as run, setChatErr as setErr, useChatErr } from './chatErr';
 import { useSkillPicker } from './SkillPicker';
 import { Answer, AttachLine, liveParts, storedParts, type AnswerActs } from './Answer';
 
@@ -49,10 +50,8 @@ export function useChatBox(
     panel?: boolean;
     /** 小面板：沒有在回答時按 Esc（收起面板） */
     onIdleEscape?: () => void;
-    /** 小面板：送出的那一刻（紙飛機射出） */
+    /** 小面板：送出去了（紙飛機射出；送不出去不叫） */
     onSent?: () => void;
-    /** 小面板：「前往設定」打開主視窗的設定頁（小面板沒有設定頁） */
-    onOpenSettings?: () => void;
   } = {},
 ) {
   // 還沒送出的字、附件、標籤：這個對話的草稿（AppState 記著，進設定頁、換對話都還在，10 §6.4）
@@ -65,7 +64,8 @@ export function useChatBox(
   const [popKey, setPopKey] = useState(0);
   const attRef = useRef<HTMLButtonElement>(null);
   const pickRef = useRef<HTMLInputElement>(null);
-  const { err, setErr, run } = useErr();
+  // 按了沒成功的原因（送出、附件、對話頁其他地方；UI-38 ⑧）
+  const err = useChatErr();
   const [atBottom, setAtBottom] = useState(true);
   const msgsRef = useRef<HTMLDivElement>(null);
   const inRef = useRef<HTMLTextAreaElement>(null);
@@ -75,8 +75,7 @@ export function useChatBox(
   // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
   // 缺 MCP 伺服器的 Skill 提示按「前往設定」：主視窗到 MCP 頁，小面板打開主視窗的設定頁（07 §5.9 ⑤）
   /** 前往設定：主視窗到那一類；小面板沒有設定頁，打開主視窗的設定 */
-  const goSettings = (cat: SettingsCat) =>
-    opts.onOpenSettings ? opts.onOpenSettings() : s.setView({ page: 'settings', cat });
+  const goSettings = (cat: SettingsCat) => s.setView({ page: 'settings', cat });
   const sp = useSkillPicker(
     () => goSettings('mcp'),
     () => setText(''),
@@ -147,14 +146,15 @@ export function useChatBox(
     const { draft, restore } = s.takeDraft();
     // 選了 Skill（打 /）：提問組好、帶上內部名稱（10 §8、09 §17）
     const { text: v, skillId, taskId } = sp.request(draft);
-    opts.onSent?.();
     void doSend(
       v,
       draft.files.map((f) => ({ path: f.path, name: f.name })),
       skillId,
       taskId,
     ).then((sent) => {
-      if (!sent) restore();
+      // 送出去了才告訴球（小面板：紙飛機射出，UI-38 ②）；送不出去球不動
+      if (sent) opts.onSent?.();
+      else restore();
     });
   };
   /**
@@ -177,19 +177,18 @@ export function useChatBox(
       return next.slice(0, ATTACHMENT_MAX_COUNT);
     });
   };
-  const addFiles = (list: FileList | File[]) => {
+  /** 拖進來、選的、貼上的、拖到懸浮球上的檔案都經過這裡：不支援的說原因，其他的加入（主視窗、小面板同一套，UI-38 ③） */
+  const addChecked = (list: Picked[]) => {
     const add: Picked[] = [];
     let bad = '';
-    for (const f of Array.from(list)) {
-      if (!attachmentKind(f.name)) {
-        bad = unsupportedAttachment(f.name);
-        continue;
-      }
-      const p = api.app.pathForFile(f);
-      if (p) add.push({ path: p, name: f.name, size: f.size });
+    for (const f of list) {
+      if (!attachmentKind(f.name)) bad = unsupportedAttachment(f.name);
+      else if (f.path) add.push(f);
     }
     addPicked(add, bad);
   };
+  const addFiles = (list: FileList | File[]) =>
+    addChecked(Array.from(list).map((f) => ({ path: api.app.pathForFile(f), name: f.name, size: f.size })));
   /**
    * 貼上（Ctrl+V，2026-12-08）：有文字就照常貼文字（從 Word、網頁複製的會同時帶圖片，不攔）；
    * 檔案總管複製的檔案有路徑，照拖進來一樣加入；截圖這類沒有檔案的圖片，請 Main 讀剪貼簿存成 PNG 再加入
@@ -202,17 +201,10 @@ export function useChatBox(
     if (!list.some((f) => f.type.startsWith('image/'))) return;
     void run(async () => addPicked([await api.app.pasteImage()]));
   };
-  // 系統的選檔視窗開著（視窗會失去焦點）：懸浮球小面板不要因此收起；回到視窗時清掉
-  const picking = useRef(false);
-  useEffect(() => {
-    const back = () => (picking.current = false);
-    window.addEventListener('focus', back);
-    return () => window.removeEventListener('focus', back);
-  }, []);
   const openPicker = () => {
     pop.close();
     if (files.length >= ATTACHMENT_MAX_COUNT) return setErr(`一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`);
-    picking.current = true;
+    openingSystemDialog();
     pickRef.current?.click();
   };
   // 附件都移除了（或送出了）：清單收起
@@ -495,9 +487,11 @@ export function useChatBox(
         }}
         onPaste={onPaste}
         onKeyDown={(e) => {
+          // 輸入法選字中的 Enter、Esc 是輸入法的（選字、取消選字），不送出、不停止、不收起（UI-38 ⑤）
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (sp.onKey(e)) return;
-          // Enter 送出、Shift+Enter 換行；輸入法選字時按 Enter 不送出
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          // Enter 送出、Shift+Enter 換行
+          if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             if (!blocked) submit();
           }
@@ -541,10 +535,9 @@ export function useChatBox(
     msgsRef,
     attRef,
     inRef,
-    picking,
     onScroll,
     addFiles,
-    addPicked,
+    addChecked,
     messages,
     helloText,
     attpop,

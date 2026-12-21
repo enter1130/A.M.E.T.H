@@ -22,6 +22,7 @@ import {
   MAX_STEPS_DEFAULT,
   MAX_STEPS_RANGE,
   type AppSettings,
+  type MainWindowPlace,
   type LlmConfig,
   type ModelChoice,
   type Profile,
@@ -118,6 +119,12 @@ export class ConfigStore {
       ...(s.ballPosition && Number.isFinite(s.ballPosition.x) && Number.isFinite(s.ballPosition.y)
         ? { ballPosition: { x: s.ballPosition.x, y: s.ballPosition.y } }
         : {}),
+      ...(() => {
+        const w = s.mainWindow;
+        return w && [w.x, w.y, w.width, w.height].every(Number.isFinite)
+          ? { mainWindow: { x: w.x, y: w.y, width: w.width, height: w.height, maximized: w.maximized === true } }
+          : {};
+      })(),
       // 解開的造型（09 §22，所有個人檔案共用）
       ...(() => {
         const u = [...new Set((Array.isArray(s.unlockedSkins) ? s.unlockedSkins : []).filter(isSkinId))];
@@ -212,17 +219,21 @@ export class ConfigStore {
   }
 
   /** 新增（10 §5.3）：模型複製目前的；授權資料夾、MCP 是空的；不切換 */
+  /** 新增：模型沒給就跟目前的個人檔案一樣；授權資料夾由呼叫的人檢查（checkFolderToAdd），這裡只存 */
   createProfile(input: ProfileInput): string {
     const id = newId('profile');
-    const model = this.current().model;
+    const cur = this.current().model;
+    const model = input?.model === undefined ? (cur ? { ...cur } : null) : input.model && this.checkModel(input.model);
     const name = this.checkName(input?.name);
+    const folders = input?.folders ?? [];
     this.profiles.profiles.push({
       id,
       name,
       nickname: shortText(input?.nickname, '稱呼'),
       type: checkType(input?.type),
       color: checkColor(input?.color),
-      model: model ? { ...model } : null,
+      model,
+      ...(folders.length ? { folders: [...folders] } : {}),
       currentThread: null,
     });
     this.write(this.f.profiles, this.profiles);
@@ -450,6 +461,12 @@ export class ConfigStore {
   }
 
   setModel(choice: ModelChoice): void {
+    this.current().model = this.checkModel(choice);
+    this.write(this.f.profiles, this.profiles);
+  }
+
+  /** 選的模型：提供者要在、模型名稱不能空白、上下文長度在範圍內 */
+  private checkModel(choice: ModelChoice): NonNullable<Profile['model']> {
     if (!this.providers.some((p) => p.id === choice?.providerId)) throw new UserError('找不到這個提供者');
     const model = String(choice.model ?? '').trim();
     if (!model) throw new UserError('請選擇模型');
@@ -457,14 +474,13 @@ export class ConfigStore {
     const [lo, hi] = CONTEXT_TOKENS_RANGE;
     if (ctx !== undefined && (!Number.isInteger(ctx) || ctx < lo || ctx > hi))
       throw new UserError(`上下文長度請填 ${lo.toLocaleString()}～${hi.toLocaleString()} 的整數`);
-    this.current().model = {
+    return {
       providerId: choice.providerId,
       model,
       vision: !!choice.vision,
       reasoning: !!choice.reasoning,
       ...(ctx !== undefined ? { contextTokens: ctx } : {}),
     };
-    this.write(this.f.profiles, this.profiles);
   }
 
   /**
@@ -579,7 +595,27 @@ export class ConfigStore {
     return this.ballSkin();
   }
 
-  /** 懸浮球的位置、隱藏（Main 自己用，畫面不能改） */
+  /**
+   * 視窗擺在哪裡（懸浮球的位置、隱藏，主視窗的大小、位置）：Main 自己用、畫面不能改，也不算「設定改了」——
+   * 存檔不通知各視窗重讀（拖一下球不用讓主視窗、小面板重讀設定，UI-38 ⑫）
+   */
+  private savePlace(): void {
+    writeJson(this.f.settings, this.settings);
+  }
+
+  setMainWindow(place: MainWindowPlace): void {
+    const r = (n: number) => Math.round(n);
+    this.settings.mainWindow = {
+      x: r(place.x),
+      y: r(place.y),
+      width: r(place.width),
+      height: r(place.height),
+      maximized: place.maximized,
+    };
+    this.savePlace();
+  }
+
+  /** 懸浮球的位置、隱藏 */
   setBall(u: { hidden?: boolean; position?: { x: number; y: number } | null }): void {
     if (u.hidden !== undefined) {
       if (u.hidden) this.settings.ballHidden = true;
@@ -589,7 +625,7 @@ export class ConfigStore {
       if (u.position) this.settings.ballPosition = { x: Math.round(u.position.x), y: Math.round(u.position.y) };
       else delete this.settings.ballPosition;
     }
-    this.write(this.f.settings, this.settings);
+    this.savePlace();
   }
 
   setLaunchAtLogin(on: boolean): void {

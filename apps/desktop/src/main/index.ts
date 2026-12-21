@@ -17,6 +17,7 @@ import {
   Notification,
   powerMonitor,
   safeStorage,
+  screen,
   shell,
   utilityProcess,
   type IpcMainInvokeEvent,
@@ -28,6 +29,7 @@ import {
   errText,
   PRODUCT,
   RENDERER_FUNCTIONS,
+  SETTINGS_CATS,
   type AgentToMainFn,
   type AppInfo,
   type BallSkin,
@@ -36,7 +38,9 @@ import {
   type ChatSent,
   type McpStatus,
   type McpTool,
+  type MainWindowPlace,
   type NavigateTo,
+  type SettingsCat,
   type SuspendedRun,
   type SuspendedRunsArgs,
   type ThreadMessage,
@@ -58,8 +62,9 @@ import { TaskRunner } from './task-runner.js';
 import { SkillStore } from './store/skills.js';
 import { createTray, skinTrayOk, trayIcon } from './tray.js';
 import type { Tray } from 'electron';
-import { loadSkins, skinsView, type SkinLoad } from './skins.js';
+import { loadSkins, skinsView, withCssProblems, type SkinLoad } from './skins.js';
 import { Ball } from './ball.js';
+import { mainPlace } from './window-place.js';
 import { createDetector, onBallScreen } from './fullscreen.js';
 import { shrinkImage } from './image-shrink.js';
 import { lockDownWebContents, secureWebPreferences } from './window-security.js';
@@ -87,9 +92,11 @@ if (process.platform === 'win32') app.setAppUserModelId(PRODUCT.appId);
 if (!SELFTEST && !app.requestSingleInstanceLock()) app.exit(0);
 // 所有視窗不跳網址、不開新視窗（08 §1）：要在建任何視窗之前
 lockDownWebContents();
-/** 開機自動啟動時只出現在系統匣，不打開主視窗（09 §9 決定 ③） */
+/** 開機自動啟動時只出現在系統匣，不打開主視窗（09 §9 決定 ③）：寫進系統的開機項目帶這個參數 */
+const HIDDEN_ARG = '--hidden';
+const LOGIN_ARGS = [HIDDEN_ARG];
 const START_HIDDEN =
-  process.argv.includes('--hidden') || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+  process.argv.includes(HIDDEN_ARG) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 
 const userData = app.getPath('userData');
 // 自動測試第一次啟動：清空測試資料夾，每次都從「第一次開 App」開始（只動 -selftest 資料夾）
@@ -310,10 +317,23 @@ let setTraySkin: (skin: BallSkin) => void = () => {};
 /** 懸浮球的造型包（09 §22）：內建的（打包後在 resources/skins）＋自己做的（<userData>/skins） */
 const BUILTIN_SKINS = resourceDir('skins', '../../skins');
 const USER_SKINS = path.join(userData, 'skins');
-let skinLoad: SkinLoad = { packs: [], skins: new Map(), problems: [] };
+/** 讀到的造型包；skinLoad 是扣掉畫面檢查 style.css 不過的（大家都用這個） */
+let skinsRead: SkinLoad = { packs: [], skins: new Map(), problems: [] };
+const skinCssBad = new Map<string, { css: string; reason: string }>();
+let skinLoad: SkinLoad = skinsRead;
 const reloadSkins = () => {
-  skinLoad = loadSkins(BUILTIN_SKINS, USER_SKINS);
-  for (const p of skinLoad.problems) log.warn('造型包讀不進來', p);
+  skinsRead = loadSkins(BUILTIN_SKINS, USER_SKINS);
+  skinLoad = withCssProblems(skinsRead, skinCssBad);
+  for (const p of skinsRead.problems) log.warn('造型包讀不進來', p);
+};
+/** 畫面說某個包的 style.css 不能用：那份 CSS 還是現在讀到的才算；有變才回 true */
+const markSkinCssBad = (r: { pack: string; css: string; reason: string }): boolean => {
+  const pack = skinsRead.packs.find((p) => p.id === r.pack);
+  if (!pack || pack.css !== r.css || skinCssBad.get(r.pack)?.css === r.css) return false;
+  log.warn('造型包的 style.css 不能用', { pack: r.pack, reason: r.reason });
+  skinCssBad.set(r.pack, { css: r.css, reason: r.reason.slice(0, 200) });
+  skinLoad = withCssProblems(skinsRead, skinCssBad);
+  return true;
 };
 const skinDir = (skin: BallSkin) => skinLoad.skins.get(skin)?.dir; // 白球（'ball'）沒有
 
@@ -331,10 +351,18 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'app.openLogsFolder': async () => {
     await shell.openPath(logsDir);
   },
-  // 懸浮球的小面板（「前往設定」等）：打開主視窗並切到指定頁面（03 §2.3）；沒給頁面就停在原本那頁（UI-37 ⑧ 先叫出來再問）
-  'app.openMainWindow': (page) => {
+  // 懸浮球的小面板（「前往設定」、個人檔案選單）：打開主視窗並切到指定的頁面、設定分類，或新增個人檔案（03 §2.3、UI-38 ④）；
+  // 沒給就停在原本那頁（UI-37 ⑧ 先叫出來再問）
+  'app.openMainWindow': (to) => {
     showMain();
-    if (page === 'settings' || page === 'chat') navigate({ page });
+    const o = (to ?? {}) as Record<string, unknown>;
+    if (o.newProfile === true) navigate({ newProfile: true });
+    else if (o.page === 'chat') navigate({ page: 'chat' });
+    else if (o.page === 'settings')
+      navigate({
+        page: 'settings',
+        ...(SETTINGS_CATS.includes(o.cat as SettingsCat) ? { cat: o.cat as SettingsCat } : {}),
+      });
   },
   // 懸浮球視窗專用（下面再檢查是不是球的視窗送來的）
   'ball.press': (down) => ball?.press(down === true),
@@ -360,6 +388,11 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
 
 // ---- 主視窗：按 ✕ 只是隱藏，App 留在系統匣繼續計時（07 §5.7） ----
 let mainWin: BrowserWindow | null = null;
+/** 主視窗上次的大小、位置（設定檔讀好才有；UI-38 ⑪） */
+let mainWindowPlace: { saved: () => MainWindowPlace | undefined; save: (p: MainWindowPlace) => void } = {
+  saved: () => undefined,
+  save: () => {},
+};
 /** 結束前要做的事（任務的執行收尾）；app ready 後才設定 */
 let beforeQuit = () => {};
 let quitting = false;
@@ -477,13 +510,23 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
 
 // ---- 視窗 ----
 function createWindow(show: boolean): BrowserWindow {
+  // 上次的大小、位置；放到最大的等真的顯示時再放大（maximize 會把藏著的視窗叫出來）
+  const place = mainPlace(
+    mainWindowPlace.saved(),
+    screen.getAllDisplays().map((d) => d.workArea),
+  );
   const win = new BrowserWindow({
-    width: 900,
-    height: 680,
+    ...place.bounds,
     title: PRODUCT.name,
-    show,
+    show: false,
     webPreferences: secureWebPreferences(),
   });
+  if (place.maximized) win.once('show', () => win.maximize());
+  if (show) win.show();
+  const savePlace = () => {
+    if (win.isDestroyed() || win.isMinimized()) return;
+    mainWindowPlace.save({ ...win.getNormalBounds(), maximized: win.isMaximized() });
+  };
   win.webContents.on('did-finish-load', () => {
     win.webContents.send(CHANNELS.agentStatus, host.status);
     if (pendingNav) win.webContents.send(CHANNELS.navigate, pendingNav);
@@ -502,6 +545,7 @@ function createWindow(show: boolean): BrowserWindow {
   // Windows 關機、重新開機、登出：系統直接結束 App，不會送 before-quit（Electron 的 session-end 是給視窗的事件），
   // 在這裡做結束前要做的事（正在跑的任務記成沒做完，2026-12-08 補上）。主視窗一開 App 就建立、按 ✕ 只是隱藏，一定收得到
   win.on('session-end', () => {
+    savePlace();
     quitting = true;
     log.info('Windows 關機或登出，App 結束');
     beforeQuit();
@@ -509,6 +553,7 @@ function createWindow(show: boolean): BrowserWindow {
   });
   // 按 ✕：隱藏，不結束（系統匣「結束」才真的結束）；設定精靈還沒完成時沒有系統匣，關掉就是結束（UI-37 ⑨）
   win.on('close', (ev) => {
+    savePlace();
     if (quitting) return;
     ev.preventDefault();
     if (tray) win.hide();
@@ -530,8 +575,9 @@ app.whenReady().then(async () => {
   const secrets = new SecretStore(path.join(userData, 'secrets.bin'), safeStorage);
   const loaded = await secrets.load();
   const cfg = new ConfigStore(userData, secrets);
-  // 設定只要存檔就通知所有視窗重讀（不靠每個按鈕自己重讀）
+  // 設定只要存檔就通知所有視窗重讀（不靠每個按鈕自己重讀）；視窗擺在哪裡不算（UI-38 ⑫）
   cfg.onChanged = () => broadcast(CHANNELS.configChanged, null);
+  mainWindowPlace = { saved: () => cfg.getSettings().mainWindow, save: (p) => cfg.setMainWindow(p) };
   reloadSkins();
   const clearedNames = cfg.markClearedSecrets(loaded.cleared);
   if (clearedNames.length) log.warn('API Key 解不開，已清除，需要重新輸入', { providers: clearedNames });
@@ -771,6 +817,7 @@ app.whenReady().then(async () => {
     skins: () => skinLoad,
     skinsFolder: USER_SKINS,
     reloadSkins,
+    markSkinCssBad,
     pickFolder: () => pickOne({ title: '選擇要授權的資料夾', properties: ['openDirectory'] }),
     pickSkillFile: () =>
       pickOne({
@@ -830,7 +877,13 @@ app.whenReady().then(async () => {
     applyLaunchAtLogin: (on) => {
       // dev 模式不寫進系統的開機項目（不然會把開發用的 Electron 設成開機執行），只存設定（09 §9）
       if (DEV) return log.info('開發模式：開機自動啟動只存設定');
-      app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+      app.setLoginItemSettings({ openAtLogin: on, args: LOGIN_ARGS });
+    },
+    // Windows 在「工作管理員 → 啟動應用程式」關掉的，openAtLogin 還是 true：看 executableWillLaunchAtLogin
+    launchAtLogin: () => {
+      if (DEV) return cfg.getSettings().launchAtLogin;
+      const st = app.getLoginItemSettings({ args: LOGIN_ARGS });
+      return process.platform === 'win32' ? st.executableWillLaunchAtLogin : st.openAtLogin;
     },
   });
   protocol.handle(ATTACHMENT_SCHEME, (req) => {

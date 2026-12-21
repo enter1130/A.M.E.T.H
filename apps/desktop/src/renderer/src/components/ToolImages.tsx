@@ -1,20 +1,14 @@
 // MCP 工具產生的圖片（UI-20、10 §6.3）：回答最後面、點開那一步都用這個
-// 1 張顯示大圖；2 張以上一排小縮圖，最多 4 張，其餘收成「還有 N 張」。點一下用系統的看圖程式開啟，右鍵「開啟」「另存新檔…」「複製圖片」
+// 1 張顯示大圖；2 張以上一排小縮圖，最多 4 張，其餘收成「還有 N 張」。點一下用系統的看圖程式開啟，右鍵同檔案標籤再多「另存新檔…」「複製圖片」
 import { useState } from 'react';
 import type { AttachmentInfo } from '@projecta/shared';
-import { api } from '../state';
-import { FileButton, OPEN, type FileAction } from './FileButton';
+import { FileButton, IMAGE_ACTIONS } from './FileButton';
 
 const SHOW_MAX = 4;
 
-const IMAGE_ACTIONS: FileAction[] = [
-  OPEN,
-  ['另存新檔…', (p) => api.app.saveCopyAs(p)],
-  ['複製圖片', (p) => api.app.copyImage(p)],
-];
 function ToolImage({ img }: { img: AttachmentInfo }) {
   return (
-    <FileButton path={img.path ?? ''} className="pic" title="點一下開啟" actions={IMAGE_ACTIONS}>
+    <FileButton path={img.path ?? ''} name="圖片" className="pic" title="點一下開啟" actions={IMAGE_ACTIONS}>
       <img src={img.url} alt="工具產生的圖片" />
     </FileButton>
   );

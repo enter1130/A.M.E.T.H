@@ -1,5 +1,6 @@
 // 自動測試：設定檔（第 4 階段）
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { type Profile, type ProfileSummary, type ThreadSummary } from '@projecta/shared';
 import { attachmentsDir } from '@projecta/shared/node';
@@ -117,5 +118,44 @@ export async function phaseProfiles(ctx: Ctx, t: Tools, check: Check) {
     '4-6. 外觀、步數上限：會存、畫面收到「設定改了」的通知；不正確的值擋下',
     st.appearance === 'dark' && st.maxSteps === 25 && lookNotified >= 1 && !!badLook && !!badSteps,
     { 外觀: st.appearance, 步數: st.maxSteps, 通知: lookNotified, 錯的外觀: badLook, 錯的步數: badSteps },
+  );
+
+  // 38-4. 小面板的設定入口（UI-38 ④）：交給主視窗，到指定的設定分類（不認得的分類不帶）；
+  //       新增個人檔案（UI-39）：主視窗打開表單，按「建立」才建；表單選的授權資料夾一起建進去
+  await t.js('window.__nav = []; true');
+  await t.call(`app.openMainWindow(${JSON.stringify({ page: 'settings', cat: 'mcp' })})`);
+  await t.call(`app.openMainWindow(${JSON.stringify({ page: 'settings', cat: 'nope' })})`);
+  const before = await t.call<ProfileSummary[]>('profiles.list()');
+  await t.call(`app.openMainWindow(${JSON.stringify({ newProfile: true })})`);
+  await wait(800);
+  const nav = await t.js<unknown[]>('window.__nav');
+  const formTitle = await t.js<string>(`document.querySelector('.back + h3')?.textContent ?? ''`);
+  const notMade = (await t.call<ProfileSummary[]>('profiles.list()')).length === before.length;
+  const ws = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'projectA-selftest-newprofile-')));
+  const pick = await t.call<{ picked: string | null }>(`folders.pick([], ${JSON.stringify(ws)})`);
+  const pickTaken = await t.call<{ reason?: string }>(`folders.pick(${JSON.stringify([ws])}, ${JSON.stringify(ws)})`);
+  const made = await t.call<string>(
+    `profiles.create(${JSON.stringify({ name: '測試新增', type: 'work', color: 'blue', model: null, folders: [ws] })})`,
+  );
+  await t.call(`profiles.setCurrent(${JSON.stringify(made)})`);
+  const madeFolders = await t.call<string[]>('folders.list()');
+  const madeModel = (await t.call<Profile>('profiles.getCurrent()')).model;
+  // 收拾：切回來、刪掉、回對話頁、主視窗藏起來（selftest 的主視窗平常是藏著的，球的測試要這樣）
+  await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);
+  await t.call(`profiles.delete(${JSON.stringify(made)})`);
+  fs.rmSync(ws, { recursive: true, force: true });
+  await t.js(`document.querySelector('.scat .foot')?.click(); true`);
+  ctx.win.hide();
+  check(
+    '38-4. 小面板的設定入口：主視窗到指定的設定分類；新增個人檔案打開表單、不先建；表單的資料夾一起建進去',
+    JSON.stringify(nav) ===
+      JSON.stringify([{ page: 'settings', cat: 'mcp' }, { page: 'settings' }, { newProfile: true }]) &&
+      formTitle === '新增個人檔案' &&
+      notMade &&
+      pick.picked === ws &&
+      !!pickTaken.reason &&
+      JSON.stringify(madeFolders) === JSON.stringify([ws]) &&
+      madeModel === null,
+    { 換頁: nav, 標題: formTitle, 沒先建: notMade, 選的: pick, 重複: pickTaken, 資料夾: madeFolders, 模型: madeModel },
   );
 }

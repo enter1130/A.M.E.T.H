@@ -12,8 +12,10 @@
 //   原本只在展開時 moveTop() 一次擋不住。父視窗藏起來子視窗不會跟著藏；父視窗關掉時子視窗會一起關掉
 // - 小面板的視窗：透明、固定大小（面板四周留 40px 給陰影和展開的回彈），收著時藏起來，展開時放到球旁邊顯示、拿焦點；對話在這個視窗，球藏起來不影響正在進行的回答
 // - 移動一律 setBounds 帶固定寬高（setPosition 會讓大小跑掉，spikes/02-06、22）
+import fs from 'node:fs';
+import path from 'node:path';
 import { app, BrowserWindow, Menu, screen } from 'electron';
-import { CHANNELS, errText, type NavigateTo } from '@projecta/shared';
+import { CHANNELS, errText, type DroppedFile, type NavigateTo } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import { ballWindow, PANEL, PANEL_MARGIN, rollOffset, ROLL_MS, type Display, type Point } from './ball-geometry.js';
 import {
@@ -50,6 +52,17 @@ interface BallDeps {
   /** 右鍵選單「新對話」：切到新對話（接著展開小面板） */
   newChat: () => Promise<unknown> | unknown;
 }
+
+/** 拖到球上的檔案給小面板：檔名、大小（附件清單顯示用；讀不到大小是 0） */
+const dropped = (p: string): DroppedFile => {
+  let size = 0;
+  try {
+    size = fs.statSync(p).size;
+  } catch {
+    // 讀不到：送出時 Main 會再檢查一次，說原因
+  }
+  return { path: p, name: path.basename(p), size };
+};
 
 const displays = (): Display[] =>
   screen.getAllDisplays().map((d) => ({ id: d.id, bounds: d.bounds, workArea: d.workArea }));
@@ -210,7 +223,7 @@ export class Ball {
         if (this.alive(this.panelWin)) this.panelWin.webContents.send(CHANNELS.panelOpen, e.msg);
         return;
       case 'panelFiles':
-        if (this.alive(this.panelWin)) this.panelWin.webContents.send(CHANNELS.panelFiles, e.paths);
+        if (this.alive(this.panelWin)) this.panelWin.webContents.send(CHANNELS.panelFiles, e.paths.map(dropped));
         return;
       case 'saveHome':
         this.d.cfg.setBall({ position: e.home });

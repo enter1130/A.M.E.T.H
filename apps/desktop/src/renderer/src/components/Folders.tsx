@@ -39,41 +39,52 @@ export function FolderList() {
         </div>
       </div>
       <p className="gtitle">你授權的資料夾</p>
-      <div className="group">
-        {folders.length ? (
-          folders.map((p) => (
-            <div key={p} className="gr cap fd">
-              <IcFolder />
-              <Lbl err={rows.of(p)} note={p}>
-                {basename(p)}
-              </Lbl>
-              <button
-                className="act"
-                onClick={() => void rows.run(p, () => api.folders.remove(p)).then((ok) => ok && load())}
-              >
-                移除
-              </button>
-            </div>
-          ))
-        ) : (
-          <div className="gr">
-            <span className="lbl val">還沒有授權資料夾，助理碰不到你的檔案</span>
-          </div>
-        )}
-        <div
-          className="gr link"
-          onClick={() =>
-            void rows
-              .run('add', async () => {
-                const r = await api.folders.add();
-                if (r.reason) throw new Error(r.reason);
-              })
-              .then(load)
-          }
-        >
-          <Lbl err={rows.of('add')}>加入資料夾…</Lbl>
-        </div>
-      </div>
+      <FolderRows
+        folders={folders}
+        errOf={rows.of}
+        onRemove={(p) => void rows.run(p, () => api.folders.remove(p)).then((ok) => ok && load())}
+        onAdd={() =>
+          void rows
+            .run('add', async () => {
+              const r = await api.folders.add();
+              if (r.reason) throw new Error(r.reason);
+            })
+            .then(load)
+        }
+      />
     </>
+  );
+}
+
+/** 「你授權的資料夾」那一組（授權資料夾頁、新增個人檔案的表單共用，UI-39）：每列右邊「移除」，最後一列「加入資料夾…」；原因在那一列下面 */
+export function FolderRows(p: {
+  folders: string[];
+  errOf: (key: string) => string;
+  onRemove: (folder: string) => void;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="group">
+      {p.folders.length ? (
+        p.folders.map((f) => (
+          <div key={f} className="gr cap fd">
+            <IcFolder />
+            <Lbl err={p.errOf(f)} note={f}>
+              {basename(f)}
+            </Lbl>
+            <button className="act" onClick={() => p.onRemove(f)}>
+              移除
+            </button>
+          </div>
+        ))
+      ) : (
+        <div className="gr">
+          <span className="lbl val">還沒有授權資料夾，助理碰不到你的檔案</span>
+        </div>
+      )}
+      <div className="gr link" onClick={p.onAdd}>
+        <Lbl err={p.errOf('add')}>加入資料夾…</Lbl>
+      </div>
+    </div>
   );
 }

@@ -182,6 +182,23 @@ export function loadSkins(builtinDir: string, userDir: string | null): SkinLoad 
 }
 
 /**
+ * 畫面檢查 style.css 不過的包（每條規則都要在包自己的 class 底下：要用瀏覽器解析 CSS，在畫面檢查後告訴 Main；UI-38 ⑬）：
+ * 當成讀不進來——球、系統匣、設定頁都照這個結果（用白球，「讀不進來」那一列寫原因）。記的是那份 CSS，改過重新載入就再檢查一次
+ */
+export function withCssProblems(load: SkinLoad, bad: ReadonlyMap<string, { css: string; reason: string }>): SkinLoad {
+  const isBad = (p: LoadedPack) => bad.get(p.id)?.css === p.css;
+  if (!load.packs.some(isBad)) return load;
+  return {
+    packs: load.packs.filter((p) => !isBad(p)),
+    skins: new Map([...load.skins].filter(([, s]) => !load.packs.some((p) => p.id === s.pack && isBad(p)))),
+    problems: [
+      ...load.problems,
+      ...load.packs.filter(isBad).map((p) => ({ pack: p.id, reason: 'style.css：' + bad.get(p.id)!.reason })),
+    ],
+  };
+}
+
+/**
  * 畫面拿得到的：解開的（所有個人檔案共用）、自己做的沒有暗號的、目前個人檔案用的（還沒解開的造型連名字都不給）。
  * current 不在了（包被拿掉）就當白球
  */

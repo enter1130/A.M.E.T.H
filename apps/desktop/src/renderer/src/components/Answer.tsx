@@ -12,7 +12,7 @@ import {
 import { api, type AnswerNote, type LiveRun } from '../state';
 import { IcAlert, IcChev, IcFile } from './icons';
 import { Fold } from './Fold';
-import { FileButton, OPEN, type FileAction } from './FileButton';
+import { FILE_ACTIONS, FileButton } from './FileButton';
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
 import { ToolImages } from './ToolImages';
@@ -138,11 +138,10 @@ type ViewPart =
   | { kind: 'organize'; live: boolean; sec?: number };
 
 /** 助理存好的檔案：點一下開啟，右鍵「開啟」「在資料夾中顯示」（10 §6.3） */
-const CHIP_ACTIONS: FileAction[] = [OPEN, ['在資料夾中顯示', (p) => api.app.showInFolder(p)]];
 function FileChip({ path, name: shown, thumb }: { path: string; name?: string; thumb?: string }) {
   const name = shown ?? basename(path);
   return (
-    <FileButton path={path} className={thumb ? 'thumbb' : 'chip fchip'} title={name} actions={CHIP_ACTIONS}>
+    <FileButton path={path} name={name} className={thumb ? 'thumbb' : 'chip fchip'} title={name} actions={FILE_ACTIONS}>
       {thumb ? (
         <img className="thumb" src={thumb} alt={name} />
       ) : (

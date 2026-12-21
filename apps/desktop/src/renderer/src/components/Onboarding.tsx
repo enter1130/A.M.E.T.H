@@ -10,7 +10,7 @@ import {
   type CatalogProvider,
 } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { chooseModel, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
+import { modelChoice, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
 import { useErr } from './useErr';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
@@ -102,10 +102,12 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
     }
     if (step === 2 && choice.id) {
       const m = (models.length ? model || models[0] || '' : manual).trim();
-      await chooseModel(
-        choice.id,
-        m,
-        catalog.find((c) => c.id === kind)?.models.find((x) => x.id === m),
+      await api.providers.setModel(
+        modelChoice(
+          choice.id,
+          m,
+          catalog.find((c) => c.id === kind)?.models.find((x) => x.id === m),
+        ),
       );
     }
   };

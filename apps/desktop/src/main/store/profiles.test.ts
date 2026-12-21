@@ -62,6 +62,34 @@ describe('個人檔案', () => {
     expect(cfg.folders(me)).toEqual(['C:/Work']);
   });
 
+  it('新增時一起選模型和授權資料夾（UI-39）：模型要是有的提供者，可以不選；資料夾存在新的那個', async () => {
+    const cfg = await open();
+    const me = cfg.currentProfileId;
+    const pid = await cfg.saveProvider({ kind: 'anthropic', name: 'Anthropic', key: 'sk-ant-1' });
+    expect(() =>
+      cfg.createProfile({
+        name: 'a',
+        type: 'work',
+        color: 'blue',
+        model: { providerId: 'nope', model: 'm', vision: false, reasoning: false },
+      }),
+    ).toThrow('找不到這個提供者');
+    const none = cfg.createProfile({ name: '空的', type: 'work', color: 'blue', model: null });
+    const id = cfg.createProfile({
+      name: '工作',
+      type: 'work',
+      color: 'blue',
+      model: { providerId: pid, model: ' m2 ', vision: true, reasoning: false },
+      folders: ['C:/Work'],
+    });
+    cfg.setCurrentProfile(none);
+    expect(cfg.currentProfile().model).toBeNull();
+    cfg.setCurrentProfile(id);
+    expect(cfg.currentProfile().model).toEqual({ providerId: pid, model: 'm2', vision: true, reasoning: false });
+    expect(cfg.folders()).toEqual(['C:/Work']);
+    expect(cfg.folders(me)).toEqual([]);
+  });
+
   it('名稱：不能空白、不能同名、最多 20 字；類型和強調色要是有的', async () => {
     const cfg = await open();
     expect(() => cfg.createProfile({ name: '  ', type: 'work', color: 'blue' })).toThrow('名稱不能空白');

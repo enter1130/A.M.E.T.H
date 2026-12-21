@@ -50,6 +50,8 @@ export function FormActions(p: {
   busy: boolean;
   can: boolean;
   save?: string;
+  /** 做到一半時按鈕上的字（沒給是「儲存中…」） */
+  busyText?: string;
   onCancel: () => void;
   onSave: () => void;
 }) {
@@ -65,7 +67,7 @@ export function FormActions(p: {
         取消
       </button>
       <button className="btn pri" disabled={!p.can || p.busy} onClick={p.onSave}>
-        {p.busy ? '儲存中…' : (p.save ?? '儲存')}
+        {p.busy ? (p.busyText ?? '儲存中…') : (p.save ?? '儲存')}
       </button>
     </div>
   );

@@ -106,13 +106,8 @@ export const ATTACHMENT_SCHEME = 'app-attachment';
 /** 圖片縮圖的網址：只開放 attachments/<對話ID>/ 的自訂協定（Main 的 index.ts 註冊） */
 export const attachmentUrl = (threadId: string, file: string) =>
   `${ATTACHMENT_SCHEME}://${threadId}/${encodeURIComponent(file)}`;
-/** 不支援的檔案的提示（畫面和 Main 同一句） */
-export const unsupportedAttachment = (name: string) =>
-  `不支援這種檔案：${name}（支援圖片、PDF、${SUPPORTED_EXTS.filter((e) =>
-    ['office', 'text'].includes(FILE_TYPES[e]!.kind),
-  )
-    .map((e) => e.slice(1))
-    .join('、')}）`;
+/** 不支援的檔案的提示（畫面和 Main 同一句）：只寫檔名，不列支援清單（太長，小面板放不下；2026-12-21 使用者決定） */
+export const unsupportedAttachment = (name: string) => `不支援這種檔案：${name}`;
 
 export interface ThreadMessage {
   id: string;
@@ -387,6 +382,10 @@ export interface ProfileInput {
   type: ProfileType;
   color: AccentColor;
   nickname?: string;
+  /** 用哪個模型（新增表單預設帶目前個人檔案的，UI-39）；null＝還沒選；沒給＝跟目前的個人檔案一樣 */
+  model?: ModelChoice | null;
+  /** 授權資料夾（新增表單選的，UI-39）；Main 一個一個檢查 */
+  folders?: string[];
 }
 
 export interface ProfileUpdate {
@@ -502,6 +501,14 @@ export function ballPhraseCandidate(
   return t && t.length <= 24 ? t : null;
 }
 
+export interface MainWindowPlace {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  maximized: boolean;
+}
+
 export interface AppSettings {
   maxSteps: number;
   onboarded: boolean;
@@ -512,6 +519,8 @@ export interface AppSettings {
   ballHidden?: boolean;
   /** 懸浮球：拖過的位置（球中心，螢幕座標 DIP；09 §10 決定 ③） */
   ballPosition?: { x: number; y: number };
+  /** 主視窗上次的大小、位置（沒放到最大時的）、是不是放到最大（UI-38 ⑪） */
+  mainWindow?: MainWindowPlace;
   /** 解開過的造型（09 §22，所有個人檔案共用）：設定頁的造型區只列這些 */
   unlockedSkins?: string[];
 }

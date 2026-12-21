@@ -4,18 +4,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { getApi } from '@projecta/shared';
 import { useChatBox } from '../components/ChatBox';
+import { systemDialogOpen } from '../components/systemDialog';
 import { IcPerson, IcPlus } from '../components/icons';
 import { ProfileMenu, useAccent } from '../components/Profiles';
 import { menuOpen, useMenu } from '../components/Menu';
-import { useAppState } from '../state';
-import { basename } from '../util';
+import { useAppState, type AppState } from '../state';
 
 const api = getApi();
 /** 收起動畫（彈性伸展反過來）播完，Main 才把視窗藏起來 */
 const CLOSE_MS = 450;
 
 export function PanelApp() {
-  const s = useAppState();
+  // 小面板沒有設定頁：要換到設定頁、新增個人檔案的（「前往設定」、個人檔案選單）都交給主視窗，到同一頁（UI-38 ④）
+  const s: AppState = {
+    ...useAppState(),
+    setView: (v) =>
+      void api.app.openMainWindow(v.page === 'settings' ? { page: 'settings', cat: v.cat } : { page: 'chat' }),
+    newProfile: () => void api.app.openMainWindow({ newProfile: true }),
+  };
   useAccent(s.profile?.color);
   const [open, setOpen] = useState(false);
   /** 球在螢幕上半部：往下展開；在左半邊：往右展開 */
@@ -44,7 +50,6 @@ export function PanelApp() {
     onIdleEscape: requestClose,
     // 送出：球播紙飛機射出
     onSent: () => void api.panel.setState({ sent: true }),
-    onOpenSettings: () => void api.app.openMainWindow('settings'),
   });
   // Main 送來的事件是先註冊好的：讀最新的 s、box 要用 ref
   const latest = useRef({ s, box });
@@ -63,9 +68,7 @@ export function PanelApp() {
       requestAnimationFrame(() => requestAnimationFrame(() => void api.panel.ready(o.seq)));
       setTimeout(() => latest.current.box.inRef.current?.focus(), 350);
     });
-    const offFiles = api.panel.onFiles((paths) =>
-      latest.current.box.addPicked(paths.map((p) => ({ path: p, name: basename(p), size: 0 }))),
-    );
+    const offFiles = api.panel.onFiles((files) => latest.current.box.addChecked(files));
     return () => {
       offOpen();
       offFiles();
@@ -82,15 +85,16 @@ export function PanelApp() {
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
-      // 選單開著時 Esc 只關選單（瀏覽器關）
-      if (e.key !== 'Escape' || (e.target as HTMLElement).tagName === 'TEXTAREA' || menuOpen()) return;
+      // 選單開著時 Esc 只關選單（瀏覽器關）；輸入法選字中的 Esc 是取消選字（UI-38 ⑤）
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      if ((e.target as HTMLElement).tagName === 'TEXTAREA' || menuOpen()) return;
       if (box.busyRun) s.stop(box.busyRun.runId);
       else requestClose();
     };
-    // 視窗失去焦點（點到別的 App、桌面、主視窗）：收起；選附件的系統視窗開著時不算。
+    // 視窗失去焦點（點到別的 App、桌面、主視窗）：收起；系統的視窗（選附件、另存新檔）開著時不算。
     // 點球不會讓這裡失去焦點（球的視窗不搶焦點，spikes/19），點球由球決定收起
     const blur = () => {
-      if (!box.picking.current) requestClose();
+      if (!systemDialogOpen()) requestClose();
     };
     window.addEventListener('keydown', key);
     window.addEventListener('blur', blur);
@@ -117,15 +121,7 @@ export function PanelApp() {
             <button className="ibtn" aria-label="新對話" title="新對話" onClick={s.newChat}>
               <IcPlus />
             </button>
-            <ProfileMenu
-              s={{
-                ...s,
-                // 小面板沒有設定頁：「新增 / 管理個人檔案」打開主視窗的設定
-                setView: (v) =>
-                  typeof v !== 'function' && v.page === 'settings' && void api.app.openMainWindow('settings'),
-              }}
-              m={pm}
-            />
+            <ProfileMenu s={s} m={pm} />
           </div>
           <div className="pmsgs" ref={box.msgsRef} onScroll={box.onScroll}>
             {box.messages(<div className="hi2">{box.helloText}</div>)}

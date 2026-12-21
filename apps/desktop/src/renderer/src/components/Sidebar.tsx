@@ -1,7 +1,8 @@
 // 側欄（10 §6.1、§6.2）：個人檔案列、搜尋標題、對話清單（日期分組、回答中小轉圈、右鍵選單）、左下角設定
 // 選取模式（2026-12-02，UI-04）：右鍵「選取…」進入；點一列＝勾選或取消；全選只選搜尋篩出來的；「完成」或 Esc 離開；勾好的一起刪除
 import { useEffect, useState } from 'react';
-import { DAY_MS, fmtTaskTime, type ThreadSummary } from '@projecta/shared';
+import { DAY_MS, errText, fmtTaskTime, type ThreadSummary } from '@projecta/shared';
+import { setChatErr } from './chatErr';
 import { api, type AppState } from '../state';
 import { IcChevDown, IcGear, IcPencil, IcSearch, IcSelect, IcTasks, IcTrash } from './icons';
 import { ProfileMenu } from './Profiles';
@@ -44,7 +45,7 @@ export function Sidebar({ s }: { s: AppState }) {
   // 選取模式：Esc 離開（刪除的確認框開著時，Esc 由確認框自己處理、不會傳到這裡；選單開著時 Esc 只關選單）
   useEffect(() => {
     if (!sel) return;
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && !menuOpen() && setSel(null);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !e.isComposing && !menuOpen() && setSel(null);
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [!!sel]);
@@ -77,8 +78,14 @@ export function Sidebar({ s }: { s: AppState }) {
       return next;
     });
   const deleteNow = async (list: ThreadSummary[]) => {
-    // 一個一個刪（跟右鍵刪除同一條 threads.delete：Main 檢查屬於目前的個人檔案、刪附件；回答中、等確認中的先停掉）
-    for (const t of list) await api.threads.delete(t.id).catch(() => {});
+    // 一個一個刪（跟右鍵刪除同一條 threads.delete：Main 檢查屬於目前的個人檔案、刪附件；回答中、等確認中的先停掉）；
+    // 刪不掉的原因寫在輸入膠囊上方（UI-38 ⑧）
+    let bad = '';
+    for (const t of list)
+      await api.threads.delete(t.id).catch((e: unknown) => {
+        bad = `刪不掉這段對話：${errText(e)}`;
+      });
+    setChatErr(bad);
     setDel(null);
     setSel(null);
     void s.loadThreads();
@@ -108,7 +115,7 @@ export function Sidebar({ s }: { s: AppState }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === 'Escape' && setQ('')}
+          onKeyDown={(e) => e.key === 'Escape' && !e.nativeEvent.isComposing && setQ('')}
           placeholder="搜尋對話"
           aria-label="搜尋對話"
         />

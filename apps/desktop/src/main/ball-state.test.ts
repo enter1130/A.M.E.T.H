@@ -184,8 +184,17 @@ describe('09 §20 的問題', () => {
 
   it('#1 展開沒回報（訊息掉了）：不算開著，點球是收起不是再開一次', () => {
     const w = World.started().send({ t: 'click' });
-    w.pending = []; // 回報掉了
+    w.pending = [{ t: 'clickGuardEnd' }]; // 回報掉了；點兩下的間隔過了
     expect(w.m.panel).toBe('opening');
+    w.flush().send({ t: 'click' });
+    expect(w.m.panel).toBe('closing');
+  });
+
+  it('點兩下球：第二下不算，小面板照樣展開；間隔過了再點才收起（UI-38 ①）', () => {
+    const w = World.started().send({ t: 'click' }).send({ t: 'click' });
+    expect(w.m.panel).toBe('opening');
+    w.flush();
+    expect(w.m.panel).toBe('open');
     w.send({ t: 'click' });
     expect(w.m.panel).toBe('closing');
   });

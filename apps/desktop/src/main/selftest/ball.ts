@@ -612,12 +612,49 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
         換回來: { 目前: aView.current, class: aCls, 動畫: inPlayed },
       },
     );
+
+    // 38-13. 畫面說某個包的 style.css 不能用（UI-38 ⑬）：Main 當成讀不進來——目前用的變白球、設定頁「讀不進來」寫原因、
+    //        球是白球；選不到那個包的造型
+    await t.call(`app.setBallSkin('halo')`);
+    await wait(3_000);
+    const v0 = await t.call<{ skins: { id: string; pack: string }[]; packs: { id: string; css: string }[] }>(
+      'app.ballSkins()',
+    );
+    const packId = v0.skins.find((x) => x.id === 'halo')?.pack ?? '';
+    const css = v0.packs.find((p) => p.id === packId)?.css ?? '';
+    await t.call(`app.skinCssBad(${JSON.stringify({ pack: packId, css, reason: '自動測試' })})`);
+    await wait(3_000);
+    const v1 = await t.call<{
+      current: string;
+      skins: { pack: string }[];
+      problems: { pack: string; reason: string }[];
+    }>('app.ballSkins()');
+    const badCls = await skinClass();
+    const pickBad = await t.callErr(`app.setBallSkin('halo')`);
+    await t.call(`app.setBallSkin('ball')`);
+    await wait(3_000);
+    check(
+      '38-13. 造型包的 style.css 檢查不過：當成讀不進來，球和設定頁一樣是白球、寫原因、選不到',
+      !!css &&
+        v1.current === 'ball' &&
+        !v1.skins.some((x) => x.pack === packId) &&
+        v1.problems.some((p) => p.pack === packId && p.reason.includes('自動測試')) &&
+        !/ halo\b/.test(badCls) &&
+        !!pickBad,
+      { 目前: v1.current, 讀不進來: v1.problems, 球的class: badCls, 再選: pickBad },
+    );
   }
 
   // 6a-5. 系統匣隱藏：播完隱藏動畫才藏起來，設定記住（重開後檢查 6a-6）
+  await t.js('window.__pc = 0; true');
   ctx.ball.setHidden(true);
   await wait(1_800);
   const st = await t.call<{ ballHidden?: boolean }>('app.getSettings()');
+  // 38-12. 球的位置、隱藏存進設定檔，不算「設定改了」：其他視窗不用重讀（UI-38 ⑫）
+  const placePings = await t.js<number>('window.__pc');
+  check('38-12. 球的隱藏存檔：其他視窗沒收到「設定改了」', st.ballHidden === true && placePings === 0, {
+    通知: placePings,
+  });
   check(
     '6a-5. 系統匣「隱藏懸浮球」：播完動畫後視窗藏起來，設定記住',
     !ctx.ball.state().visible && st.ballHidden === true,

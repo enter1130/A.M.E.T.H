@@ -18,7 +18,8 @@ import {
 import { api, type AppState, type SettingsCat } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { leaveNow, useEditing } from './leave';
-import { chooseModel, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
+import { defaultProviderName, kindName, testText, useProviderTest } from '../providers';
+import { ModelRows } from './ModelRows';
 import {
   IcBulb,
   IcChev,
@@ -39,8 +40,7 @@ import { MemoryPage } from './Memory';
 import { SkillsPage } from './Skills';
 import { SkinPacks, SkinPicker, useHasBallSkins } from './BallSkins';
 import { FolderList } from './Folders';
-import { modelLabel, modelsFor } from './Onboarding';
-import { GeneralPage, ProfilePage } from './Profiles';
+import { GeneralPage, NewProfileForm, ProfilePage } from './Profiles';
 import { Avatar, Count, FormActions, Lbl, PageHead, SHARED, Switch } from './controls';
 import { TasksPage } from './Tasks';
 import { Confirm } from './Alert';
@@ -54,6 +54,19 @@ const DESC = {
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: SHARED,
 };
+/** 分類的名稱（返回鈕用） */
+const CAT_NAME: Record<SettingsCat, string> = {
+  profile: '個人檔案',
+  model: '助理設定',
+  folders: '授權資料夾',
+  mcp: 'MCP 伺服器',
+  memory: '長期記憶',
+  skills: 'Skill',
+  tasks: '任務',
+  providers: 'LLM 提供者',
+  general: '一般',
+};
+
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
   const hasSkins = useHasBallSkins();
@@ -118,10 +131,22 @@ export function Settings({ s }: { s: AppState }) {
         </button>
       </nav>
       <div className="scon" key={s.visit}>
-        {v.cat === 'profile' && (
+        {v.cat === 'profile' && !v.edit && (
           <>
             {head('個人檔案', DESC.profile)}
-            <ProfilePage s={s} fresh={v.edit === 'new'} />
+            <ProfilePage s={s} />
+          </>
+        )}
+        {v.cat === 'profile' && v.edit === 'new' && (
+          <>
+            {/* 新增個人檔案（UI-39）：返回、取消回到按之前那一頁 */}
+            <PageHead
+              back={v.from ? CAT_NAME[v.from] : '對話'}
+              onBack={v.from ? () => go(v.from!) : toChat}
+              title="新增個人檔案"
+              hint="MCP 伺服器、記憶和對話是空的；MCP 建好後在「MCP 伺服器」開。"
+            />
+            <NewProfileForm s={s} onBack={v.from ? () => go(v.from!) : toChat} />
           </>
         )}
         {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} onBack={toChat} pick={v.edit} />}
@@ -261,20 +286,9 @@ function OrganizeRow({ s }: { s: AppState }) {
   );
 }
 
-/** 提供者的 Key 有問題（08F-7）：要到「LLM 提供者」補，原因寫在模型那一列下面 */
-const keyProblem = (p?: ProviderInfo) =>
-  !p
-    ? ''
-    : p.keyNeedsReentry
-      ? `「${p.name}」的 API Key 需要重新輸入，到「LLM 提供者」設定`
-      : !isCustomKind(p.kind) && !p.hasKey
-        ? `「${p.name}」還沒有 API Key，到「LLM 提供者」設定`
-        : '';
-
 /**
- * 助理設定頁的「模型」（2026-12-18 使用者決定改成兩段）：第一列選 LLM 提供者，第二列選那個提供者的模型；
- * 伺服器沒有模型清單的提供者，第二列是輸入框（離開欄位就存）。換提供者時還沒存，選了模型才存。
- * 看圖片、深度思考開關；發布日期。pick：從這頁新增好的提供者（08F-8），先選好它
+ * 助理設定頁的「模型」：LLM 提供者、模型兩列（ModelRows，選了模型就存）；看圖片、深度思考開關；發布日期。
+ * pick：從這頁新增好的提供者（08F-8），先選好它
  */
 function ModelPage({
   s,
@@ -289,8 +303,6 @@ function ModelPage({
 }) {
   const cur = s.profile?.model ?? null;
   const rows = useRowErrs();
-  /** 在這頁換了、還沒選模型的提供者 */
-  const [sel, setSel] = useState<string | undefined>(pick);
   if (!s.providers.length)
     return (
       <div className="group">
@@ -310,17 +322,6 @@ function ModelPage({
   const custom = isCustomKind(curProvider?.kind ?? '');
   const visionSup = custom ? 'unknown' : (cap?.vision ?? 'unknown');
   const reasonSup = custom ? 'unknown' : (cap?.reasoning ?? 'unknown');
-  /** 畫面上選的提供者：這頁換過的，沒換過是現在用的 */
-  const shown = byId(sel) ?? curProvider;
-  const list = shown ? modelsFor(shown.kind, catalog, shown.models) : [];
-  /** 現在用的模型（選的提供者就是現在用的才有） */
-  const mine = cur && shown && cur.providerId === shown.id ? cur.model : '';
-
-  const choose = (model: string) =>
-    shown &&
-    void rows
-      .run('model', () => chooseModel(shown.id, model, capOf(shown, model)))
-      .then((ok) => ok && setSel(undefined));
   const toggle = (k: 'vision' | 'reasoning') =>
     cur && void rows.run(k, () => api.providers.setModel({ ...cur, [k]: !cur[k] }));
   const row = (k: 'vision' | 'reasoning', name: string, sup: string, Icon: () => React.ReactElement) => {
@@ -342,35 +343,14 @@ function ModelPage({
   return (
     <>
       <div className="group">
-        <div className="gr">
-          <Lbl err={keyProblem(shown)}>LLM 提供者</Lbl>
-          <select value={shown?.id ?? ''} onChange={(e) => setSel(e.target.value)}>
-            {!shown && <option value="">選擇提供者</option>}
-            {s.providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {shown && list.length > 0 && (
-          <div className="gr">
-            <Lbl err={rows.of('model')}>模型</Lbl>
-            <select value={mine} onChange={(e) => e.target.value && choose(e.target.value)}>
-              {!mine && <option value="">選擇模型</option>}
-              {/* 以前自己輸入、不在清單上的模型：照樣列出來，看得到現在用的是哪個 */}
-              {mine && !list.includes(mine) && <option value={mine}>{mine}</option>}
-              {list.map((m) => (
-                <option key={m} value={m}>
-                  {modelLabel(shown.kind, catalog, m)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {shown && list.length === 0 && (
-          <ModelNameRow key={shown.id} saved={mine} err={rows.of('model')} onSave={choose} />
-        )}
+        <ModelRows
+          s={s}
+          catalog={catalog}
+          value={cur}
+          err={rows.of('model')}
+          {...(pick ? { pick } : {})}
+          onChoose={(choice) => rows.run('model', () => api.providers.setModel(choice))}
+        />
         {cap?.deprecated && (
           <div className="gr">
             <span className="lbl">
@@ -401,24 +381,6 @@ function ModelPage({
         </div>
       )}
     </>
-  );
-}
-
-/** 伺服器沒有模型清單時的「模型」：輸入框，離開欄位就存；saved：現在用的模型（換了提供者時是空的） */
-function ModelNameRow(p: { saved: string; err: string; onSave: (model: string) => void }) {
-  const [text, setText] = useState(p.saved);
-  return (
-    <div className="gr">
-      <Lbl err={p.err || '這個伺服器沒有模型清單，照伺服器上的名稱輸入'}>模型</Lbl>
-      <input
-        type="text"
-        placeholder="模型名稱"
-        aria-label="模型"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => text.trim() && text.trim() !== p.saved && p.onSave(text.trim())}
-      />
-    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 // 懸浮球的角色（09 §22）：白球是預設，其他是造型包裡的造型（Main 決定目前用哪個、通知所有視窗；設定存在 Main）
-// 造型包由 Main 讀（src/main/skins.ts），這裡只拿得到解開的；每個包的 CSS 用瀏覽器解析，檢查過每條規則都在包自己的 class 底下才套用
+// 造型包由 Main 讀（src/main/skins.ts），這裡只拿得到解開的；每個包的 CSS 用瀏覽器解析，檢查過每條規則都在包自己的 class 底下才套用，
+// 檢查不過的告訴 Main，Main 把它當成讀不進來再通知一次（球、系統匣、設定頁照同一個結果，UI-38 ⑬）
 import { useSyncExternalStore } from 'react';
 import {
   errText,
@@ -112,19 +113,24 @@ const toModule = (s: BallSkinDef): SkinModule => {
   };
 };
 
-// ---- 這個視窗的造型：Main 給的、CSS 檢查過的；換過的造型留著（換造型的動畫兩邊都要畫） ----
+// ---- 這個視窗的造型：Main 給的、CSS 檢查過的（換造型的動畫兩邊都要畫：Main 給的清單裡兩個都有） ----
 const MODULES = new Map<string, SkinModule>();
 /** 每個包目前套用的 CSS（同樣的內容不重做） */
 const SHEETS = new Map<string, { css: string; sheet: CSSStyleSheet | null }>();
 let current: BallSkin | null = null;
-/** 這個視窗 CSS 檢查不過的包（設定頁跟 Main 讀檔的問題一起顯示） */
-const CSS_BAD = new Map<string, string>();
-/** 最後一份（設定頁用）：problems 加上 CSS 檢查不過的 */
+/** 第幾份：重新載入只換了造型的 HTML 片段時，ID 沒變也要重畫（UI-38 ⑬） */
+let rev = 0;
+/** 最後一份（設定頁用） */
 let lastView: BallSkinsView | null = null;
 const subs = new Set<() => void>();
 let started = false;
 
 function apply(v: BallSkinsView) {
+  // 拿掉的包（資料夾刪了、讀不進來）：樣式也拿掉
+  const gone = [...SHEETS.keys()].filter((id) => !v.packs.some((p) => p.id === id));
+  const drop = new Set(gone.map((id) => SHEETS.get(id)?.sheet));
+  for (const id of gone) SHEETS.delete(id);
+  let sheets = document.adoptedStyleSheets.filter((x) => !drop.has(x));
   for (const p of v.packs) {
     if (SHEETS.get(p.id)?.css === p.css) continue;
     const old = SHEETS.get(p.id)?.sheet ?? null;
@@ -134,26 +140,21 @@ function apply(v: BallSkinsView) {
       const bad = checkRules(sheet.cssRules as unknown as ArrayLike<RuleLike>, p.scope, p.keyframes);
       if (bad) throw new Error(bad);
     } catch (e) {
-      console.warn(`造型包 ${p.id} 的 style.css 不能用：${errText(e)}`);
-      CSS_BAD.set(p.id, 'style.css：' + errText(e));
       sheet = null;
+      void getApi().app.skinCssBad({ pack: p.id, css: p.css, reason: errText(e) });
     }
-    if (sheet) CSS_BAD.delete(p.id);
     // 放在最後面：跟白球的樣式一樣強的規則，造型的蓋得過去
-    const rest = document.adoptedStyleSheets.filter((x) => x !== old);
-    document.adoptedStyleSheets = sheet ? [...rest, sheet] : rest;
+    sheets = sheets.filter((x) => x !== old);
+    if (sheet) sheets.push(sheet);
     SHEETS.set(p.id, { css: p.css, sheet });
   }
-  for (const s of v.skins) {
-    if (SHEETS.get(s.pack)?.sheet) MODULES.set(s.id, toModule(s));
-    else MODULES.delete(s.id);
-  }
+  document.adoptedStyleSheets = sheets;
+  MODULES.clear();
+  for (const s of v.skins) if (SHEETS.get(s.pack)?.sheet) MODULES.set(s.id, toModule(s));
   current = v.current;
-  lastView = {
-    ...v,
-    skins: v.skins.filter((s) => MODULES.has(s.id)),
-    problems: [...v.problems, ...[...CSS_BAD].map(([pack, reason]) => ({ pack, reason }))],
-  };
+  rev++;
+  // 檢查不過、Main 還沒回的那一下：先不列（Main 接著會把它放進「讀不進來」）
+  lastView = { ...v, skins: v.skins.filter((s) => MODULES.has(s.id)) };
   subs.forEach((f) => f());
 }
 
@@ -194,6 +195,8 @@ const snapshot = () => (current === null ? null : skinModule(current) ? current 
  * 拿不到的造型當成白球
  */
 export function useBallSkin(): BallSkin | null {
+  // 造型的內容換了（重新載入）也重畫
+  useSyncExternalStore(subscribe, () => rev);
   return useSyncExternalStore(subscribe, snapshot);
 }
 

@@ -67,6 +67,8 @@ export interface StartTaskRun {
 
 /** 同一個任務上一次還沒結束（馬上執行一次、打 / 選都一樣） */
 const TASK_BUSY = '這個任務正在執行或排隊中';
+/** 檔案被搬走或刪掉了（點檔案標籤、圖片、檔案連結；UI-38 ⑧） */
+const MISSING_FILE = '找不到這個檔案，可能已經搬走或刪掉了';
 
 export interface HandlerDeps {
   /** 任務馬上執行一次（task-runner 的排隊）：busy 是這個任務上一次還沒結束，沒有排進去 */
@@ -100,6 +102,8 @@ export interface HandlerDeps {
   skinsFolder: string;
   /** 重新讀造型包 */
   reloadSkins: () => void;
+  /** 畫面檢查 style.css 不過（UI-38 ⑬）：有變才回 true */
+  markSkinCssBad: (r: { pack: string; css: string; reason: string }) => boolean;
   /** App 資料夾（檔案工具一律不能碰，07 §3.3） */
   userData: string;
   /** 打開系統的「選擇資料夾」視窗；取消回傳 null */
@@ -135,6 +139,8 @@ export interface HandlerDeps {
   onTasksChanged: () => void;
   /** 開機自動啟動：寫進系統（dev 模式不寫，只存設定，09 §9） */
   applyLaunchAtLogin: (on: boolean) => void;
+  /** 開機自動啟動現在開著嗎：讀系統實際的設定（使用者可能在系統裡關掉；dev 模式讀設定），UI-38 ⑩ */
+  launchAtLogin: () => boolean;
 }
 
 type Handler = (args: unknown) => unknown;
@@ -173,7 +179,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     }
     const r = checkAccess(p, cfg.fileRoots(), d.userData);
     if (!r.ok) throw new UserError('不在授權資料夾內');
-    if (!fs.existsSync(r.real)) throw new UserError('找不到檔案');
+    if (!fs.existsSync(r.real)) throw new UserError(MISSING_FILE);
     return r.real;
   };
   const resourceId = () => cfg.currentProfile().id;
@@ -416,6 +422,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       log.info('加入授權資料夾'); // 不記路徑（08 §3）
       return { added: r.real };
     },
+    // 新增個人檔案的表單（UI-39）：選、檢查，不存（按「建立」時跟個人檔案一起存，profiles.create 再檢查一次）
+    'folders.pick': async (arg) => {
+      const o = (arg ?? {}) as { taken?: unknown; path?: unknown };
+      const taken = Array.isArray(o.taken) ? o.taken.filter((x): x is string => typeof x === 'string') : [];
+      const picked = d.allowFolderArg && typeof o.path === 'string' ? o.path : await d.pickFolder();
+      if (!picked) return { picked: null };
+      const r = checkFolderToAdd(picked, taken, d.userData);
+      return r.ok ? { picked: r.real } : { picked: null, reason: r.reason };
+    },
     'folders.remove': (p) => {
       cfg.removeFolder(String(p ?? ''));
       log.info('移除授權資料夾');
@@ -448,12 +463,14 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       fs.writeFileSync(file, png);
       return { path: file, name, size: png.length };
     },
-    // 回答裡的本機檔案連結（08 §1，2026-11-30）：授權資料夾或附件裡、不是執行檔 → 用預設程式開；其他的 → 在資料夾中顯示（不執行）；不記路徑
-    'app.openLocalLink': async (href) => {
+    // 回答裡的本機檔案連結（08 §1，2026-11-30）：授權資料夾或附件裡、不是執行檔 → 用預設程式開；其他的 → 在資料夾中顯示（不執行）；不記路徑。
+    // 右鍵「在資料夾中顯示」（UI-38 ⑨）：直接在資料夾中顯示，規則一樣（只收磁碟機開頭的本機路徑）
+    'app.openLocalLink': async (args) => {
+      const { href, reveal } = (args ?? {}) as { href?: unknown; reveal?: unknown };
       const p = localPath(href);
       if (!p) throw new UserError('這個連結不能打開');
-      if (!fs.existsSync(p)) throw new UserError('找不到檔案');
-      if (!isExecutable(p)) {
+      if (!fs.existsSync(p)) throw new UserError(MISSING_FILE);
+      if (reveal !== true && !isExecutable(p)) {
         const inside = await allowedFile(p).catch(() => null);
         if (inside) {
           const err = await d.openPath(inside);
@@ -719,7 +736,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.switchProfile(pid);
     },
     'profiles.create': (input) => {
-      const id = cfg.createProfile(input as ProfileInput);
+      const i = (input ?? {}) as ProfileInput;
+      // 一起帶來的授權資料夾（UI-39）：跟「加入資料夾」同一個檢查，有一個不行就整個不建
+      const folders: string[] = [];
+      for (const f of Array.isArray(i.folders) ? i.folders : []) {
+        const r = checkFolderToAdd(String(f), folders, d.userData);
+        if (!r.ok) throw new UserError(r.reason);
+        folders.push(r.real);
+      }
+      const id = cfg.createProfile({ ...i, folders });
       log.info('新增個人檔案');
       return id;
     },
@@ -750,7 +775,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
 
     // ---- 一般設定 ----
-    'app.getSettings': () => cfg.getSettings(),
+    'app.getSettings': () => ({ ...cfg.getSettings(), launchAtLogin: d.launchAtLogin() }),
     'app.finishOnboarding': () => {
       cfg.finishOnboarding();
       d.onOnboarded();
@@ -783,6 +808,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       fs.mkdirSync(d.skinsFolder, { recursive: true });
       const err = await d.openPath(d.skinsFolder);
       if (err) throw new UserError('打不開造型資料夾');
+    },
+    'app.skinCssBad': (r) => {
+      const o = (r ?? {}) as Record<string, unknown>;
+      const [pack, css, reason] = [o.pack, o.css, o.reason];
+      if (typeof pack !== 'string' || typeof css !== 'string' || typeof reason !== 'string') return;
+      if (d.markSkinCssBad({ pack, css, reason })) d.applyBallSkin(cfg.ballSkin());
     },
     'app.reloadSkins': () => {
       d.reloadSkins();

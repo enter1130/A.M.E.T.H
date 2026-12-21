@@ -1,8 +1,9 @@
 // 主視窗的對話區（10 §6.1、§6.4）：對話頭、側欄開關、拖檔案的虛線框；裡面的訊息區和輸入區用 ChatBox（跟懸浮球小面板共用）
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { type AppState } from '../state';
 import { Bot } from './Bot';
-import { IcClip, IcDown, IcPlus, IcSidebar } from './icons';
+import { IcDown, IcPlus, IcSidebar } from './icons';
+import { useDropZone } from './DropZone';
 import { MS, reducedMotion } from '../page';
 import { useChatBox } from './ChatBox';
 
@@ -26,49 +27,11 @@ export function Chat({ s, sideOpen, onToggleSide }: { s: AppState; sideOpen: boo
     }
     onToggleSide();
   };
-  // 檔案正拖在對話區上面：虛線框從迴紋針展開到整個對話區（10 §6.4）
-  const [dragging, setDragging] = useState(false);
-  const [origin, setOrigin] = useState({ x: 24, y: 0 });
-  const dragDepth = useRef(0);
-  const dropRef = useRef<HTMLDivElement>(null);
-  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
-  /** 虛線框的圓心放在迴紋針上 */
-  const dropOrigin = () => {
-    const d = dropRef.current?.getBoundingClientRect();
-    const a = b.attRef.current?.getBoundingClientRect();
-    if (d && a) setOrigin({ x: a.left + a.width / 2 - d.left, y: a.top + a.height / 2 - d.top });
-  };
+  // 拖檔案到對話區：虛線框從迴紋針展開到整個對話區（10 §6.4）
+  const drop = useDropZone(b);
 
   return (
-    <section
-      ref={chatRef}
-      className="chat"
-      // 拖檔案到對話區：虛線框從迴紋針展開到整個對話區，放開後縮回迴紋針、收進附件球（10 §6.4）
-      onDragEnter={(e) => {
-        if (!hasFiles(e) || b.noLlm) return;
-        e.preventDefault();
-        if (dragDepth.current++ === 0) dropOrigin();
-        setDragging(true);
-      }}
-      onDragOver={(e) => {
-        if (hasFiles(e)) e.preventDefault();
-      }}
-      onDragLeave={() => {
-        if (--dragDepth.current <= 0) {
-          dragDepth.current = 0;
-          setDragging(false);
-        }
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        dragDepth.current = 0;
-        setDragging(false);
-        if (b.noLlm || !e.dataTransfer.files.length) return;
-        // 等虛線框縮回迴紋針再收進去，數字才跳出來
-        const list = Array.from(e.dataTransfer.files);
-        setTimeout(() => b.addFiles(list), reducedMotion() ? 0 : MS.dropZone);
-      }}
-    >
+    <section ref={chatRef} className="chat" {...drop.handlers}>
       <div className="chead">
         <button className="ibtn" aria-label="顯示或隱藏側欄" title="顯示或隱藏側欄" onClick={toggleSide}>
           <IcSidebar />
@@ -96,16 +59,7 @@ export function Chat({ s, sideOpen, onToggleSide }: { s: AppState; sideOpen: boo
         <IcDown />
       </button>
       {b.attpop}
-      <div
-        ref={dropRef}
-        className={'drop' + (dragging ? ' on' : '')}
-        style={{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px` } as React.CSSProperties}
-      >
-        <div>
-          <IcClip />
-          放開以加入附件
-        </div>
-      </div>
+      {drop.el}
       {b.agstEl}
       {b.composer}
     </section>

@@ -6,6 +6,7 @@ import {
   PRODUCT,
   type AgentStatus,
   type BallView,
+  type DroppedFile,
   type PanelOpen,
   type BallSkinsView,
   type NavigateTo,
@@ -90,7 +91,7 @@ const api: AppApi = {
     requestClose: () => invoke('panel.requestClose'),
     setState: (s) => invoke('panel.setState', s),
     onOpen: (handler) => subscribe<PanelOpen>(CHANNELS.panelOpen, handler),
-    onFiles: (handler) => subscribe<string[]>(CHANNELS.panelFiles, handler),
+    onFiles: (handler) => subscribe<DroppedFile[]>(CHANNELS.panelFiles, handler),
   },
   tasks: {
     list: () => invoke('tasks.list'),
@@ -107,6 +108,7 @@ const api: AppApi = {
     openOwn: () => invoke('folders.openOwn'),
     // 參數只有開發和自動測試時 Main 才接受（畫面測試操作不了系統的選擇資料夾視窗）
     add: (...a: unknown[]) => invoke('folders.add', a[0]),
+    pick: (taken: string[], ...a: unknown[]) => invoke('folders.pick', { taken, path: a[0] }),
     remove: (folder) => invoke('folders.remove', folder),
   },
   threads: {
@@ -152,7 +154,7 @@ const api: AppApi = {
     saveCopyAs: (p) => invoke('app.saveCopyAs', p),
     copyImage: (p) => invoke('app.copyImage', p),
     openExternal: (url) => invoke('app.openExternal', url),
-    openLocalLink: (p) => invoke('app.openLocalLink', p),
+    openLocalLink: (href, reveal) => invoke('app.openLocalLink', { href, reveal }),
     finishOnboarding: () => invoke('app.finishOnboarding'),
     setAppearance: (appearance) => invoke('app.setAppearance', appearance),
     onConfigChanged: (handler) => subscribe<void>(CHANNELS.configChanged, handler),
@@ -161,10 +163,11 @@ const api: AppApi = {
     setBallSkin: (skin) => invoke('app.setBallSkin', skin),
     openSkinsFolder: () => invoke('app.openSkinsFolder'),
     reloadSkins: () => invoke('app.reloadSkins'),
+    skinCssBad: (r) => invoke('app.skinCssBad', r),
     onBallSkinsChanged: (handler) => subscribe<BallSkinsView>(CHANNELS.ballSkin, handler),
     setMaxSteps: (n) => invoke('app.setMaxSteps', n),
     setLaunchAtLogin: (on) => invoke('app.setLaunchAtLogin', on),
-    openMainWindow: (page) => invoke('app.openMainWindow', page),
+    openMainWindow: (to) => invoke('app.openMainWindow', to),
     onNavigate: (handler) => subscribe<NavigateTo>(CHANNELS.navigate, handler),
   },
 };

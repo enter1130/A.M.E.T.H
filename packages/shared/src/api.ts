@@ -123,6 +123,8 @@ export interface AppApi {
     openOwn(): Promise<void>;
     /** 打開系統的選擇資料夾視窗；不能加時回傳原因 */
     add(): Promise<{ added: string | null; reason?: string }>;
+    /** 新增個人檔案的表單（UI-39）：選一個資料夾、跟已經選的一起檢查能不能加，不存；不能加時回傳原因 */
+    pick(taken: string[]): Promise<{ picked: string | null; reason?: string }>;
     remove(folder: string): Promise<void>;
   };
   threads: {
@@ -212,8 +214,8 @@ export interface AppApi {
     setState(s: { typing?: boolean; sent?: boolean }): Promise<void>;
     /** Main → 面板：展開（往哪邊）或收起（instant：不播動畫，例如開始拖球） */
     onOpen(handler: (o: PanelOpen) => void): Unsubscribe;
-    /** Main → 面板：拖到球上的檔案 */
-    onFiles(handler: (paths: string[]) => void): Unsubscribe;
+    /** Main → 面板：拖到球上的檔案（含不支援的：面板照主視窗的規則收、說原因，UI-38 ③） */
+    onFiles(handler: (files: DroppedFile[]) => void): Unsubscribe;
   };
   /** 任務（07 §5、10 §4.6）：目前個人檔案的錯過、等待中、已結束；在對話中（助理的工具）或設定頁建立 */
   tasks: {
@@ -263,8 +265,11 @@ export interface AppApi {
     copyImage(path: string): Promise<void>;
     /** 回答裡的連結：用預設瀏覽器打開（只接受 http/https，08 §1） */
     openExternal(url: string): Promise<void>;
-    /** 回答裡的本機檔案連結：授權資料夾或附件裡的用預設程式開（opened），其他的、執行檔在資料夾中顯示（shown） */
-    openLocalLink(path: string): Promise<{ action: 'opened' | 'shown' }>;
+    /**
+     * 回答裡的本機檔案連結：授權資料夾或附件裡的用預設程式開（opened），其他的、執行檔在資料夾中顯示（shown）；
+     * reveal：右鍵「在資料夾中顯示」，一律在資料夾中顯示（UI-38 ⑨）
+     */
+    openLocalLink(path: string, reveal?: boolean): Promise<{ action: 'opened' | 'shown' }>;
     finishOnboarding(): Promise<void>;
     setAppearance(appearance: Appearance): Promise<void>;
     /** 懸浮球的造型（09 §22）：目前用哪個、畫面拿得到的造型和它們的 CSS */
@@ -277,11 +282,13 @@ export interface AppApi {
     openSkinsFolder(): Promise<void>;
     /** 重新讀造型包（不用重開 App）；讀完通知所有視窗 */
     reloadSkins(): Promise<void>;
+    /** 這個包的 style.css 檢查不過（範圍檢查在畫面做）：Main 把它當成讀不進來，所有視窗、系統匣一起換（UI-38 ⑬） */
+    skinCssBad(r: { pack: string; css: string; reason: string }): Promise<void>;
     onBallSkinsChanged(handler: (view: BallSkinsView) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
-    /** 打開主視窗（或叫到最前面）並切到指定頁面；沒給頁面就停在原本那頁（03 §2.3、UI-37 ⑥） */
-    openMainWindow(page?: 'chat' | 'settings'): Promise<void>;
+    /** 打開主視窗（或叫到最前面）並切到指定的頁面、設定分類，或新增個人檔案；沒給就停在原本那頁（03 §2.3、UI-37 ⑥、UI-38 ④） */
+    openMainWindow(to?: Pick<NavigateTo, 'page' | 'cat' | 'newProfile'>): Promise<void>;
     /** Main 要主視窗換頁、換個人檔案或對話（點通知、點跳動的球、從小面板換個人檔案；UI-37 ⑤⑧） */
     onNavigate(handler: (to: NavigateTo) => void): Unsubscribe;
   };
@@ -298,6 +305,7 @@ export const RENDERER_FUNCTIONS = [
   'folders.own',
   'folders.openOwn',
   'folders.add',
+  'folders.pick',
   'folders.remove',
   'threads.list',
   'threads.get',
@@ -364,6 +372,7 @@ export const RENDERER_FUNCTIONS = [
   'app.setBallSkin',
   'app.openSkinsFolder',
   'app.reloadSkins',
+  'app.skinCssBad',
   'app.openMainWindow',
   'ball.press',
   'ball.dragStart',
@@ -424,10 +433,33 @@ export interface PanelOpen {
  * Main 要主視窗打開的地方（UI-37 ⑤⑧）：都經過主視窗「改過沒存的先問」，按「繼續編輯」就什麼都不換。
  * page 沒給：停在原本那頁，只換個人檔案、對話（小面板、跳動的球那邊換的）；設定頁改到一半時先叫出主視窗再問
  */
+/** 拖到懸浮球上的檔案：路徑、檔名、大小（Main 讀的） */
+export interface DroppedFile {
+  path: string;
+  name: string;
+  size: number;
+}
+
+/** 設定頁的分類：model 是「助理設定」（2026-12-03 改名，內部名稱沿用）；懸浮球造型併進助理設定，沒有自己的頁 */
+export const SETTINGS_CATS = [
+  'profile',
+  'model',
+  'folders',
+  'mcp',
+  'skills',
+  'memory',
+  'tasks',
+  'providers',
+  'general',
+] as const;
+export type SettingsCat = (typeof SETTINGS_CATS)[number];
+
 export interface NavigateTo {
   page?: 'chat' | 'settings';
   /** 設定頁的分類（沒給：助理設定） */
-  cat?: 'tasks';
+  cat?: SettingsCat;
+  /** 新增個人檔案（改過沒存的先問），建好到個人檔案頁改名（小面板的個人檔案選單，UI-38 ④） */
+  newProfile?: boolean;
   /** 先換到這個個人檔案 */
   profileId?: string;
   /** 換到這段對話 */

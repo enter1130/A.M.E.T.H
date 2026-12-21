@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { attachmentKind, dragTypeSupported, getApi, type BallSkin, type BallView } from '@projecta/shared';
 import { skinClass, skinModule, useBallSkin } from '../ballSkin';
 import { useAccent } from '../components/Profiles';
-import { useProfileColor } from '../state';
+import { useBallProfile } from '../state';
 import { STATES, type BallState } from './fx';
 import { AgentMood, ONCE, type Mood } from './mood';
 import { MS } from '../page';
@@ -48,7 +48,8 @@ function swapKind(from: BallSkin, to: BallSkin): Pick<Swap, 'kind' | 'via'> {
 }
 
 export function BallApp() {
-  useAccent(useProfileColor());
+  const prof = useBallProfile();
+  useAccent(prof.color);
 
   const [mood, setMood] = useState<Mood>('idle');
   /** 播一輪的動畫（完成、失敗）、拖檔案的動畫：蓋過 mood */
@@ -229,10 +230,14 @@ export function BallApp() {
     await api.ball.click();
   };
 
-  // ---- 拖檔案到球上（§3）：支援的 → 吸入、停在吸氣，放開吞下 → 收進小面板的附件球（收著就展開，6b 決定 ②）；不支援的 → 搖頭 ----
+  // ---- 拖檔案到球上（§3、UI-38 ③）：有一個收得下 → 吸入、停在吸氣，放開吞下 → 全部交給小面板（收著就展開，6b 決定 ②），
+  //      收不下的由小面板在輸入欄上方說（跟主視窗拖進對話區同一套）；拖的是文字、沒設定模型、全部收不下 → 搖頭 ----
   // 拖著的時候瀏覽器只給類型、不給檔名：照 shared 的支援清單先猜（dragTypeSupported）；放開時再用檔名（attachmentKind）確定
-  const looksUnsupported = (dt: DataTransfer) =>
-    [...dt.items].some((i) => i.kind === 'file' && !dragTypeSupported(i.type));
+  const llmReady = prof.llmReady;
+  const refuse = (dt: DataTransfer) => {
+    const files = [...dt.items].filter((i) => i.kind === 'file');
+    return !llmReady || !files.length || !files.some((i) => dragTypeSupported(i.type));
+  };
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const over = (e: DragEvent) => {
@@ -244,7 +249,7 @@ export function BallApp() {
       e.preventDefault();
       if (once === 'inhale' || once === 'reject') return;
       if (onceTimer.current) clearTimeout(onceTimer.current);
-      if (e.dataTransfer && looksUnsupported(e.dataTransfer)) {
+      if (e.dataTransfer && refuse(e.dataTransfer)) {
         e.dataTransfer.dropEffect = 'none';
         setOnce('reject');
         onceTimer.current = setTimeout(() => setOnce(null), REJECT_MS);
@@ -263,8 +268,8 @@ export function BallApp() {
       e.preventDefault();
       if (holdTimer.current) clearTimeout(holdTimer.current);
       const files = [...(e.dataTransfer?.files ?? [])];
-      const paths = files.map((f) => api.app.pathForFile(f)).filter((p) => p && attachmentKind(p));
-      if (!paths.length) {
+      const paths = files.map((f) => api.app.pathForFile(f)).filter(Boolean);
+      if (!llmReady || !paths.some((p) => attachmentKind(p))) {
         setHold(false);
         playOnce('reject', REJECT_MS);
         return;
@@ -291,7 +296,7 @@ export function BallApp() {
       window.removeEventListener('dragleave', out);
       window.removeEventListener('drop', onDrop);
     };
-  }, [once]);
+  }, [once, llmReady]);
 
   // 球的狀態：提醒到點 > 播一輪的 > 助理無法啟動 > 送出（紙飛機射出）> 回答的狀態 > 小面板有字還沒送出（紙飛機繞圈）> 待機
   const state: BallState = v.alert

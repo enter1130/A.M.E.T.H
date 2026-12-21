@@ -61,10 +61,8 @@ describe('支援的檔案（附件、讀文件、讀表、讀文字檔同一份�
     expect(isTable('簡報.pptx')).toBe(false);
     expect(SUPPORTED_EXTS).toContain('.webp');
   });
-  it('不支援的提示列出 Office 和文字類的副檔名', () => {
-    expect(unsupportedAttachment('a.exe')).toBe(
-      '不支援這種檔案：a.exe（支援圖片、PDF、docx、xlsx、pptx、txt、md、csv、json、log）',
-    );
+  it('不支援的提示只寫檔名（不列支援清單）', () => {
+    expect(unsupportedAttachment('a.exe')).toBe('不支援這種檔案：a.exe');
   });
 
   it('拖著的時候只看得到類型：支援的、空的（系統不認得）當成支援；其他的不支援', () => {

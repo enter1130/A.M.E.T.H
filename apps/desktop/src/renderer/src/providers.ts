@@ -3,6 +3,7 @@ import {
   errText,
   uniqueName,
   type CatalogProvider,
+  type ModelChoice,
   type ProviderDraft,
   type ProviderTestResult,
 } from '@projecta/shared';
@@ -57,6 +58,10 @@ export const testText = (t: TestState): { cls?: 'okt' | 'err'; text: string } | 
         ? { cls: 'err', text: t.msg }
         : null;
 
-/** 換模型：兩個開關重設成新模型的預設值（看圖片支援就開，深度思考關） */
-export const chooseModel = (providerId: string, model: string, cap?: { vision?: string }) =>
-  api.providers.setModel({ providerId, model, vision: cap?.vision === 'yes', reasoning: false });
+/** 選了一個模型：兩個開關重設成那個模型的預設值（看圖片支援就開，深度思考關） */
+export const modelChoice = (providerId: string, model: string, cap?: { vision?: string }): ModelChoice => ({
+  providerId,
+  model,
+  vision: cap?.vision === 'yes',
+  reasoning: false,
+});

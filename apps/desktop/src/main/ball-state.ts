@@ -55,6 +55,8 @@ export interface BallModel {
   panel: PanelPhase;
   /** 這一次展開 / 收起的編號（小面板回報時對得上才算） */
   panelSeq: number;
+  /** 剛點開小面板（DOUBLE_CLICK_MS 內）：再點一下不算 */
+  justOpened: boolean;
   /** 拖到球上的檔案：小面板回報展開好了才送 */
   pendingFiles: string[];
   typing: boolean;
@@ -111,6 +113,7 @@ export type BallEvent =
   | { t: 'alert'; panel: boolean }
   | { t: 'alertStop' }
   | { t: 'alertTimeout'; seq: number }
+  | { t: 'clickGuardEnd' }
   | { t: 'displays'; displays: Display[]; primary: Display };
 
 export type Effect =
@@ -152,6 +155,8 @@ const ALERT_MS = 60_000;
 const CLOSE_WAIT_MS = 600;
 /** 拖完放開，落地動畫播完才去偷看 */
 const SETTLE_MS = 300;
+/** 點開小面板後這段時間內再點不算（點兩下不會開了又收，UI-38 ①）；過了照常（展開沒回報時點球收起，09 §20 #1） */
+const DOUBLE_CLICK_MS = 500;
 
 const same = (a: Point, b: Point) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 
@@ -179,6 +184,7 @@ export function init(o: {
     settling: 0,
     panel: 'closed',
     panelSeq: 0,
+    justOpened: false,
     pendingFiles: [],
     typing: false,
     sent: 0,
@@ -348,8 +354,18 @@ export function step(m0: BallModel, ev: BallEvent): { m: BallModel; fx: Effect[]
         m.alertSeq++;
         fx.push({ t: 'alertClicked' });
         if (m.alertPanel) openPanel();
-      } else if (panelVisible(m)) closePanelAnimated();
-      else openPanel();
+      } else if (panelVisible(m)) {
+        if (!m.justOpened) closePanelAnimated();
+      } else {
+        openPanel();
+        if (m.panel === 'opening') {
+          m.justOpened = true;
+          fx.push({ t: 'after', ms: DOUBLE_CLICK_MS, ev: { t: 'clickGuardEnd' } });
+        }
+      }
+      break;
+    case 'clickGuardEnd':
+      m.justOpened = false;
       break;
     case 'openPanel':
       openPanel();

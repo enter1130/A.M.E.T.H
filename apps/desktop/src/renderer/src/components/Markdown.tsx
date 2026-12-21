@@ -22,6 +22,7 @@ import {
   type Components,
   type UrlTransform,
 } from 'streamdown';
+import { createPortal } from 'react-dom';
 import { code as shiki } from '@streamdown/code';
 import rehypeKatex from 'rehype-katex';
 import remarkCjkFriendly from 'remark-cjk-friendly';
@@ -30,6 +31,9 @@ import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
 import { localPath, protectCurrency, protectWindowsLinks, webLink } from '@projecta/shared';
 import { api } from '../state';
+import { runChat } from './chatErr';
+import { useFileMenu, type FileAction } from './FileButton';
+import { basename } from '../util';
 import { IcCopy } from './icons';
 
 const LANG: Record<string, string> = {
@@ -119,6 +123,24 @@ const plain = Object.fromEntries(
   ]),
 ) as Components;
 
+/** 回答裡的本機檔案連結：開啟交給 Main 決定（授權內的用預設程式開，執行檔、授權外的在資料夾中顯示），右鍵同檔案標籤 */
+const LINK_ACTIONS: readonly (FileAction | null)[] = [
+  ['開啟', (p) => api.app.openLocalLink(p), '打不開'],
+  ['在資料夾中顯示', (p) => api.app.openLocalLink(p, true), '顯示不了'],
+];
+function FileLink({ file, children }: { file: string; children: ReactNode }) {
+  const f = useFileMenu(file, basename(file), LINK_ACTIONS);
+  return (
+    <>
+      <a href="#" title={file} onClick={f.onClick} onContextMenu={f.onContextMenu}>
+        {children}
+      </a>
+      {/* 選單是 <div>，不能放在段落 <p> 裡：放到 body */}
+      {createPortal(f.menu, document.body)}
+    </>
+  );
+}
+
 const components: Components = {
   ...plain,
   pre: ({ children }) => {
@@ -139,18 +161,18 @@ const components: Components = {
   },
   td: ({ children }) => <td className={NUM.test(textOf(children)) ? 'n' : undefined}>{children}</td>,
   // 連結：用預設瀏覽器打開（只有 http/https），不在 App 裡打開；滑過顯示網址
-  // 本機檔案連結（2026-11-30）：授權資料夾或附件裡的用預設程式開，其他的、執行檔在資料夾中顯示（Main 決定）
+  // 本機檔案連結（2026-11-30）：授權資料夾或附件裡的用預設程式開，其他的、執行檔在資料夾中顯示（Main 決定）；右鍵同檔案標籤（UI-38 ⑨）
   a: ({ children, href }) => {
     const url = webLink(href);
     const file = url ? null : localPath(href);
+    if (file) return <FileLink file={file}>{children}</FileLink>;
     return (
       <a
-        href={url ?? (file ? '#' : undefined)}
-        title={file ?? href}
+        href={url ?? undefined}
+        title={href}
         onClick={(e) => {
           e.preventDefault();
-          if (url) void api.app.openExternal(url).catch(() => {});
-          else if (file) void api.app.openLocalLink(file).catch(() => {});
+          if (url) void runChat(() => api.app.openExternal(url), '打不開這個網址');
         }}
       >
         {children}

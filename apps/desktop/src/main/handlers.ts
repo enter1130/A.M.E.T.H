@@ -34,7 +34,7 @@ import {
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import type { ConfigStore } from './store/config.js';
-import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
+import { pickableSkins, skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
 import {
   attachmentsRoot,
   checkAccess,
@@ -828,7 +828,7 @@ export function createHandlers(d: HandlerDeps): {
       const ok =
         skin === 'ball' ||
         (typeof skin === 'string' &&
-          skinsView(d.skins(), cfg.ballSkin(), cfg.getSettings()).skins.some((s) => s.id === skin));
+          pickableSkins(d.skins(), cfg.ballSkin(), cfg.getSettings()).some((s) => s.id === skin));
       if (!ok) throw new UserError('沒有這個造型');
       const now = cfg.setBallSkin(skin as string);
       d.applyBallSkin(now);

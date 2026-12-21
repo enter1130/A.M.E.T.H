@@ -213,19 +213,26 @@ export function withCssProblems(load: SkinLoad, bad: ReadonlyMap<string, { css: 
   };
 }
 
-/**
- * 畫面拿得到的：解開的（所有個人檔案共用）、自己做的沒有暗號的、目前個人檔案用的（還沒解開的造型連名字都不給）。
- * current 不在了（包被拿掉）就當白球
- */
+/** 畫面拿得到、設定頁選得到的造型（skinsView 和 app.setBallSkin 同一份條件）；其他的連名字都不給 */
+export function pickableSkins(
+  load: SkinLoad,
+  current: BallSkin,
+  st: { unlockedSkins?: readonly string[] },
+): LoadedSkin[] {
+  const unlocked = st.unlockedSkins ?? [];
+  return [...load.skins.values()].filter(
+    (s) => s.id === current || unlocked.includes(s.id) || (!s.builtin && !s.phrase),
+  );
+}
+
+/** 畫面的造型區：拿得到的造型（pickableSkins）、用到的包、讀不進來的包、自己做的包放哪裡。current 不在了（包被拿掉）就當白球 */
 export function skinsView(
   load: SkinLoad,
   current: BallSkin,
   st: { unlockedSkins?: readonly string[] },
-  folder = '',
+  folder: string,
 ): BallSkinsView {
-  const unlocked = st.unlockedSkins ?? [];
-  const open = (s: LoadedSkin) => s.id === current || unlocked.includes(s.id) || (!s.builtin && !s.phrase);
-  const skins = [...load.skins.values()].filter(open);
+  const skins = pickableSkins(load, current, st);
   const packs = load.packs.filter((p) => skins.some((s) => s.pack === p.id));
   return {
     current: load.skins.has(current) ? current : 'ball',

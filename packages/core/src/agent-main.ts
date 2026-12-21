@@ -129,7 +129,8 @@ const handlers: Record<string, Handler> = {
       args?: AgentChatSendArgs;
       seq?: number;
     };
-    const run = chat.parkedRuns().find((r) => r.runId === a?.runId || r.toolCallId === a?.toolCallId);
+    // 回答 ID 和工具呼叫 ID 都要對上：這個回答現在等的就是這張卡（已經換到下一張卡的舊回覆不算，全面檢查 08C-37）
+    const run = chat.parkedRuns().find((r) => r.runId === a?.runId && r.toolCallId === a?.toolCallId);
     if (!run || !a?.decision || a.decision === 'stopped') throw new UserError('這個確認已經結束了');
     if (!a.args?.llm?.model) throw new UserError('還沒設定 LLM');
     chat.respond(

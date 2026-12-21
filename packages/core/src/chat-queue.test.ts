@@ -129,6 +129,10 @@ describe('ChatQueue 的事件符合 04 的規則', () => {
     const r = q.send({ text: '真的設定' });
     await vi.runAllTimersAsync();
     expect(q.parkedRuns()).toMatchObject([{ runId: r.runId, toolCallId: 'c1' }]);
+    // 回覆卡片：回答 ID 和工具呼叫 ID 都要對上（08C-37）
+    expect(q.waitingFor(r.runId, 'c1')).toMatchObject({ runId: r.runId, toolCallId: 'c1' });
+    expect(q.waitingFor(r.runId, 'c0')).toBeUndefined();
+    expect(q.waitingFor('run-x', 'c1')).toBeUndefined();
     expect(q.stop(r.runId, { text: '補的設定' })).toBe('stopped');
     await vi.runAllTimersAsync();
     q.adopt({ runId: 'run-old', threadId: 'thread-old', toolCallId: 'c2' });

@@ -179,6 +179,13 @@ export class ChatQueue<A extends { threadId?: string }> {
       .map((r) => ({ runId: r.runId, threadId: r.threadId, toolCallId: r.parked! }));
   }
 
+  /**
+   * 這個回答現在等的就是這張卡嗎：回答 ID 和工具呼叫 ID 都要對上（已經換到下一張卡的舊回覆不算，全面檢查 08C-37）
+   */
+  waitingFor(runId: string | undefined, toolCallId: string | undefined): ParkedRun | undefined {
+    return this.parkedRuns().find((r) => r.runId === runId && r.toolCallId === toolCallId);
+  }
+
   private newRun(runId: string, threadId: string, args?: A): Run<A> {
     let resolveDone = () => {};
     const done = new Promise<void>((r) => (resolveDone = r));

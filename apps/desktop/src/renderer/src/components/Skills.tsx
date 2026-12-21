@@ -2,7 +2,7 @@
 // 編輯用 Skill 的表單（SkillForm，跟對話裡的「新增 Skill」卡共用，UI-26），這頁另外有參考檔和刪除；清單上缺 MCP 伺服器的標紅色「缺少 MCP」
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
 // 錯誤照 UI-35：一列的（開關、打開、匯入）在那一列下面；按「儲存」沒成功在按鈕左邊；改過沒存就離開先問
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   SKILL_LIMITS,
   skillReferenceProblem,
@@ -118,6 +118,11 @@ function SkillEditor({
   const form = useSkillForm(initial, { id, onGoMcp });
   // 參考檔只在設定頁（對話裡的卡片沒有，存好後到這裡加）
   const [references, setReferences] = useState(() => [...initial.references]);
+  // 讀檔要等：讀完時用畫面上最新的清單合（讀的時候刪掉或又加的不會被蓋掉）
+  const latestRefs = useRef(references);
+  useEffect(() => {
+    latestRefs.current = references;
+  }, [references]);
   /** 加不進來的參考檔：原因在「加入參考檔…」那一列下面 */
   const [refErr, setRefErr] = useState('');
   const saving = useErr();
@@ -152,7 +157,7 @@ function SkillEditor({
     }
     // 檔名不分大小寫（Windows 上是同一個檔，Main 存的時候也這樣比）：同名的換成新的；超過上限的先說，不等按儲存才失敗
     const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-    const merged = [...references.filter((r) => !add.some((x) => same(x.file, r.file))), ...add];
+    const merged = [...latestRefs.current.filter((r) => !add.some((x) => same(x.file, r.file))), ...add];
     const over = merged.slice(SKILL_LIMITS.references);
     if (over.length)
       setRefErr(

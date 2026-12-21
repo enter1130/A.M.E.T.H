@@ -1013,10 +1013,8 @@ app.whenReady().then(async () => {
       },
       onPanelHidden: () => notifyWaiting(),
       onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
-      openMain: (page) => {
-        showMain();
-        if (page) navigate({ page });
-      },
+      // 跟系統匣的「開啟主頁面」「設定」同一條（showMain）：開啟主頁面不換頁，設定回到上次停的分類（全面檢查 05-22、03-58）
+      openMain: (page) => void showMain(page ? { page } : undefined),
       newChat: () => handlers['threads.setCurrent']?.(null),
     });
     ball.create();

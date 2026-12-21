@@ -52,6 +52,18 @@ describe('MCP（假伺服器）', () => {
     expect(Object.keys(await mgr.toolsFor(['mcp-1'], env().e, P))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
   });
 
+  it('還在連線時先說在等哪一台，連完再說一次空的；已經連上的不說（全面檢查 08D-34）', async () => {
+    statuses = [];
+    mgr = new McpManager((s) => statuses.push(s));
+    mgr.configure([server()]);
+    const waits: string[][] = [];
+    const e: McpToolEnv = { ...env().e, waiting: (s) => waits.push(s) };
+    expect(Object.keys(await mgr.toolsFor(['mcp-1'], e, P))).toEqual(['fake_echo', 'fake_add', 'fake_slow']);
+    expect(waits).toEqual([['Fake'], []]);
+    await mgr.toolsFor(['mcp-1'], e, P);
+    expect(waits).toHaveLength(2);
+  });
+
   it('跟內建檔案工具重複的（write_file）預設拒絕、不交給模型；「全部工具」允許也一樣；個別改回就給（UI-24）', async () => {
     statuses = [];
     mgr = new McpManager((s) => statuses.push(s));

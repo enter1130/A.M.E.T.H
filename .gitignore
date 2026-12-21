@@ -30,3 +30,6 @@ spikes/13-gemma-template/completion-*.json
 docs/private/
 # 使用者試用的公司資料（不公開）
 docs/資訊系統維護申請單取號.xlsx
+
+# 技術驗證 109 的結果有伺服器位址
+spikes/109-folder-image-rules/out.json

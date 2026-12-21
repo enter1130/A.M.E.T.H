@@ -1,6 +1,7 @@
 // 任務的預先允許可以選的 MCP 工具（09 §34、UI-22、UI-36 ⑥）：所有伺服器都列，每台寫它現在的狀況；
 // 工具清單是 Main 存著的上次連上時讀到的，權限是「詢問」的才能打開。伺服器清單一變（連線狀態、設定）就重算（useMcpList）
 import { useEffect, useState } from 'react';
+import { errText } from '@projecta/shared';
 import { AGENT_DOWN, api } from '../state';
 import { useMcpList } from './useMcpList';
 
@@ -44,7 +45,18 @@ export function useMcpAsk(): McpAskServer[] {
       );
       if (live) setList(out);
     };
-    void load().catch(() => {});
+    // 讀不到（例如 Main 那邊出錯）：每台寫原因，不是整組不見（全面檢查 03-12）
+    void load().catch((e: unknown) => {
+      if (live)
+        setList(
+          servers.map((s) => ({
+            id: s.id,
+            name: s.name,
+            tools: [],
+            note: { text: `讀不到工具清單：${errText(e)}`, err: true },
+          })),
+        );
+    });
     return () => {
       live = false;
     };

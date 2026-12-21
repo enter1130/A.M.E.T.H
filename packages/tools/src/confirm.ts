@@ -39,7 +39,7 @@ export type Describe = (toolName: string, args: unknown) => Ask | undefined | Pr
 /** 按了停止、還沒開始做的工具：給模型和畫面的結果（跟做到一半被停止的同一種：stopped＋note） */
 export const STOPPED_RESULT = { stopped: true, note: '使用者已停止' } as const;
 /** 等確認時按停止：拒絕的原因（Mastra 的 declineToolCall） */
-export const STOP_REASON = '使用者已停止';
+export const STOP_REASON = STOPPED_RESULT.note;
 /** 使用者按了拒絕：給模型的原因 */
 export const DENY_REASON = '使用者拒絕了這個操作，沒有執行';
 

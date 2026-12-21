@@ -7,9 +7,9 @@ import { createCodeMode, createCodeModeInstructions, createTool, type CodeModeTr
 import { QuickJsCodeModeTransport } from '@mastra/quickjs';
 import { newQuickJSWASMModuleFromVariant, newVariant, RELEASE_SYNC } from 'quickjs-emscripten';
 import { z } from 'zod';
-import { attachmentKind, isTable } from '@projecta/shared';
+import { attachmentKind, extsText, isTable } from '@projecta/shared';
 import { fileLocator, readDocumentSpec, type TreeFilesystem } from './files.js';
-import { stripBom, tooBig } from './read.js';
+import { OFFICE_BROKEN, parseOfficeFile, stripBom, tooBig } from './read.js';
 // WebAssembly 的型別（只有型別，執行時沒有這個檔）
 import type {} from './webassembly.js';
 
@@ -31,9 +31,8 @@ export async function readTable(file: string): Promise<{ sheets: Sheet[] }> {
   if (!isTable(file)) throw new Error('讀表只讀 Excel 試算表（xlsx）');
   const big = await tooBig(file);
   if (big) throw new Error(big);
-  const { parseOffice } = await import('officeparser');
-  const ast = await parseOffice(file, { extractAttachments: false, ocr: false }).catch(() => null);
-  if (!ast) throw new Error('檔案損壞、有密碼或格式不正確');
+  const ast = await parseOfficeFile(file);
+  if (!ast) throw new Error(OFFICE_BROKEN);
   const one = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim();
   const sheets: Sheet[] = [];
   for (const sheet of ast.content as Node[]) {
@@ -113,7 +112,7 @@ const readTableSpec = {
  */
 const readTextSpec = {
   id: 'readText' as const,
-  description: '讀文字檔的全部內容（txt、md、csv、json、log 這類）。PDF、Office 檔用 readDocument，試算表用 readTable',
+  description: `讀文字檔的全部內容（${extsText('text')} 這類）。PDF、Office 檔用 readDocument，試算表用 readTable`,
   inputSchema: z.object({ path: z.string() }),
   outputSchema: z.object({ text: z.string() }),
 };
@@ -213,10 +212,13 @@ export function createCodeTools(env: CodeToolEnv): Record<string, AnyTool> {
   const textTool = createTool({
     ...readTextSpec,
     execute: async ({ path: p }) => {
-      await fileLocator(ws.filesystem)(p);
+      const real = await fileLocator(ws.filesystem)(p);
       if (await ws.filesystem.isDirectory(p)) throw new Error(`這是資料夾，不是檔案：${p}`);
       if (attachmentKind(p) !== 'text')
         throw new Error(`不是文字檔：${p}（PDF、Office 檔用 readDocument，試算表用 readTable）`);
+      // 上限跟讀文件、讀表同一個（全面檢查 08E-42）
+      const big = await tooBig(real);
+      if (big) throw new Error(big);
       return { text: stripBom(String(await ws.filesystem.readFile(p, { encoding: 'utf-8' }))) };
     },
   });

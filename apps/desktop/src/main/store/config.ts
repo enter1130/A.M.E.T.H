@@ -4,10 +4,10 @@ import path from 'node:path';
 import {
   ACCENT_COLORS,
   CONTEXT_TOKENS_RANGE,
+  customUrl,
   isCustomKind,
   NAME_MAX,
   nameProblem,
-  OLLAMA_DEFAULT_URL,
   providerInUse,
   providerUrlProblem,
   DEFAULT_PERSONA,
@@ -395,7 +395,7 @@ export class ConfigStore {
   /** 網址：自訂網址的空白用 Ollama 的預設（OpenAI 相容要自己填，providerUrlProblem 擋）；內建的提供者沒有網址 */
   private urlOf(kind: string, url: unknown): string | undefined {
     if (!isCustomKind(kind)) return undefined;
-    const u = String(url ?? '').trim() || (kind === 'ollama' ? OLLAMA_DEFAULT_URL : '');
+    const u = customUrl(kind, String(url ?? ''));
     const bad = providerUrlProblem(kind, u);
     if (bad) throw new UserError(bad);
     return u;

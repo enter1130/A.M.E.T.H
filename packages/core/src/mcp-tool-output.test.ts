@@ -149,7 +149,7 @@ describe('超過 5 MB 的圖先縮小再給模型看（技術驗證 80）', () =
 
   it('縮不了（Main 沒回應）：工具照樣成功，圖片照原本的規則不送、告訴模型太大', async () => {
     svc.mcp!.shrinkImage = async () => {
-      throw new Error('Agent 沒有回應');
+      throw new Error('助理沒有回應');
     };
     const r = await send(BIG, true);
     expect(r.events.find((e) => e.type === 'error')).toBeUndefined();

@@ -17,7 +17,7 @@ import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
 import { ToolImages } from './ToolImages';
 import { storedStep } from '../runs';
-import { skillIdOf, skillLabel } from './toolText';
+import { skillIdOf, skillName } from './toolText';
 import { basename, obj } from '../util';
 
 /**
@@ -416,8 +416,8 @@ function SkillLine({ ids }: { ids: string[] }) {
     <Fold
       title={
         ids.length === 1
-          ? `使用了 Skill：${skillLabel(ids[0]!)}`
-          : `使用了 ${ids.length} 個 Skill：${ids.map(skillLabel).join('、')}`
+          ? `使用了 Skill：${skillName(ids[0]!)}`
+          : `使用了 ${ids.length} 個 Skill：${ids.map(skillName).join('、')}`
       }
       onOpen={load}
     >
@@ -425,7 +425,7 @@ function SkillLine({ ids }: { ids: string[] }) {
         <div className="tb skdoc">
           {ids.map((id) => (
             <div key={id}>
-              {ids.length > 1 && <b>{skillLabel(id)}</b>}
+              {ids.length > 1 && <b>{skillName(id)}</b>}
               <div>{docs[id] ?? '讀取中…'}</div>
             </div>
           ))}

@@ -100,12 +100,12 @@ describe('AgentHost', () => {
     await expect(p).resolves.toEqual({ runId: 'r1', threadId: 't1' });
   });
 
-  it('沒回覆時 10 秒逾時：「Agent 沒有回應」', async () => {
+  it('沒回覆時 10 秒逾時：「助理沒有回應」', async () => {
     const h = make();
     h.start();
     await flush();
     const p = h.request('threads.list', { resourceId: 'p' });
-    const assertion = expect(p).rejects.toMatchObject({ code: 'timeout', message: 'Agent 沒有回應' });
+    const assertion = expect(p).rejects.toMatchObject({ code: 'timeout', message: '助理沒有回應' });
     await vi.advanceTimersByTimeAsync(10_000);
     await assertion;
   });

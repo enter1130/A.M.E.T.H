@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractText, getDocumentProxy, registerImageDecoders } from 'unpdf';
-import { ATTACHMENT_MAX_FILE_BYTES, attachmentKind } from '@projecta/shared';
+import { ATTACHMENT_MAX_FILE_BYTES, attachmentKind, extsText, mbText } from '@projecta/shared';
 
 /**
  * 讀文件工具一次最多回傳多少字（整頁為單位；一頁就超過的切在這裡，後面的用 page、offset 接著讀，07 §3.1）。
@@ -42,14 +42,17 @@ class LocalBinaryData {
 export async function tooBig(file: string): Promise<string | null> {
   const { size } = await fs.promises.stat(file);
   if (size <= ATTACHMENT_MAX_FILE_BYTES) return null;
-  return `檔案太大（${(size / 1024 / 1024).toFixed(1)} MB），最多 ${ATTACHMENT_MAX_FILE_BYTES / 1024 / 1024} MB`;
+  return `檔案太大（${mbText(size)}），最多 ${mbText(ATTACHMENT_MAX_FILE_BYTES)}`;
 }
 
 /** 讀之前的檢查（種類、大小）：通過回傳 null */
 async function precheck(file: string): Promise<{ ok: false; reason: string } | null> {
   const kind = attachmentKind(file);
   if (kind !== 'text' && kind !== 'pdf' && kind !== 'office')
-    return { ok: false, reason: '只能讀文字類（txt、md、csv、json、log）、PDF 和 Office 檔（docx、xlsx、pptx）' };
+    return {
+      ok: false,
+      reason: `只能讀文字類（${extsText('text')}）、PDF 和 Office 檔（${extsText('office')}）`,
+    };
   const big = await tooBig(file);
   return big ? { ok: false, reason: big } : null;
 }
@@ -80,16 +83,23 @@ export async function readPages(
   return pdfPages(file);
 }
 
+/** Office 檔讀不出來時的原因（讀文件、讀表同一句） */
+export const OFFICE_BROKEN = '檔案損壞、有密碼或格式不正確';
+
+/** 用 officeparser 讀 Office 檔（讀文件、讀表共用，用到才載入）；壞掉、有密碼的會丟英文錯誤，這裡回 null 讓呼叫的人寫 OFFICE_BROKEN */
+export async function parseOfficeFile(file: string) {
+  const { parseOffice } = await import('officeparser');
+  return parseOffice(file, { extractAttachments: false, ocr: false }).catch(() => null);
+}
+
 /**
  * Office 檔轉成 Markdown（技術驗證 59，officeparser）：表格保留成 Markdown 表格、簡報含講者備註。
  * 頁的分法：簡報一張投影片一頁、試算表一個工作表一頁（前面標工作表名稱：輸出不印，從 AST 的 sheetName 補）、Word 整份一頁。
  * AST 的 metadata 清掉再轉：不然 Markdown 開頭會有作者、建立時間（模型用不到）。不做 OCR（圖片裡的字讀不到），用到才載入
  */
 async function officePages(file: string): Promise<{ ok: true; pages: string[] } | { ok: false; reason: string }> {
-  const { parseOffice } = await import('officeparser');
-  // 壞掉、有密碼的檔案會丟錯（英文訊息），換成看得懂的原因
-  const ast = await parseOffice(file, { extractAttachments: false, ocr: false }).catch(() => null);
-  if (!ast) return { ok: false, reason: '檔案損壞、有密碼或格式不正確' };
+  const ast = await parseOfficeFile(file);
+  if (!ast) return { ok: false, reason: OFFICE_BROKEN };
   ast.metadata = {} as typeof ast.metadata;
   const all = ast.content;
   const units = all.some((n) => n.type === 'slide' || n.type === 'sheet') ? all.map((n) => [n]) : [all];

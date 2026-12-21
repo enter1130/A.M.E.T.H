@@ -9,5 +9,6 @@ export * from './markdown.js';
 export * from './mcp.js';
 export * from './mcp-result.js';
 export * from './tasks.js';
+export * from './tool-labels.js';
 export * from './skills.js';
 export * from './util.js';

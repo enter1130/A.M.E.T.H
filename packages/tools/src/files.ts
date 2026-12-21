@@ -7,7 +7,7 @@ import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
 import { toolCallIdOf, type Describe } from './confirm.js';
 import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
-import { errText } from '@projecta/shared';
+import { errText, extsText } from '@projecta/shared';
 import { isInside } from '@projecta/shared/node';
 
 /** Workspace 的 filesystem（core 的 FolderTree，Mastra 的 CompositeFilesystem 加上兩個判斷）：這裡用到的方法 */
@@ -118,7 +118,7 @@ const PathIn = z.string().describe('Workspace 裡的路徑，例如 /下載/報�
 /** 讀文件的定義（名稱、說明、輸入）：計算的說明也用這一份 */
 export const readDocumentSpec = {
   id: 'readDocument' as const,
-  description: `讀 PDF 和 Office 檔（docx、xlsx、pptx），文字檔不用這個讀。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。`,
+  description: `讀 PDF 和 Office 檔（${extsText('office')}），文字檔不用這個讀。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 ${DOCUMENT_CHARS_PER_CALL.toLocaleString()} 字的整頁內容（掃描檔一次 ${SCANNED_PAGES_SHOWN} 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。`,
   inputSchema: z.object({
     path: PathIn,
     page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),

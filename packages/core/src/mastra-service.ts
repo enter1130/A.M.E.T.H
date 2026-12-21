@@ -954,8 +954,8 @@ export class MastraService {
   }
 
   async deleteThread(threadId: string, resourceId: string): Promise<void> {
-    this.running.forgetThread(threadId);
     await this.owned(threadId, resourceId);
+    this.running.forgetThread(threadId);
     await this.memory.deleteThread(threadId);
   }
 

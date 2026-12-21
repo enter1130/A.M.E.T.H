@@ -651,6 +651,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.skills.get(sid); // 確認存在
       cfg.setSkillEnabled(sid, x.enabled === true);
       d.onSkillsChanged();
+      log.info(x.enabled === true ? '啟用 Skill' : '停用 Skill'); // 不記名稱
     },
     'skills.pickImport': async () => {
       const file = await d.pickSkillFile();
@@ -694,6 +695,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         throw new UserError(`${SKILL_DELETED}，請先改成別的 Skill`);
       d.tasks.setPaused(id, resourceId(), o.paused === true);
       d.onTasksChanged();
+      log.info(o.paused === true ? '暫停任務' : '繼續任務');
     },
     'tasks.remove': (id) => {
       d.tasks.remove(str(id, '任務'), resourceId());
@@ -727,7 +729,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       cfg.deleteProvider(str(id, '提供者'));
       log.info('刪除 LLM 提供者');
     },
-    'providers.setModel': (choice) => cfg.setModel(choice as ModelChoice),
+    'providers.setModel': (choice) => {
+      cfg.setModel(choice as ModelChoice);
+      log.info('選模型'); // 不記模型名稱
+    },
     // 測試畫面上現在填的（還沒存）；查到的模型清單由畫面跟著「儲存」一起存（UI-35）
     'providers.test': (draft) => host.request('providers.test', { llm: cfg.llmForTest(draft as ProviderDraft) }),
     'providers.catalog': () => host.request('providers.catalog'),
@@ -763,7 +768,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       log.info('新增個人檔案');
       return id;
     },
-    'profiles.update': (u) => cfg.updateProfile(u as ProfileUpdate),
+    'profiles.update': (u) => {
+      cfg.updateProfile(u as ProfileUpdate);
+      log.info('修改個人檔案', { fields: Object.keys((u ?? {}) as object).filter((k) => k !== 'id') }); // 只記改了哪些欄位，不記內容
+    },
     'profiles.delete': async (id) => {
       const pid = str(id, '個人檔案');
       if (cfg.listProfiles().length <= 1) throw new UserError('至少要保留一個個人檔案');

@@ -7,6 +7,7 @@ import {
   imageMediaType,
   isTable,
   mcpImages,
+  readableName,
   SUPPORTED_EXTS,
   type AgentChatSendArgs,
   type AskedWith,
@@ -19,7 +20,6 @@ import {
   pageName,
   READ_MAX_TOKENS,
   READABLE_DIR,
-  readableName,
   scannedNote,
   tableNote,
 } from './workspace.js';

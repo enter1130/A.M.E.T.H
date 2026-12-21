@@ -758,7 +758,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     expect(await s.suspended()).toEqual([]);
 
     // 不是 Main 擋下來的錯（例如 Main 沒有回應）：那一步失敗，不再跳卡
-    reject = new Error('Agent 沒有回應');
+    reject = new Error('助理沒有回應');
     const r4 = s.q.send(s.args({ text }));
     await until(() => s.asks(r4.runId).length === 1, '確認卡');
     s.q.respond(r4.runId, { decision: 'allow' });

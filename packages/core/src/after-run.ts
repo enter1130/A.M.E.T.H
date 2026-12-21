@@ -1,9 +1,9 @@
 // 回答收尾（05、09 §21）：只動「這次」新增的訊息——停止的標記、回答 ID、時間、Mastra 沒存的錯誤和工具；對話清單用的開頭和模型
 import type { Memory } from '@mastra/memory';
-import { isCutReason, type AgentChatSendArgs, type AnswerTiming } from '@projecta/shared';
+import { isCutReason, plainText, PREVIEW_MAX, type AgentChatSendArgs, type AnswerTiming } from '@projecta/shared';
 import type { RunOutcome } from './translate.js';
 import type { RunTiming, TimingState } from './run-timing.js';
-import { messagesSince, plainText, STOPPED_MARK, textOf, type DbMessage } from './thread-view.js';
+import { messagesSince, STOPPED_MARK, textOf, type DbMessage } from './thread-view.js';
 
 /** 收尾只讀這個回答的訊息（技術驗證 41）：run 是第一段開始的時間（沒記到就讀整段）、segment 是這一段開始的時間 */
 export interface Since {
@@ -135,16 +135,18 @@ export async function afterRun(
   const meta = thread.metadata ?? {};
   // 這個回答沒有回答（例如一開始就出錯）：留著上一次的
   const preview = lastAnswer
-    ? plainText(textOf(lastAnswer).replace(STOPPED_MARK, '')).slice(0, 80)
+    ? plainText(textOf(lastAnswer).replace(STOPPED_MARK, '')).slice(0, PREVIEW_MAX)
     : String(meta.preview ?? '');
   // 暫停中的回答記到一半的時間：存在對話 metadata（App 重開後接回用）；回答結束就拿掉
   const pending = { ...((meta.pendingTiming as Record<string, TimingState> | undefined) ?? {}) };
   if (suspended && timing) pending[runId] = timing.state;
   else delete pending[runId];
   // Mastra 存對話 metadata 是合併（不是取代）：一定要寫這個欄位，拿掉的才會真的拿掉
+  // 標題用寫回當下的：回答中使用者改了名，不會被一開始讀到的舊標題蓋回（全面檢查 08B-28）
+  const latest = await memory.getThreadById({ threadId });
   await memory.updateThread({
     id: threadId,
-    title: thread.title ?? '',
+    title: latest?.title ?? thread.title ?? '',
     metadata: {
       ...meta,
       pendingTiming: pending,

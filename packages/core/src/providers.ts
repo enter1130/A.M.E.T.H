@@ -4,6 +4,7 @@ import { PROVIDER_REGISTRY, getModelReasoningOptions, modelSupportsAttachments }
 import { noopLogger } from '@mastra/core/logger';
 import {
   CONTEXT_TOKENS_RANGE,
+  customUrl,
   isCustomKind,
   OLLAMA_DEFAULT_URL,
   type Capability,
@@ -12,7 +13,7 @@ import {
   type ProviderTestResult,
 } from '@projecta/shared';
 import { classifyError } from './errors.js';
-import { createModel, secretsOf, translatorFor } from './model.js';
+import { createModel, errorCtx, translatorFor } from './model.js';
 
 /** 常用的提供者放最上面（06 §4） */
 const POPULAR = ['openai', 'anthropic', 'google', 'openrouter'] as const;
@@ -52,7 +53,7 @@ export async function testProvider(llm: LlmConfig): Promise<ProviderTestResult> 
     for await (const c of s.fullStream)
       for (const e of t.push(c as never)) if (e.type === 'error') error = { category: e.category, message: e.message };
   } catch (err) {
-    const c = classifyError(err, { secrets: secretsOf(llm) });
+    const c = classifyError(err, errorCtx(llm));
     error = { category: c.category, message: c.message };
   }
   const ms = Date.now() - t0;
@@ -133,7 +134,7 @@ async function listServerModels(
   | { none: true }
   | { error: { category: string; message: string } }
 > {
-  const base = (llm.url || (llm.kind === 'ollama' ? OLLAMA_DEFAULT_URL : '')).replace(/\/+$/, '');
+  const base = customUrl(llm.kind, llm.url).replace(/\/+$/, '');
   if (!base) return { error: { category: 'modelConfig', message: '請填網址' } };
   try {
     const r = await fetch(base + '/models', {
@@ -141,9 +142,7 @@ async function listServerModels(
       signal: AbortSignal.timeout(MODELS_LOOKUP_MS),
     });
     if (r.status === 401 || r.status === 403) {
-      const c = classifyError(Object.assign(new Error(`HTTP ${r.status}`), { statusCode: r.status }), {
-        secrets: secretsOf(llm),
-      });
+      const c = classifyError(Object.assign(new Error(`HTTP ${r.status}`), { statusCode: r.status }), errorCtx(llm));
       return { error: { category: c.category, message: c.message } };
     }
     if (!r.ok) return { none: true };
@@ -162,7 +161,7 @@ async function listServerModels(
   } catch (err) {
     // 回應不是 JSON：伺服器有回應，只是沒有清單
     if (err instanceof SyntaxError) return { none: true };
-    const c = classifyError(err, { secrets: secretsOf(llm) });
+    const c = classifyError(err, errorCtx(llm));
     return { error: { category: c.category, message: c.message } };
   }
 }

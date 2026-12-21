@@ -7,6 +7,7 @@ import {
   fmtTaskTime,
   isCutReason,
   MAX_STEPS_DEFAULT,
+  mbText,
   SUPPORTED_EXTS,
   unsupportedAttachment,
   type AskedWith,
@@ -29,8 +30,7 @@ const greet = (h = new Date().getHours()) => (h >= 5 && h < 12 ? '早安' : h >=
 
 /** 選檔視窗接受的副檔名（07 §4.1） */
 const ACCEPT = SUPPORTED_EXTS.join(',');
-const fileSize = (n: number) =>
-  n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const fileSize = (n: number) => (n >= 1024 * 1024 ? mbText(n) : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** 一則提問（重試時再送）：文字、附件（App 資料夾裡的複本）、打 / 指定的 Skill、任務卡 */
 interface Question {

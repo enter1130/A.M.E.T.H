@@ -388,7 +388,7 @@ function ModelPage({
  * 模型頁的「能力」群組（2026-12-08）：看圖片、深度思考、整理長對話（2026-12-09）、上下文長度一組；說明跟 App 其他列一樣放在名稱底下。
  * 上下文長度：Mastra 的模型資料和 AI SDK 都沒有這個數字。自訂網址的伺服器有回報（測試連線時查到）就先用它，
  * 使用者可以改；填的和伺服器一樣就不另存。都沒有＝對話紀錄最多帶 80,000 token。離開輸入框就存（不顯示「已儲存」，UI-35），換模型時清空。
- * 整理長對話打開時 Mastra 不照這個數字刪舊的，只在關掉時有用
+ * 整理長對話打開時：用到這個數字的四成就整理（organizeAt），不照這個數字刪舊的；關掉時是對話紀錄的上限
  */
 function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: React.ReactNode }) {
   const cur = s.profile?.model ?? null;
@@ -412,10 +412,10 @@ function CapGroup({ s, server, rows }: { s: AppState; server?: number; rows: Rea
     void run(() => api.providers.setModel(want ? { ...rest, contextTokens: want } : rest));
   };
   const mine = cur?.contextTokens;
-  // 整理長對話打開時 Mastra 不照這個數字刪舊的（技術驗證 52），只在關掉時有用
+  // 整理長對話打開時：這個數字決定什麼時候整理（四成，organizeAt），Mastra 不照它刪舊的（技術驗證 52）
   const ctxNote =
     s.profile?.organizeHistory !== false
-      ? '整理長對話打開時，太長會先整理，不照這個數字刪掉舊的'
+      ? '整理長對話打開時，對話用到這個數字的四成就先整理'
       : mine
         ? server
           ? `你填的；清空就用伺服器回報的 ${fmt(server)}`

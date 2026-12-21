@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   dragTypeSupported,
+  attachmentCopyName,
   attachmentKind,
+  attachmentShownName,
+  extsText,
+  mbText,
   ballPhraseCandidate,
   ballPhraseHash,
   imageMediaType,
@@ -70,5 +74,22 @@ describe('支援的檔案（附件、讀文件、讀表、讀文字檔同一份�
       expect(dragTypeSupported(t)).toBe(true);
     for (const t of ['application/x-msdownload', 'application/zip', 'video/mp4'])
       expect(dragTypeSupported(t)).toBe(false);
+  });
+});
+
+describe('附件檔名、副檔名、大小的寫法只有一份', () => {
+  it('複本的檔名還原成使用者附的：拿掉時間、序號，讀出文字加的 .txt', () => {
+    expect(attachmentShownName(attachmentCopyName(1700000000000, 2, '報價:單.pdf') + '.txt')).toBe('報價_單.pdf');
+    expect(attachmentShownName(attachmentCopyName(1, 0, '簡報.pptx') + '.txt')).toBe('簡報.pptx');
+    // 本來就是 .txt、試算表、圖片：沒有另外加 .txt
+    expect(attachmentShownName(attachmentCopyName(1, 0, '筆記.txt'))).toBe('筆記.txt');
+    expect(attachmentShownName(attachmentCopyName(1, 0, '表.xlsx'))).toBe('表.xlsx');
+    expect(attachmentShownName(attachmentCopyName(1, 0, 'a.csv.txt'))).toBe('a.csv.txt');
+  });
+  it('副檔名清單、MB 進位', () => {
+    expect(extsText('text')).toBe('txt、md、csv、json、log');
+    expect(extsText('office')).toBe('docx、xlsx、pptx');
+    expect(mbText(20 * 1024 * 1024)).toBe('20 MB');
+    expect(mbText(20 * 1024 * 1024 + 1)).toBe('20.1 MB');
   });
 });

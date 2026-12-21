@@ -1,5 +1,6 @@
 // 任務（07 §5、§5.9、09 §19）：什麼時候（單次、重複、手動）＋做什麼（只提醒、讓助理做事）。提醒就是「只提醒」的任務，只有這一種資料
 import { NAME_MAX } from './models.js';
+import { TOOL_LABELS } from './tool-labels.js';
 import { pad2, WEEK_NAMES, WEEK_ORDER } from './util.js';
 
 /**
@@ -79,12 +80,12 @@ export interface TaskDraft {
  */
 export const TASK_PREALLOW: readonly { tool: string; label: string }[] = [
   // 寫入、修改、建資料夾是 Mastra Workspace 的工具（09 §24）
-  { tool: 'mastra_workspace_write_file', label: '寫入檔案' },
-  { tool: 'mastra_workspace_edit_file', label: '修改檔案' },
-  { tool: 'mastra_workspace_mkdir', label: '建立資料夾' },
-  { tool: 'moveFiles', label: '搬移 / 改名' },
-  { tool: 'copyFiles', label: '複製' },
-];
+  'mastra_workspace_write_file',
+  'mastra_workspace_edit_file',
+  'mastra_workspace_mkdir',
+  'moveFiles',
+  'copyFiles',
+].map((tool) => ({ tool, label: TOOL_LABELS[tool] ?? tool }));
 
 /**
  * MCP 工具在預先允許清單裡的名稱（09 §34）：用伺服器的 ID＋工具在伺服器上的名稱。

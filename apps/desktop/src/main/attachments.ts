@@ -6,6 +6,8 @@ import path from 'node:path';
 import {
   ATTACHMENT_MAX_COUNT,
   ATTACHMENT_MAX_FILE_BYTES,
+  attachmentCopyName,
+  mbText,
   ATTACHMENT_MAX_IMAGE_BYTES,
   attachmentKind,
   unsupportedAttachment,
@@ -17,9 +19,6 @@ import { attachmentsDir, THREAD_ID_RE } from '@projecta/shared/node';
 export class AttachmentError extends Error {}
 
 export const newThreadId = () => `thread-${crypto.randomUUID()}`;
-
-/** 無條件進位到小數一位：剛好超過上限一點點時，不會顯示成跟上限一樣 */
-const MB = (n: number) => `${Number((Math.ceil((n / 1024 / 1024) * 10) / 10).toFixed(1))} MB`;
 
 const isAttachment = (x: unknown): x is SendAttachment =>
   !!x && typeof (x as SendAttachment).path === 'string' && typeof (x as SendAttachment).name === 'string';
@@ -54,7 +53,7 @@ export function prepareAttachments(
     const max = kind === 'image' ? ATTACHMENT_MAX_IMAGE_BYTES : ATTACHMENT_MAX_FILE_BYTES;
     if (st.size > max)
       throw new AttachmentError(
-        `「${name}」太大（${MB(st.size)}），${kind === 'image' ? '圖片' : '這種檔案'}最多 ${MB(max)}`,
+        `「${name}」太大（${mbText(st.size)}），${kind === 'image' ? '圖片' : '這種檔案'}最多 ${mbText(max)}`,
       );
     if (kind === 'image' && !vision)
       throw new AttachmentError('目前的模型設定不看圖片：可以到設定頁「助理設定」打開「看圖片」，或換一個能看圖的模型');
@@ -64,8 +63,7 @@ export function prepareAttachments(
   const copied: string[] = [];
   const list = checked.map((c, i) => {
     if (c.mine) return { path: c.src, name: c.name, kind: c.kind, file: path.basename(c.src) };
-    // 檔名加上時間和序號，同名的附件不會互相蓋掉；只留安全的字元
-    const file = `${stamp}-${i}-${[...c.name].map((ch) => (/[\\/:*?"<>|]/.test(ch) || ch.charCodeAt(0) < 32 ? '_' : ch)).join('')}`;
+    const file = attachmentCopyName(stamp, i, c.name);
     const dest = path.join(dir, file);
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(c.src, dest);

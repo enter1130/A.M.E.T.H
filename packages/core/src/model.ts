@@ -2,7 +2,7 @@
 import { ModelRouterLanguageModel, getModelReasoningOptions } from '@mastra/core/llm';
 import type { AgentExecutionOptions } from '@mastra/core/agent';
 import { APICallError, wrapLanguageModel } from 'ai';
-import { isCustomKind, OLLAMA_DEFAULT_URL, type LlmConfig } from '@projecta/shared';
+import { customUrl, isCustomKind, type LlmConfig } from '@projecta/shared';
 import { maskSecrets, RESPONSE_BODY_MAX } from './errors.js';
 import { shapePrompt } from './tool-output.js';
 import { Translator } from './translate.js';
@@ -10,10 +10,9 @@ import { Translator } from './translate.js';
 /** Mastra 的模型設定：每次回答各自產生，Key 只存在這次回答（03 §4） */
 export function modelConfig(llm: LlmConfig) {
   if (isCustomKind(llm.kind)) {
-    const url = llm.url || (llm.kind === 'ollama' ? OLLAMA_DEFAULT_URL : '');
     return {
       id: `custom/${llm.model}` as const,
-      url,
+      url: customUrl(llm.kind, llm.url),
       apiKey: llm.apiKey || 'none',
     };
   }
@@ -67,12 +66,17 @@ export function secretsOf(llm: LlmConfig): (string | undefined)[] {
   return [llm.apiKey];
 }
 
-/** 把 Mastra 的串流翻成事件（回答、測試連線共用）：遮掉機密；自訂網址的錯誤訊息會提到網址 */
-export function translatorFor(llm: LlmConfig): Translator {
-  return new Translator({
+/** 錯誤分類要的資料（回答、測試連線、讀模型清單都用這份）：遮掉機密；自訂網址的錯誤訊息會提到網址 */
+export function errorCtx(llm: LlmConfig): { secrets: (string | undefined)[]; customUrl?: string } {
+  return {
     secrets: secretsOf(llm),
-    ...(isCustomKind(llm.kind) ? { customUrl: llm.url ?? '' } : {}),
-  });
+    ...(isCustomKind(llm.kind) ? { customUrl: customUrl(llm.kind, llm.url) } : {}),
+  };
+}
+
+/** 把 Mastra 的串流翻成事件（回答、測試連線共用） */
+export function translatorFor(llm: LlmConfig): Translator {
+  return new Translator(errorCtx(llm));
 }
 
 /**

@@ -56,18 +56,21 @@ const LANG: Record<string, string> = {
 };
 
 export function CopyButton({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
+  // 按了之後的結果（1.2 秒後變回「複製」）：寫進剪貼簿成功才寫「已複製」
+  const [done, setDone] = useState<'' | '已複製' | '複製失敗'>('');
   return (
     <button
       className="cbtn"
       onClick={() => {
-        void navigator.clipboard.writeText(text);
-        setDone(true);
-        setTimeout(() => setDone(false), 1200);
+        void navigator.clipboard.writeText(text).then(
+          () => setDone('已複製'),
+          () => setDone('複製失敗'),
+        );
+        setTimeout(() => setDone(''), 1200);
       }}
     >
       <IcCopy />
-      {done ? '已複製' : '複製'}
+      {done || '複製'}
     </button>
   );
 }

@@ -92,6 +92,11 @@ const DRAG_MIME = new Set(Object.values(FILE_TYPES).flatMap((t) => t.mime ?? (t.
 export const dragTypeSupported = (type: string): boolean => !type || DRAG_MIME.has(type);
 /** 支援的副檔名（選檔案視窗用） */
 export const SUPPORTED_EXTS = Object.keys(FILE_TYPES);
+/** 某一種檔案的副檔名，給人看的寫法（例如 txt、md、csv）：錯誤訊息、工具說明照這份，不另外寫死 */
+export const extsText = (kind: AttachmentInfo['kind']): string =>
+  SUPPORTED_EXTS.filter((e) => FILE_TYPES[e]!.kind === kind)
+    .map((e) => e.slice(1))
+    .join('、');
 const fileType = (name: string) => FILE_TYPES[name.slice(name.lastIndexOf('.')).toLowerCase()];
 /** 檔案的種類（看副檔名；檔名或完整路徑都可以）；不支援的是 null */
 export const attachmentKind = (name: string): AttachmentInfo['kind'] | null => fileType(name)?.kind ?? null;
@@ -102,6 +107,28 @@ export const isTable = (name: string): boolean => fileType(name)?.table === true
 export const ATTACHMENT_MAX_COUNT = 5;
 export const ATTACHMENT_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ATTACHMENT_MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** 檔案大小寫成 MB，無條件進位到小數一位（剛好超過上限一點點時，不會顯示成跟上限一樣）；附件、讀文件、輸入框的檔案標籤都用這個 */
+export const mbText = (bytes: number): string =>
+  `${Number((Math.ceil((bytes / 1024 / 1024) * 10) / 10).toFixed(1))} MB`;
+/**
+ * /附件 裡給模型讀的檔名：文字類、圖片、試算表就是原始檔；PDF、Word、簡報後面加 .txt（內容是讀出來的文字，read_file、搜尋才讀得到）。
+ * 試算表只用讀表讀（技術驗證 73：有文字版時模型去數文字版的行數，總筆數多 1；沒有時 4 次都用讀表、都對）。
+ * PDF、Word 的文字版要留（技術驗證 74：拿掉後長文件找條號、搜尋變慢，還答錯）
+ */
+export const readableName = (file: string): string => {
+  const kind = attachmentKind(file);
+  return kind === 'text' || kind === 'image' || isTable(file) ? file : `${file}.txt`;
+};
+/** 附件複本的檔名（Main 放進附件資料夾時）：前面加時間和序號，同名的附件不會互相蓋掉；只留安全的字元 */
+export const attachmentCopyName = (stamp: number, i: number, name: string): string =>
+  `${stamp}-${i}-${[...name].map((ch) => (/[\\/:*?"<>|]/.test(ch) || ch.charCodeAt(0) < 32 ? '_' : ch)).join('')}`;
+/** 附件資料夾裡的檔名 → 使用者附的檔名（畫面顯示用）：拿掉 attachmentCopyName 加的時間和序號、readableName 加的 .txt */
+export const attachmentShownName = (file: string): string => {
+  const orig = file.replace(/^\d+-\d+-/, '');
+  const base = orig.replace(/\.txt$/, '');
+  // 只有支援的檔案（PDF、Word、簡報）才會被加 .txt；「筆記.txt」拿掉 .txt 剩「筆記」，不是加上去的
+  return base !== orig && attachmentKind(base) && readableName(base) === orig ? base : orig;
+};
 export const ATTACHMENT_SCHEME = 'app-attachment';
 /** 圖片縮圖的網址：只開放 attachments/<對話ID>/ 的自訂協定（Main 的 index.ts 註冊） */
 export const attachmentUrl = (threadId: string, file: string) =>
@@ -189,6 +216,9 @@ type ProviderKind = string;
 const CUSTOM_KINDS = ['openai-compatible', 'ollama'] as const;
 export const OLLAMA_DEFAULT_URL = 'http://localhost:11434/v1';
 export const isCustomKind = (k: ProviderKind) => (CUSTOM_KINDS as readonly string[]).includes(k);
+/** 自訂網址提供者實際用的網址：空白的 Ollama 用預設網址（OpenAI 相容沒有預設，回空字串） */
+export const customUrl = (kind: ProviderKind, url: string | undefined): string =>
+  (url ?? '').trim() || (kind === 'ollama' ? OLLAMA_DEFAULT_URL : '');
 
 /** 畫面看得到的提供者：沒有 Key，只有「已設定 / 未設定」 */
 export interface ProviderInfo {

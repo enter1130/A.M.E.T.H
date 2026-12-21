@@ -176,10 +176,10 @@ describe('執行任務送給 Agent 的內容', () => {
     const file = path.join(dir, '會議紀錄.txt');
     fs.writeFileSync(file, 'x');
     const threadId = `thread-${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`;
-    setFail('Agent 沒有回應');
+    setFail('助理沒有回應');
     await expect(
       call('chat.send', { text: '', task: t.id, threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] }),
-    ).rejects.toThrow('Agent 沒有回應');
+    ).rejects.toThrow('助理沒有回應');
     expect(fs.existsSync(attachmentsDir(dir, threadId))).toBe(false);
     expect(tasks.get(t.id)?.runs ?? []).toEqual([]);
     setFail('');
@@ -223,8 +223,8 @@ describe('「需要登入」的卡（chat.verifyLogin）', () => {
     });
     await call('chat.verifyLogin', { toolCallId: 'c1' });
     expect(asked).toEqual(['c1']);
-    fail = 'Agent 目前無法使用';
-    await expect(call('chat.verifyLogin', { toolCallId: 'c1' })).rejects.toThrow('Agent 目前無法使用');
+    fail = '助理目前無法使用';
+    await expect(call('chat.verifyLogin', { toolCallId: 'c1' })).rejects.toThrow('助理目前無法使用');
   });
 
   it('那一步已經不在等了：說這個確認已經結束了', async () => {

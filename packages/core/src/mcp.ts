@@ -563,9 +563,7 @@ export class McpManager {
                 );
               } catch (e) {
                 if (me.paused) return undefined;
-                // 不帶原本的錯誤（cause）：裡面可能有機密、路徑，只給清過的訊息
-                // eslint-disable-next-line preserve-caught-error
-                throw new Error(`遠端工作沒有做完：${this.clean(now, e, true)}`);
+                throw this.toolError('遠端工作沒有做完', now, e);
               }
             }
             // 用當下的連線和工具（登入過期重新連線後，連線換了一條）
@@ -590,9 +588,7 @@ export class McpManager {
                 // 重新連線後還是已連線（例如權限不夠的 403，設計 1）就照一般錯誤回給模型，不跳卡
                 if (now.cfg.oauth && UnauthorizedError.isInstance(e) && (await this.expire(now)) === 'needsLogin')
                   return NEEDS_LOGIN;
-                // 不帶原本的錯誤（cause）：裡面可能有機密、路徑，只給清過的訊息
-                // eslint-disable-next-line preserve-caught-error
-                throw new Error(`執行失敗：${this.clean(now, e, true)}`);
+                throw this.toolError('執行失敗', now, e);
               }
             };
             const first = await run();
@@ -925,6 +921,11 @@ export class McpManager {
       changed.slice(0, NEW_FILES_SHOWN).join('、') +
       (changed.length > NEW_FILES_SHOWN ? ` 等 ${changed.length} 個` : '');
     return { ...(result as object), content: [...content, { type: 'text', text: `檔案實際位置：${shown}` }] };
+  }
+
+  /** 工具失敗給模型的錯誤：只放清過的訊息，不帶原本的錯誤（cause），裡面可能有機密、路徑 */
+  private toolError(what: string, c: Conn, e: unknown): Error {
+    return new Error(`${what}：${this.clean(c, e, true)}`);
   }
 
   /**

@@ -324,7 +324,7 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   let msg6 = '';
   await debug('debug.ignore').catch((e: Error) => (msg6 = e.message));
   const ms6 = Date.now() - t6;
-  check('1-6. Agent 沒回覆：約 10 秒後「Agent 沒有回應」', msg6 === 'Agent 沒有回應' && ms6 >= 9_900 && ms6 < 11_500, {
+  check('1-6. Agent 沒回覆：約 10 秒後「助理沒有回應」', msg6 === '助理沒有回應' && ms6 >= 9_900 && ms6 < 11_500, {
     毫秒: ms6,
   });
 

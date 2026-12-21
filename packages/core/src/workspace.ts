@@ -14,7 +14,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CompositeFilesystem, LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
-import { attachmentKind, isTable } from '@projecta/shared';
 import { pathItem, SCANNED_PAGES_SHOWN, type Ask, type Describe } from '@projecta/tools';
 
 /**
@@ -30,16 +29,6 @@ export const MCP_MOUNT = '/MCP輸出';
 export const OWN_MOUNT = '/助理的資料夾';
 /** 授權資料夾不能用的名稱 */
 const RESERVED = [ATTACHMENTS_MOUNT, MCP_MOUNT, OWN_MOUNT];
-
-/**
- * /附件 裡給模型讀的檔名：文字類、圖片、試算表就是原始檔；PDF、Word、簡報後面加 .txt（內容是讀出來的文字，read_file、搜尋才讀得到）。
- * 試算表只用讀表讀（技術驗證 73：有文字版時模型去數文字版的行數，總筆數多 1；沒有時 4 次都用讀表、都對）。
- * PDF、Word 的文字版要留（技術驗證 74：拿掉後長文件找條號、搜尋變慢，還答錯）
- */
-export const readableName = (file: string) => {
-  const kind = attachmentKind(file);
-  return kind === 'text' || kind === 'image' || isTable(file) ? file : `${file}.txt`;
-};
 
 /** read_file 一次最多讀多少（09 §24 ⑧）；附件放進訊息的量也是這麼多（07 §4.9，技術驗證 37） */
 export const READ_MAX_TOKENS = 10_000;

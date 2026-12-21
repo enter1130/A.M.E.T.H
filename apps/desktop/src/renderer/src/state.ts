@@ -526,7 +526,7 @@ export function useAppState() {
     }
   };
 
-  const stop = (runId: string) => void api.chat.stop(runId);
+  const stop = (runId: string) => void runChat(() => api.chat.stop(runId), '沒辦法停止');
   const newChat = () => void api.threads.setCurrent(null);
   const openThread = (id: string) => void api.threads.setCurrent(id);
 

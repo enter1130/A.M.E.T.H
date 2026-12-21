@@ -1,56 +1,13 @@
 // 工具在畫面上怎麼顯示（10 §2）：名稱、一行說明、結果、確認卡的項目清單
-// 工具名稱跟 packages/tools 一致（畫面在沙盒裡，不 import Node 的套件）；確認卡的等級由事件帶來（2026-12-08）
-import { mcpContent, mcpMatches } from '@projecta/shared';
+// 工具的中文名稱在 shared 的 TOOL_LABELS（任務的預先允許也用同一張）；確認卡的等級由事件帶來（2026-12-08）
+import { attachmentShownName, mcpContent, mcpMatches, TOOL_LABELS } from '@projecta/shared';
 import { basename, obj, type Obj } from '../util';
 
-const TOOL_LABELS: Record<string, string> = {
-  updateWorkingMemory: '更新長期記憶',
-  // 本機檔案和附件（07 §3、09 §24）：Mastra Workspace 原生的工具，加上 App 的搬移、複製、刪除、讀文件
-  mastra_workspace_list_files: '列出資料夾',
-  mastra_workspace_read_file: '讀取檔案',
-  mastra_workspace_grep: '搜尋內容',
-  mastra_workspace_file_stat: '檔案資訊',
-  mastra_workspace_write_file: '寫入檔案',
-  mastra_workspace_edit_file: '修改檔案',
-  mastra_workspace_mkdir: '建立資料夾',
-  moveFiles: '搬移',
-  copyFiles: '複製',
-  deleteFiles: '刪除',
-  readDocument: '讀文件',
-  // 計算（Code mode，技術驗證 62）：模型寫的程式讀試算表、算數
-  execute_typescript: '計算',
-  listTasks: '查看任務',
-  updateTask: '修改任務',
-  deleteTask: '刪除任務',
-  ping: '測試工具',
-  // MCP 工具很多時（09 §14）：Mastra 的工具搜尋，模型先搜尋、載入才使用
-  search_tools: '搜尋工具',
-  load_tool: '載入工具',
-  // Skill（第二版，09 §17）：Mastra 原生的三個工具
-  skill: '使用 Skill',
-  skill_read: '讀 Skill 的參考檔',
-  skill_search: '搜尋 Skill',
-  // 對話中的 Skill（09 §17 步驟 6、UI-42）
-  skill_list: '查看 Skill',
-  skill_create: '新增 Skill',
-  skill_update: '修改 Skill',
-  skill_delete: '刪除 Skill',
-  // 任務（09 §19 步驟 4、§29）；提醒就是只提醒的任務
-  createTask: '建立任務',
-};
 /** 結果超過 5,000 字只顯示前面（04 §7 規則 6） */
 const RESULT_MAX = 5_000;
 
-/**
- * Workspace 路徑顯示的名稱：最後一層。/附件 裡的換回使用者附的檔名
- * （拿掉複本的「時間-序號-」、PDF、Word、簡報讀出文字加的 .txt，07 §4.9）
- */
-const fileName = (p: unknown) =>
-  /^\/附件\//.test(String(p ?? ''))
-    ? basename(p)
-        .replace(/^\d+-\d+-/, '')
-        .replace(/(\.(?:pdf|docx|pptx))\.txt$/i, '$1')
-    : basename(p);
+/** Workspace 路徑顯示的名稱：最後一層。/附件 裡的換回使用者附的檔名（07 §4.9） */
+const fileName = (p: unknown) => (/^\/附件\//.test(String(p ?? '')) ? attachmentShownName(basename(p)) : basename(p));
 
 /** MCP 工具（10 §2）：模型看到的是「前綴_工具」；畫面顯示原本的工具名稱，旁邊標來源「GitHub · MCP」 */
 let mcpServers: { id: string; prefix: string; name: string }[] = [];
@@ -65,9 +22,8 @@ let skillNames = new Map<string, string>();
 export function setSkillNames(list: { id: string; name: string }[]): void {
   skillNames = new Map(list.map((x) => [x.id, x.name]));
 }
-const skillName = (id: unknown) => skillNames.get(String(id ?? '')) ?? String(id ?? '');
-/** Skill 的中文名稱（「使用了 Skill：名稱」那一行用） */
-export const skillLabel = (id: string): string => skillName(id);
+/** Skill 的中文名稱：步驟說明、「使用了 Skill：名稱」那一行都用這個；不認得的照原樣 */
+export const skillName = (id: unknown): string => skillNames.get(String(id ?? '')) ?? String(id ?? '');
 /** skill 工具的參數 → 內部名稱（模型可能給名稱，也可能給 SKILL.md 的路徑） */
 export const skillIdOf = (v: unknown): string | null => /skill-[0-9a-f]{4,8}/.exec(String(v ?? ''))?.[0] ?? null;
 

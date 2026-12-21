@@ -9,6 +9,8 @@
 import {
   errText,
   isCutReason,
+  plainText,
+  PREVIEW_MAX,
   type ChatEvent,
   type FinishReason,
   type SuspendedRun,
@@ -65,18 +67,15 @@ interface Current {
   timedOut: boolean;
 }
 
-/** 通知寫回答的第一行：拿掉 Markdown 符號、跳過空行 */
+/** 通知寫回答的第一行：跳過空行，拿掉 Markdown 符號（跟側欄的回答開頭同一套 plainText） */
 export function firstLine(md: string): string {
-  const line = md
-    .split('\n')
-    .map((l) =>
-      l
-        .replace(/^\s*(#+|[-*>]|\d+\.)\s*/, '')
-        .replace(/[*_`~]/g, '')
-        .trim(),
-    )
-    .find((l) => l);
-  return (line ?? '').slice(0, 80);
+  return (
+    md
+      .split('\n')
+      .map(plainText)
+      .find((l) => l)
+      ?.slice(0, PREVIEW_MAX) ?? ''
+  );
 }
 
 /** 回答結束的原因 → 執行紀錄的狀態 */

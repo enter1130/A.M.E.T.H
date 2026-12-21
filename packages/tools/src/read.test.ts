@@ -101,7 +101,7 @@ describe('讀出全文（07 §4.9）', () => {
 describe('檔案太大（上限跟附件同一個）', () => {
   it('讀文件、讀全文、讀表同一個檢查、同一句原因', async () => {
     const d = tmp();
-    const reason = '檔案太大（20.0 MB），最多 20 MB';
+    const reason = '檔案太大（20.1 MB），最多 20 MB';
     for (const name of ['大.pdf', '大.xlsx']) {
       // 稀疏檔：大小超過上限，不用真的寫 20 MB
       const f = path.join(d, name);

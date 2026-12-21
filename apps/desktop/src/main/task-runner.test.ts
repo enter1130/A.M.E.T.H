@@ -432,8 +432,8 @@ describe('任務執行', () => {
     expect(runner.enqueue(b)).toBe('queued');
     await flush();
     expect(started).toEqual([]);
-    fail(new Error('Agent 沒有回應'));
-    await expect(going).rejects.toThrow('Agent 沒有回應');
+    fail(new Error('助理沒有回應'));
+    await expect(going).rejects.toThrow('助理沒有回應');
     await flush();
     expect(store.get(a.id)?.runs ?? []).toEqual([]);
     expect(started.map((s) => s.task.name)).toEqual(['B']);

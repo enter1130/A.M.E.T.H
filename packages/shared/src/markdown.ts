@@ -84,3 +84,26 @@ const EXECUTABLE =
 export function isExecutable(p: string): boolean {
   return EXECUTABLE.test(p.trim());
 }
+
+/** 拿掉數學寫法（側欄是純文字，顯示不了公式）；價格的 $ 先保護起來（跟畫面顯示同一套規則） */
+function withoutMath(text: string): string {
+  return protectCurrency(text)
+    .replace(/(?<!\\)\$\$[\s\S]*?(?<!\\)\$\$/g, ' ')
+    .replace(/(?<!\\)\$[^$\n]+?(?<!\\)\$/g, ' ')
+    .replace(/\\\$/g, '$')
+    .replace(/ {2,}/g, ' ');
+}
+
+/** 回答的純文字（側欄的回答開頭、任務完成的通知）：拿掉 Markdown 符號（粗體、標題、清單、程式碼、表格），換行變空格 */
+export function plainText(md: string): string {
+  return withoutMath(md)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^\s*\|?[-:| ]+\|[-:| ]*$/gm, ' ')
+    .replace(/[*_`#>|]+/g, '')
+    .replace(/^\s*(?:[-+]|\d+\.)\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** 回答開頭顯示幾個字（側欄的回答開頭、任務完成的通知） */
+export const PREVIEW_MAX = 80;

@@ -32,8 +32,8 @@ interface IpcMcpStatus {
 export type IpcMessage = IpcRequest | IpcReply | IpcEvent | IpcMcpStatus;
 
 export type IpcErrorCode =
-  | 'timeout' // Agent 沒有回應（逾時）
-  | 'agentRestarted' // Agent 已重新啟動，請重試
+  | 'timeout' // 助理沒有回應（逾時）
+  | 'agentRestarted' // 助理已重新啟動，請重試
   | 'agentUnavailable' // Agent 無法啟動或正在重新啟動
   | 'notAllowed' // 不在白名單的功能
   | 'unknownFunction' // 沒有這個功能
@@ -87,9 +87,9 @@ export const isAgentToMainFn = (fn: string): fn is AgentToMainFn =>
 
 /** 錯誤碼給使用者看的訊息 */
 export const IPC_ERROR_MESSAGES: Readonly<Record<IpcErrorCode, string>> = {
-  timeout: 'Agent 沒有回應',
-  agentRestarted: 'Agent 已重新啟動，請重試',
-  agentUnavailable: 'Agent 目前無法使用',
+  timeout: '助理沒有回應',
+  agentRestarted: '助理已重新啟動，請重試',
+  agentUnavailable: '助理目前無法使用',
   notAllowed: '不允許的功能',
   unknownFunction: '沒有這個功能',
   rejected: '內容不正確',

@@ -2,7 +2,7 @@
 // 選取模式（2026-12-02，UI-04）：右鍵「選取…」進入；點一列＝勾選或取消；全選只選搜尋篩出來的；「完成」或 Esc 離開；勾好的一起刪除
 import { useEffect, useState } from 'react';
 import { DAY_MS, errText, fmtTaskTime, type ThreadSummary } from '@projecta/shared';
-import { setChatErr } from './chatErr';
+import { runChat, setChatErr } from './chatErr';
 import { api, type AppState } from '../state';
 import { IcChevDown, IcGear, IcPencil, IcSearch, IcSelect, IcTasks, IcTrash } from './icons';
 import { ProfileMenu } from './Profiles';
@@ -94,7 +94,8 @@ export function Sidebar({ s }: { s: AppState }) {
   let lastGroup = '';
   const saveRename = async () => {
     if (!ren || !ren.v.trim()) return;
-    await api.threads.rename(ren.t.id, ren.v.trim());
+    // 改不了：原因寫在輸入膠囊上方，改名的欄位留著可以再按一次
+    if (!(await runChat(() => api.threads.rename(ren.t.id, ren.v.trim()), '改不了標題'))) return;
     setRen(null);
     void s.loadThreads();
   };

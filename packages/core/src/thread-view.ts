@@ -2,7 +2,6 @@
 import type { Memory } from '@mastra/memory';
 import {
   attachmentUrl,
-  protectCurrency,
   type AnswerTiming,
   type AskedWith,
   type AttachmentInfo,
@@ -219,26 +218,6 @@ export function mergeSameRun(msgs: ThreadMessage[], runIds: string[]): ThreadMes
     out[out.length - 1] = merged;
   });
   return out;
-}
-
-/** 拿掉數學寫法（側欄是純文字，顯示不了公式）；價格的 $ 先保護起來（跟畫面顯示同一套規則） */
-function withoutMath(text: string): string {
-  return protectCurrency(text)
-    .replace(/(?<!\\)\$\$[\s\S]*?(?<!\\)\$\$/g, ' ')
-    .replace(/(?<!\\)\$[^$\n]+?(?<!\\)\$/g, ' ')
-    .replace(/\\\$/g, '$')
-    .replace(/ {2,}/g, ' ');
-}
-
-/** 側欄的回答開頭：拿掉 Markdown 符號（粗體、標題、程式碼、表格），換行變空格 */
-export function plainText(md: string): string {
-  return withoutMath(md)
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/^\s*\|?[-:| ]+\|[-:| ]*$/gm, ' ')
-    .replace(/[*_`#>|]+/g, '')
-    .replace(/^\s*[-+]\s+/gm, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 export function textOf(m: DbMessage): string {

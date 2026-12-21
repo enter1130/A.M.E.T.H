@@ -354,15 +354,19 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   // 懸浮球的小面板（「前往設定」、個人檔案選單）：打開主視窗並切到指定的頁面、設定分類，或新增個人檔案（03 §2.3、UI-38 ④）；
   // 沒給就停在原本那頁（UI-37 ⑧ 先叫出來再問）
   'app.openMainWindow': (to) => {
-    showMain();
     const o = (to ?? {}) as Record<string, unknown>;
-    if (o.newProfile === true) navigate({ newProfile: true });
-    else if (o.page === 'chat') navigate({ page: 'chat' });
-    else if (o.page === 'settings')
-      navigate({
-        page: 'settings',
-        ...(SETTINGS_CATS.includes(o.cat as SettingsCat) ? { cat: o.cat as SettingsCat } : {}),
-      });
+    showMain(
+      o.newProfile === true
+        ? { newProfile: true }
+        : o.page === 'chat'
+          ? { page: 'chat' }
+          : o.page === 'settings'
+            ? {
+                page: 'settings',
+                ...(SETTINGS_CATS.includes(o.cat as SettingsCat) ? { cat: o.cat as SettingsCat } : {}),
+              }
+            : undefined,
+    );
   },
   // 懸浮球視窗專用（下面再檢查是不是球的視窗送來的）
   'ball.press': (down) => ball?.press(down === true),
@@ -407,11 +411,13 @@ function navigate(to: NavigateTo): void {
     mainWin.webContents.send(CHANNELS.navigate, to);
   else pendingNav = to;
 }
-function showMain(): BrowserWindow {
+/** 叫出主視窗；給了 to 就切到那裡（沒給停在原本那頁，UI-37 ⑧） */
+function showMain(to?: NavigateTo): BrowserWindow {
   if (!mainWin || mainWin.isDestroyed()) mainWin = createWindow(true);
   if (mainWin.isMinimized()) mainWin.restore();
   mainWin.show();
   mainWin.focus();
+  if (to) navigate(to);
   return mainWin;
 }
 /**
@@ -674,10 +680,7 @@ app.whenReady().then(async () => {
   openNote = (n) => {
     if (n.reminder) ball?.stopAlert();
     if (n.open.kind === 'folder') return void shell.openPath(n.open.path);
-    void resolveOpen(n.open, n.reminder?.taskId).then((to) => {
-      showMain();
-      if (to) navigate(to);
-    });
+    void resolveOpen(n.open, n.reminder?.taskId).then((to) => showMain(to ?? undefined));
   };
   /** 通知的標題：不是目前個人檔案的，加上名稱，例如「提醒：開會（私人）」 */
   const titleFor = (title: string, profileId: string) => {
@@ -960,10 +963,7 @@ app.whenReady().then(async () => {
         if (to.page === 'chat') {
           const { page: _p, ...rest } = to;
           navigate(rest);
-        } else {
-          showMain();
-          navigate(to);
-        }
+        } else showMain(to);
       },
       onPanelHidden: () => notifyWaiting(),
       onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
@@ -1004,10 +1004,7 @@ app.whenReady().then(async () => {
       ballHidden: () => ball?.hidden ?? false,
       setBallHidden: (h) => ball?.setHidden(h),
       openMain: () => void showMain(),
-      openSettings: () => {
-        showMain();
-        navigate({ page: 'settings' });
-      },
+      openSettings: () => void showMain({ page: 'settings' }),
       paused: () => notifier.paused,
       pauseLeftMinutes: () => notifier.pauseLeftMinutes(),
       pause: () => notifier.pause(),

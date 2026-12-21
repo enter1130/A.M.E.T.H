@@ -22,7 +22,7 @@ import {
   TOOL_SEARCH_THRESHOLD,
 } from './mastra-service.js';
 import { catalog, pickTestModel, testProvider } from './providers.js';
-import { plainText } from './thread-view.js';
+import { plainText } from '@projecta/shared';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;

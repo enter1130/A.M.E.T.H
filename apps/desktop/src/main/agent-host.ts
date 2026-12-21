@@ -151,7 +151,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
     this.child?.kill();
   }
 
-  /** 送請求給 Agent，等回覆；逾時（一般 10 秒）就回覆「Agent 沒有回應」 */
+  /** 送請求給 Agent，等回覆；逾時（一般 10 秒）就回覆「助理沒有回應」 */
   request(fn: string, args?: unknown, timeoutMs = timeoutFor(fn)): Promise<unknown> {
     const child = this.child;
     if (!child || (this._status !== 'running' && fn !== HEARTBEAT_FN)) {
@@ -215,13 +215,12 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       }
       this.o.onAgentRequest(m.fn, m.args).then(
         (result) => reply({ kind: 'res', id: m.id, ok: true, result }),
-        (err: unknown) =>
-          reply({
-            kind: 'res',
-            id: m.id,
-            ok: false,
-            error: { code: err instanceof UserError ? 'rejected' : 'failed', message: errText(err) },
-          }),
+        (err: unknown) => {
+          const code = err instanceof UserError ? 'rejected' : 'failed';
+          // 只記哪個功能、哪一種失敗：訊息可能有路徑、檔名（08 §3）
+          this.o.log.warn('Agent 的請求在 Main 失敗', { fn: m.fn, code });
+          reply({ kind: 'res', id: m.id, ok: false, error: { code, message: errText(err) } });
+        },
       );
     }
   }
@@ -260,7 +259,7 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
     if (child !== this.child) return;
     this.child = null;
     this.clearHeartbeat();
-    // 還在等回覆的請求：回覆「Agent 已重新啟動，請重試」（03 §5.2）
+    // 還在等回覆的請求：回覆「助理已重新啟動，請重試」（03 §5.2）
     for (const [id, p] of this.pending) {
       clearTimeout(p.timer);
       this.pending.delete(id);

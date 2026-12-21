@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { UserError, type AgentChatSendArgs, type ChatSent, type SkillDraft, type TaskDraft } from '@projecta/shared';
+import {
+  MCP_LOGGING_IN,
+  UserError,
+  type AgentChatSendArgs,
+  type ChatSent,
+  type SkillDraft,
+  type TaskDraft,
+} from '@projecta/shared';
 import { attachmentsDir } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { QueuedCopies } from './attachments.js';
@@ -293,6 +300,30 @@ describe('「需要登入」的卡（chat.verifyLogin）', () => {
   it('那一步已經不在等了：說這個確認已經結束了', async () => {
     const { call } = await setup({ parkedRun: () => null });
     await expect(call('chat.verifyLogin', { toolCallId: 'c1' })).rejects.toThrow('這個確認已經結束了');
+  });
+});
+
+describe('存 MCP 伺服器（全面檢查 08D-4）', () => {
+  it('有個人檔案在等瀏覽器登入時不存（改名會重建連線，登入接不上）；登入完就能存', async () => {
+    const saved: unknown[] = [];
+    let loggingIn = true;
+    const { call, cfg } = await setup({
+      mcp: {
+        has: () => true,
+        list: () => [],
+        save: async (a: unknown) => (saved.push(a), 'hr'),
+      } as unknown as McpStore,
+      mcpStatus: (serverId, profileId) => ({ serverId, profileId, state: 'needsLogin', loggingIn }),
+      configureMcp: async () => {},
+    });
+    cfg.setMcpEnabled('hr', true);
+    await expect(call('mcp.save', { id: 'hr', name: 'HR2', type: 'url', url: 'https://x' })).rejects.toThrow(
+      MCP_LOGGING_IN,
+    );
+    expect(saved).toEqual([]);
+    loggingIn = false;
+    await call('mcp.save', { id: 'hr', name: 'HR2', type: 'url', url: 'https://x' });
+    expect(saved).toHaveLength(1);
   });
 });
 

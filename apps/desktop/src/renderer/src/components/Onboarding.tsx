@@ -7,6 +7,7 @@ import {
   modelChoice,
   defaultProviderName,
   isRecommended,
+  keyPlaceholder,
   kindName,
   modelsFor,
   modelLabel,
@@ -130,7 +131,12 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
     );
 
   const t = testText(test);
-  const sub = t ? <small className={t.cls}>{t.text}</small> : <small>加密存在這台電腦</small>;
+  // Ollama 不用 Key，不寫「加密存在這台電腦」（跟設定頁同一套，全面檢查 03-30）
+  const sub = t ? (
+    <small className={t.cls}>{t.text}</small>
+  ) : kind !== 'ollama' ? (
+    <small>加密存在這台電腦</small>
+  ) : null;
   const canNext =
     step === 0 ||
     step === 3 ||
@@ -215,7 +221,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
               ) : (
                 <input
                   type="password"
-                  placeholder={kind === 'openai-compatible' ? '貼上 API Key（沒有可以不填）' : '貼上 API Key'}
+                  placeholder={keyPlaceholder(kind)}
                   value={key}
                   onChange={(e) => {
                     setKey(e.target.value);

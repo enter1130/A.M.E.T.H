@@ -271,8 +271,8 @@ export interface AppApi {
     /** 檔案標籤：用系統預設程式開啟、在資料夾中顯示（只接受白名單內的路徑，03 §2.3） */
     openPath(path: string): Promise<void>;
     showInFolder(path: string): Promise<void>;
-    /** 工具產生的圖片（UI-20）右鍵：另存新檔（系統的存檔視窗；取消回 false）、複製圖片到剪貼簿；只接受跟 openPath 一樣的路徑 */
-    saveCopyAs(path: string): Promise<boolean>;
+    /** 工具產生的圖片（UI-20）右鍵：另存新檔（系統的存檔視窗；回存成的檔名，取消回 null）、複製圖片到剪貼簿；只接受跟 openPath 一樣的路徑 */
+    saveCopyAs(path: string): Promise<string | null>;
     copyImage(path: string): Promise<void>;
     /** 回答裡的連結：用預設瀏覽器打開（只接受 http/https，08 §1） */
     openExternal(url: string): Promise<void>;

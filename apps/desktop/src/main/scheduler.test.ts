@@ -251,6 +251,18 @@ describe('計時', () => {
     expect(fired).toEqual(['睡著時到點']);
     expect(store.listFor('p').map((t) => t.status)).toEqual(['ended']);
   });
+
+  it('start() 之前重算不算：App 關著時到點的照樣由 start() 列成錯過，不會先被當成剛到點通知（全面檢查 02-13）', () => {
+    const { store, sch, fired } = setup();
+    remind(store, at(10), '關著時到點');
+    vi.setSystemTime(T0 + 30 * 60_000);
+    // 啟動中：視窗已經能改任務、電腦剛醒來
+    sch.reschedule();
+    expect(fired).toEqual([]);
+    expect(sch.start().map((t) => t.name)).toEqual(['關著時到點']);
+    expect(fired).toEqual([]);
+    expect(store.listFor('p').map((t) => t.status)).toEqual(['missed']);
+  });
 });
 
 // ---- 第二版（09 §19）：重複、手動、讓助理做事；時間用電腦時區（本地的 11/27（五）10:00 開始） ----

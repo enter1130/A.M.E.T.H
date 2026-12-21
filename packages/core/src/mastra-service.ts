@@ -406,7 +406,12 @@ export class MastraService {
     // 接回：先送出「使用者已回覆」，再等 MCP 連線、建工具（不然按了允許，卡片要等 MCP 連完才有反應）
     const start = 'resume' in begin ? await this.decide(runId, threadId, args, begin.resume, describe, send) : begin;
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套「等工具真的結束」
-    const mcpTools = (await this.mcp?.toolsFor(args.mcpServers ?? [], { signal, track }, args.resourceId)) ?? {};
+    const mcpTools =
+      (await this.mcp?.toolsFor(
+        args.mcpServers ?? [],
+        { signal, track, waiting: (servers) => send({ type: 'mcpWait', servers }) },
+        args.resourceId,
+      )) ?? {};
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = createFileTools({
       fs: workspace.filesystem,

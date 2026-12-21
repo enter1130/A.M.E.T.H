@@ -21,6 +21,7 @@ import {
 import { auth, UnauthorizedError } from '@modelcontextprotocol/client';
 import {
   errText,
+  MCP_LOGGING_IN,
   MCP_TASK_MAX_WAIT_MIN,
   mcpMatches,
   mcpPermissionOf,
@@ -43,6 +44,8 @@ import { MCP_MOUNT } from './workspace.js';
 export interface McpToolEnv {
   signal: AbortSignal;
   track<T>(toolCallId: string, p: Promise<T>): Promise<T>;
+  /** 要等還在連線的伺服器時先說是哪幾台（名稱），等完再給空的：畫面寫「等…連線」，不是一直「思考中」（全面檢查 08D-34） */
+  waiting?: (servers: string[]) => void;
 }
 
 /** OAuth 要 Main 代做的事（Agent → Main，03 §3.7 白名單）：保存登入資料（Main 加密）、用系統瀏覽器打開登入網址 */
@@ -350,7 +353,7 @@ export class McpManager {
   reconnect(serverId: string, profileId: string): void {
     const c = this.conns.get(connIdOf(serverId, profileId));
     if (!c) throw new Error('這個個人檔案沒有啟用這個伺服器');
-    if (c.loggingIn) throw new Error('正在登入，登入好了會自動接上');
+    if (c.loggingIn) throw new Error(MCP_LOGGING_IN);
     void c.client?.disconnect().catch(() => {});
     this.connect(c.cfg, c.attempt, c.profileId, c.storage);
   }
@@ -498,13 +501,16 @@ export class McpManager {
     const connOf = (id: string) => this.conns.get(connIdOf(id, profileId));
     const connecting = serverIds.flatMap((id) => {
       const c = connOf(id);
-      return c?.status.state === 'connecting' && c.ready ? [c.ready] : [];
+      return c?.status.state === 'connecting' && c.ready ? [c] : [];
     });
-    if (connecting.length && !env.signal.aborted)
+    if (connecting.length && !env.signal.aborted) {
+      env.waiting?.(connecting.map((c) => c.cfg.name));
       await Promise.race([
-        Promise.all(connecting),
+        Promise.all(connecting.map((c) => c.ready)),
         new Promise((r) => env.signal.addEventListener('abort', r, { once: true })),
       ]);
+      env.waiting?.([]);
+    }
     const out: Record<string, unknown> = {};
     for (const id of serverIds) {
       const c = connOf(id);

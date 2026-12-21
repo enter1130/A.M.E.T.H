@@ -105,6 +105,10 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
     expect(await ask('copyFiles', { items: [{ from: '/附件/規章.txt', to: '/Work' }] })).toMatchObject({
       level: 'confirm',
     });
+    // /附件 裡 App 複本的名字（時間-序號-檔名）寫回使用者附的檔名（全面檢查 08E-6）
+    expect(await ask('copyFiles', { items: [{ from: '/附件/1734567890123-0-報價.pdf', to: '/Work' }] })).toMatchObject({
+      show: { items: [{ name: '報價.pdf', sub: '移到 Work' }] },
+    });
     const r = await call(createFileTools(env()), 'moveFiles', { items });
     expect(r.done).toEqual([
       { from: '/Docs/下載/發票1.pdf', to: '/Docs/發票/發票1.pdf' },

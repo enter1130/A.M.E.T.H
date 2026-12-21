@@ -22,7 +22,7 @@ import { helloLine } from './hello';
 import { IcAlert, IcClip, IcFile, IcPlus, IcSend, IcStop, IcTasks } from './icons';
 import { Menu, useMenu } from './Menu';
 import { openingSystemDialog } from './systemDialog';
-import { runChat as run, setChatErr as setErr, useChatErr } from './chatErr';
+import { runChat as run, setChatErr as setErr, useChatLine } from './chatErr';
 import { useSkillPicker } from './SkillPicker';
 import { Answer, AttachLine, liveParts, storedParts, type AnswerActs } from './Answer';
 
@@ -32,6 +32,16 @@ const greet = (h = new Date().getHours()) => (h >= 5 && h < 12 ? '早安' : h >=
 /** 選檔視窗接受的副檔名（07 §4.1） */
 const ACCEPT = SUPPORTED_EXTS.join(',');
 const fileSize = (n: number) => (n >= 1024 * 1024 ? mbText(n) : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/**
+ * 「還沒設定 LLM · 前往設定」要到哪一頁（全面檢查 08F-7）：沒有提供者、或選的模型的提供者少了 API Key → LLM 提供者
+ * （那裡寫哪一家要重新輸入）；有提供者但還沒選模型 → 助理設定
+ */
+function llmFixAt(s: AppState): SettingsCat {
+  const m = s.profile?.model;
+  const p = m && s.providers.find((x) => x.id === m.providerId);
+  return !s.providers.length || (p && !p.hasKey) ? 'providers' : 'model';
+}
 
 /** 一則提問（重試時再送）：文字、附件（App 資料夾裡的複本）、打 / 指定的 Skill、任務卡 */
 interface Question {
@@ -66,7 +76,7 @@ export function useChatBox(
   const attRef = useRef<HTMLButtonElement>(null);
   const pickRef = useRef<HTMLInputElement>(null);
   // 按了沒成功的原因（送出、附件、對話頁其他地方；UI-38 ⑧）
-  const err = useChatErr();
+  const { text: err, ok: errOk } = useChatLine();
   const [atBottom, setAtBottom] = useState(true);
   const msgsRef = useRef<HTMLDivElement>(null);
   const inRef = useRef<HTMLTextAreaElement>(null);
@@ -282,6 +292,11 @@ export function useChatBox(
     );
   };
 
+  /** 同一個對話正在回答的那則停在卡片上（確認、回答、登入）：排隊的訊息要等卡片按了才輪到（全面檢查 08C-34） */
+  const cardWait = s.currentRuns
+    .find((r) => r.started)
+    ?.parts.flatMap((p) => (p.kind === 'tools' ? p.steps : []))
+    .find((st) => st.state === 'wait');
   const renderLive = (r: LiveRun) => (
     <div key={r.runId} style={{ display: 'contents' }}>
       {r.userText && (
@@ -292,6 +307,12 @@ export function useChatBox(
             </button>
           )}
           {r.userText}
+        </div>
+      )}
+      {r.queued && cardWait && (
+        <div className="qwait">
+          {cardWait.approval?.login ? '上面的登入' : cardWait.approval?.input ? '上面的問題' : '上面的確認卡'}
+          處理完才會輪到這則
         </div>
       )}
       {/* 附件：回答開始時出現（排隊中的輪到它才出現） */}
@@ -366,7 +387,7 @@ export function useChatBox(
       <>
         <IcAlert />
         助理無法啟動。<span className="dot">·</span>
-        <button className="lnk2" onClick={() => void api.app.restartAgent()}>
+        <button className="lnk2" onClick={() => void run(() => api.app.restartAgent(), '重新啟動不了')}>
           重新啟動
         </button>
       </>
@@ -376,7 +397,7 @@ export function useChatBox(
       <>
         <IcAlert />
         還沒設定 LLM，設定好就能開始對話。<span className="dot">·</span>
-        <button className="lnk2" onClick={() => goSettings(s.providers.length ? 'model' : 'providers')}>
+        <button className="lnk2" onClick={() => goSettings(llmFixAt(s))}>
           前往設定
         </button>
       </>
@@ -384,7 +405,7 @@ export function useChatBox(
   else if (err)
     agst = (
       <>
-        <IcAlert />
+        {!errOk && <IcAlert />}
         {err}
       </>
     );

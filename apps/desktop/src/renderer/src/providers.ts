@@ -18,6 +18,10 @@ export const kindName = (kind: string, catalog: CatalogProvider[]) => catalog.fi
 export const defaultProviderName = (kind: string, catalog: CatalogProvider[], taken: readonly string[]) =>
   uniqueName(kind === 'ollama' ? '本機 Ollama' : kindName(kind, catalog), taken);
 
+/** API Key 輸入框的提示：自訂網址的伺服器可以沒有 Key（設定頁和設定精靈同一句，全面檢查 03-30） */
+export const keyPlaceholder = (kind: string) =>
+  kind === 'openai-compatible' ? '貼上 API Key（沒有可以不填）' : '貼上 API Key';
+
 /** 畫面上的測試結果：測試中、成功（或連得上但沒有模型清單）、失敗；成功時記著查到的模型，跟著「儲存」一起存 */
 export type TestState = { st: '' | 'run' } | { st: 'ok'; r: ProviderTestResult } | { st: 'bad'; msg: string };
 

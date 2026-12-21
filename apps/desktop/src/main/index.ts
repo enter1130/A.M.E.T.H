@@ -270,6 +270,8 @@ host.on('status', (s) => broadcast(CHANNELS.agentStatus, s));
 // ---- MCP（07 §7.3、03 §3.8）：Agent 啟動時、設定改變時，把所有個人檔案有啟用的伺服器送給 Agent ----
 // 每個伺服器在每個啟用它的個人檔案各一條連線（UI-36）：狀態的 key 是「伺服器ID|個人檔案ID」
 const mcpStatuses = new Map<string, McpStatus>();
+/** 圖片「另存新檔…」上次存到的資料夾（這次開 App 期間記著，全面檢查 08E-15） */
+let lastSaveDir: string | undefined;
 const statusKey = (s: { serverId: string; profileId: string }) => `${s.serverId}|${s.profileId}`;
 let configureMcp: () => Promise<void> = async () => {};
 /** 連上了：把讀到的工具存起來（沒連上也看得到、設得到權限，UI-36 ①）；設定讀好之後才有 */
@@ -672,6 +674,13 @@ app.whenReady().then(async () => {
       open: { kind: 'folder', path: path.dirname(broken[0]!.kept) },
     });
   }
+  // API Key 解不開、清掉了（換了電腦帳號、系統金鑰換了）：跳一則通知，點了到「LLM 提供者」（那裡寫要重新輸入；全面檢查 08F-7：原本只寫日誌）
+  if (clearedNames.length)
+    notifier.post({
+      title: 'API Key 要重新輸入',
+      body: `${clearedNames.join('、')} 的 API Key 讀不出來，已經清掉。點這裡到「LLM 提供者」重新輸入`,
+      open: { kind: 'settings', cat: 'providers' },
+    });
   const tasksChanged = () => {
     broadcast(CHANNELS.tasksChanged, null);
     broadcast(CHANNELS.configChanged, null); // 個人檔案清單的紅點（hasMissed）
@@ -689,6 +698,7 @@ app.whenReady().then(async () => {
    */
   const resolveOpen = async (o: NoteOpen, taskId?: string): Promise<NavigateTo | null> => {
     if (o.kind === 'folder') return null;
+    if (o.kind === 'settings') return { page: 'settings', cat: o.cat };
     const profileId = existingProfileId(o.profileId);
     const who = profileId ? { profileId } : {};
     if (o.kind === 'tasks')
@@ -708,6 +718,15 @@ app.whenReady().then(async () => {
       profileId !== cfg.currentProfileId ? cfg.listProfiles().find((p) => p.id === profileId)?.name : undefined;
     return other ? `${title}（${other}）` : title;
   };
+  /** 助理無法啟動的通知：排隊中的任務也在等它，寫出有幾個（全面檢查 08A-3b：原本排隊的一直等、不說） */
+  const agentFailedNote = () => {
+    const n = tasks.queuedRuns().length;
+    notifier.post({
+      title: '助理無法啟動',
+      body: `${n ? `有 ${n} 個任務在等助理。` : ''}點這裡打開主視窗，按「重新啟動」`,
+      open: { kind: 'chat' },
+    });
+  };
   const scheduler = new TaskScheduler(tasks, {
     // 標題「提醒：名稱」，內文是提醒內容（createTask 的 text 欄位說明寫的就是這個，技術驗證 101）；點了打開建立它的對話
     notify: (due) =>
@@ -721,8 +740,12 @@ app.whenReady().then(async () => {
           reminder: { taskId: task.id, threadId: task.threadId, profileId: task.profileId, at },
         })),
       ),
-    // 讓助理做事到點（或補做）：交給任務執行，排隊、一次開始一個（09 §19 決定 ②）
-    run: (t, o) => runner.due(t, o.makeup),
+    // 讓助理做事到點（或補做）：交給任務執行，排隊、一次開始一個（09 §19 決定 ②）。
+    // 助理起不來時排進去也不會開始：再發一則「助理無法啟動」，說有幾個任務在等（全面檢查 08A-3b）
+    run: (t, o) => {
+      runner.due(t, o.makeup);
+      if (host.status === 'failed') agentFailedNote();
+    },
     onChanged: tasksChanged,
   });
   /** Skill 改了（全面檢查第二組 3）：用到 Skill 清單的畫面重讀 */
@@ -803,8 +826,7 @@ app.whenReady().then(async () => {
   // 助理起不來（短時間當掉太多次，不再自動重啟）：主視窗沒開時看不到輸入框上方那一行，發一則通知（排隊的任務也在等它）
   // 點了到對話頁（設定頁看不到「重新啟動」，UI-37 ③）；系統匣的提示跟著換
   host.on('status', (s) => {
-    if (s === 'failed')
-      notifier.post({ title: '助理無法啟動', body: '點這裡打開主視窗，按「重新啟動」', open: { kind: 'chat' } });
+    if (s === 'failed') agentFailedNote();
     refreshTray();
   });
 
@@ -856,9 +878,11 @@ app.whenReady().then(async () => {
     trashItem: (p) => shell.trashItem(p),
     pickSavePath: async (defaultName) => {
       const parent = BrowserWindow.getFocusedWindow();
-      const opts = { defaultPath: path.join(app.getPath('downloads'), defaultName) };
+      const opts = { defaultPath: path.join(lastSaveDir ?? app.getPath('downloads'), defaultName) };
       const r = parent ? await dialog.showSaveDialog(parent, opts) : await dialog.showSaveDialog(opts);
-      return r.canceled || !r.filePath ? null : r.filePath;
+      if (r.canceled || !r.filePath) return null;
+      lastSaveDir = path.dirname(r.filePath);
+      return r.filePath;
     },
     writeClipboardImage: async (p) => {
       const png = nativeImage.createFromPath(p).toPNG();

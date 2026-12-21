@@ -17,12 +17,12 @@ import {
   type McpServerType,
   type McpToolInfo,
 } from '@projecta/shared';
-import { api, type AppState } from '../state';
+import { AGENT_DOWN, api, type AppState } from '../state';
 import { joinCommand, splitCommand } from '../commandLine';
 import { useErr, useRowErrs } from './useErr';
 import { leave, leaveNow, useEditing } from './leave';
 import { IcChev, IcMcp, IcWarn } from './icons';
-import { FormActions, Lbl, PageHead, Seg, SHARED, Switch } from './controls';
+import { FormActions, Lbl, LoadFailRow, PageHead, Seg, SHARED, Switch } from './controls';
 import { Confirm, DangerRow } from './Alert';
 
 const PERM: [McpPermission, string][] = [
@@ -41,7 +41,7 @@ const LOCAL_WARN = '會在你的電腦上執行，請確認來源可信；需要
  */
 function StatusText({ s, m }: { s: AppState; m: McpServerInfo }) {
   if (!m.enabled) return <small>在「{s.profile?.name ?? ''}」中已關閉</small>;
-  if (s.status !== 'running') return <small>助理沒在運作</small>;
+  if (s.status !== 'running') return <small>{AGENT_DOWN}</small>;
   const st = m.status;
   if (st?.loggingIn) return <small>等你在瀏覽器登入…</small>;
   if (st?.state === 'connected') return <small className="okt">已連線 · {st.toolCount ?? 0} 個工具</small>;
@@ -694,9 +694,9 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
   const st = m?.status;
 
   // 工具清單是 Main 存著的上次連上時讀到的（UI-36 ①）：沒連上也能先設權限；連上、工具數變了時重讀
-  useEffect(() => {
-    api.mcp.listTools(id).then(setTools, () => setTools([]));
-  }, [id, st?.state, st?.toolCount]);
+  // 讀不到：工具權限那一組換成「讀不到工具清單 · 重試」（全面檢查 03-12：原本整組不見，不說原因）
+  const loadTools = () => void rows.run('tools', async () => setTools(await api.mcp.listTools(id)));
+  useEffect(loadTools, [id, st?.state, st?.toolCount]);
 
   if (!m) return null;
   if (conn)
@@ -756,6 +756,11 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
         </div>
         {m.auth === 'oauth' && m.enabled && <LoginRow s={s} m={m} />}
       </div>
+      {rows.of('tools') && (
+        <div className="group">
+          <LoadFailRow what="工具清單" err={rows.of('tools')} onRetry={loadTools} />
+        </div>
+      )}
       {rest.length > 0 && (
         <>
           <div className="gtitle">工具權限</div>

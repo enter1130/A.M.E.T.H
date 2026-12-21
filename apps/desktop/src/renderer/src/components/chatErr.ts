@@ -4,18 +4,27 @@
 import { useSyncExternalStore } from 'react';
 import { errText } from '@projecta/shared';
 
-let err = '';
+/** 那一行現在寫的：沒成功的原因，或做完了看不出來的結果（ok，例如「已複製圖片」，全面檢查 08E-15） */
+export interface ChatLine {
+  text: string;
+  ok?: boolean;
+}
+let line: ChatLine = { text: '' };
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => {
   subs.add(f);
   return () => void subs.delete(f);
 };
 
-export function setChatErr(text: string) {
-  if (text === err) return;
-  err = text;
+function setLine(next: ChatLine) {
+  if (next.text === line.text && !!next.ok === !!line.ok) return;
+  line = next;
   for (const f of subs) f();
 }
+
+export const setChatErr = (text: string) => setLine({ text });
+/** 做完了畫面上看不出來的（複製圖片、另存新檔）：同一行寫結果，沒有警告圖示 */
+export const setChatDone = (text: string) => setLine({ text, ok: true });
 
 /** 先清掉上次的原因再做；失敗時寫上「prefix：原因」（沒給 prefix 就只寫原因）。回傳做成了沒有 */
 export async function runChat(f: () => Promise<unknown>, prefix = ''): Promise<boolean> {
@@ -29,4 +38,4 @@ export async function runChat(f: () => Promise<unknown>, prefix = ''): Promise<b
   }
 }
 
-export const useChatErr = (): string => useSyncExternalStore(subscribe, () => err);
+export const useChatLine = (): ChatLine => useSyncExternalStore(subscribe, () => line);

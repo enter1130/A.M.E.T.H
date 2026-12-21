@@ -108,7 +108,8 @@ export type ChatEventBody =
   | { type: 'error'; category: ErrorCategory; message: string; retryable: boolean; detail?: string } // 10. 錯誤
   | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
   | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string } // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
-  | { type: 'organize'; phase: 'start' | 'end' | 'failed' }; // 13. 整理之前的對話（觀察記憶要停下來整理時；技術驗證 52、UI-16）
+  | { type: 'organize'; phase: 'start' | 'end' | 'failed' } // 13. 整理之前的對話（觀察記憶要停下來整理時；技術驗證 52、UI-16）
+  | { type: 'mcpWait'; servers: string[] }; // 14. 等還在連線的 MCP 伺服器（名稱；等完送空的，全面檢查 08D-34）
 
 /** 確認卡的種類（07 §3.2；login：技術驗證 40；input：技術驗證 45） */
 export type ApprovalLevel = 'confirm' | 'danger' | 'login' | 'input';

@@ -7,7 +7,7 @@ import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
 import { toolCallIdOf, type Describe } from './confirm.js';
 import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
-import { errText, extsText } from '@projecta/shared';
+import { attachmentShownName, errText, extsText } from '@projecta/shared';
 import { isInside } from '@projecta/shared/node';
 
 /** Workspace 的 filesystem（core 的 FolderTree，Mastra 的 CompositeFilesystem 加上兩個判斷）：這裡用到的方法 */
@@ -57,20 +57,24 @@ async function destOf(fs: Pick<TreeFilesystem, 'isDirectory'>, from: string, to:
 
 type AskTree = Pick<TreeFilesystem, 'isDirectory' | 'canSave' | 'treePath' | 'getFilesystemForPath'>;
 
+/** 確認卡上的檔名：/附件 裡的是 App 複本的名字（時間-序號-檔名），寫回使用者附的檔名（跟步驟說明同一個，全面檢查 08E-6） */
+const shownName = (p: string) =>
+  p.startsWith('/附件/') ? attachmentShownName(path.posix.basename(p)) : path.posix.basename(p) || p;
+
 /** 確認卡上一項搬移、複製（UI-33）：同一個資料夾裡是改名，不然寫移到哪裡（名稱變了加在最後）；路徑用樹裡的完整路徑 */
 async function moveItem(fs: AskTree, rawFrom: string, rawTo: string) {
   const from = fs.treePath(rawFrom);
   const dest = await destOf(fs, from, fs.treePath(rawTo));
-  const name = path.posix.basename(from);
+  const name = shownName(from);
   const newName = path.posix.basename(dest);
   if (path.posix.dirname(dest) === path.posix.dirname(from)) return { name, sub: `改名為 ${newName}` };
   const where = treeFolderLabel(path.posix.dirname(dest));
-  return { name, sub: `移到 ${newName === name ? where : `${where} › ${newName}`}` };
+  return { name, sub: `移到 ${newName === path.posix.basename(from) ? where : `${where} › ${newName}`}` };
 }
 
 /** 確認卡上一個檔案、資料夾（刪除、建資料夾）：名稱和它在哪個資料夾 */
 export const pathItem = (p: string) => ({
-  name: path.posix.basename(p) || p,
+  name: shownName(p),
   sub: treeFolderLabel(path.posix.dirname(p)),
 });
 

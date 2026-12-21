@@ -35,6 +35,9 @@ import { withSent } from './runs';
 
 export const api = getApi();
 
+/** 助理（Agent）不是運作中時，設定頁各處要用到它的地方寫這一句（全面檢查 03-27：原本有的寫、有的只把按鈕灰掉，說法也不一樣） */
+export const AGENT_DOWN = '助理沒在運作';
+
 /** 工具的一步（10 §2 的時間軸） */
 export interface LiveStep {
   toolCallId: string;
@@ -94,6 +97,8 @@ export interface LiveRun {
   finished?: FinishReason;
   /** 收到的最後一個流水號：載入時補上的和即時收到的可能重複，舊的略過 */
   lastSeq?: number;
+  /** 回答開始前在等哪幾台 MCP 伺服器連線（名稱，全面檢查 08D-34） */
+  mcpWait?: string[];
 }
 
 /** 回答出錯時，這個 App 開著時才有的細節（提供者、模型）。思考秒數、步驟秒數、步數上限記在紀錄裡（ThreadMessage.timing，2026-12-02） */
@@ -183,7 +188,10 @@ export function useAppState() {
   viewRef.current = view;
   /** 第幾次換頁：設定頁的內容用它當 key，換到同一個分類也回到那一頁的清單（編輯到一半按「放棄」，UI-35） */
   const [visit, setVisit] = useState(0);
+  /** 上次停在設定頁的哪個分類：從側欄、系統匣、懸浮球打開設定（沒指定分類）回到那裡，一開始是助理設定（全面檢查 03-58） */
+  const lastCat = useRef<SettingsCat>('model');
   const show = (v: View) => {
+    if (v.page === 'settings') lastCat.current = v.cat;
     setView(v);
     setVisit((n) => n + 1);
   };
@@ -320,7 +328,7 @@ export function useAppState() {
           show(
             to.page === 'chat'
               ? { page: 'chat' }
-              : { page: 'settings', cat: to.cat ?? 'model', ...(to.taskId ? { edit: to.taskId } : {}) },
+              : { page: 'settings', cat: to.cat ?? lastCat.current, ...(to.taskId ? { edit: to.taskId } : {}) },
           );
         })();
       });
@@ -427,6 +435,11 @@ export function useAppState() {
           }
           break;
         }
+        // 等 MCP 伺服器連線：「思考中…」那一行改寫在等哪幾台，等完（空的）拿掉
+        case 'mcpWait':
+          if (e.servers.length) u.mcpWait = e.servers;
+          else delete u.mcpWait;
+          break;
         case 'toolProgress': {
           // 遠端工作的狀態（只在改變時送）：開始時間用伺服器給的，沒有就用第一次收到的時間
           const st = step(e.toolCallId);
@@ -626,6 +639,8 @@ export function useAppState() {
     visit,
     /** 換頁：表單改過沒存的先問（UI-35） */
     setView: go,
+    /** 打開設定（沒指定分類）：回到上次停的分類 */
+    openSettings: () => go({ page: 'settings', cat: lastCat.current }),
     /** 新增個人檔案（個人檔案選單） */
     newProfile: () => newProfile(show, view),
     llmReady,

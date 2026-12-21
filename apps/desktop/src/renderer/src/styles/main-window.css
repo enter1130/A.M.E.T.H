@@ -1103,6 +1103,13 @@ dialog.alert .row .pri:disabled {
 .u.q:hover .qx2 {
   display: block;
 }
+/* 排隊的提問在等前面的卡片（08C-34）：提問下面一行灰字，靠右 */
+.qwait {
+  align-self: flex-end;
+  margin-top: calc(6px - var(--msg-gap));
+  font-size: 12px;
+  color: var(--ink-3);
+}
 /* 回答的 Markdown */
 .a pre {
   margin: 0;

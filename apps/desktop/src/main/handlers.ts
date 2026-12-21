@@ -21,6 +21,7 @@ import {
   ballPhraseHash,
   isExecutable,
   localPath,
+  MCP_LOGGING_IN,
   mcpMissingText,
   pad2,
   SKILL_DELETED,
@@ -125,7 +126,7 @@ export interface HandlerDeps {
   openPath: (p: string) => Promise<string>;
   showInFolder: (p: string) => void;
   trashItem: (p: string) => Promise<void>;
-  /** 系統的存檔視窗（預設檔名）；取消回 null */
+  /** 系統的存檔視窗（預設檔名，放在這次開 App 上次存的資料夾，還沒存過是「下載」）；取消回 null */
   pickSavePath: (defaultName: string) => Promise<string | null>;
   /** 圖片檔放進剪貼簿（Electron 的 clipboard.write，轉成 PNG） */
   writeClipboardImage: (p: string) => Promise<void>;
@@ -486,10 +487,13 @@ export function createHandlers(d: HandlerDeps): {
     // 工具產生的圖片的右鍵（UI-20）：另存到使用者在存檔視窗選的地方、複製圖片
     'app.saveCopyAs': async (p) => {
       const real = await allowedFile(p);
-      const dest = await d.pickSavePath(`圖片${path.extname(real)}`);
-      if (!dest) return false;
+      // 預設檔名帶時間（跟貼上的圖片同一種寫法），存第二張不會撞名（全面檢查 08E-15）
+      const n = new Date();
+      const name = `圖片 ${ymd(n)} ${pad2(n.getHours())}-${pad2(n.getMinutes())}-${pad2(n.getSeconds())}${path.extname(real)}`;
+      const dest = await d.pickSavePath(name);
+      if (!dest) return null;
       fs.copyFileSync(real, dest);
-      return true;
+      return path.basename(dest);
     },
     'app.copyImage': async (p) => d.writeClipboardImage(await allowedFile(p)),
     // 貼上圖片（Ctrl+V，2026-12-08）：截圖這類沒有檔案的，讀剪貼簿存成 PNG，當一般附件用（送出時照常檢查、複製）
@@ -583,6 +587,9 @@ export function createHandlers(d: HandlerDeps): {
     'mcp.save': async (input) => {
       const a = input as McpServerInput;
       const isNew = !a?.id;
+      // 等瀏覽器登入時不存：改名、改網址會重建連線，新連線不知道在登入，瀏覽器那邊登入成功也接不上（全面檢查 08D-4，跟「重新連線」同一條）
+      if (a?.id && cfg.mcpProfilesFor(a.id).some((pid) => d.mcpStatus(String(a.id), pid)?.loggingIn))
+        throw new UserError(MCP_LOGGING_IN);
       const id = await d.mcp.save(a);
       // 新增後自動在目前的個人檔案啟用（07 §7.2）
       if (isNew) cfg.setMcpEnabled(id, true);

@@ -66,7 +66,7 @@ export function ProfileMenu({ s, m }: { s: AppState; m: MenuState }) {
           <IcCheck hidden={p.id !== s.profile?.id} />
           <Avatar name={p.name} color={p.color} small />
           {p.name}
-          {p.hasMissed && <i className="mdot" aria-label="有錯過的任務" />}
+          {p.hasMissed && <i className="mdot" aria-label="有錯過的提醒" />}
           <small>{typeLabel(p.type)}</small>
         </div>
       ))}

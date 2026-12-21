@@ -30,6 +30,8 @@ interface SchedulerDeps {
 export class TaskScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly now: () => number;
+  /** start() 之前不重算：App 關著時到點的要由 start() 列成錯過，不能被先改的任務、電腦醒來當成剛到點（全面檢查 02-13） */
+  private started = false;
 
   constructor(
     private readonly store: TaskStore,
@@ -43,6 +45,7 @@ export class TaskScheduler {
    * 讓助理做事的不管錯過幾次，只補做最近的一次
    */
   start(): Task[] {
+    this.started = true;
     const now = this.now();
     const iso = new Date(now).toISOString();
     const over = this.store.pending().filter((t) => new Date(dueAt(t)!).getTime() <= now);
@@ -72,9 +75,9 @@ export class TaskScheduler {
     else this.store.advance(t.id);
   }
 
-  /** 新增、修改、刪除任務後，或電腦醒來時：重算 */
+  /** 新增、修改、刪除任務後，或電腦醒來時：重算（start() 之前不算，由 start() 一起處理） */
   reschedule(): void {
-    this.tick();
+    if (this.started) this.tick();
   }
 
   stop(): void {

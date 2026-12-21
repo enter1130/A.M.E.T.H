@@ -1,7 +1,7 @@
 // 任務的預先允許可以選的 MCP 工具（09 §34、UI-22、UI-36 ⑥）：所有伺服器都列，每台寫它現在的狀況；
 // 工具清單是 Main 存著的上次連上時讀到的，權限是「詢問」的才能打開。伺服器清單一變（連線狀態、設定）就重算（useMcpList）
 import { useEffect, useState } from 'react';
-import { api } from '../state';
+import { AGENT_DOWN, api } from '../state';
 import { useMcpList } from './useMcpList';
 
 export interface McpAskServer {
@@ -36,7 +36,7 @@ export function useMcpAsk(): McpAskServer[] {
               note:
                 s.status?.state === 'error'
                   ? { text: s.status.error ?? '連不上伺服器', err: true }
-                  : { text: s.status ? '連線中…' : '助理沒在運作' },
+                  : { text: s.status ? '連線中…' : AGENT_DOWN },
             };
           const tools = all.filter((t) => t.permission === 'ask').map((t) => t.name);
           return tools.length ? { ...base, tools } : { ...base, note: { text: '工具都設成允許或拒絕，不用再開' } };

@@ -1,9 +1,9 @@
 // 設定頁「長期記憶」（10 §4.5、UI-03、UI-35）：顯示、就地編輯（按「儲存」才存，改過沒存就離開先問）、清除；作用在目前的個人檔案（07 §6.2）
-// 讀不到（助理沒有在運作）是清單裡一列「讀不到長期記憶」＋「重試」；清除不了的原因在那一列下面；存不進去在按鈕左邊
+// 讀不到（助理沒在運作）是清單裡一列「讀不到長期記憶」＋「重試」；清除不了的原因在那一列下面；存不進去在按鈕左邊
 // 你改的時候助理又記了新的事（UI-40）：不存，「儲存」換成「載入最新的」，按了框裡換成最新的再改
 import { useEffect, useState } from 'react';
 import { MEMORY_MAX_CHARS } from '@projecta/shared';
-import { api, type AppState } from '../state';
+import { AGENT_DOWN, api, type AppState } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { Confirm, DangerRow } from './Alert';
 import { Count, FormActions, LoadFailRow } from './controls';
@@ -30,7 +30,7 @@ export function MemoryPage({ s }: { s: AppState }) {
   if (mem === null)
     return !running || rows.of('load') ? (
       <div className="group">
-        <LoadFailRow what="長期記憶" err={rows.of('load') || '助理沒有在運作'} onRetry={load} />
+        <LoadFailRow what="長期記憶" err={rows.of('load') || AGENT_DOWN} onRetry={load} />
       </div>
     ) : null;
 

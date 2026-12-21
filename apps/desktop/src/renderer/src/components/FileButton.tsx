@@ -3,7 +3,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { api } from '../state';
 import { Menu, useMenu } from './Menu';
-import { runChat } from './chatErr';
+import { runChat, setChatDone } from './chatErr';
 import { closedSystemDialog, openingSystemDialog } from './systemDialog';
 
 /** 右鍵選單的一項：名稱、要做的事、沒成功時怎麼說（「打不開 報價單.pdf：原因」）；null 是分隔線 */
@@ -18,13 +18,22 @@ export const IMAGE_ACTIONS: readonly (FileAction | null)[] = [
   null,
   [
     '另存新檔…',
-    (p) => {
+    async (p) => {
       openingSystemDialog();
-      return api.app.saveCopyAs(p).finally(closedSystemDialog);
+      const name = await api.app.saveCopyAs(p).finally(closedSystemDialog);
+      // 存好了寫存成什麼名字（取消就不寫），跟沒成功的原因同一行（全面檢查 08E-15）
+      if (name) setChatDone(`已另存成「${name}」`);
     },
     '存不了',
   ],
-  ['複製圖片', (p) => api.app.copyImage(p), '複製不了'],
+  [
+    '複製圖片',
+    async (p) => {
+      await api.app.copyImage(p);
+      setChatDone('已複製圖片');
+    },
+    '複製不了',
+  ],
 ];
 
 /** 點一下做第一項、右鍵打開選單：檔案標籤、圖片用 FileButton，回答裡的連結自己畫 <a> 再用這個 */

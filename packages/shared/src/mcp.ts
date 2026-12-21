@@ -219,6 +219,12 @@ export function mcpPrefixFor(name: string, taken: readonly string[]): string {
   for (let i = 1; ; i++) if (!clash(`${base}${i}`)) return `${base}${i}`;
 }
 
+/**
+ * 等瀏覽器登入時不能重新連線、不能存連線設定（全面檢查 08D-4）：新連線不知道在登入，瀏覽器那邊登入成功也接不上。
+ * Agent（重新連線）和 Main（存伺服器）同一句
+ */
+export const MCP_LOGGING_IN = '正在等你在瀏覽器登入，登入好了或取消登入後再試';
+
 /** 模型看到的 MCP 工具名稱是「前綴_工具」（07 §7）：組名稱只在這裡 */
 export const mcpToolName = (prefix: string, tool: string): string => `${prefix}_${tool}`;
 

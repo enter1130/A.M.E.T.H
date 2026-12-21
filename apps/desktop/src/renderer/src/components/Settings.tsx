@@ -14,10 +14,10 @@ import {
   type ProviderDraft,
   type ProviderInfo,
 } from '@projecta/shared';
-import { api, type AppState, type SettingsCat, type SettingsView } from '../state';
+import { AGENT_DOWN, api, type AppState, type SettingsCat, type SettingsView } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { leaveNow, useEditing } from './leave';
-import { defaultProviderName, kindName, testText, useProviderTest } from '../providers';
+import { defaultProviderName, keyPlaceholder, kindName, testText, useProviderTest } from '../providers';
 import { ModelRows } from './ModelRows';
 import {
   IcBulb,
@@ -463,6 +463,8 @@ function RoleGroup({ s }: { s: AppState }) {
   const [name, setName] = useState(savedName);
   const nameSave = useErr();
   const personaSave = useErr();
+  /** 還原預設先問：寫的角色設定會不見、無法復原（跟清除記憶一樣先問，全面檢查 35） */
+  const [askReset, setAskReset] = useState(false);
   useEffect(() => {
     setText(savedPersona);
     setName(savedName);
@@ -512,13 +514,21 @@ function RoleGroup({ s }: { s: AppState }) {
           <Count n={text.length} max={PERSONA_MAX}>
             {/* 還原預設：文字區左下角的紅字（沒有框），改過才出現（2026-12-03 使用者決定） */}
             {savedPersona !== DEFAULT_PERSONA && (
-              <button className="reset" onClick={() => savePersona(DEFAULT_PERSONA)}>
+              <button className="reset" onClick={() => setAskReset(true)}>
                 還原預設
               </button>
             )}
           </Count>
         </div>
       </div>
+      <Confirm
+        open={askReset}
+        onClose={() => setAskReset(false)}
+        title="還原預設的角色設定？"
+        text="現在寫的角色設定會換回 App 原本的那句，無法復原。"
+        action="還原"
+        onConfirm={() => savePersona(DEFAULT_PERSONA)}
+      />
     </>
   );
 }
@@ -604,6 +614,9 @@ function ProviderEditor({
     <small className={t.cls}>{t.text}</small>
   ) : p?.keyNeedsReentry && !key.trim() ? (
     <small className="err">API Key 需要重新輸入</small>
+  ) : s.status !== 'running' ? (
+    // 測試連線要助理在運作：按鈕灰掉時說為什麼（全面檢查 03-27）
+    <small>{AGENT_DOWN}，不能測試連線</small>
   ) : kind !== 'ollama' ? (
     <small>加密存在這台電腦</small>
   ) : null;
@@ -661,7 +674,7 @@ function ProviderEditor({
           ) : keyEdit || !p?.hasKey ? (
             <input
               type="password"
-              placeholder="貼上 API Key"
+              placeholder={keyPlaceholder(kind)}
               value={key}
               onChange={(e) => {
                 setKey(e.target.value);

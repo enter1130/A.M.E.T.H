@@ -6,6 +6,7 @@
 import path from 'node:path';
 import { isRecord, readJson } from './store/json-file.js';
 import { writeJson } from '@projecta/shared/node';
+import type { SettingsCat } from '@projecta/shared';
 
 export const PAUSE_MS = 60 * 60_000;
 
@@ -16,7 +17,9 @@ export type NoteOpen =
   /** 任務頁（有 taskId：選好那一筆） */
   | { kind: 'tasks'; profileId?: string; taskId?: string }
   /** 檔案總管打開這個資料夾 */
-  | { kind: 'folder'; path: string };
+  | { kind: 'folder'; path: string }
+  /** 設定頁的那一類（API Key 要重新輸入：LLM 提供者） */
+  | { kind: 'settings'; cat: SettingsCat };
 
 export interface Note {
   title: string;

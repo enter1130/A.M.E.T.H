@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events';
 import {
   CRASH_MAX_IN_WINDOW,
   CRASH_WINDOW_MS,
-  ERROR_INFO,
   errText,
   HEARTBEAT_FN,
   HEARTBEAT_INTERVAL_MS,
@@ -280,20 +279,14 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
       if (giveUp) this.o.log.error('Agent 短時間內當掉太多次，停止自動重新啟動', { windowMs: this.o.crashWindowMs });
       this.setStatus(giveUp ? 'failed' : 'restarting');
     }
-    // 進行中和排隊中的回答：代替 Agent 送出 錯誤 → 狀態改變：失敗 → 結束。
+    // 進行中和排隊中的回答：代替 Agent 送出 狀態改變：失敗 → 結束（中途斷掉，畫面寫「沒回答完」，全面檢查第二組 6）。
     // 暫停等確認的不收尾：狀態存在資料庫裡，新的 Agent 啟動時會找回來（09 §21 決定 ④）
     for (const [runId, run] of this.runs) {
       if (run.parked) continue;
       const out = (body: ChatEventBody) =>
         this.emit('event', { runId, threadId: run.threadId, seq: ++run.lastSeq, ...body } as ChatEvent);
-      out({
-        type: 'error',
-        category: 'internal',
-        message: ERROR_INFO.internal.message,
-        retryable: ERROR_INFO.internal.retryable,
-      });
       out({ type: 'state', state: 'failed' });
-      out({ type: 'finish', reason: 'error' });
+      out({ type: 'finish', reason: 'interrupted' });
     }
     const ended = [...this.runs].filter(([, r]) => !r.parked);
     if (ended.length) this.o.log.warn('Agent 結束時有進行中的回答，已代替送出收尾事件', { count: ended.length });

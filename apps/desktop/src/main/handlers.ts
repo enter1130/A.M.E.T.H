@@ -138,6 +138,8 @@ export interface HandlerDeps {
   tasks: TaskStore;
   /** 任務新增、取消、刪除後重算計時並通知畫面 */
   onTasksChanged: () => void;
+  /** Skill 新增、修改、刪除、開關後通知畫面（全面檢查第二組 3） */
+  onSkillsChanged: () => void;
   /** 開機自動啟動：寫進系統（dev 模式不寫，只存設定，09 §9） */
   applyLaunchAtLogin: (on: boolean) => void;
   /** 開機自動啟動現在開著嗎：讀系統實際的設定（使用者可能在系統裡關掉；dev 模式讀設定），UI-38 ⑩ */
@@ -517,6 +519,8 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       await host.request('threads.delete', { resourceId: resourceId(), threadId: id });
       // 附件一起刪（07 §4.7）
       removeAttachments(d.userData, id);
+      // 任務「最近執行」裡用這段對話的，改寫「對話已刪除」（UI-43）
+      if (d.tasks.dropThread(id)) d.onTasksChanged();
       // 刪掉的是目前的對話：變成新對話（03 §7）
       if (cfg.currentThread === id) setCurrent(null);
       log.info('刪除對話');
@@ -646,6 +650,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const sid = str(x.id, 'Skill');
       d.skills.get(sid); // 確認存在
       cfg.setSkillEnabled(sid, x.enabled === true);
+      d.onSkillsChanged();
     },
     'skills.pickImport': async () => {
       const file = await d.pickSkillFile();

@@ -47,6 +47,7 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
     'app.onConfigChanged',
     'app.onBallSkinsChanged',
     'tasks.onChanged',
+    'skills.onChanged',
     'app.onNavigate',
     'ball.onView',
     'panel.onOpen',
@@ -305,17 +306,14 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   await t.untilStatus('restarting', 3_000);
   const back = await t.untilStatus('running', 10_000);
   const ev5 = await t.untilFinish(s5.runId);
-  const err5 = ev5.find((e) => e.type === 'error');
   host.off('status', onStatus);
   check(
-    '2a-7. Agent 當掉：重新啟動中 → 運作中；進行中的回答收到「發生內部錯誤」可以重試',
+    '2a-7. Agent 當掉：重新啟動中 → 運作中；進行中的回答收尾成「中途斷掉」（畫面寫「沒回答完 · 重試」，全面檢查第二組 6），沒有錯誤事件',
     statuses.includes('restarting') &&
       back !== null &&
       host.pid !== pid0 &&
-      err5?.type === 'error' &&
-      err5.category === 'internal' &&
-      err5.retryable &&
-      fin(ev5) === 'error' &&
+      !ev5.some((e) => e.type === 'error') &&
+      fin(ev5) === 'interrupted' &&
       seqOk(ev5),
     { 恢復毫秒: Date.now() - t5 },
   );

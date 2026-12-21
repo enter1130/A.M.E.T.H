@@ -22,7 +22,7 @@ export class AgentMood {
     if (e.type === 'finish') {
       this.runs.delete(e.runId);
       if (this.runs.size) return null;
-      if (e.reason === 'error') return 'error';
+      if (e.reason === 'error' || e.reason === 'interrupted') return 'error';
       if (isDoneReason(e.reason)) return 'done';
     }
     return null;

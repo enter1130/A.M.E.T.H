@@ -1542,6 +1542,90 @@ select optgroup legend {
   }
 }
 
+/* ---------- 「提供者」欄位（2026-12-21，UI-43）：點開是常用的、打字從全部裡找；收起來跟下拉選單一樣，打開的清單跟選單一樣 ---------- */
+.gr .pvfld {
+  position: relative;
+  display: inline-flex;
+  width: 196px;
+  flex: none;
+}
+.gr .pvfld input.pvin {
+  width: 100%;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--ink);
+  font: 13px var(--sans);
+  padding: 0 26px 0 10px;
+  outline: 0;
+  cursor: default;
+}
+.gr .pvfld input.pvin:focus {
+  cursor: text;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.gr .pvfld::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  background: var(--ink-3);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: rotate 0.2s var(--ease);
+}
+.gr .pvfld.open::after {
+  rotate: 180deg;
+}
+.pvpop {
+  position: fixed;
+  inset: auto;
+  margin: 4px 0 0;
+  border: 0;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block;
+  min-width: anchor-size(width);
+  max-height: 320px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  border-radius: 10px;
+  padding: 5px;
+  background: var(--menu-bg);
+  color: var(--ink);
+  box-shadow: var(--pop-shadow);
+}
+.pvog {
+  font: 600 11px var(--sans);
+  color: var(--ink-3);
+  padding: 6px 8px 2px;
+}
+.pvop {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px 0 26px;
+  border-radius: 6px;
+  font: 13px var(--sans);
+  white-space: nowrap;
+  cursor: default;
+}
+.pvop[aria-selected='true'] {
+  font-weight: 600;
+}
+.pvop.hi {
+  background: var(--accent);
+  color: #fff;
+}
+.pvnone {
+  padding: 6px 12px;
+  font: 13px var(--sans);
+  color: var(--ink-3);
+}
+
 /* ---------- 任務的時間、日期欄（2026-12-09，UI-17）：App 自己畫的面板（原生 popover＋anchor 定位），樣子跟下拉選單一樣 ---------- */
 .pkfld {
   height: 28px;

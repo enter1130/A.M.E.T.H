@@ -1,7 +1,6 @@
 // 設定頁（10 §4、§4.2）：個人檔案、助理設定（模型、角色；解開造型後角色多懸浮球造型，09 §22）、授權資料夾、MCP、Skill、長期記憶、任務、LLM 提供者、一般
 import { useEffect, useState } from 'react';
 import {
-  COMMON_PROVIDERS,
   CONTEXT_TOKENS_RANGE,
   DEFAULT_PERSONA,
   isCustomKind,
@@ -44,6 +43,7 @@ import { GeneralPage, NewProfileForm, ProfilePage } from './Profiles';
 import { Avatar, Count, FormActions, Lbl, PageHead, SHARED, Switch } from './controls';
 import { TasksPage } from './Tasks';
 import { Confirm } from './Alert';
+import { kindGroups, ProviderField } from './ProviderField';
 
 const DESC = {
   profile: '這個個人檔案的名稱、稱呼、類型和強調色。',
@@ -550,6 +550,7 @@ function ProviderEditor({
   /** 存好了：回到來的那一頁（從助理設定來的，選好這個提供者） */
   onSaved: (providerId: string) => void;
 }) {
+  const kinds = kindGroups(catalog);
   const isNew = id === 'new';
   const p = s.providers.find((x) => x.id === id);
   const first = { kind: p?.kind ?? 'anthropic', name: p?.name ?? '', url: p?.url ?? '' };
@@ -618,32 +619,16 @@ function ProviderEditor({
       <div className="group">
         <div className="gr">
           <span className="lbl">提供者</span>
-          <select
+          <ProviderField
             value={kind}
-            onChange={(e) => {
-              const k = e.target.value;
+            groups={[{ label: '常用', items: kinds.common }]}
+            all={kinds.all}
+            onChange={(k) => {
               // 存著的提供者換成別的種類：Key 有存或有人在用，先問（儲存時才真的換）
               if (p && k !== p.kind && (p.hasKey || p.usedBy.length)) setAskKind(k);
               else applyKind(k);
             }}
-          >
-            <optgroup label="常用">
-              {COMMON_PROVIDERS.map((k) => (
-                <option key={k} value={k}>
-                  {kindName(k, catalog)}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="更多提供者">
-              {catalog
-                .filter((c) => !COMMON_PROVIDERS.includes(c.id))
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-            </optgroup>
-          </select>
+          />
         </div>
         <div className="gr">
           <Lbl err={nameErr}>名稱</Lbl>

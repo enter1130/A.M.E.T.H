@@ -107,7 +107,8 @@ function ErrorLine({
                 重試
               </button>
             ) : (
-              <button className="lnk2" onClick={onSettings}>
+              // 不能重試的：模型設定錯了到「助理設定」選模型，其他的（API Key）到「LLM 提供者」（全面檢查第二組 13）
+              <button className="lnk2" onClick={e.category === 'modelConfig' ? onModelSettings : onSettings}>
                 前往設定
               </button>
             )}

@@ -151,12 +151,12 @@ describe('AgentHost', () => {
     procs[0]!.crash();
     await assertion;
     expect(statusAtFinish).toEqual(['restarting']);
-    const tail = events.filter((e) => e.runId === 'r1').slice(-3);
-    expect(tail.map((e) => e.type)).toEqual(['error', 'state', 'finish']);
-    expect(tail.map((e) => e.seq)).toEqual([3, 4, 5]);
-    expect(tail[0]).toMatchObject({ category: 'internal', retryable: true });
-    expect(tail[1]).toMatchObject({ state: 'failed' });
-    expect(tail[2]).toMatchObject({ reason: 'error' });
+    // 中途斷掉（全面檢查第二組 6）：不送錯誤，畫面寫「沒回答完」
+    const tail = events.filter((e) => e.runId === 'r1').slice(-2);
+    expect(tail.map((e) => e.type)).toEqual(['state', 'finish']);
+    expect(tail.map((e) => e.seq)).toEqual([3, 4]);
+    expect(tail[0]).toMatchObject({ state: 'failed' });
+    expect(tail[1]).toMatchObject({ reason: 'interrupted' });
     expect(h.status).toBe('restarting');
     await vi.advanceTimersByTimeAsync(300);
     await flush();

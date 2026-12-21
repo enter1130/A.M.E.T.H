@@ -75,6 +75,7 @@ const api: AppApi = {
     delete: (id) => invoke('skills.delete', id),
     setEnabled: (id, enabled) => invoke('skills.setEnabled', { id, enabled }),
     pickImport: () => invoke('skills.pickImport'),
+    onChanged: (handler) => subscribe<void>(CHANNELS.skillsChanged, handler),
   },
   ball: {
     press: (down) => invoke('ball.press', down),

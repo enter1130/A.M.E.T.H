@@ -702,6 +702,8 @@ app.whenReady().then(async () => {
     run: (t, o) => runner.due(t, o.makeup),
     onChanged: tasksChanged,
   });
+  /** Skill 改了（全面檢查第二組 3）：用到 Skill 清單的畫面重讀 */
+  const onSkillsChanged = () => broadcast(CHANNELS.skillsChanged, null);
   const onTasksChanged = () => {
     scheduler.reschedule();
     tasksChanged();
@@ -874,6 +876,7 @@ app.whenReady().then(async () => {
     liveRuns: () => [...liveRuns.values()],
     tasks,
     onTasksChanged,
+    onSkillsChanged,
     applyLaunchAtLogin: (on) => {
       // dev 模式不寫進系統的開機項目（不然會把開發用的 Electron 設成開機執行），只存設定（09 §9）
       if (DEV) return log.info('開發模式：開機自動啟動只存設定');
@@ -902,6 +905,7 @@ app.whenReady().then(async () => {
     mcp,
     userData,
     onTasksChanged,
+    onSkillsChanged,
     openLoginPage,
     shrinkImage,
     trashItem: (p) => shell.trashItem(p),

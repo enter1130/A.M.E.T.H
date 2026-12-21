@@ -83,6 +83,7 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
     | 'onChatSent'
     | 'onCurrentThreadChanged'
     | 'onTasksChanged'
+    | 'onSkillsChanged'
   > = {
     host,
     cfg,
@@ -96,6 +97,7 @@ const setup = async (over: Partial<HandlerDeps> = {}) => {
     onChatSent: (s) => shown.push(s),
     onCurrentThreadChanged: () => {},
     onTasksChanged: () => {},
+    onSkillsChanged: () => {},
   };
   box.handlers = createHandlers({ ...deps, ...over } as HandlerDeps);
   const call = async (name: string, args?: unknown) => box.handlers![name]!(args);
@@ -183,6 +185,25 @@ describe('執行任務送給 Agent 的內容', () => {
     setFail('');
     await call('chat.send', { text: '', task: t.id, threadId, attachments: [{ path: file, name: '會議紀錄.txt' }] });
     expect(sent[0]?.attachments).toHaveLength(1);
+  });
+});
+
+describe('刪對話（UI-43）', () => {
+  it('任務「最近執行」用那段對話的標成對話已刪除、通知任務改了；threadId 留著；沒用到的不動', async () => {
+    const onTasksChanged = vi.fn();
+    const { tasks, call, save } = await setup({ onTasksChanged });
+    const t = save();
+    tasks.addRun(t.id, { at: 'A', threadId: 'th-a', status: 'done' });
+    tasks.addRun(t.id, { at: 'B', threadId: 'th-b', status: 'failed' });
+    await call('threads.delete', 'th-a');
+    expect(tasks.get(t.id)?.runs).toEqual([
+      { at: 'B', threadId: 'th-b', status: 'failed' },
+      { at: 'A', threadId: 'th-a', status: 'done', threadGone: true },
+    ]);
+    expect(onTasksChanged).toHaveBeenCalledTimes(1);
+    // 跟任務無關的對話：不通知
+    await call('threads.delete', 'th-x');
+    expect(onTasksChanged).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -44,6 +44,7 @@ const setup = async () => {
   const me = cfg.currentProfile().id;
   const other = cfg.createProfile({ name: '私人', type: 'other', color: 'blue' });
   const onTasksChanged = vi.fn();
+  const onSkillsChanged = vi.fn();
   const trashItem = vi.fn(async () => {});
   const req = createAgentRequests({
     cfg,
@@ -53,11 +54,12 @@ const setup = async () => {
     mcp: { isOAuth: () => false } as unknown as McpStore,
     userData: dir,
     onTasksChanged,
+    onSkillsChanged,
     openLoginPage: async () => {},
     shrinkImage: () => null,
     trashItem,
   });
-  return { cfg, tasks, skills, me, other, onTasksChanged, trashItem, req };
+  return { cfg, tasks, skills, me, other, onTasksChanged, onSkillsChanged, trashItem, req };
 };
 
 describe('Agent 的請求', () => {
@@ -134,7 +136,7 @@ describe('Agent 的請求', () => {
   });
 
   it('對話中的 Skill（UI-42）：清單有中文名稱和有沒有啟用；拿那一筆帶指定它的任務那一句；修改照 ID；刪除跟設定頁同一個（任務暫停）', async () => {
-    const { cfg, skills, tasks, me, onTasksChanged, req } = await setup();
+    const { cfg, skills, tasks, me, onTasksChanged, onSkillsChanged, req } = await setup();
     const sid = skills.save(skill);
     cfg.setSkillEnabled(sid, true, me);
     const t = req['tasks.save']({
@@ -158,6 +160,8 @@ describe('Agent 的請求', () => {
     expect(cfg.skillsEnabled(me)).not.toContain(sid);
     expect(tasks.get(t)?.paused).toBe(true);
     expect(onTasksChanged).toHaveBeenCalled();
+    // 修改、刪除都通知畫面重讀 Skill 清單（全面檢查第二組 3）
+    expect(onSkillsChanged).toHaveBeenCalledTimes(2);
   });
 
   it('助理看到的任務跟設定頁同一份：每筆同一種樣子，錯過的、已結束的也在；清單上的都拿得到、改得了、刪得掉', async () => {

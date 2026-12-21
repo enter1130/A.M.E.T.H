@@ -26,6 +26,8 @@ export interface TaskRun {
   at: string;
   /** 那次開的對話（只提醒沒有） */
   threadId?: string;
+  /** 那次的對話已經刪掉了（「最近執行」寫「對話已刪除」、點不進去，UI-43）；threadId 留著，task-runner 照樣找得到那一筆 */
+  threadGone?: boolean;
   /** queued：排隊中（還沒開始）；incomplete：沒做完（步數上限、被截斷、沒寫出回答，對話裡可以按「繼續」） */
   status: 'queued' | 'running' | 'waiting' | 'done' | 'incomplete' | 'failed' | 'stopped' | 'missed';
   /** 錯過了、補做的那一次 */

@@ -252,7 +252,7 @@ function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDon
       setNote(`${r === 'started' ? '已經開始執行' : '已經排進去，輪到時開始'}${done}；結果在新的對話裡`);
     });
   const openRun = (r: TaskRun) => {
-    if (!r.threadId) return;
+    if (!r.threadId || r.threadGone) return;
     s.openThread(r.threadId);
     s.setView({ page: 'chat' });
   };
@@ -292,16 +292,19 @@ function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDon
             {task.runs.map((r) => (
               <div
                 key={r.at}
-                className={'gr cap' + (r.threadId ? ' row' : '')}
+                className={'gr cap' + (r.threadId && !r.threadGone ? ' row' : '')}
                 onClick={() => openRun(r)}
-                title={r.threadId ? '打開那次的對話' : undefined}
+                title={r.threadId && !r.threadGone ? '打開那次的對話' : undefined}
               >
                 <span className="lbl">
                   {fmtTaskTime(r.at)}
                   {r.makeup ? '（補做）' : ''}
                 </span>
-                <span className={'val' + (BAD_RUN.includes(r.status) ? ' badt' : '')}>{RUN_TEXT[r.status]}</span>
-                {r.threadId && <IcChev />}
+                <span className="val">
+                  <span className={BAD_RUN.includes(r.status) ? 'badt' : undefined}>{RUN_TEXT[r.status]}</span>
+                  {r.threadGone && ' · 對話已刪除'}
+                </span>
+                {r.threadId && !r.threadGone && <IcChev />}
               </div>
             ))}
           </div>

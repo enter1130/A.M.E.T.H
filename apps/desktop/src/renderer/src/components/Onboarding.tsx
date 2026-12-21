@@ -1,17 +1,11 @@
 // 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步；已經設定的提供者也能選，UI-35 ⑥）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
 // 「下一步」存不進去：原因在按鈕左邊，停在這一步
 import { useState } from 'react';
-import {
-  COMMON_PROVIDERS,
-  isCustomKind,
-  NAME_MAX,
-  OLLAMA_DEFAULT_URL,
-  PRODUCT,
-  type CatalogProvider,
-} from '@projecta/shared';
+import { isCustomKind, NAME_MAX, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { modelChoice, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
 import { useErr } from './useErr';
+import { kindGroups, ProviderField } from './ProviderField';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
@@ -43,6 +37,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [nick, setNick] = useState(s.profile?.nickname ?? '');
   const catalog = s.catalog;
+  const kinds = kindGroups(catalog, 'new:');
   /** 選單上選的：已經設定的提供者有 ID（存好的新提供者也是；清單是之後才重讀的，種類記在這裡） */
   const first = s.providers[0];
   const [choice, setChoice] = useState<{ id?: string; kind: string }>(
@@ -174,24 +169,17 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           <div className="group">
             <div className="gr">
               <span className="lbl">提供者</span>
-              <select value={choice.id ?? `new:${kind}`} onChange={(e) => pick(e.target.value)}>
-                {s.providers.length > 0 && (
-                  <optgroup label="已經設定的">
-                    {s.providers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="新增">
-                  {COMMON_PROVIDERS.map((k) => (
-                    <option key={k} value={`new:${k}`}>
-                      {kindName(k, catalog)}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
+              <ProviderField
+                value={choice.id ?? `new:${kind}`}
+                groups={[
+                  ...(s.providers.length
+                    ? [{ label: '已經設定的', items: s.providers.map((p) => ({ value: p.id, label: p.name })) }]
+                    : []),
+                  { label: '常用', items: kinds.common },
+                ]}
+                all={[...s.providers.map((p) => ({ value: p.id, label: p.name })), ...kinds.all]}
+                onChange={pick}
+              />
             </div>
             {custom && !existing && (
               <div className="gr">

@@ -187,6 +187,8 @@ export interface AppApi {
     setEnabled(id: string, enabled: boolean): Promise<void>;
     /** 匯入：打開系統的選檔視窗選 SKILL.md，讀成草稿給畫面確認；取消回傳 null */
     pickImport(): Promise<{ draft: SkillDraft; skipped: number; dropped: string[] } | null>;
+    /** Skill 新增、修改、刪除、開關後（設定頁、對話裡都算，全面檢查第二組 3）：用到 Skill 清單的畫面重讀 */
+    onChanged(handler: () => void): () => void;
   };
   /** 懸浮球視窗專用（09 §10）：主視窗的頁面不能呼叫 */
   ball: {
@@ -404,6 +406,7 @@ export const CHANNELS = {
   configChanged: 'config:changed',
   ballSkin: 'app:ballSkin',
   tasksChanged: 'tasks:changed',
+  skillsChanged: 'skills:changed',
   navigate: 'app:navigate',
   ballView: 'ball:view',
   panelOpen: 'panel:open',

@@ -3,7 +3,7 @@ import { taskSkillId, taskSkillProblem, type SkillDraft, type TaskDraft } from '
 import type { HandlerDeps } from './handlers.js';
 import { UserError, type ConfigStore } from './store/config.js';
 
-export type ActionDeps = Pick<HandlerDeps, 'cfg' | 'log' | 'tasks' | 'skills' | 'onTasksChanged'>;
+export type ActionDeps = Pick<HandlerDeps, 'cfg' | 'log' | 'tasks' | 'skills' | 'onTasksChanged' | 'onSkillsChanged'>;
 
 /** 有這個個人檔案才回傳它的 ID（Agent 帶來的 resourceId 要檢查） */
 export function profileOf(cfg: ConfigStore, id: unknown): string {
@@ -45,6 +45,7 @@ export function saveSkill(d: ActionDeps, profileId: string, draft: unknown, id: 
   // 參考檔沒給時由 SkillStore 補成空的
   const sid = d.skills.save(draft as SkillDraft, editId);
   if (!editId) d.cfg.setSkillEnabled(sid, true, profileId);
+  d.onSkillsChanged();
   d.log.info(editId ? '修改 Skill' : '新增 Skill'); // 不記名稱和內容
   return sid;
 }
@@ -55,5 +56,6 @@ export function deleteSkill(d: ActionDeps, sid: string): void {
   d.cfg.removeSkillEverywhere(sid);
   d.tasks.pauseForSkill(sid);
   d.onTasksChanged();
+  d.onSkillsChanged();
   d.log.info('刪除 Skill');
 }

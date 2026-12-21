@@ -25,6 +25,11 @@ export type FinishReason =
   /** 做完了，但整個回答一個字都沒寫（只有思考或工具），2026-12-08 技術驗證 51 */
   | 'noAnswer'
   | 'stopped'
+  /**
+   * 中途斷掉：助理（Agent）當掉，Main 代替它收尾（全面檢查第二組 6）。畫面跟重開後讀到的沒存進紀錄的回答一樣寫「沒回答完 · 重試」，
+   * 原本送「發生內部錯誤」，等助理再運作、讀到紀錄才換成「沒回答完」，同一件事兩種說法
+   */
+  | 'interrupted'
   | 'error';
 
 /** 回答有結束、但沒說完，畫面給「繼續」的結束原因 */
@@ -35,9 +40,8 @@ export const isCutReason = (r: unknown): r is CutReason => (CUT_REASONS as reado
 /** 狀態是「完成」的結束原因（回答有結束，只是可能不完整） */
 export const isDoneReason = (r: FinishReason): boolean => r === 'complete' || isCutReason(r);
 
-/** 錯誤分類（04 §6，共 10 種） */
+/** 錯誤分類（04 §6，共 9 種；「未設定 LLM」2026-11-25 起送出前就擋住，用不到，2026-12-21 拿掉） */
 export type ErrorCategory =
-  | 'llmNotConfigured' // 1. 未設定 LLM
   | 'apiKey' // 2. API Key 錯誤
   | 'rateLimit' // 3. 額度或頻率限制
   | 'network' // 4. 網路問題
@@ -51,7 +55,6 @@ export type ErrorCategory =
 
 /** 每種錯誤的分類名稱（錯誤卡「詳細」裡的「分類：」）、給使用者看的訊息、能不能重試（04 §6） */
 export const ERROR_INFO: Readonly<Record<ErrorCategory, { label: string; message: string; retryable: boolean }>> = {
-  llmNotConfigured: { label: '未設定 LLM', message: '還沒設定 LLM', retryable: false },
   apiKey: { label: 'API Key 錯誤', message: 'API Key 無效', retryable: false },
   rateLimit: { label: '額度或頻率限制', message: '請求太頻繁或額度不足，請稍後再試', retryable: true },
   network: { label: '網路問題', message: '網路連線失敗', retryable: true },

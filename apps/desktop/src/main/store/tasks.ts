@@ -127,6 +127,15 @@ export class TaskStore {
     this.save_();
   }
 
+  /** 刪對話時：用那段對話的執行標成「對話已刪除」（UI-43）；有改到才回 true */
+  dropThread(threadId: string): boolean {
+    const hit = this.tasks.flatMap((t) => (t.runs ?? []).filter((r) => r.threadId === threadId && !r.threadGone));
+    if (!hit.length) return false;
+    for (const r of hit) r.threadGone = true;
+    this.save_();
+    return true;
+  }
+
   /** 刪除（設定頁、對話中的 deleteTask，09 §29 ③）：這個個人檔案的都可以刪，從檔案拿掉（執行紀錄一起；執行過的對話留著） */
   remove(id: string, profileId: string): Task {
     const t = this.mine(id, profileId);

@@ -304,6 +304,8 @@ export function useChatBox(
           live={!r.finished}
           onRespond={(id, d, content) => api.chat.respondApproval(id, d, content)}
           stopped={r.finished === 'stopped'}
+          // 助理中途當掉（全面檢查第二組 6）：跟重開後讀到的沒存進紀錄的回答一樣「沒回答完」
+          cut={r.finished === 'interrupted'}
           {...(r.error ? { error: { ...r.error, provider: r.provider, model: r.model } } : {})}
           {...(isCutReason(r.finished) ? { timing: { reason: r.finished } } : {})}
           maxSteps={s.settings?.maxSteps ?? MAX_STEPS_DEFAULT}

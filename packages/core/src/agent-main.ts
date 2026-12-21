@@ -220,9 +220,10 @@ const handlers: Record<string, Handler> = {
   // 長期記憶（07 §6.2）
   'memory.get': (args) => svc.getMemory(need((args as WithResource)?.resourceId, 'resourceId')),
   'memory.update': (args) => {
-    const a = args as WithResource & { text?: unknown };
-    if (typeof a?.text !== 'string') throw new Error('記憶的內容不正確');
-    return svc.updateMemory(need(a.resourceId, 'resourceId'), a.text);
+    const a = args as WithResource & { text?: unknown; base?: unknown };
+    if (typeof a?.text !== 'string' || (a.base !== undefined && typeof a.base !== 'string'))
+      throw new Error('記憶的內容不正確');
+    return svc.updateMemory(need(a.resourceId, 'resourceId'), a.text, a.base);
   },
 };
 

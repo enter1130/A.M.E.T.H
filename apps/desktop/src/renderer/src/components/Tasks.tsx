@@ -4,12 +4,21 @@
 // 說明照 UI-35：最上面一句說怎麼執行、怎麼建立；「已結束」標題下面紅字「保留 30 天。」（使用者指定紅字，10 §8）。
 // 錯誤照 UI-35：清單讀不到是一列「讀不到任務」＋「重試」；暫停、知道了、馬上執行一次失敗在那一列下面；按「儲存」沒成功在按鈕左邊
 import { useEffect, useRef, useState } from 'react';
-import { fmtTaskTime, fmtTrigger, isRecurring, type Task, type TaskInfo, type TaskRun } from '@projecta/shared';
+import {
+  fmtTaskTime,
+  fmtTrigger,
+  isRecurring,
+  taskSkillId,
+  type Task,
+  type TaskInfo,
+  type TaskRun,
+} from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { IcBell, IcChev, IcPlay, IcTasks } from './icons';
 import { FormActions, Lbl, LoadFailRow, PageHead, Switch } from './controls';
 import { useTaskForm } from './TaskForm';
+import { useSkills } from './useSkills';
 import { Confirm } from './Alert';
 import { leave, useEditing } from './leave';
 
@@ -52,6 +61,12 @@ export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void
     if (t) setEdit(t);
   }, [list, pick]);
   const rows = useRowErrs();
+  // 指定的 Skill 刪掉了（UI-40）：那一列前面紅字「Skill 已刪除」；Skill 清單還沒讀到就不判斷
+  const skills = useSkills([s.profile?.id]).list;
+  const skillGone = (t: Task) => {
+    const id = t.action.kind === 'run' ? t.action.skill?.id : undefined;
+    return !!skills && !!id && !skills.some((x) => x.id === id);
+  };
   const load = () => void rows.run('list', async () => setList(await api.tasks.list()));
   useEffect(() => {
     load();
@@ -149,7 +164,18 @@ export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void
         {iconOf(t)}
         <span className="lbl">
           {t.name}
-          {rows.of(t.id) ? <small className="err">{rows.of(t.id)}</small> : <small className="one">{sub}</small>}
+          {rows.of(t.id) ? (
+            <small className="err">{rows.of(t.id)}</small>
+          ) : (
+            <small className="one">
+              {skillGone(t) && (
+                <>
+                  <span className="badt">Skill 已刪除</span> ·{' '}
+                </>
+              )}
+              {sub}
+            </small>
+          )}
         </span>
         {isRecurring(t.trigger) && (
           <Switch
@@ -209,7 +235,7 @@ export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void
 function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDone: () => void }) {
   const isNew = !task;
   const title = isNew ? '新增任務' : task.name;
-  const form = useTaskForm(task ?? {}, title);
+  const form = useTaskForm(task ?? {}, title, undefined, taskSkillId(task ?? undefined));
   const saving = useErr();
   const running = useErr();
   /** 馬上執行一次的結果（那一列下面） */

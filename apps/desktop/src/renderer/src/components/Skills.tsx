@@ -120,7 +120,8 @@ function SkillEditor({
   /** 加不進來的參考檔：原因在「加入參考檔…」那一列下面 */
   const [refErr, setRefErr] = useState('');
   const saving = useErr();
-  const [askDel, setAskDel] = useState(false);
+  /** 刪除的確認：指定它的任務（打開時才讀，UI-40） */
+  const [askDel, setAskDel] = useState<{ tasks: string[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const isNew = !id;
   const imported = isNew && !!initial.importedFrom;
@@ -220,7 +221,14 @@ function SkillEditor({
       </div>
 
       <FormActions
-        {...(isNew ? {} : { del: { label: '刪除這個 Skill…', onClick: () => setAskDel(true) } })}
+        {...(isNew
+          ? {}
+          : {
+              del: {
+                label: '刪除這個 Skill…',
+                onClick: () => void saving.run(async () => setAskDel(await api.skills.usage(id))),
+              },
+            })}
         err={saving.err}
         busy={saving.busy}
         can={!form.problem && !tooLong}
@@ -229,10 +237,15 @@ function SkillEditor({
         onSave={save}
       />
       <Confirm
-        open={askDel}
-        onClose={() => setAskDel(false)}
+        open={!!askDel}
+        onClose={() => setAskDel(null)}
         title={`刪除「${initial.name}」？`}
-        text="所有個人檔案都不能再用這個 Skill，無法復原。"
+        text={
+          '所有個人檔案都不能再用這個 Skill，無法復原。' +
+          (askDel?.tasks.length
+            ? `任務${askDel.tasks.map((n) => `「${n}」`).join('')}指定了它，重複的會暫停，要改成別的 Skill 才能再執行。`
+            : '')
+        }
         onConfirm={() => id && saving.run(() => api.skills.delete(id)).then((ok) => ok && onDone())}
       />
     </>

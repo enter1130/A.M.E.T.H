@@ -363,6 +363,44 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     );
   }
 
+  // 40-1. 刪 Skill（UI-40）：確認時列得出指定它的任務；刪掉後重複的暫停、不能直接繼續；手動的按「馬上執行一次」
+  //       記失敗、通知「指定的 Skill 已刪除」；存任務時指定不存在的 Skill 擋下（跟表單同一句）
+  {
+    const sid = await t.call<string>(
+      `skills.save(${JSON.stringify({ name: '刪除測試', description: '測試用', instructions: '測試', references: [] })})`,
+    );
+    const act = { kind: 'run', prompt: '', skill: { id: sid } };
+    const weekly = await t.call<string>(
+      `tasks.save(${JSON.stringify({ name: '每週用它', trigger: { kind: 'weekly', time: '16:00', days: [5] }, action: act })})`,
+    );
+    const manual = await t.call<string>(
+      `tasks.save(${JSON.stringify({ name: '手動用它', trigger: { kind: 'manual' }, action: act })})`,
+    );
+    const usage = await t.call<{ tasks: string[] }>(`skills.usage(${JSON.stringify(sid)})`);
+    await t.call(`skills.delete(${JSON.stringify(sid)})`);
+    const paused = ctx.tasks.get(weekly)?.paused === true;
+    const resume = await t.callErr(`tasks.setPaused(${JSON.stringify(weekly)}, false)`);
+    const n = ctx.notes.length;
+    await t.call(`tasks.runNow(${JSON.stringify(manual)})`);
+    const note = await untilNote(n, '任務失敗：手動用它');
+    // 改那個任務（原本指定它）時擋下、說已刪除
+    const saveErr = await t.callErr(
+      `tasks.save(${JSON.stringify({ name: '每週用它', trigger: { kind: 'weekly', time: '17:00', days: [5] }, action: act })}, ${JSON.stringify(weekly)})`,
+    );
+    const me = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+    ctx.tasks.remove(weekly, me);
+    ctx.tasks.remove(manual, me);
+    check(
+      '40-1. 刪 Skill：確認列出指定它的任務；重複的暫停、不能直接繼續；手動的執行時通知「指定的 Skill 已刪除」；存檔擋下',
+      usage.tasks.join() === '每週用它,手動用它' &&
+        paused &&
+        /已刪除/.test(resume) &&
+        note?.body === '指定的 Skill 已刪除' &&
+        /指定的 Skill 已刪除/.test(saveErr),
+      { 列出: usage.tasks, 暫停: paused, 繼續: resume, 通知: note ?? null, 存檔: saveErr },
+    );
+  }
+
   // 收尾：這段留下的任務（已結束的）、對話都刪掉；留一個「關掉 App 時還沒到點」的提醒，重開後檢查「錯過」（phaseRestart）
   const me = (await t.call<{ id: string }>('profiles.getCurrent()')).id;
   for (const x of ctx.tasks.listFor(me)) ctx.tasks.remove(x.id, me);

@@ -1,5 +1,5 @@
 // 畫面（handlers.ts）和 Agent（agent-requests.ts）都會做的事：同一份做法，存完一樣通知、記錄
-import type { SkillDraft, TaskDraft } from '@projecta/shared';
+import { taskSkillId, taskSkillProblem, type SkillDraft, type TaskDraft } from '@projecta/shared';
 import type { HandlerDeps } from './handlers.js';
 import { UserError, type ConfigStore } from './store/config.js';
 
@@ -22,6 +22,16 @@ export function saveTask(
 ): string {
   if (!draft || typeof draft !== 'object') throw new UserError('任務的內容不正確');
   const editId = typeof id === 'string' && id ? id : undefined;
+  // 指定的 Skill 要在、要在這個個人檔案啟用（跟表單同一句，UI-40）：助理填錯的也擋下，不會到點才失敗
+  const enabled = d.cfg.skillsEnabled(profileId);
+  const ids = d.skills.ids();
+  const skillBad = taskSkillProblem(
+    draft as TaskDraft,
+    (x) => ids.includes(x),
+    (x) => enabled.includes(x),
+    editId ? taskSkillId(d.tasks.get(editId)) : undefined,
+  );
+  if (skillBad) throw new UserError(skillBad);
   const t = d.tasks.save(profileId, threadId, draft as TaskDraft, editId);
   d.onTasksChanged();
   d.log.info(editId ? '修改任務' : '新增任務');

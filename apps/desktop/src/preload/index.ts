@@ -65,12 +65,13 @@ const api: AppApi = {
   },
   memory: {
     get: () => invoke('memory.get'),
-    update: (text) => invoke('memory.update', text),
+    update: (text, base) => invoke('memory.update', { text, base }),
   },
   skills: {
     list: () => invoke('skills.list'),
     get: (id) => invoke('skills.get', id),
     save: (draft, id) => invoke('skills.save', { draft, id }),
+    usage: (id) => invoke('skills.usage', id),
     delete: (id) => invoke('skills.delete', id),
     setEnabled: (id, enabled) => invoke('skills.setEnabled', { id, enabled }),
     pickImport: () => invoke('skills.pickImport'),

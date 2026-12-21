@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from 'react';
 import {
   checkTaskDraft,
+  taskSkillProblem,
   fmtWeekdays,
   mcpPreallowKey,
   NAME_MAX,
@@ -75,6 +76,8 @@ export function useTaskForm(
   init: Partial<TaskDraft>,
   back: string,
   before?: Partial<TaskDraft>,
+  /** 存著的那個任務原本指定的 Skill（修改時）：它不在了才說「已刪除」（UI-40） */
+  had?: string,
 ): {
   el: ReactNode;
   /** 點進了 MCP 伺服器（el 是那個伺服器的工具清單）：外面只放 el，其他的（標題、按鈕）先收起來 */
@@ -112,8 +115,10 @@ export function useTaskForm(
   // 手動的任務只能讓助理做事（任務卡，07 §5.9 ④）
   const kind: TaskAction['kind'] = mode === 'manual' ? 'run' : what;
   const sk = skills.find((x) => x.id === skill);
-  // 填的 Skill 對不到啟用中的（例如模型填了中文名稱，技術驗證 55）：確認卡擋住「建立」，請使用者重選
+  // 填的 Skill 對不到啟用中的（例如模型填了中文名稱，技術驗證 55；或已經刪掉，UI-40）：擋住「建立」「儲存」，請使用者重選
   const skillMissing = loaded && kind === 'run' && !!skill && !sk;
+  /** 原本就指定它、現在不在了＝刪掉了（UI-40）；其他對不到的照舊說沒有啟用 */
+  const skillGone = skillMissing && skill === had && !all?.some((x) => x.id === skill);
   const draft = (): TaskDraft => {
     const trigger: TaskTrigger =
       mode === 'once'
@@ -132,15 +137,19 @@ export function useTaskForm(
     return { name, trigger, action, ...(kind === 'run' ? { notify, allow } : {}) };
   };
 
-  // 擋住「建立」「儲存」的原因：內容的檢查跟 Main 存之前是同一份（checkTaskDraft；時間已過、沒填的都在這裡先擋，
-  // 確認卡不用存失敗再跳一次）；Skill 有沒有啟用只有畫面知道
+  // 擋住「建立」「儲存」的原因：跟 Main 存之前是同一份（checkTaskDraft、taskSkillProblem；時間已過、沒填的、
+  // Skill 刪掉或沒啟用都在這裡先擋，確認卡不用存失敗再跳一次）
   const check = checkTaskDraft(draft(), Date.now());
+  const skillBad = loaded
+    ? taskSkillProblem(
+        draft(),
+        (id) => !!all?.some((x) => x.id === id),
+        (id) => skills.some((x) => x.id === id),
+        had,
+      )
+    : null;
   const bad: { field: TaskField | 'skill'; problem: string } | null =
-    'problem' in check
-      ? check
-      : skillMissing
-        ? { field: 'skill', problem: '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」' }
-        : null;
+    'problem' in check ? check : skillBad ? { field: 'skill', problem: skillBad } : null;
   const problem = bad?.problem ?? null;
   /** 出問題的那一欄：標籤下面紅字（取代原本的說明） */
   const errOf = (f: TaskField | 'skill', note?: string) =>
@@ -319,7 +328,9 @@ export function useTaskForm(
                     {x.name}
                   </option>
                 ))}
-                {skillMissing && <option value={skill}>（這個 Skill 沒有啟用）</option>}
+                {skillMissing && (
+                  <option value={skill}>{skillGone ? '（這個 Skill 已刪除）' : '（這個 Skill 沒有啟用）'}</option>
+                )}
               </select>
             </div>
             <div className={`${c.text.cls} col`}>
@@ -386,7 +397,6 @@ export function useTaskForm(
                   );
                 })}
               </div>
-              <p className="gnote">讀過 MCP 的資料之後，要修改或刪除東西時還是會先問你。</p>
             </>
           )}
         </>

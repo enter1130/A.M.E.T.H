@@ -102,6 +102,37 @@ describe('Agent 的請求', () => {
     expect(tasks.get(id)).toBeUndefined();
   });
 
+  it('存任務：指定的 Skill 要在、要在這個個人檔案啟用（UI-40，跟表單同一句）；原本指定的被刪掉才說「已刪除」', async () => {
+    const { cfg, skills, me, req } = await setup();
+    const sid = skills.save(skill);
+    const run = (id: string): TaskDraft => ({ ...draft, action: { kind: 'run', prompt: '', skill: { id } } });
+    // 對不到的（例如助理填了中文名稱）、沒啟用的：沒有啟用
+    expect(() => req['tasks.save']({ resourceId: me, draft: run('整理會議紀錄') })).toThrow('指定的 Skill 沒有啟用');
+    expect(() => req['tasks.save']({ resourceId: me, draft: run(sid) })).toThrow('指定的 Skill 沒有啟用');
+    cfg.setSkillEnabled(sid, true, me);
+    const id = req['tasks.save']({ resourceId: me, draft: run(sid) }) as string;
+    // 存著的任務原本指定它、現在刪掉了：已刪除
+    skills.delete(sid);
+    cfg.removeSkillEverywhere(sid);
+    expect(() => req['tasks.save']({ resourceId: me, draft: run(sid), id })).toThrow('指定的 Skill 已刪除');
+  });
+
+  it('刪 Skill（UI-40）：列出指定它的等待中任務；重複的暫停，單次、手動的照原本留著', async () => {
+    const { cfg, skills, tasks, me, req } = await setup();
+    const sid = skills.save(skill);
+    cfg.setSkillEnabled(sid, true, me);
+    const act = { kind: 'run' as const, prompt: '', skill: { id: sid } };
+    const save = (d: TaskDraft) => req['tasks.save']({ resourceId: me, draft: d }) as string;
+    const weekly = save({ ...draft, action: act });
+    const manual = save({ name: '整理信件', trigger: { kind: 'manual' }, action: act });
+    const other = save(draft);
+    expect(tasks.usingSkill(sid).map((t) => t.name)).toEqual(['週報', '整理信件']);
+    tasks.pauseForSkill(sid);
+    expect(tasks.get(weekly)?.paused).toBe(true);
+    expect(tasks.get(manual)?.paused).toBeUndefined();
+    expect(tasks.get(other)?.paused).toBeUndefined();
+  });
+
   it('助理看到的任務跟設定頁同一份：每筆同一種樣子，錯過的、已結束的也在；清單上的都拿得到、改得了、刪得掉', async () => {
     const { tasks, me, onTasksChanged, req } = await setup();
     const day = 86_400_000;

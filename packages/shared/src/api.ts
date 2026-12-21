@@ -9,6 +9,7 @@ import type {
   AttachmentInfo,
   AppSettings,
   CatalogProvider,
+  MemorySave,
   ModelChoice,
   Profile,
   ProfileInput,
@@ -171,7 +172,8 @@ export interface AppApi {
   /** 長期記憶（07 §6.2）：目前個人檔案的記憶，一段文字；清除就是存成空白 */
   memory: {
     get(): Promise<string>;
-    update(text: string): Promise<void>;
+    /** base：開始編輯時的內容（UI-40），跟現在的不一樣就不存、回 changed；清除不帶 */
+    update(text: string, base?: string): Promise<MemorySave>;
   };
   /** Skill（第二版，07 §5.9、10 §8、UI-06）：所有個人檔案共用，開關只影響目前的個人檔案 */
   skills: {
@@ -179,6 +181,8 @@ export interface AppApi {
     get(id: string): Promise<SkillDetail>;
     /** 新增（沒給 id，自動在目前的個人檔案啟用）或修改；回傳內部名稱 */
     save(draft: SkillDraft, id?: string): Promise<string>;
+    /** 刪除前：等待中、指定了它的任務名稱（所有個人檔案，UI-40） */
+    usage(id: string): Promise<{ tasks: string[] }>;
     delete(id: string): Promise<void>;
     setEnabled(id: string, enabled: boolean): Promise<void>;
     /** 匯入：打開系統的選檔視窗選 SKILL.md，讀成草稿給畫面確認；取消回傳 null */
@@ -336,6 +340,7 @@ export const RENDERER_FUNCTIONS = [
   'skills.list',
   'skills.get',
   'skills.save',
+  'skills.usage',
   'skills.delete',
   'skills.setEnabled',
   'skills.pickImport',

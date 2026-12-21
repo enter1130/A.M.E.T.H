@@ -142,6 +142,25 @@ export class TaskStore {
     this.setStatus([id], 'ended');
   }
 
+  /** 等待中、指定了這個 Skill 的任務（所有個人檔案；刪 Skill 的確認列出來，UI-40） */
+  usingSkill(skillId: string): Task[] {
+    return this.tasks.filter(
+      (t) => t.status === 'pending' && t.action.kind === 'run' && t.action.skill?.id === skillId,
+    );
+  }
+
+  /** 刪 Skill 時（UI-40）：指定它的重複任務暫停（不會每次到點都失敗）；單次、手動的沒有暫停，照原本留著 */
+  pauseForSkill(skillId: string): void {
+    const hit = this.usingSkill(skillId).filter((t) => isRecurring(t.trigger) && !t.paused);
+    if (!hit.length) return;
+    const iso = new Date(this.now()).toISOString();
+    for (const t of hit) {
+      t.paused = true;
+      t.updatedAt = iso;
+    }
+    this.save_();
+  }
+
   /** 暫停 / 繼續（只有重複的任務；單次的取消或改時間，手動的沒有時間可以停）：繼續時從現在重算下一次 */
   setPaused(id: string, profileId: string, paused: boolean): Task {
     const t = this.pendingOf(id, profileId);

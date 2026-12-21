@@ -419,15 +419,16 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     }) as unknown as McpManager;
   const FETCH = { name: 'fake_fetch', args: {} };
 
-  it('讀過外部內容（MCP 工具的結果）之後：預先允許、一律允許過的也問，危險等級、沒有「一律允許」、卡上說原因（UI-27）', async () => {
+  it('讀過外部內容（MCP 工具的結果）之後：任務打開的照樣不問（UI-41）；其他的要問，危險等級、沒有「一律允許」、卡上說原因（UI-27）', async () => {
     const { docs, s } = make('external');
     s.svc.mcp = fakeFetch();
-    const over = { allow: [MKDIR], mcpServers: ['x'] };
-    // 沒讀過：預先允許的建資料夾不問
-    const r1 = s.q.send(s.args({ text: calls([mkdir(docs, '一')]), ...over }));
+    const over = { mcpServers: ['x'] };
+    // 任務打開的建資料夾：讀過也不問
+    const r1 = s.q.send(s.args({ text: calls([FETCH, mkdir(docs, '一')]), allow: [MKDIR], ...over }));
     await s.finished(r1.runId);
     expect(s.asks(r1.runId)).toEqual([]);
-    // 讀過：問，危險等級（畫面不給「一律允許」）、帶原因；按「一律允許」也只算這一次
+    expect(fs.existsSync(path.join(docs, '一'))).toBe(true);
+    // 沒打開：讀過就問，危險等級（畫面不給「一律允許」）、帶原因；按「一律允許」也只算這一次
     const r = s.q.send(s.args({ text: calls([FETCH, mkdir(docs, '二')]), ...over }));
     await until(() => s.asks(r.runId).length === 1, '確認卡');
     expect(s.asks(r.runId)[0]).toMatchObject({ toolName: MKDIR, level: 'danger', note: EXTERNAL_NOTE });
@@ -435,10 +436,12 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     await s.finished(r.runId);
     expect(s.of(r.runId).find((e) => e.type === 'userResponded')).toMatchObject({ decision: 'allow' });
     expect(fs.existsSync(path.join(docs, '二'))).toBe(true);
-    // 下一次提問沒讀外部內容：照原本的，不問
+    // 「一律允許」沒有記下來：下一次提問沒讀外部內容，照樣問（需確認）
     const r3 = s.q.send(s.args({ text: calls([mkdir(docs, '三')]), threadId: r.threadId, ...over }));
+    await until(() => s.asks(r3.runId).length === 1, '確認卡');
+    expect(s.asks(r3.runId)[0]).toMatchObject({ toolName: MKDIR, level: 'confirm' });
+    s.q.stop(r3.runId);
     await s.finished(r3.runId);
-    expect(s.asks(r3.runId)).toEqual([]);
   });
 
   it('長期記憶：平常不問；讀過外部內容後要問，危險等級、帶原因、卡上是整份記憶（全面檢查 07-8）', async () => {
@@ -504,7 +507,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
       outputDir: () => undefined,
     } as unknown as McpManager;
     s.svc.mcp = mcp;
-    const over = { allow: [MKDIR], mcpServers: ['x'] };
+    const over = { mcpServers: ['x'] };
     const r = s.q.send(s.args({ text: calls([{ name: 'fake_fetch', args: {} }, mkdir(docs, '四')]), ...over }));
     await until(() => s.asks(r.runId).length === 1, '確認卡');
     expect(s.asks(r.runId)[0]).toMatchObject({ toolName: MKDIR, level: 'danger', note: EXTERNAL_NOTE });

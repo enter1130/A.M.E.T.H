@@ -3,7 +3,7 @@
 // 點進 MCP 伺服器選工具時（UI-22），卡片裡只放那個伺服器的工具清單
 // 按了之後存不了（Main 擋下來，例如時間已經過了）：卡片帶著改過的內容再出現，problem 是原因（UI-31）
 // edit：對話中修改任務（09 §29、UI-06「修改任務」）：同一張卡，args 是 { draft, before }，改過的欄位標出原本的值，按「儲存變更」
-import type { TaskDraft } from '@projecta/shared';
+import { taskSkillId, type TaskDraft } from '@projecta/shared';
 import { CardNote, useProblem, useReply, type Respond } from './cardReply';
 import { useTaskForm } from './TaskForm';
 
@@ -19,7 +19,12 @@ export function TaskDraftCard(props: {
   // 確認機制送來的是工具轉好的任務內容（tools 的 draftFromArgs / mergeTaskEdit；即時的、App 重開還原的都一樣）
   const a = (props.args ?? {}) as Partial<TaskDraft> & { draft?: Partial<TaskDraft>; before?: Partial<TaskDraft> };
   const title = props.edit ? '修改任務' : '建立任務';
-  const form = useTaskForm(props.edit ? (a.draft ?? {}) : a, title, props.edit ? a.before : undefined);
+  const form = useTaskForm(
+    props.edit ? (a.draft ?? {}) : a,
+    title,
+    props.edit ? a.before : undefined,
+    props.edit ? taskSkillId(a.before) : undefined,
+  );
   const reply = useReply(props.onRespond);
   const draft: TaskDraft = form.draft();
   const rejected = useProblem(props.problem, draft);

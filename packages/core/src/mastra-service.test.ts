@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AgentChatSendArgs, LlmConfig } from '@projecta/shared';
+import { MEMORY_TOO_LONG, type AgentChatSendArgs, type LlmConfig } from '@projecta/shared';
 import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
@@ -131,7 +131,7 @@ describe('MastraService（假 LLM 伺服器）', () => {
     const { send } = makeQueue();
     const r = await send(q, { llm: cfg({ reasoning: true }) });
     expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason });
-    expect(r.ev.some((e) => e.type === 'error')).toBe(false);
+    expect(r.ev.filter((e) => e.type === 'error' || e.type === 'toolResult')).toEqual([]);
     const last = (await svc.getThread(r.threadId, 'me')).at(-1);
     expect(last).toMatchObject({ role: 'assistant', text: '', timing: { reason } });
     expect(last?.error).toBeUndefined();
@@ -553,7 +553,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     expect(fs.existsSync(readable(threadId, '1-0-壞.pdf.txt'))).toBe(false);
     expect(fs.existsSync(readable(threadId, '1-0-壞.pdf'))).toBe(false);
     expect(fs.existsSync(readable(threadId, '1-0-筆記2.txt'))).toBe(true);
-    expect(r.ev.some((e) => e.type === 'error')).toBe(false);
+    expect(r.ev.filter((e) => e.type === 'error' || e.type === 'toolResult')).toEqual([]);
     const msgs = await svc.getThread(r.threadId, 'me');
     expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant']);
     expect(msgs[0]).toMatchObject({
@@ -934,6 +934,29 @@ describe('長期記憶（3b-1，07 §6）', () => {
     await svc.updateMemory('mem-c', '');
     expect(await svc.getMemory('mem-c')).toBe('');
     await expect(svc.updateMemory('mem-c', 'x'.repeat(20_001))).rejects.toThrow('最多');
+  });
+
+  it('設定頁存檔時助理剛記了新的事（UI-40）：帶的開始內容跟現在不一樣就不存、回 changed；一樣才存', async () => {
+    await svc.updateMemory('mem-d', '- 住台北');
+    expect(await svc.updateMemory('mem-d', '- 住台中', '- 住台北')).toBe('saved');
+    expect(await svc.getMemory('mem-d')).toBe('- 住台中');
+    // 這中間助理記了「對花生過敏」：設定頁拿的還是「- 住台中」
+    await svc.updateMemory('mem-d', '- 住台中\n- 對花生過敏');
+    expect(await svc.updateMemory('mem-d', '- 住高雄', '- 住台中')).toBe('changed');
+    expect(await svc.getMemory('mem-d')).toBe('- 住台中\n- 對花生過敏');
+  });
+
+  it('助理寫的記憶也有上限（全面檢查 ⑤）：超過不存，原記憶留著；原因回給助理，回答照常結束', async () => {
+    const { send } = makeQueue();
+    await svc.updateMemory('mem-e', '- 原本的');
+    const tooLong = `TOOLCALLS ${JSON.stringify([{ name: 'updateWorkingMemory', args: { memory: 'x'.repeat(20_001) } }])}`;
+    const r = await send(tooLong, { resourceId: 'mem-e' } as Partial<AgentChatSendArgs>);
+    expect(await svc.getMemory('mem-e')).toBe('- 原本的');
+    // 下一步送給模型的內容裡有原因；不是「發生內部錯誤」
+    expect(JSON.stringify(llm.requests.at(-1)!.body.messages)).toContain(MEMORY_TOO_LONG);
+    expect(r.ev.filter((e) => e.type === 'toolResult')).toMatchObject([{ isError: true, result: MEMORY_TOO_LONG }]);
+    expect(r.ev.some((e) => e.type === 'error')).toBe(false);
+    expect(r.ev.at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
   });
 });
 

@@ -503,6 +503,19 @@ export async function phaseMemory(ctx: Ctx, t: Tools, check: Check, llm: Awaited
       !logs.includes('手動寫的'),
     { 修改後: edited, 太長: tooLong, 清除後: cleared },
   );
+
+  // 40-2. 設定頁存長期記憶時助理剛記了新的事（UI-40）：帶開始編輯時的內容，跟現在不一樣就不存、回 changed
+  await t.call(`memory.update(${JSON.stringify('- 開始時')})`);
+  const ok = await t.call<string>(`memory.update(${JSON.stringify('- 改過')}, ${JSON.stringify('- 開始時')})`);
+  await t.call(`memory.update(${JSON.stringify('- 改過\n- 助理剛記的')})`);
+  const stale = await t.call<string>(`memory.update(${JSON.stringify('- 又改')}, ${JSON.stringify('- 改過')})`);
+  const kept = await t.call<string>('memory.get()');
+  await t.call(`memory.update('')`);
+  check(
+    '40-2. 長期記憶：設定頁存檔時助理剛記了新的事就不存（回 changed），助理記的留著',
+    ok === 'saved' && stale === 'changed' && kept === '- 改過\n- 助理剛記的',
+    { 第一次: ok, 第二次: stale, 記憶: kept },
+  );
   for (const id of created) await t.call(`threads.delete(${JSON.stringify(id)})`).catch(() => {});
   await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
 }

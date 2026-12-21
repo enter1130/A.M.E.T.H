@@ -321,8 +321,15 @@ export const ACCENT_COLORS = [
 ] as const;
 export type AccentColor = (typeof ACCENT_COLORS)[number]['id'];
 
-/** 長期記憶最多幾個字（設定頁手動編輯的上限，下面顯示字數；模型自己記的不會這麼長） */
+/** 長期記憶最多幾個字：設定頁和助理自己記的同一個上限（全面檢查 ⑤，UI-40），設定頁下面顯示字數 */
 export const MEMORY_MAX_CHARS = 20_000;
+/** 超過上限時的原因：設定頁顯示、回給助理（助理的會再精簡後重寫） */
+export const MEMORY_TOO_LONG = `長期記憶最多 ${MEMORY_MAX_CHARS.toLocaleString()} 個字，請精簡後再寫`;
+/**
+ * 設定頁存長期記憶的結果（UI-40）：saved＝存好了；changed＝你改的時候助理又記了新的事，沒存
+ * （存檔時帶開始編輯時的內容，跟現在的不一樣就不存，不會蓋掉助理剛記的）
+ */
+export type MemorySave = 'saved' | 'changed';
 
 /** 所有名稱最多幾個字（個人檔案、稱呼、助理的名字、提供者、MCP 伺服器、Skill、任務；10 §4，UI-35） */
 export const NAME_MAX = 20;

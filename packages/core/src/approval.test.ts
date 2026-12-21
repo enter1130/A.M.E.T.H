@@ -74,7 +74,7 @@ describe('要不要問', () => {
 });
 
 describe('讀過外部內容之後（UI-27、技術驗證 97）', () => {
-  it('讀過：需確認的改成危險、卡上說原因；一律允許、預先允許這次不算；危險、不問的不變', async () => {
+  it('讀過：需確認的改成危險、卡上說原因；一律允許這次不算；危險、不問的不變', async () => {
     let read = false;
     const d = afterExternal(describeTool, () => read);
     expect(await d('moveFiles', {})).toEqual({ level: 'confirm', reason: '搬移' });
@@ -84,9 +84,17 @@ describe('讀過外部內容之後（UI-27、技術驗證 97）', () => {
     expect(await d('readDocument', {})).toBeUndefined();
     const c = new Confirmations(memoryThreads());
     await c.remember('t', 'moveFiles');
-    expect(await c.gate('t', ['moveFiles'], d)({ toolName: 'moveFiles', args: {} })).toBe(true);
+    expect(await c.gate('t', [], d)({ toolName: 'moveFiles', args: {} })).toBe(true);
     read = false;
     expect(await c.gate('t', [], d)({ toolName: 'moveFiles', args: {} })).toBe(false);
+  });
+
+  it('任務打開的工具：讀過也不改成危險，照樣不問（UI-41）', async () => {
+    const d = afterExternal(describeTool, () => true, ['moveFiles']);
+    expect(await d('moveFiles', {})).toEqual({ level: 'confirm', reason: '搬移' });
+    expect(
+      await new Confirmations(memoryThreads()).gate('t', ['moveFiles'], d)({ toolName: 'moveFiles', args: {} }),
+    ).toBe(false);
   });
 });
 

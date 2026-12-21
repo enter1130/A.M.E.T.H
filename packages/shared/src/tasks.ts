@@ -168,6 +168,30 @@ export const isRecurring = (t: TaskTrigger): boolean => t.kind !== 'once' && t.k
 /** 找不到（不是這個個人檔案的、已經刪掉的）：Main 和助理的工具同一句 */
 export const TASK_NOT_FOUND = '找不到這個任務，可能已經刪除了';
 
+/** 任務指定的 Skill（讓助理做事才有） */
+export const taskSkillId = (d: Partial<Pick<TaskDraft, 'action'>> | undefined): string | undefined =>
+  d?.action?.kind === 'run' ? d.action.skill?.id : undefined;
+
+/**
+ * 任務指定的 Skill 對不對（全面檢查 ⑧⑨，UI-40）：表單、Main 存檔同一份。沒指定 Skill 的不用檢查。
+ * had：存著的那個任務原本指定的 Skill。原本就指定它、現在不在了才說「已刪除」；
+ * 其他對不到的（例如助理填了中文名稱，技術驗證 55）和沒在這個個人檔案啟用的說「沒有啟用」
+ */
+export function taskSkillProblem(
+  d: Partial<Pick<TaskDraft, 'action'>>,
+  exists: (id: string) => boolean,
+  enabled: (id: string) => boolean,
+  had?: string,
+): string | null {
+  const id = taskSkillId(d);
+  if (!id) return null;
+  if (!exists(id) && id === had) return '指定的 Skill 已刪除，請重新選擇 Skill，或選「不使用」';
+  if (!enabled(id)) return '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」';
+  return null;
+}
+/** 執行時指定的 Skill 已經刪掉了（任務記失敗、通知的原因） */
+export const SKILL_DELETED = '指定的 Skill 已刪除';
+
 /** 時間「16:00」「9:05」→「16:00」「09:05」；不是時間回 null（時間格式只在這裡判斷） */
 export function parseTime(v: unknown): string | null {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(v ?? '').trim());

@@ -26,6 +26,8 @@ import {
   type ThreadTask,
   DEFAULT_PERSONA,
   MEMORY_MAX_CHARS,
+  MEMORY_TOO_LONG,
+  type MemorySave,
 } from '@projecta/shared';
 import { INTERNAL_ERROR, type ResumeReply, type Resumer, type Runner } from './chat-queue.js';
 import {
@@ -72,6 +74,15 @@ export const TOOL_SEARCH_THRESHOLD = 60;
  * 最後一句（技術驗證 99、100）：使用者說「記錄到長期記憶」時，沒那句 5/5 把每次附上的現在時間也記進去，有那句 0/5
  */
 class AssistantMemory extends Memory {
+  /**
+   * 上限（全面檢查 ⑤，UI-40）：設定頁和助理的 updateWorkingMemory 都經過這裡，同一個上限；
+   * 助理寫太長時工具失敗，原因回給它（請它精簡後再寫）
+   */
+  override async updateWorkingMemory(a: Parameters<Memory['updateWorkingMemory']>[0]) {
+    if (a.workingMemory.length > MEMORY_MAX_CHARS) throw new Error(MEMORY_TOO_LONG);
+    return super.updateWorkingMemory(a);
+  }
+
   protected override getWorkingMemoryToolInstruction({ data }: { data: string | null }): string {
     return [
       `你記得的事（這個使用者的長期記憶）：\n${data?.trim() || '（還沒有）'}`,
@@ -374,7 +385,7 @@ export class MastraService {
     const attDir = attachmentsDir(args.appDataDir, threadId);
     const workspace = this.workspaceFor(threadId, args);
     // 執行前要不要問、確認卡的等級、標題和要做什麼：全部的工具同一張表（07 §3.2）；檔案的看這次的掛載樹
-    const describe = this.askFor(args.resourceId, threadId, timing, workspace.filesystem);
+    const describe = this.askFor(args.resourceId, threadId, timing, workspace.filesystem, args.allow ?? []);
     t.savedFile = savedFileOf(workspace.filesystem);
     // 接回：先送出「使用者已回覆」，再等 MCP 連線、建工具（不然按了允許，卡片要等 MCP 連完才有反應）
     const start = 'resume' in begin ? await this.decide(runId, threadId, args, begin.resume, describe, send) : begin;
@@ -631,13 +642,15 @@ export class MastraService {
   /**
    * 執行前要不要問、確認卡的等級、標題和要做什麼：全部的工具同一個地方（07 §3.2），從工具名稱＋參數算出來，不另外存
    * （App 重開後還原確認卡也用這個）。檔案、Workspace 的寫入、刪除任務、權限是「詢問」的 MCP 工具；
-   * 讀過外部內容之後再加上改長期記憶；其他的不問。tree：這次回答的資料夾樹（搬到哪裡、會不會蓋掉舊檔要看它）
+   * 讀過外部內容之後再加上改長期記憶；其他的不問。tree：這次回答的資料夾樹（搬到哪裡、會不會蓋掉舊檔要看它）。
+   * allow：任務打開的工具，讀過外部內容之後也不改成每次問（UI-41）；還原確認卡時不用（打開的工具本來就不會有卡）
    */
   private askFor(
     resourceId: string,
     threadId: string,
     run: Pick<RunTiming, 'state'> | undefined,
     tree: FilesWorkspace['filesystem'],
+    allow: readonly string[] = [],
   ): Describe {
     const request = this.taskRequest(resourceId, threadId);
     // 這次提問用過 MCP 工具之後，需確認的每次都問（UI-27）；記號跟著暫停的狀態存，還原的卡照樣算
@@ -651,6 +664,7 @@ export class MastraService {
         (toolName, args) => (external() ? memoryToolAsk(toolName, args) : undefined),
       ]),
       external,
+      allow,
     );
   }
 
@@ -871,9 +885,11 @@ export class MastraService {
     return ((await this.memory.getWorkingMemory({ threadId: '', resourceId })) ?? '').trim();
   }
 
-  async updateMemory(resourceId: string, text: string): Promise<void> {
-    if (text.length > MEMORY_MAX_CHARS) throw new Error(`記憶最多 ${MEMORY_MAX_CHARS.toLocaleString()} 個字`);
+  /** base：設定頁開始編輯時的內容（UI-40），跟現在的不一樣＝這中間助理記了新的事，不存、回 changed */
+  async updateMemory(resourceId: string, text: string, base?: string): Promise<MemorySave> {
+    if (base !== undefined && (await this.getMemory(resourceId)) !== base.trim()) return 'changed';
     await this.memory.updateWorkingMemory({ threadId: '', resourceId, workingMemory: text.trim() });
+    return 'saved';
   }
 
   // ---- 對話紀錄（03 §2.3） ----

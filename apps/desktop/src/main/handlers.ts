@@ -24,6 +24,7 @@ import {
   localPath,
   mcpMissingText,
   pad2,
+  SKILL_DELETED,
   taskPrompt,
   webLink,
   ymd,
@@ -212,6 +213,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   const agentArgs = (profileId: string, threadId: string, text: string, skillId?: string): AgentChatSendArgs => {
     const llm = cfg.llmForChat(profileId);
     const enabled = cfg.skillsEnabled(profileId);
+    if (skillId && !d.skills.ids().includes(skillId)) throw new UserError(SKILL_DELETED);
     if (skillId && !enabled.includes(skillId)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
     if (skillId) {
       const miss = missingMcp(d.skills.get(skillId).mcp, profileId);
@@ -636,10 +638,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       const x = (a ?? {}) as { draft?: unknown; id?: unknown };
       return saveSkill(d, resourceId(), x.draft, x.id);
     },
+    // 刪除的確認列出指定它的任務（UI-40）
+    'skills.usage': (id) => ({ tasks: d.tasks.usingSkill(str(id, 'Skill')).map((t) => t.name) }),
     'skills.delete': (id) => {
       const sid = str(id, 'Skill');
       d.skills.delete(sid);
       cfg.removeSkillEverywhere(sid);
+      // 指定它的重複任務暫停（UI-40）；單次、手動的到時候記失敗、通知「指定的 Skill 已刪除」
+      d.tasks.pauseForSkill(sid);
+      d.onTasksChanged();
       log.info('刪除 Skill');
     },
     'skills.setEnabled': (a) => {
@@ -655,9 +662,15 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
 
     // 長期記憶（07 §6.2）：Agent 處理，Main 附上目前的個人檔案
     'memory.get': () => host.request('memory.get', { resourceId: resourceId() }),
-    'memory.update': (text) => {
-      if (typeof text !== 'string') throw new UserError('記憶的內容不正確');
-      return host.request('memory.update', { resourceId: resourceId(), text });
+    'memory.update': (arg) => {
+      const o = (arg ?? {}) as { text?: unknown; base?: unknown };
+      if (typeof o.text !== 'string' || (o.base !== undefined && typeof o.base !== 'string'))
+        throw new UserError('記憶的內容不正確');
+      return host.request('memory.update', {
+        resourceId: resourceId(),
+        text: o.text,
+        ...(o.base !== undefined ? { base: o.base } : {}),
+      });
     },
     // 任務（07 §5、10 §4.6）：目前個人檔案的錯過、等待中、已結束；標題從 Agent 的對話清單對（對話刪掉了是 null）
     'tasks.list': async (): Promise<TaskInfo[]> => {
@@ -677,7 +690,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'tasks.setPaused': (arg) => {
       const o = (arg ?? {}) as { id?: unknown; paused?: unknown };
-      d.tasks.setPaused(str(o.id, '任務'), resourceId(), o.paused === true);
+      const id = str(o.id, '任務');
+      // 指定的 Skill 刪掉了（UI-40）：先改成別的 Skill 才能繼續，不然每次到點又失敗
+      const act = d.tasks.pendingOf(id, resourceId()).action;
+      if (o.paused !== true && act.kind === 'run' && act.skill && !d.skills.ids().includes(act.skill.id))
+        throw new UserError(`${SKILL_DELETED}，請先改成別的 Skill`);
+      d.tasks.setPaused(id, resourceId(), o.paused === true);
       d.onTasksChanged();
     },
     'tasks.remove': (id) => {

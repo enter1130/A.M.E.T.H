@@ -1,10 +1,9 @@
 // Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：Skill 的表單（設定頁、對話裡的「新增 Skill」卡共用）裡的選取清單，列的樣子跟任務的「MCP 工具」一樣（UI-26）；
 // 清單和「/」用的紅色標籤：有沒開啟的寫「缺少 MCP」，都開了但沒連上（要登入、連不上）寫「沒連上」（UI-36 ①）；
 // 不寫伺服器名稱，可能好幾個，滑鼠移上去才列出
-import { useEffect, useState } from 'react';
-import { mcpMissingText, type McpServerInfo, type SkillMcpMissing, type SkillMcpNeed } from '@projecta/shared';
-import { api } from '../state';
+import { mcpMissingText, type SkillMcpMissing, type SkillMcpNeed } from '@projecta/shared';
 import { IcCheck, IcMcp, IcWarn } from './icons';
+import { useMcpList } from './useMcpList';
 
 /** 紅色標籤：這個 Skill 需要的伺服器現在用不了 */
 export function McpMissingTag({ list }: { list: SkillMcpMissing[] }) {
@@ -26,10 +25,7 @@ export function McpNeedRows(props: {
   /** 還沒有任何伺服器時，多一列「前往 MCP 伺服器…」（設定頁才有） */
   onGoMcp?: () => void;
 }) {
-  const [servers, setServers] = useState<McpServerInfo[] | null>(null);
-  useEffect(() => {
-    void api.mcp.list().then(setServers, () => setServers([]));
-  }, []);
+  const servers = useMcpList();
   if (!servers) return null;
   const chosen = new Set(props.value.map((v) => v.id));
   const gone = props.value.filter((v) => !servers.some((s) => s.id === v.id));

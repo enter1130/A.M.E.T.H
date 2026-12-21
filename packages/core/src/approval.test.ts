@@ -117,7 +117,9 @@ describe('確認卡的內容', () => {
       id: 'r1',
       name: '開會',
     });
-    expect(askCard(undefined, call)).toEqual({ ...call, reason: '', level: 'danger' });
+    // 算不出來：標題用工具的中文名稱、MCP 工具用工具名稱（全面檢查 08C-9）
+    expect(askCard(undefined, call)).toEqual({ ...call, reason: '刪除任務', level: 'danger' });
+    expect(askCard(undefined, { toolName: 'hr_salary' }).reason).toBe('hr_salary');
     // 讀過外部內容的卡帶著原因（UI-27）；要做什麼照說明給的（UI-33）
     expect(askCard({ level: 'danger', reason: 'x', note: EXTERNAL_NOTE }, call).note).toBe(EXTERNAL_NOTE);
     const show = { kind: 'items' as const, items: [{ name: 'a.txt', sub: '文件' }] };
@@ -143,7 +145,7 @@ describe('確認卡的內容', () => {
     expect(approvalCard(undefined, { toolName: 'x', args: { a: 1 } }, false)).toEqual({
       toolName: 'x',
       args: { a: 1 },
-      reason: '',
+      reason: 'x',
       level: 'danger',
     });
   });

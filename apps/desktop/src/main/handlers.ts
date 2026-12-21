@@ -259,6 +259,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
   /** OAuth 的對象：有啟用的、用瀏覽器登入的伺服器（設定頁、對話裡的登入卡同一個檢查，全面檢查 14） */
   const checkOAuth = (serverId: string, profileId: string) => {
     if (!d.mcp.isOAuth(serverId)) throw new UserError('這個伺服器不是用瀏覽器登入');
+    return checkEnabled(serverId, profileId);
+  };
+  /** 作用在某個個人檔案那條連線的操作（重新連線、登入、登出）：那個個人檔案要有啟用（全面檢查 02-23） */
+  const checkEnabled = (serverId: string, profileId: string) => {
     if (!cfg.mcpEnabled(profileId).includes(serverId)) throw new UserError('這個個人檔案沒有啟用這個伺服器');
     return { serverId, profileId };
   };
@@ -605,11 +609,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     },
     'mcp.listTools': (serverId) => d.mcp.listTools(str(serverId, '伺服器')),
     // 重新連線：目前個人檔案那一條
-    'mcp.reconnect': (serverId) => {
-      const id = str(serverId, '伺服器');
-      if (!cfg.mcpEnabled().includes(id)) throw new UserError('這個個人檔案沒有啟用這個伺服器');
-      return host.request('mcp.reconnect', { serverId: id, profileId: resourceId() });
-    },
+    'mcp.reconnect': (serverId) => host.request('mcp.reconnect', checkEnabled(str(serverId, '伺服器'), resourceId())),
     // OAuth（09 §13）：作用在目前的個人檔案；登入只是開始（打開瀏覽器），結果用狀態事件通知
     'mcp.login': (serverId) => host.request('mcp.login', oauthTarget(serverId)),
     'mcp.cancelLogin': (serverId) => host.request('mcp.cancelLogin', oauthTarget(serverId)),

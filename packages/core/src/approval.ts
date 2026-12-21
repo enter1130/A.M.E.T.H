@@ -6,7 +6,7 @@
 //   等級、確認卡的標題和要做什麼從工具呼叫算出來（每種工具自己的 Describe），不另外存；App 重開後還原確認卡也是重新算
 // 工具執行中的卡（新增 Skill、建立任務、MCP 登入、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
 // 「一律允許」存在對話的 metadata（全面檢查 08C-26）：「這個對話」名實相符，Agent 重新啟動、App 重開後照樣算
-import type { ApprovalCard, ApprovalLevel } from '@projecta/shared';
+import { TOOL_LABELS, type ApprovalCard, type ApprovalLevel } from '@projecta/shared';
 import { STOPPED_RESULT } from '@projecta/tools';
 import type { Ask, CardRequest, Describe } from '@projecta/tools';
 
@@ -15,6 +15,8 @@ import type { Ask, CardRequest, Describe } from '@projecta/tools';
  * 跟執行前「算不出來就不問」不同：那是本來就不用問的工具（Describe 回 undefined）
  */
 const UNKNOWN_CARD: ApprovalLevel = 'danger';
+/** 算不出標題時：工具的中文名稱，MCP 工具用工具名稱，不留空白（例如還原時伺服器被停用了，全面檢查 08C-9、08D-32） */
+const fallbackTitle = (toolName: string) => TOOL_LABELS[toolName] ?? toolName;
 
 /**
  * 工具執行中的卡：從 Mastra 存的 suspendPayload 取（tools 的 askUser 存的），沒有的用 Mastra 工具呼叫本身的名稱和參數。
@@ -27,10 +29,11 @@ export function approvalCard(
 ): ApprovalCard {
   const p = (payload ?? {}) as Partial<CardRequest>;
   const level = p.level ?? UNKNOWN_CARD;
+  const toolName = String(p.toolName ?? call.toolName ?? '');
   return {
-    toolName: String(p.toolName ?? call.toolName ?? ''),
+    toolName,
     args: p.args ?? call.args ?? {},
-    reason: String(p.reason ?? ''),
+    reason: p.reason ? String(p.reason) : fallbackTitle(toolName),
     level,
     ...(external && p.level === 'danger' ? { note: EXTERNAL_DRAFT_NOTE } : {}),
     // 可以改內容的卡：上一次按了之後 Main 擋下來的原因
@@ -42,15 +45,18 @@ export function approvalCard(
   };
 }
 
-/** 執行前確認的卡：等級和標題從工具呼叫算出來（算不出來見 UNKNOWN_CARD） */
-export const askCard = (ask: Ask | undefined, call: { toolName?: unknown; args?: unknown }): ApprovalCard => ({
-  toolName: String(call.toolName ?? ''),
-  args: ask?.args ?? call.args ?? {},
-  reason: ask?.reason ?? '',
-  level: ask?.level ?? UNKNOWN_CARD,
-  ...(ask?.note ? { note: ask.note } : {}),
-  ...(ask?.show ? { show: ask.show } : {}),
-});
+/** 執行前確認的卡：等級和標題從工具呼叫算出來（算不出來見 UNKNOWN_CARD、fallbackTitle） */
+export const askCard = (ask: Ask | undefined, call: { toolName?: unknown; args?: unknown }): ApprovalCard => {
+  const toolName = String(call.toolName ?? '');
+  return {
+    toolName,
+    args: ask?.args ?? call.args ?? {},
+    reason: ask?.reason ?? fallbackTitle(toolName),
+    level: ask?.level ?? UNKNOWN_CARD,
+    ...(ask?.note ? { note: ask.note } : {}),
+    ...(ask?.show ? { show: ask.show } : {}),
+  };
+};
 
 /** 讀過外部內容後，卡上說的原因（UI-27） */
 const EXTERNAL_WHY = '這次讀過網頁或 MCP 工具的結果，裡面可能藏著別人寫給助理的指令，';

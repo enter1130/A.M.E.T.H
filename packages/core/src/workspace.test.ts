@@ -200,6 +200,12 @@ describe('buildWorkspace', () => {
     expect(listed).toContain('助理的資料夾');
     expect(fs.readdirSync(root).sort()).toEqual(['own', 'private']);
     expect(fs.readdirSync(ownOf(root))).toEqual([]);
+    // Mastra 的英文錯誤換成中文、路徑用樹裡的（全面檢查 08E-12）
+    await expect(err(ws.filesystem.readFile('/private/沒有.txt'))).resolves.toBe('找不到：/private/沒有.txt');
+    fs.writeFileSync(path.join(docs, 'b.txt'), 'b');
+    await expect(err(ws.filesystem.moveFile('/private/a.txt', '/private/b.txt', { overwrite: false }))).resolves.toBe(
+      '已經有同名的了：/private/b.txt',
+    );
   });
 
   it('存檔、改檔、建資料夾：存得了才問；對不到的、/附件、/MCP輸出 不問（一定失敗，技術驗證 93）；卡上放要做什麼（UI-33）', async () => {

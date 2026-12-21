@@ -165,6 +165,28 @@ describe('搬移、複製（Workspace 原生的 moveFile / copyFile）', () => {
     expect(fs.readdirSync(path.join(work, '下載'))).toHaveLength(2);
   });
 
+  it('整個資料夾複製到一半失敗：複製到一半的刪掉，原本的還在（全面檢查 08E-44）', async () => {
+    let n = 0;
+    // 第 3 個檔案複製失敗
+    const spy = new Proxy(tree, {
+      get(t, k, recv) {
+        if (k === 'copyFile')
+          return async (...a: Parameters<TreeFilesystem['copyFile']>) => {
+            if (++n === 3) throw new Error('磁碟滿了');
+            await t.copyFile(...a);
+          };
+        const v = Reflect.get(t, k, recv);
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+    // 全部失敗：工具丟錯誤，原因寫在裡面
+    await expect(
+      call(createFileTools(env({ fs: spy })), 'copyFiles', { items: [{ from: '/Docs/下載', to: '/Work' }] }),
+    ).rejects.toThrow('/Docs/下載：磁碟滿了（複製到一半的「/Work/下載」已經刪掉）');
+    expect(fs.existsSync(path.join(work, '下載'))).toBe(false);
+    expect(fs.readdirSync(path.join(docs, '下載'))).toHaveLength(5);
+  });
+
   it('搬到一半按停止：做完目前這個就停，回報做到哪裡', async () => {
     fs.mkdirSync(path.join(docs, '發票'));
     let n = 0;

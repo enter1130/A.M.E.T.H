@@ -325,7 +325,8 @@ export function createFileTools(env: FileToolEnv) {
   /**
    * 搬移 / 複製：一個一個來，每做完一個就檢查停止。
    * 檔案：Workspace 原生的 moveFile / copyFile（不覆蓋）。
-   * 資料夾：複製用 copyTree；搬移在同一個授權資料夾裡是原生的改名（一次做完），跨授權資料夾是 copyTree 全部複製完才刪掉原本的（中途停止、失敗時原本的都還在）
+   * 資料夾：複製用 copyTree；搬移在同一個授權資料夾裡是原生的改名（一次做完），跨授權資料夾是 copyTree 全部複製完才刪掉原本的（中途停止、失敗時原本的都還在）。
+   * 中途失敗：複製到一半的目的地刪掉；中途停止：留著，說明寫複製了幾個（使用者自己停的，看得到做到哪裡）
    */
   async function eachItem(items: { from: string; to: string }[], mode: 'move' | 'copy') {
     const verb = mode === 'move' ? '搬' : '複製';
@@ -341,6 +342,8 @@ export function createFileTools(env: FileToolEnv) {
         };
       // 實際的目的地（to 是資料夾時放進去）：停止時的說明也用
       let to = it.to;
+      /** 開始一層一層複製了（目的地是這次建的）：失敗時刪掉，不留半份 */
+      let copying = false;
       try {
         if (!(await fs.exists(it.from))) fail(`找不到：${it.from}`);
         to = await destOf(fs, it.from, it.to);
@@ -357,7 +360,9 @@ export function createFileTools(env: FileToolEnv) {
           if (mode === 'move' && fs.getMountPathForPath(it.from) === fs.getMountPathForPath(to))
             await fs.moveFile(it.from, to, { recursive: true });
           else {
+            copying = true;
             await copyTree(it.from, to);
+            copying = false;
             if (mode === 'move') await fs.rmdir(it.from, { recursive: true });
           }
         }
@@ -373,7 +378,14 @@ export function createFileTools(env: FileToolEnv) {
               (mode === 'move' ? '，原本的資料夾還在' : '') +
               (items.length - i - 1 ? `；剩 ${items.length - i - 1} 個沒${verb}` : ''),
           };
-        errors.push(`${it.from}：${errText(e)}`);
+        // 複製到一半失敗：目的地是這次建的（上面檢查過原本不存在），整個刪掉，原本的都還在（全面檢查 08E-44）
+        const cleaned =
+          copying &&
+          (await fs.rmdir(to, { recursive: true }).then(
+            () => true,
+            () => false,
+          ));
+        errors.push(`${it.from}：${errText(e)}${cleaned ? `（複製到一半的「${to}」已經刪掉）` : ''}`);
       }
     }
     return outcome(done, errors);

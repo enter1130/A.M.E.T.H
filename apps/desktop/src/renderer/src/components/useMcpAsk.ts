@@ -1,7 +1,8 @@
 // 任務的預先允許可以選的 MCP 工具（09 §34、UI-22、UI-36 ⑥）：所有伺服器都列，每台寫它現在的狀況；
-// 工具清單是 Main 存著的上次連上時讀到的，權限是「詢問」的才能打開。連線狀態一變就重讀
+// 工具清單是 Main 存著的上次連上時讀到的，權限是「詢問」的才能打開。伺服器清單一變（連線狀態、設定）就重算（useMcpList）
 import { useEffect, useState } from 'react';
 import { api } from '../state';
+import { useMcpList } from './useMcpList';
 
 export interface McpAskServer {
   id: string;
@@ -13,13 +14,14 @@ export interface McpAskServer {
 }
 
 export function useMcpAsk(): McpAskServer[] {
+  const servers = useMcpList();
   const [list, setList] = useState<McpAskServer[]>([]);
   useEffect(() => {
-    // 連線狀態一下變好幾次：只用最後一次讀的
-    let seq = 0;
+    if (!servers) return;
+    // 清單一下變好幾次：只用最後一次算的
+    let live = true;
     const load = async () => {
-      const mine = ++seq;
-      const [servers, profile] = await Promise.all([api.mcp.list(), api.profiles.getCurrent()]);
+      const profile = await api.profiles.getCurrent();
       const out = await Promise.all(
         servers.map(async (s): Promise<McpAskServer> => {
           const base = { id: s.id, name: s.name, tools: [] };
@@ -40,15 +42,12 @@ export function useMcpAsk(): McpAskServer[] {
           return tools.length ? { ...base, tools } : { ...base, note: { text: '工具都設成允許或拒絕，不用再開' } };
         }),
       );
-      if (mine === seq) setList(out);
+      if (live) setList(out);
     };
-    const reload = () => void load().catch(() => {});
-    reload();
-    const off = api.mcp.onStatusChanged(reload);
+    void load().catch(() => {});
     return () => {
-      seq = -1;
-      off();
+      live = false;
     };
-  }, []);
+  }, [servers]);
   return list;
 }

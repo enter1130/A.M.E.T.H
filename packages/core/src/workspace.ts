@@ -242,12 +242,26 @@ export class FolderTree extends CompositeFilesystem<Record<string, LocalFilesyst
   canSave(p: string): boolean {
     return this.getFilesystemForPath(p) instanceof CsvBomFilesystem;
   }
-  private async explain<T>(run: () => Promise<T>): Promise<T> {
+  /**
+   * Mastra 的英文錯誤換成看得懂的話，路徑用樹裡的（畫面的步驟、模型都看這句；錯誤類別不變，Mastra 自己的判斷照常，全面檢查 08E-12）。
+   * from：這次的路徑（搬移、複製是來源）；to：搬移、複製的目的地（已經有了說的是它）
+   */
+  private async explain<T>(run: () => Promise<T>, from: string, to?: string): Promise<T> {
     try {
       return await run();
     } catch (e) {
-      const hit = e instanceof Error && /^No mount for (?:path|source|dest): (.*)$/.exec(e.message);
+      if (!(e instanceof Error)) throw e;
+      const hit = /^No mount for (?:path|source|dest): (.*)$/.exec(e.message);
       if (hit) e.message = `「${hit[1]}」不在任何資料夾裡。${foldersNote(this.folders)}`;
+      else {
+        const said = fsErrorText(
+          (e as { code?: unknown }).code,
+          e.message,
+          this.treePath(from),
+          to && this.treePath(to),
+        );
+        if (said) e.message = said;
+      }
       throw e;
     }
   }
@@ -270,34 +284,57 @@ export class FolderTree extends CompositeFilesystem<Record<string, LocalFilesyst
     return super.isDirectory(this.at(p));
   }
   override readFile(...[p, o]: Parameters<CompositeFilesystem['readFile']>) {
-    return this.explain(() => super.readFile(this.at(p), o));
+    return this.explain(() => super.readFile(this.at(p), o), p);
   }
   override writeFile(...[p, c, o]: Parameters<CompositeFilesystem['writeFile']>) {
-    return this.explain(() => super.writeFile(this.at(p), c, o));
+    return this.explain(() => super.writeFile(this.at(p), c, o), p);
   }
   override appendFile(...[p, c]: Parameters<CompositeFilesystem['appendFile']>) {
-    return this.explain(() => super.appendFile(this.at(p), c));
+    return this.explain(() => super.appendFile(this.at(p), c), p);
   }
   override deleteFile(...[p, o]: Parameters<CompositeFilesystem['deleteFile']>) {
-    return this.explain(() => super.deleteFile(this.at(p), o));
+    return this.explain(() => super.deleteFile(this.at(p), o), p);
   }
   override copyFile(...[src, dest, o]: Parameters<CompositeFilesystem['copyFile']>) {
-    return this.explain(() => super.copyFile(this.at(src), this.at(dest), o));
+    return this.explain(() => super.copyFile(this.at(src), this.at(dest), o), src, dest);
   }
   override moveFile(...[src, dest, o]: Parameters<CompositeFilesystem['moveFile']>) {
-    return this.explain(() => super.moveFile(this.at(src), this.at(dest), o));
+    return this.explain(() => super.moveFile(this.at(src), this.at(dest), o), src, dest);
   }
   override readdir(...[p, o]: Parameters<CompositeFilesystem['readdir']>) {
-    return this.explain(() => super.readdir(this.at(p), o));
+    return this.explain(() => super.readdir(this.at(p), o), p);
   }
   override mkdir(...[p, o]: Parameters<CompositeFilesystem['mkdir']>) {
-    return this.explain(() => super.mkdir(this.at(p), o));
+    return this.explain(() => super.mkdir(this.at(p), o), p);
   }
   override rmdir(...[p, o]: Parameters<CompositeFilesystem['rmdir']>) {
-    return this.explain(() => super.rmdir(this.at(p), o));
+    return this.explain(() => super.rmdir(this.at(p), o), p);
   }
   override stat(...[p]: Parameters<CompositeFilesystem['stat']>) {
-    return this.explain(() => super.stat(this.at(p)));
+    return this.explain(() => super.stat(this.at(p)), p);
+  }
+}
+
+/**
+ * Mastra 檔案錯誤（FilesystemError 的 code）換成中文：認得的回一句，不認得的回 undefined（照原文）。
+ * 找不到的寫法跟讀文件、讀表一樣「找不到：路徑」。要先讀過、被別的程式改過（EREAD_REQUIRED、ESTALE）照原文：裡面有教模型怎麼做
+ */
+function fsErrorText(code: unknown, message: string, from: string, to?: string): string | undefined {
+  switch (code) {
+    case 'ENOENT':
+      return message.startsWith('Directory') ? `找不到資料夾：${from}` : `找不到：${from}`;
+    case 'EEXIST':
+      return `已經有同名的了：${to ?? from}`;
+    case 'EISDIR':
+      return `這是資料夾，不是檔案：${from}`;
+    case 'ENOTDIR':
+      return `這不是資料夾：${from}`;
+    case 'ENOTEMPTY':
+      return `資料夾裡面還有東西：${from}`;
+    case 'EACCES':
+      return `沒有權限：${from}`;
+    default:
+      return undefined;
   }
 }
 

@@ -1,40 +1,26 @@
 // 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步；已經設定的提供者也能選，UI-35 ⑥）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
 // 「下一步」存不進去：原因在按鈕左邊，停在這一步
 import { useEffect, useState } from 'react';
-import { isCustomKind, NAME_MAX, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
+import { isCustomKind, NAME_MAX, OLLAMA_DEFAULT_URL, PRODUCT } from '@projecta/shared';
 import { api, type AppState } from '../state';
-import { modelChoice, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
+import {
+  modelChoice,
+  defaultProviderName,
+  isRecommended,
+  kindName,
+  modelsFor,
+  modelLabel,
+  testText,
+  useProviderTest,
+} from '../providers';
 import { useErr } from './useErr';
 import { kindGroups, ProviderField } from './ProviderField';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
 import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 
-/** 「建議」的模型：放在第一個並預設勾選 */
-const RECOMMENDED: Record<string, string> = {
-  openai: 'gpt-4.1',
-  anthropic: 'claude-sonnet-4-5',
-  google: 'gemini-2.5-pro',
-  openrouter: 'openrouter/auto',
-};
-
 /** 設定精靈先列幾個模型（其他的按「顯示全部」） */
 const MODELS_SHOWN = 8;
-
-/** 選單裡的模型：推薦的在最前面，提供者已停用的排在最後（2026-12-08） */
-export function modelsFor(kind: string, catalog: CatalogProvider[], serverModels?: string[]): string[] {
-  if (isCustomKind(kind)) return serverModels ?? [];
-  const models = catalog.find((c) => c.id === kind)?.models ?? [];
-  const all = [...models.filter((m) => !m.deprecated), ...models.filter((m) => m.deprecated)].map((m) => m.id);
-  const rec = RECOMMENDED[kind];
-  return rec && all.includes(rec) ? [rec, ...all.filter((m) => m !== rec)] : all;
-}
-
-/** 模型在選單裡的名稱：提供者已停用的後面加「（已停用）」（Mastra 模型資料的 deprecatedModels） */
-export function modelLabel(kind: string, catalog: CatalogProvider[], model: string): string {
-  const dep = catalog.find((c) => c.id === kind)?.models.find((m) => m.id === model)?.deprecated;
-  return dep ? `${model}（已停用）` : model;
-}
 
 export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
   const [step, setStep] = useState(0);
@@ -257,7 +243,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
                   >
                     <span className="lbl">
                       {modelLabel(kind, catalog, m)}
-                      {m === RECOMMENDED[kind] && <span className="tag">建議</span>}
+                      {isRecommended(kind, m) && <span className="tag">建議</span>}
                       <small>{name}</small>
                     </span>
                     <IcCheck />

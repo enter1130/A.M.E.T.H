@@ -1,6 +1,7 @@
 // LLM 提供者的名稱、測試結果、選模型（設定頁和第一次使用共用，06、10 §4.2）
 import {
   errText,
+  isCustomKind,
   uniqueName,
   type CatalogProvider,
   type ModelChoice,
@@ -65,3 +66,29 @@ export const modelChoice = (providerId: string, model: string, cap?: { vision?: 
   vision: cap?.vision === 'yes',
   reasoning: false,
 });
+
+/** 「建議」的模型：放在第一個並預設勾選 */
+const RECOMMENDED: Record<string, string> = {
+  openai: 'gpt-4.1',
+  anthropic: 'claude-sonnet-4-5',
+  google: 'gemini-2.5-pro',
+  openrouter: 'openrouter/auto',
+};
+
+/** 是不是「建議」的模型（設定精靈的「建議」標籤） */
+export const isRecommended = (kind: string, model: string): boolean => RECOMMENDED[kind] === model;
+
+/** 選單裡的模型：推薦的在最前面，提供者已停用的排在最後（2026-12-08） */
+export function modelsFor(kind: string, catalog: CatalogProvider[], serverModels?: string[]): string[] {
+  if (isCustomKind(kind)) return serverModels ?? [];
+  const models = catalog.find((c) => c.id === kind)?.models ?? [];
+  const all = [...models.filter((m) => !m.deprecated), ...models.filter((m) => m.deprecated)].map((m) => m.id);
+  const rec = RECOMMENDED[kind];
+  return rec && all.includes(rec) ? [rec, ...all.filter((m) => m !== rec)] : all;
+}
+
+/** 模型在選單裡的名稱：提供者已停用的後面加「（已停用）」（Mastra 模型資料的 deprecatedModels） */
+export function modelLabel(kind: string, catalog: CatalogProvider[], model: string): string {
+  const dep = catalog.find((c) => c.id === kind)?.models.find((m) => m.id === model)?.deprecated;
+  return dep ? `${model}（已停用）` : model;
+}

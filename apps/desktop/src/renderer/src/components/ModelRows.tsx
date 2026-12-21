@@ -4,8 +4,7 @@
 import { useState } from 'react';
 import { isCustomKind, type CatalogProvider, type ModelChoice, type ProviderInfo } from '@projecta/shared';
 import { type AppState } from '../state';
-import { modelChoice } from '../providers';
-import { modelLabel, modelsFor } from './Onboarding';
+import { modelChoice, modelLabel, modelsFor } from '../providers';
 import { Lbl } from './controls';
 
 /** 提供者的 Key 有問題（08F-7）：要到「LLM 提供者」補，原因寫在提供者那一列下面 */

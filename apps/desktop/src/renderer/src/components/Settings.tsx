@@ -14,7 +14,7 @@ import {
   type ProviderDraft,
   type ProviderInfo,
 } from '@projecta/shared';
-import { api, type AppState, type SettingsCat } from '../state';
+import { api, type AppState, type SettingsCat, type SettingsView } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { leaveNow, useEditing } from './leave';
 import { defaultProviderName, kindName, testText, useProviderTest } from '../providers';
@@ -58,12 +58,12 @@ const CAT_NAME: Record<SettingsCat, string> = {
   general: '一般',
 };
 
-export function Settings({ s }: { s: AppState }) {
+/** v：App 只在設定頁時畫這個，直接給設定頁的畫面（全面檢查 03-57：原本自己再判斷一次，退路走不到） */
+export function Settings({ s, v }: { s: AppState; v: SettingsView }) {
   const catalog = s.catalog;
   // 提供者清單還沒讀到（例如助理剛好在重新啟動）：打開設定頁時再讀一次
   useEffect(s.loadCatalog, []);
   const hasSkins = useHasBallSkins();
-  const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
   /** 一次新增好幾個 MCP 伺服器後，清單要捲到的那一列 */
   const [mcpFocus, setMcpFocus] = useState<string>();
   /** from：從哪一頁來的，做完回那一頁（助理設定 → 新增提供者，08F-8） */

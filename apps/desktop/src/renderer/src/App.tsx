@@ -32,7 +32,7 @@ export function App() {
   return (
     <div className={'win' + (sideOpen ? '' : ' collapsed')}>
       {s.view.page === 'settings' ? (
-        <Settings s={s} />
+        <Settings s={s} v={s.view} />
       ) : (
         <div className="body">
           <Sidebar s={s} />

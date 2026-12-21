@@ -11,7 +11,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@projecta/shared": "*"
+    "@projecta/shared": "*",
+    "@projecta/tools": "*"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0"
   },
   "peerDependencies": {
     "@mastra/core": "1.87.0",

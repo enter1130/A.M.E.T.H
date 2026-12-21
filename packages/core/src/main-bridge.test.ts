@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IpcMessage } from '@projecta/shared';
 import { Rejected } from '@projecta/tools';
-import { createMainBridge } from './main-bridge.js';
+import { createMainBridge, MAIN_TIMEOUT } from './main-bridge.js';
 
 describe('createMainBridge', () => {
   it('回覆成功給結果；Main 擋下來的是 Rejected（訊息是原因），其他的錯是一般的 Error', async () => {
@@ -22,5 +22,10 @@ describe('createMainBridge', () => {
     const e2 = await bad.catch((e: unknown) => e);
     expect(e2).not.toBeInstanceOf(Rejected);
     expect((e2 as Error).message).toBe('處理時發生錯誤');
+  });
+
+  it('等 Main 逾時：說 App 沒有回應（不是助理，全面檢查 05-5）', async () => {
+    const b = createMainBridge(() => {});
+    await expect(b.request('tasks.save', {}, 10)).rejects.toThrow(MAIN_TIMEOUT);
   });
 });

@@ -123,6 +123,8 @@ export type { SettingsCat };
 
 /** edit：打開的那一筆（'new' 是新增）；from：從哪一頁來的，做完回那一頁（助理設定 → 新增提供者，08F-8） */
 type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: string | 'new'; from?: SettingsCat };
+/** 設定頁的畫面（哪一類、編輯哪一筆、從哪一頁來） */
+export type SettingsView = Extract<View, { page: 'settings' }>;
 
 /**
  * 新增個人檔案（10 §3、UI-39）：改過沒存的先問，再打開設定頁的新增表單（還沒建立，按「建立」才存）；

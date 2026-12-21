@@ -88,7 +88,7 @@ function ErrorLine({
     <div ref={ref} className={'errl' + (open ? ' open' : '')}>
       <div className="r">
         <IcAlert />
-        {e.message}。
+        {sentence(e.message)}
         {act && (
           <>
             <span className="dot">·</span>
@@ -173,6 +173,9 @@ function Act({ on, label }: { on: (() => void) | undefined; label: string }) {
     </>
   ) : null;
 }
+
+/** 錯誤訊息當一句話顯示：結尾沒有標點才補句號（全面檢查 04-28：原本一律補，原因自己有句號的變成兩個） */
+const sentence = (m: string) => (/[。！？.!?]$/.test(m) ? m : `${m}。`);
 
 /** 一則回答＋下方的提示（步數上限、被模型切掉、已停止、沒回答完、錯誤；10 §6.3） */
 export function Answer(props: {

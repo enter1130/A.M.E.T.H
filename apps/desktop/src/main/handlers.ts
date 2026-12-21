@@ -710,7 +710,12 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       d.onTasksChanged();
     },
     'threads.getCurrent': () => cfg.currentThread,
-    'threads.setCurrent': (threadId) => setCurrent(typeof threadId === 'string' && threadId ? threadId : null),
+    // 沒給是新對話；給了要是對話 ID 的格式（全面檢查 05-11：原本什麼字串都收、存進設定）
+    'threads.setCurrent': (threadId) => {
+      if (threadId === null || threadId === undefined || threadId === '') return setCurrent(null);
+      if (typeof threadId !== 'string' || !THREAD_ID_RE.test(threadId)) throw new UserError('找不到這段對話');
+      return setCurrent(threadId);
+    },
 
     // ---- LLM 提供者（06）：Main 保管；測試連線和清單交給 Agent ----
     'providers.list': () => cfg.listProviders(),

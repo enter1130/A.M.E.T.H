@@ -1,7 +1,10 @@
 // Agent 向 Main 發請求（docs/03 §3.7）：例如移到資源回收筒只有 Main 能做（files.trash）
 // 格式跟 Main → Agent 一樣；Main 只接受白名單裡的功能；逾時 10 秒
-import { IPC_ERROR_MESSAGES, REQUEST_TIMEOUT_MS, type IpcMessage, type IpcReply } from '@projecta/shared';
+import { REQUEST_TIMEOUT_MS, type IpcMessage, type IpcReply } from '@projecta/shared';
 import { Rejected } from '@projecta/tools';
+
+/** 等 Main 回應逾時：工具的結果、確認卡上看得到 */
+export const MAIN_TIMEOUT = 'App 沒有回應，請重試';
 
 export interface MainBridge {
   request<T = unknown>(fn: string, args?: unknown, timeoutMs?: number): Promise<T>;
@@ -22,7 +25,8 @@ export function createMainBridge(post: (m: IpcMessage) => void): MainBridge {
       return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(id);
-          reject(new Error(IPC_ERROR_MESSAGES.timeout));
+          // 等的是 App（Main），不是助理（全面檢查 05-5：原本跟畫面等助理同一句「助理沒有回應」）
+          reject(new Error(MAIN_TIMEOUT));
         }, timeoutMs);
         pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
         post({ kind: 'req', id, fn, args });

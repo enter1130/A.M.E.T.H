@@ -1,7 +1,7 @@
 // App 圖示和系統匣圖示（09 §11 決定 ④、§22）
 // 公開版：白球（懸浮球原本的角色：白色圓球＋兩個長圓眼睛，比例照 docs/mockups/animations.html）
 // 內建造型包（09 §22）：每個造型資料夾裡的 icon.svg（48px 以上）、icon-small.svg（32px 以下，線條加粗；沒有就用 icon.svg）由這裡轉成 PNG
-// 用法（在 apps/desktop 底下）：npx electron scripts/make-icons.mjs
+// 用法（在 apps/desktop 底下）：npm run icons
 // 產生：resources/icon.ico（16～256px）、icon.png（512px）、tray.png（16px）、tray@1.5x.png（24px）、tray@2x.png（32px）——白球
 //       skins/<包>/<造型>/tray*.png（同三個大小）、icon.png（512px，參考用）——有 icon.svg 的造型
 //       （自己做的造型包自己放 tray*.png，不用這個程式）

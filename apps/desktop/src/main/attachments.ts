@@ -28,12 +28,12 @@ const isAttachment = (x: unknown): x is SendAttachment =>
  * 檢查並複製；任何一個不通過就整則不送（回傳原因給畫面）。
  * copied：這次新複製的（送不出去時刪掉；重試直接用的複本不算）
  */
-export function prepareAttachments(
+export async function prepareAttachments(
   items: unknown,
   threadId: string,
   userData: string,
   vision: boolean,
-): { list: NonNullable<AgentChatSendArgs['attachments']>; copied: string[] } {
+): Promise<{ list: NonNullable<AgentChatSendArgs['attachments']>; copied: string[] }> {
   if (items === undefined) return { list: [], copied: [] };
   if (!Array.isArray(items) || !items.every(isAttachment)) throw new UserError('附件格式不正確');
   if (items.length > ATTACHMENT_MAX_COUNT) throw new UserError(`一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`);
@@ -63,20 +63,25 @@ export function prepareAttachments(
   const stamp = Date.now();
   const copied: string[] = [];
   try {
-    const list = checked.map((c, i) => {
-      if (c.mine) return { path: c.src, name: c.name, kind: c.kind, file: path.basename(c.src) };
+    const list: NonNullable<AgentChatSendArgs['attachments']> = [];
+    // 一個一個複製、不擋住 Main（大的附件同步複製時，所有視窗都等它，全面檢查 02-14）
+    for (const [i, c] of checked.entries()) {
+      if (c.mine) {
+        list.push({ path: c.src, name: c.name, kind: c.kind, file: path.basename(c.src) });
+        continue;
+      }
       const file = attachmentCopyName(stamp, i, c.name);
       const dest = path.join(dir, file);
-      fs.mkdirSync(dir, { recursive: true });
+      await fs.promises.mkdir(dir, { recursive: true });
       try {
-        fs.copyFileSync(c.src, dest);
+        await fs.promises.copyFile(c.src, dest);
       } catch {
         // 系統的錯誤是英文、還有電腦上的路徑：只說是哪個檔案（全面檢查 08E-14）
         throw new UserError(`「${c.name}」複製不了，可能正在被別的程式使用`);
       }
       copied.push(dest);
-      return { path: dest, name: c.name, kind: c.kind, file };
-    });
+      list.push({ path: dest, name: c.name, kind: c.kind, file });
+    }
     return { list, copied };
   } catch (e) {
     // 複製到一半出錯：前面已經複製的刪掉，不留半套（全面檢查 08E-14）

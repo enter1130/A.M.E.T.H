@@ -341,7 +341,12 @@ export function createHandlers(d: HandlerDeps): {
         : undefined;
       /** 複製附件、送出 */
       const post = async () => {
-        const { list: attachments, copied } = prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
+        const { list: attachments, copied } = await prepareAttachments(
+          a.attachments,
+          threadId,
+          d.userData,
+          base.llm.vision,
+        );
         const req: AgentChatSendArgs = {
           ...base,
           ...(attachments.length ? { attachments } : {}),

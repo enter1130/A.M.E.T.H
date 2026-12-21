@@ -63,8 +63,21 @@ const readSmall = (f: string): string | null => {
     return fs.readFileSync(f, 'utf8');
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    // 系統的錯（沒有權限…）是英文：原因寫成中文（全面檢查 02-37）
+    if ((e as NodeJS.ErrnoException).code) throw new Error(`讀不到「${path.basename(f)}」`, { cause: e });
     throw e;
   }
+};
+
+/** pack.json 的內容：不是 JSON 時原因寫中文（JSON.parse 的錯是英文，全面檢查 02-37） */
+const parsePack = (raw: string): Record<string, unknown> => {
+  try {
+    const j: unknown = JSON.parse(raw);
+    if (j && typeof j === 'object' && !Array.isArray(j)) return j as Record<string, unknown>;
+  } catch {
+    // 下面一起說
+  }
+  throw new Error('pack.json 的格式不正確（要是 JSON 物件）');
 };
 
 /** 讀一個包；有問題丟出錯誤（訊息給人看） */
@@ -73,7 +86,7 @@ function readPack(dir: string, builtin: boolean): { pack: LoadedPack; skins: Loa
   if (!NAME.test(id)) throw new Error('資料夾名稱只能用小寫英文、數字、-');
   const raw = readSmall(path.join(dir, 'pack.json'));
   if (raw == null) throw new Error('沒有 pack.json');
-  const j = JSON.parse(raw) as Record<string, unknown>;
+  const j = parsePack(raw);
   if (j.format !== 1) throw new Error('pack.json 的 format 要是 1');
   const scope = j.scope;
   const keyframes = j.keyframes;

@@ -64,6 +64,7 @@ interface StoredProvider {
 }
 
 const keyName = (id: string) => `provider:${id}:key`;
+const NO_ENCRYPTION = '目前無法讀取系統的加密功能，請重新啟動 App 再試';
 /** 設定、任務、MCP 伺服器的 ID：「前綴-8 碼」 */
 export const newId = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -492,7 +493,7 @@ export class ConfigStore {
     if (d.id && !old) throw new UserError('找不到這個提供者');
     const url = this.urlOf(kind, d.url);
     const same = !!old && old.kind === kind;
-    const key = String(d.key ?? '').trim() || (same ? this.secrets.get(keyName(old.id)) : undefined);
+    const key = String(d.key ?? '').trim() || (same ? this.savedKey(old.id) : undefined);
     const m = this.current().model;
     const model = same && m?.providerId === old.id && old.url === url ? m.model : '';
     return {
@@ -513,13 +514,19 @@ export class ConfigStore {
     const m = prof.model;
     const p = m && this.providers.find((x) => x.id === m.providerId);
     if (!m || !p) throw new UserError('還沒設定 LLM');
-    if (this.secrets.unavailable) throw new UserError('目前無法讀取系統的加密功能，請重新啟動 App 再試');
+    if (this.secrets.unavailable) throw new UserError(NO_ENCRYPTION);
     if (!isCustomKind(p.kind) && !this.secrets.has(keyName(p.id))) throw new UserError('還沒設定 LLM');
     return this.llm(p, m);
   }
 
+  /** 存著的 Key：讀不到系統的加密功能時說原因，不當成沒有 Key 照送（對話、測試連線同一個，全面檢查 08F-18） */
+  private savedKey(providerId: string): string | undefined {
+    if (this.secrets.unavailable) throw new UserError(NO_ENCRYPTION);
+    return this.secrets.get(keyName(providerId));
+  }
+
   private llm(p: StoredProvider, m: ModelChoice): LlmConfig {
-    const key = this.secrets.get(keyName(p.id));
+    const key = this.savedKey(p.id);
     return {
       kind: p.kind,
       providerName: p.name,

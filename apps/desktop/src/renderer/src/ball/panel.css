@@ -189,6 +189,11 @@
   bottom: auto;
   top: 60px;
 }
+/* 打 / 的清單：輸入膠囊在上方時，清單在膠囊下方（全面檢查 04-10） */
+.fb.up .slashpop {
+  bottom: auto;
+  top: 60px;
+}
 [data-theme='dark'] .fb .agst {
   background: #232325;
 }

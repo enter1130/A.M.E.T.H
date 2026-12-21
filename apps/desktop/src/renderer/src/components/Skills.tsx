@@ -3,7 +3,13 @@
 // 所有個人檔案共用，開關只影響目前的個人檔案；新增的在目前的個人檔案自動啟用（09 §17 決定 ④）
 // 錯誤照 UI-35：一列的（開關、打開、匯入）在那一列下面；按「儲存」沒成功在按鈕左邊；改過沒存就離開先問
 import { useRef, useState } from 'react';
-import { SKILL_LIMITS, skillUsageText, type SkillDraft, type SkillSummary } from '@projecta/shared';
+import {
+  SKILL_LIMITS,
+  skillReferenceProblem,
+  skillUsageText,
+  type SkillDraft,
+  type SkillSummary,
+} from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { useErr, useRowErrs } from './useErr';
 import { IcChev, IcFile, IcSkill, IcWarn } from './icons';
@@ -132,8 +138,9 @@ function SkillEditor({
     setRefErr('');
     const add: SkillDraft['references'] = [];
     for (const f of [...files]) {
-      if (!/\.(md|txt)$/i.test(f.name)) {
-        setRefErr('參考檔只收 .md、.txt');
+      const bad = skillReferenceProblem(f.name);
+      if (bad) {
+        setRefErr(bad);
         continue;
       }
       const text = await f.text();
@@ -143,7 +150,15 @@ function SkillEditor({
       }
       add.push({ file: f.name, text });
     }
-    setReferences((rs) => [...rs.filter((r) => !add.some((x) => x.file === r.file)), ...add]);
+    // 檔名不分大小寫（Windows 上是同一個檔，Main 存的時候也這樣比）：同名的換成新的；超過上限的先說，不等按儲存才失敗
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    const merged = [...references.filter((r) => !add.some((x) => same(x.file, r.file))), ...add];
+    const over = merged.slice(SKILL_LIMITS.references);
+    if (over.length)
+      setRefErr(
+        `參考檔最多 ${SKILL_LIMITS.references} 個，這 ${over.length} 個沒有加入：${over.map((r) => r.file).join('、')}`,
+      );
+    setReferences(merged.slice(0, SKILL_LIMITS.references));
   };
 
   return (

@@ -162,7 +162,10 @@ describe('自己做的造型包', () => {
     });
     makePack(user, 'i-base', { ...ok, scope: 'ii', skins: { i1: { class: 'ii', base: 'nope' } } });
     makePack(user, 'Bad Name', ok);
+    makePack(user, 'j-json', ok);
+    fs.writeFileSync(path.join(user, 'j-json', 'pack.json'), '{ format: 1');
     const load = loadSkins(BUILTIN, user);
+    expect(load.problems.find((p) => p.pack === 'j-json')?.reason).toBe('pack.json 的格式不正確（要是 JSON 物件）');
     expect(load.problems.map((p) => p.pack).sort()).toEqual([
       'Bad Name',
       'a-noscope',
@@ -174,6 +177,7 @@ describe('自己做的造型包', () => {
       'g-id',
       'h-base',
       'i-base',
+      'j-json',
     ]);
     expect(load.problems.find((p) => p.pack === 'g-id')?.reason).toMatch(/gg-/);
   });

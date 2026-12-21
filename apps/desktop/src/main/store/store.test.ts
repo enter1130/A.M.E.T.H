@@ -155,6 +155,9 @@ describe('機密（secrets.bin）', () => {
     const b = await open();
     expect(b.loaded).toEqual({ cleared: [], unavailable: true });
     expect(b.cfg.listProviders()[0]?.hasKey).toBe(true);
+    // 測試連線沒填 Key：說加密不能用，不當成沒有 Key 照送（08F-18）
+    expect(() => b.cfg.llmForTest({ id, kind: 'anthropic' })).toThrow('目前無法讀取系統的加密功能');
+    expect(b.cfg.llmForTest({ id, kind: 'anthropic', key: 'typed' }).apiKey).toBe('typed');
     crypto.available = true;
     const c = await open();
     expect(c.secrets.get(`provider:${id}:key`)).toBe('k1');

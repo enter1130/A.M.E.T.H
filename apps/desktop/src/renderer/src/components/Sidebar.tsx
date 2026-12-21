@@ -198,10 +198,8 @@ export function Sidebar({ s }: { s: AppState }) {
           {sel.size ? `刪除 ${sel.size} 個對話…` : '刪除對話…'}
         </button>
       )}
-      <button
-        className={'foot' + (s.view.page === 'settings' ? ' on' : '')}
-        onClick={() => s.setView(s.view.page === 'settings' ? { page: 'chat' } : { page: 'settings', cat: 'model' })}
-      >
+      {/* 側欄只在對話頁顯示（設定頁有自己的側欄），所以只會是「打開設定」（全面檢查 04-38） */}
+      <button className="foot" onClick={() => s.setView({ page: 'settings', cat: 'model' })}>
         <IcGear />
         設定
       </button>

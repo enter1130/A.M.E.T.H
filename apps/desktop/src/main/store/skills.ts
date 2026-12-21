@@ -11,6 +11,7 @@ import {
   NAME_MAX,
   nameProblem,
   SKILL_LIMITS,
+  skillReferenceProblem,
   type SkillDetail,
   type SkillDraft,
   type SkillMcpNeed,
@@ -59,7 +60,9 @@ function clean(d: SkillDraft): SkillDraft {
   if (refs.length > SKILL_LIMITS.references) throw new UserError(`參考檔最多 ${SKILL_LIMITS.references} 個`);
   const references = refs.map((r): SkillReference => {
     const file = path.basename(String(r?.file ?? '').trim());
-    if (!file || !isSkillReferenceFile(file)) throw new UserError('參考檔只收 .md、.txt');
+    if (!file) throw new UserError('參考檔只收 .md、.txt');
+    const bad = skillReferenceProblem(file);
+    if (bad) throw new UserError(bad);
     const text = String(r?.text ?? '');
     if (text.length > SKILL_LIMITS.referenceText)
       throw new UserError(`參考檔「${file}」最多 ${SKILL_LIMITS.referenceText.toLocaleString()} 個字`);

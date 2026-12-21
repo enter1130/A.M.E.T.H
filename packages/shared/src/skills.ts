@@ -78,8 +78,14 @@ export const SKILL_LIMITS = {
   mcp: 20,
 } as const;
 
-/** 參考檔只收文字檔；腳本和其他檔案不帶、不執行（決定 ⑤） */
-export const isSkillReferenceFile = (file: string): boolean => /\.(md|txt)$/i.test(file) && !/^skill\.md$/i.test(file);
+/** 參考檔只收文字檔；腳本和其他檔案不帶、不執行（決定 ⑤）。不能當參考檔的原因（設定頁加檔、Main 存的時候同一句，全面檢查 08F-30），可以是 null */
+export const skillReferenceProblem = (file: string): string | null =>
+  /^skill\.md$/i.test(file)
+    ? 'SKILL.md 是 Skill 的做法，不能當參考檔'
+    : /\.(md|txt)$/i.test(file)
+      ? null
+      : '參考檔只收 .md、.txt';
+export const isSkillReferenceFile = (file: string): boolean => !skillReferenceProblem(file);
 
 /** 刪 Skill 時，指定它的任務那一句（設定頁的確認框、對話裡的確認卡同一句，UI-40、UI-42）；沒有任務是空字串 */
 export const skillUsageText = (tasks: readonly string[]): string =>

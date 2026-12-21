@@ -111,13 +111,14 @@ export async function afterRun(
     setMeta(runLast, { timing: tm, ...(hidden?.length ? { hiddenTools: hidden } : {}) });
   }
   // 出錯、紀錄裡這個回答沒有存到錯誤（例如前面幾步存好了，出錯的那一步 Mastra 沒存）：錯誤記在最後一則，開對話時一樣有錯誤那一行
-  if (
-    outcome.state === 'failed' &&
-    outcome.error &&
-    runLast &&
-    !(runLast.content.parts ?? []).some((p) => p.type === 'error')
-  )
-    setMeta(runLast, { error: outcome.error });
+  // 出錯時也記下用的提供者、模型：重開對話後錯誤的「詳細資訊」看得到（全面檢查 08B-22）
+  if (outcome.state === 'failed' && runLast)
+    setMeta(runLast, {
+      errorLlm: { provider: args.llm.providerName, model: args.llm.model },
+      ...(outcome.error && !(runLast.content.parts ?? []).some((p) => p.type === 'error')
+        ? { error: outcome.error }
+        : {}),
+    });
   if (stopped && last) {
     patch(last, (c) => {
       const parts = [...(c.parts ?? [])];

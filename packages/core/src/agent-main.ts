@@ -158,6 +158,8 @@ const handlers: Record<string, Handler> = {
     const a = args as WithResource;
     const threadId = need(a?.threadId, 'threadId');
     const resourceId = need(a?.resourceId, 'resourceId');
+    // 先確認是這個個人檔案的，再停回答、清狀態（全面檢查 02-10）
+    await svc.owned(threadId, resourceId);
     // 這個對話暫停中的回答一起停掉，不留在資料庫（09 §21）
     await chat.stopWhere(
       (r) => r.threadId === threadId,

@@ -249,13 +249,17 @@ export function useChatBox(
           message: m.error.message,
           retryable: ERROR_INFO[m.error.category as ErrorCategory]?.retryable ?? true,
           at: new Date(m.createdAt).getTime(),
-          provider: '',
-          model: '',
+          provider: m.error.provider ?? '',
+          model: m.error.model ?? '',
         })
       : undefined;
     const act: AnswerActs | undefined =
       i === s.messages.length - 1 && !busy
-        ? { retry: () => retry(q), newThread: () => retry(q, true), continue: () => void doSend('繼續') }
+        ? {
+            retry: () => retry(q),
+            newThread: () => retry(q, true),
+            continue: () => void doSend('繼續', [], q.asked?.skill?.id),
+          }
         : undefined;
     return (
       <div key={m.id} style={{ display: 'contents' }}>
@@ -478,7 +482,7 @@ export function useChatBox(
             ? '設定好 LLM 才能輸入'
             : sp.chosen
               ? '補充說明（選填）'
-              : files.length && opts.panel
+              : files.length
                 ? '這個檔案要問什麼？'
                 : '輸入訊息…'
         }
@@ -516,9 +520,11 @@ export function useChatBox(
                 ? '助理重新啟動中，稍後就能送出'
                 : noLlm
                   ? '還沒設定 LLM'
-                  : busy
-                    ? '送出（等目前的回答完成後處理）'
-                    : '送出'
+                  : !has && files.length
+                    ? '附了檔案也要打要問的事'
+                    : busy
+                      ? '送出（等目前的回答完成後處理）'
+                      : '送出'
           }
           onClick={() => (showStop && busyRun ? s.stop(busyRun.runId) : submit())}
         >

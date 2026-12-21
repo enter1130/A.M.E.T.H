@@ -12,7 +12,9 @@ import {
   attachmentKind,
   unsupportedAttachment,
   type AgentChatSendArgs,
+  type AttachmentInfo,
   type SendAttachment,
+  type ThreadMessage,
 } from '@projecta/shared';
 import { attachmentsDir, THREAD_ID_RE } from '@projecta/shared/node';
 import { UserError } from './store/config.js';
@@ -83,4 +85,25 @@ export function discardCopies(copied: string[], userData: string, threadId: stri
 export function removeAttachments(userData: string, threadId: string): void {
   if (!THREAD_ID_RE.test(threadId)) return;
   fs.rmSync(attachmentsDir(userData, threadId), { recursive: true, force: true });
+}
+
+/**
+ * 紀錄裡的附件、MCP 工具的圖片補上在附件資料夾的完整路徑（點檔案標籤、圖片開啟用）：開對話、App 重開後補回等確認的回答都用這個。
+ * 沒存進紀錄的回答的提問（10 §6.3）也補：重試時再送一次這些附件
+ */
+export function withAttachmentPaths(msgs: ThreadMessage[], userData: string, threadId: string): ThreadMessage[] {
+  if (!THREAD_ID_RE.test(threadId)) return msgs;
+  const dir = attachmentsDir(userData, threadId);
+  const withPath = (list: AttachmentInfo[]) =>
+    list.map((x) => (x.file && x.file === path.basename(x.file) ? { ...x, path: path.join(dir, x.file) } : x));
+  return msgs.map((m) => ({
+    ...m,
+    ...(m.attachments?.length ? { attachments: withPath(m.attachments) } : {}),
+    ...(m.parts?.some((p) => p.type === 'tool' && p.images)
+      ? { parts: m.parts.map((p) => (p.type === 'tool' && p.images ? { ...p, images: withPath(p.images) } : p)) }
+      : {}),
+    ...(m.unsaved?.attachments?.length
+      ? { unsaved: { ...m.unsaved, attachments: withPath(m.unsaved.attachments) } }
+      : {}),
+  }));
 }

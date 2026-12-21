@@ -6,6 +6,7 @@ import {
   attachmentKind,
   attachmentShownName,
   extsText,
+  firstTitle,
   mbText,
   ballPhraseCandidate,
   ballPhraseHash,
@@ -85,6 +86,11 @@ describe('附件檔名、副檔名、大小的寫法只有一份', () => {
     expect(attachmentShownName(attachmentCopyName(1, 0, '筆記.txt'))).toBe('筆記.txt');
     expect(attachmentShownName(attachmentCopyName(1, 0, '表.xlsx'))).toBe('表.xlsx');
     expect(attachmentShownName(attachmentCopyName(1, 0, 'a.csv.txt'))).toBe('a.csv.txt');
+  });
+  it('新對話的暫用標題：畫面、側欄同一個（40 字、空白縮成一個；沒打字用附件名稱）', () => {
+    expect(firstTitle('  第一行\n\n第二行  ')).toBe('第一行 第二行');
+    expect(firstTitle('', ['a.pdf', 'b.png'])).toBe('a.pdf、b.png');
+    expect(firstTitle('字'.repeat(50))).toHaveLength(40);
   });
   it('副檔名清單、MB 進位', () => {
     expect(extsText('text')).toBe('txt、md、csv、json、log');

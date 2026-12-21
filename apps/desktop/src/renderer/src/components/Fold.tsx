@@ -1,5 +1,5 @@
 // 回答裡「標題 ›」那一行（思考、執行任務、使用了 Skill、讀了附件、工具步驟；樣式 .think，10 §2）：點一下展開 / 收合
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { IcChev } from './icons';
 
 export function Fold(p: {
@@ -24,7 +24,11 @@ export function Fold(p: {
   };
   return (
     <div className={['think', p.className, show && 'open'].filter(Boolean).join(' ')}>
-      <div className="th0" onClick={toggle}>
+      <div
+        className="th0"
+        onClick={toggle}
+        {...(p.pinned ? {} : { role: 'button', tabIndex: 0, 'aria-expanded': show, onKeyDown: keyToggle(toggle) })}
+      >
         <span>{p.title}</span>
         {!p.pinned && <IcChev />}
       </div>
@@ -32,3 +36,10 @@ export function Fold(p: {
     </div>
   );
 }
+
+/** 不是 <button> 的「點一下展開」：Enter、空白鍵也能按（全面檢查 08B-35） */
+export const keyToggle = (f: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  f();
+};

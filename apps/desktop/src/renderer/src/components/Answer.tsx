@@ -11,7 +11,7 @@ import {
 } from '@projecta/shared';
 import { api, type AnswerNote, type LiveRun } from '../state';
 import { IcAlert, IcChev, IcFile } from './icons';
-import { Fold } from './Fold';
+import { Fold, keyToggle } from './Fold';
 import { FILE_ACTIONS, FileButton } from './FileButton';
 import { CopyButton, Markdown } from './Markdown';
 import { Steps, type StepView } from './Steps';
@@ -115,7 +115,14 @@ function ErrorLine({
           </>
         )}
         <span className="dot">·</span>
-        <span className="th0" onClick={() => setOpen(!open)}>
+        <span
+          className="th0"
+          role="button"
+          tabIndex={0}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          onKeyDown={keyToggle(() => setOpen(!open))}
+        >
           詳細資訊
           <IcChev />
         </span>

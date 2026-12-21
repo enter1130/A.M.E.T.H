@@ -11,7 +11,6 @@ import type {
   ProviderDraft,
   ProviderInput,
   ThreadMessage,
-  AttachmentInfo,
   TaskInfo,
   Appearance,
   BallSkin,
@@ -36,7 +35,6 @@ import type { AgentHost } from './agent-host.js';
 import { UserError, type ConfigStore } from './store/config.js';
 import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
 import {
-  attachmentsDir,
   attachmentsRoot,
   checkAccess,
   checkFolderToAdd,
@@ -55,7 +53,13 @@ import { authOf, type McpStore } from './store/mcp.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
 import { deleteSkill, saveSkill, saveTask } from './actions.js';
-import { discardCopies, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
+import {
+  discardCopies,
+  withAttachmentPaths,
+  newThreadId,
+  prepareAttachments,
+  removeAttachments,
+} from './attachments.js';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -491,22 +495,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
     'threads.get': async (threadId) => {
       const id = str(threadId, '對話');
       const msgs = (await host.request('threads.get', { resourceId: resourceId(), threadId: id })) as ThreadMessage[];
-      // 附件、MCP 工具的圖片補上在附件資料夾的完整路徑（點檔案標籤、圖片開啟用）
-      if (!THREAD_ID_RE.test(id)) return msgs;
-      const dir = attachmentsDir(d.userData, id);
-      const withPath = (list: AttachmentInfo[]) =>
-        list.map((x) => (x.file && x.file === path.basename(x.file) ? { ...x, path: path.join(dir, x.file) } : x));
-      return msgs.map((m) => ({
-        ...m,
-        ...(m.attachments?.length ? { attachments: withPath(m.attachments) } : {}),
-        ...(m.parts?.some((p) => p.type === 'tool' && p.images)
-          ? { parts: m.parts.map((p) => (p.type === 'tool' && p.images ? { ...p, images: withPath(p.images) } : p)) }
-          : {}),
-        // 沒存進紀錄的回答的提問（10 §6.3）：重試時再送一次這些附件
-        ...(m.unsaved?.attachments?.length
-          ? { unsaved: { ...m.unsaved, attachments: withPath(m.unsaved.attachments) } }
-          : {}),
-      }));
+      return withAttachmentPaths(msgs, d.userData, id);
     },
     'threads.delete': async (threadId) => {
       const id = str(threadId, '對話');

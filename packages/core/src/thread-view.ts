@@ -177,10 +177,13 @@ export function toThreadMessages(threadId: string, messages: DbMessage[]): Threa
       }
       // 錯誤：Mastra 存的原始錯誤重新分類；Mastra 沒存的由收尾記在 metadata（已經分類過）
       const noted = m.content.metadata?.error as ThreadMessage['error'];
+      const llm = m.content.metadata?.errorLlm as { provider?: string; model?: string } | undefined;
       if (err && tm?.reason !== 'length') {
         const c = classifyError(err);
         msg.error = { category: c.category, message: c.message };
-      } else if (m.role === 'assistant' && noted?.category) msg.error = noted;
+      } else if (m.role === 'assistant' && noted?.category)
+        msg.error = { category: noted.category, message: noted.message };
+      if (msg.error && llm) msg.error = { ...msg.error, provider: llm.provider ?? '', model: llm.model ?? '' };
       return msg;
     }),
     runIds,

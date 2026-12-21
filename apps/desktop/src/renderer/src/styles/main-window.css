@@ -447,6 +447,13 @@ dialog.alert .row .pri:disabled {
 .errl .th0:hover {
   color: var(--ink);
 }
+/* 用鍵盤選到（Tab）：跟其他按鈕一樣的焦點光環 */
+.think .th0:focus-visible,
+.errl .th0:focus-visible {
+  outline: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px var(--focus);
+}
 .think .th0 .chev,
 .errl .th0 .chev {
   width: 12px;

@@ -47,6 +47,7 @@ import {
 } from '@projecta/shared';
 import { attachmentsDir, createLogger, mcpWorkDir, pasteDir, THREAD_ID_RE } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
+import { withAttachmentPaths } from './attachments.js';
 import { createAgentRequests } from './agent-requests.js';
 import { createHandlers, placesFor } from './handlers.js';
 import { runSelftest } from './selftest/index.js';
@@ -208,9 +209,14 @@ const restoreSuspended = async () => {
   for (const s of list) {
     runProfiles.set(s.runId, s.resourceId);
     if (liveRuns.has(s.runId)) continue;
-    const msgs = (await host
-      .request('threads.get', { threadId: s.threadId, resourceId: s.resourceId })
-      .catch(() => [])) as ThreadMessage[];
+    // 附件補上完整路徑：跟開對話同一個（提問的附件點得開，全面檢查 08B-30）
+    const msgs = withAttachmentPaths(
+      (await host
+        .request('threads.get', { threadId: s.threadId, resourceId: s.resourceId })
+        .catch(() => [])) as ThreadMessage[],
+      userData,
+      s.threadId,
+    );
     // 同一個對話一次只跑一個回答：最後一則提問之後的回答都是這個回答暫停前存好的；在等確認的那一步下面另外補
     const at = msgs.map((m) => m.role).lastIndexOf('user');
     const asked = msgs[at];

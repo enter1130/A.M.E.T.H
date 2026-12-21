@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getApi,
   ballPhraseCandidate,
+  firstTitle,
   isCustomKind,
   type AgentStatus,
   type AppSettings,
@@ -195,6 +196,8 @@ export function useAppState() {
   currentRef.current = current;
   /** 新對話送出時，第一則訊息先暫時當標題（10 §6.2） */
   const pendingTitles = useRef<Record<string, string>>({});
+  /** 正在開的新對話（第一則送出、還沒回來）：回來是對話 ID，送不出去是 null */
+  const opening = useRef<Promise<string | null> | null>(null);
 
   const loadThreads = useCallback(() => api.threads.list().then(setThreads, () => {}), []);
   /** 讀不到（例如 Agent 重新啟動中）時回傳 null，畫面上的訊息不動 */
@@ -507,19 +510,32 @@ export function useAppState() {
     // 暗號（09 §22）：整句剛好是某個造型的暗號就切換懸浮球的角色，不送給助理、不建對話（Main 比對雜湊）
     const phrase = ballPhraseCandidate(text, { attachments: attachments.length, skill, task });
     if (phrase && (await api.app.trySkinPhrase(phrase))) return;
-    const threadId = newThread ? null : currentRef.current;
-    const r = await api.chat.send({
+    let threadId = newThread ? null : currentRef.current;
+    // 新對話的第一則還沒回來（還不知道對話 ID）又送一則：等它回來，送進同一個新對話，不另開一個（全面檢查 08B-29）
+    if (!threadId && !newThread && opening.current) threadId = await opening.current;
+    const req = api.chat.send({
       text,
       ...(threadId ? { threadId } : {}),
       ...(attachments.length ? { attachments } : {}),
       ...(skill ? { skill } : {}),
       ...(task ? { task } : {}),
     });
+    const mine = threadId
+      ? null
+      : req.then(
+          (x) => x.threadId,
+          () => null,
+        );
+    if (mine) opening.current = mine;
+    const r = await req.finally(() => {
+      if (mine && opening.current === mine) opening.current = null;
+    });
     const att = r.attachments ?? [];
     if (!threadId)
-      pendingTitles.current[r.threadId] = (text.trim() ? text : att.map((a) => a.name).join('、'))
-        .replace(/\s+/g, ' ')
-        .slice(0, 30);
+      pendingTitles.current[r.threadId] = firstTitle(
+        text,
+        att.map((a) => a.name),
+      );
     if (!threadId) {
       setCurrent(r.threadId);
       currentRef.current = r.threadId;

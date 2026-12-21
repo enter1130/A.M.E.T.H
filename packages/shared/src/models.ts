@@ -129,6 +129,12 @@ export const attachmentShownName = (file: string): string => {
   // 只有支援的檔案（PDF、Word、簡報）才會被加 .txt；「筆記.txt」拿掉 .txt 剩「筆記」，不是加上去的
   return base !== orig && attachmentKind(base) && readableName(base) === orig ? base : orig;
 };
+/**
+ * 新對話還沒有標題時的暫用標題（送出當下的畫面、側欄清單同一個，不會從 30 字跳成 40 字，全面檢查 08B-27）：
+ * 第一則提問的開頭，沒打字就是附件的檔名；空白縮成一個
+ */
+export const firstTitle = (text: string, attachmentNames: readonly string[] = []): string =>
+  (text.trim() ? text : attachmentNames.join('、')).replace(/\s+/g, ' ').trim().slice(0, 40);
 export const ATTACHMENT_SCHEME = 'app-attachment';
 /** 圖片縮圖的網址：只開放 attachments/<對話ID>/ 的自訂協定（Main 的 index.ts 註冊） */
 export const attachmentUrl = (threadId: string, file: string) =>
@@ -147,8 +153,8 @@ export interface ThreadMessage {
   parts?: ThreadPart[];
   /** 回答被停止（05「（已停止）」） */
   stopped?: boolean;
-  /** 回答出錯（給畫面顯示錯誤那一行） */
-  error?: { category: string; message: string };
+  /** 回答出錯（給畫面顯示錯誤那一行）；provider、model：出錯時用的（詳細資訊顯示，2026-12-21 起才有記） */
+  error?: { category: string; message: string; provider?: string; model?: string };
   /**
    * 提問打 / 指定的 Skill、執行的任務卡（記在提問的 metadata，重試時一起再送，2026-12-15）；
    * 回答最上面的「使用了 Skill：名稱」「執行任務：名稱 ›」也從這裡讀（09 §19 決定 ⑤）

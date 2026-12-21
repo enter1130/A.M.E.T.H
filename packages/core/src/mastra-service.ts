@@ -25,6 +25,7 @@ import {
   type SuspendedRunsArgs,
   type ThreadTask,
   DEFAULT_PERSONA,
+  firstTitle,
   MEMORY_MAX_CHARS,
   MEMORY_TOO_LONG,
   type MemorySave,
@@ -344,7 +345,13 @@ export class MastraService {
         threadId,
         resourceId: sent.resourceId,
         title,
-        metadata: { firstText: sent.text.slice(0, 40), ...(sent.task ? { task } : {}) },
+        metadata: {
+          firstText: firstTitle(
+            sent.text,
+            (sent.attachments ?? []).map((x) => x.name),
+          ),
+          ...(sent.task ? { task } : {}),
+        },
       });
     }
     // 回答的時間：照送給畫面的事件記（確認的決定也是）；App 重開後接回時，從對話 metadata 暫存的接著記
@@ -896,7 +903,8 @@ export class MastraService {
     if (await this.memory.getThreadById({ threadId })) await this.owned(threadId, resourceId);
   }
 
-  private async owned(threadId: string, resourceId: string) {
+  /** 是這個個人檔案的對話才回傳，不是就丟「找不到這個對話」（刪除、改名、讀之前先查） */
+  async owned(threadId: string, resourceId: string) {
     const t = await this.memory.getThreadById({ threadId });
     if (!t || t.resourceId !== resourceId) throw new Error('找不到這個對話');
     return t;

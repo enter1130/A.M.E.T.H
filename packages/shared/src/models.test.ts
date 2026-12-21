@@ -5,6 +5,7 @@ import {
   attachmentCopyName,
   attachmentKind,
   attachmentShownName,
+  attachmentTooBig,
   extsText,
   firstTitle,
   mbText,
@@ -97,5 +98,12 @@ describe('附件檔名、副檔名、大小的寫法只有一份', () => {
     expect(extsText('office')).toBe('docx、xlsx、pptx');
     expect(mbText(20 * 1024 * 1024)).toBe('20 MB');
     expect(mbText(20 * 1024 * 1024 + 1)).toBe('20.1 MB');
+  });
+  it('附件太大（選的時候、送出時同一句，全面檢查 08E-25）：圖片 5 MB、其他 20 MB；剛好上限不算；不支援的不管', () => {
+    const MB = 1024 * 1024;
+    expect(attachmentTooBig('a.png', 5 * MB)).toBeUndefined();
+    expect(attachmentTooBig('a.png', 5 * MB + 1)).toBe('「a.png」太大（5.1 MB），圖片最多 5 MB');
+    expect(attachmentTooBig('a.pdf', 20 * MB + 1)).toBe('「a.pdf」太大（20.1 MB），這種檔案最多 20 MB');
+    expect(attachmentTooBig('a.exe', 99 * MB)).toBeUndefined();
   });
 });

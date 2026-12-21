@@ -5,11 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ATTACHMENT_MAX_COUNT,
-  ATTACHMENT_MAX_FILE_BYTES,
   attachmentCopyName,
-  mbText,
-  ATTACHMENT_MAX_IMAGE_BYTES,
   attachmentKind,
+  attachmentTooBig,
   unsupportedAttachment,
   type AgentChatSendArgs,
   type AttachmentInfo,
@@ -51,11 +49,8 @@ export async function prepareAttachments(
       throw new UserError(`找不到檔案：${name}`);
     }
     if (!st.isFile()) throw new UserError(`「${name}」不是檔案`);
-    const max = kind === 'image' ? ATTACHMENT_MAX_IMAGE_BYTES : ATTACHMENT_MAX_FILE_BYTES;
-    if (st.size > max)
-      throw new UserError(
-        `「${name}」太大（${mbText(st.size)}），${kind === 'image' ? '圖片' : '這種檔案'}最多 ${mbText(max)}`,
-      );
+    const big = attachmentTooBig(name, st.size);
+    if (big) throw new UserError(big);
     if (kind === 'image' && !vision)
       throw new UserError('目前的模型設定不看圖片：可以到設定頁「助理設定」打開「看圖片」，或換一個能看圖的模型');
     return { src: p, name, kind, mine: path.dirname(path.resolve(p)) === path.resolve(dir) };

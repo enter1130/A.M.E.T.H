@@ -9,6 +9,7 @@ import {
   MAX_STEPS_DEFAULT,
   mbText,
   SUPPORTED_EXTS,
+  attachmentTooBig,
   unsupportedAttachment,
   type AskedWith,
   type AttachmentInfo,
@@ -178,6 +179,8 @@ export function useChatBox(
     let bad = '';
     for (const f of list) {
       if (!attachmentKind(f.name)) bad = unsupportedAttachment(f.name);
+      // 太大的選的時候就說（全面檢查 08E-25：原本送出才知道）；送出時 Main 照樣再檢查一次
+      else if (attachmentTooBig(f.name, f.size)) bad = attachmentTooBig(f.name, f.size)!;
       else if (f.path) add.push(f);
     }
     addPicked(add, bad);

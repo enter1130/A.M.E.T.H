@@ -139,6 +139,15 @@ export const ATTACHMENT_SCHEME = 'app-attachment';
 /** 圖片縮圖的網址：只開放 attachments/<對話ID>/ 的自訂協定（Main 的 index.ts 註冊） */
 export const attachmentUrl = (threadId: string, file: string) =>
   `${ATTACHMENT_SCHEME}://${threadId}/${encodeURIComponent(file)}`;
+/** 附件太大的提示（選的時候畫面先擋、送出時 Main 再擋，同一句，全面檢查 08E-25）；不太大、不支援的是 undefined */
+export function attachmentTooBig(name: string, size: number): string | undefined {
+  const kind = attachmentKind(name);
+  if (!kind) return undefined;
+  const max = kind === 'image' ? ATTACHMENT_MAX_IMAGE_BYTES : ATTACHMENT_MAX_FILE_BYTES;
+  return size > max
+    ? `「${name}」太大（${mbText(size)}），${kind === 'image' ? '圖片' : '這種檔案'}最多 ${mbText(max)}`
+    : undefined;
+}
 /** 不支援的檔案的提示（畫面和 Main 同一句）：只寫檔名，不列支援清單（太長，小面板放不下；2026-12-21 使用者決定） */
 export const unsupportedAttachment = (name: string) => `不支援這種檔案：${name}`;
 

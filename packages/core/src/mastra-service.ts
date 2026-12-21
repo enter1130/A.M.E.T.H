@@ -374,18 +374,21 @@ export class MastraService {
     // 記下執行中的工具（spikes/12：按停止時要等它們真的結束）
     const inflight = new Set<Promise<unknown>>();
     const realResults = new Map<string, unknown>();
-    const track = <T>(toolCallId: string, p: Promise<T>): Promise<T> => {
-      const tracked = p.then((r) => {
-        realResults.set(toolCallId, r);
-        return r;
-      });
-      inflight.add(tracked);
-      tracked.then(
-        () => inflight.delete(tracked),
-        () => inflight.delete(tracked),
+    const hold = <T>(p: Promise<T>): Promise<T> => {
+      inflight.add(p);
+      p.then(
+        () => inflight.delete(p),
+        () => inflight.delete(p),
       );
-      return tracked;
+      return p;
     };
+    const track = <T>(toolCallId: string, p: Promise<T>): Promise<T> =>
+      hold(
+        p.then((r) => {
+          realResults.set(toolCallId, r);
+          return r;
+        }),
+      );
     // 這次的附件放進 /附件（第一段才放；接回時已經在了）：要在建 Workspace 之前，/附件 才掛得上
     const begin: { resume: ResumeReply } | { input: UserInput } = resume
       ? { resume }
@@ -412,9 +415,12 @@ export class MastraService {
     // 計算（Code mode，技術驗證 62～64、68、73）：一直都有（說明固定在指示裡）；程式可以呼叫讀表、讀文件、讀文字檔
     const codeTools = createCodeTools({ workspace, readDocument: fileTools.readDocument });
     // 任務（07 §5.3）：保存和計時在 Main
-    const taskTools = createTaskTools({ request: this.mainRequest(args.resourceId, threadId) });
+    // 任務、Skill 的工具向 Main 發的請求也算執行中：按停止時等 Main 做完（全面檢查 01-19）
+    const toMain = this.mainRequest(args.resourceId, threadId);
+    const request = (fn: string, a: Record<string, unknown>) => hold(toMain(fn, a));
+    const taskTools = createTaskTools({ request });
     // 對話中的 Skill（09 §17 步驟 6、UI-42）：新增、查看、修改、刪除都經 Main，跟設定頁同一份（新增的在這次回答的個人檔案啟用，09 §21 決定 ③）
-    const skillTools = createSkillTools({ request: this.mainRequest(args.resourceId, threadId) });
+    const skillTools = createSkillTools({ request });
     // MCP 工具很多時（09 §14、spikes/15）：用 Mastra 的工具搜尋，MCP 工具不直接送，模型需要時「搜尋 → 載入 → 使用」；
     // 內建工具一直看得到。工具少時照舊直接送（不用多兩次往返）
     const searchMcp = Object.keys(mcpTools).length > TOOL_SEARCH_THRESHOLD;

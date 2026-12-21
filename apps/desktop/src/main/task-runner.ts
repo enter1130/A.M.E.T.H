@@ -237,6 +237,10 @@ export class TaskRunner {
       case 'text':
         if (c.answer.length < 2_000) c.answer += e.text;
         break;
+      // 用了工具：前面的文字是開場白（「好的，我來整理…」），通知寫的是最後一段（工具之後的結果，全面檢查 08A-7）
+      case 'toolCall':
+        c.answer = '';
+        break;
       case 'error':
         c.error = e.message;
         break;

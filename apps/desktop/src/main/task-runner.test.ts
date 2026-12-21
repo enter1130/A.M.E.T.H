@@ -71,7 +71,7 @@ const setup = (o: { fail?: string; ready?: boolean } = {}) => {
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 describe('任務執行', () => {
-  it('開新對話送出：哪個任務、新對話標題「名稱（12/4）」；完成記一筆、通知寫回答的第一行', async () => {
+  it('開新對話送出：哪個任務、新對話標題「名稱（12/4）」；完成記一筆、通知寫最後一段回答的第一行', async () => {
     const { store, runner, started, notes, ev } = setup();
     const t = store.save('p2', null, draft());
     runner.enqueue(t);
@@ -81,6 +81,9 @@ describe('任務執行', () => {
       thread: { id: t.id, name: '週報', title: '週報（12/4）' },
     });
     expect(store.get(t.id)?.runs?.[0]).toMatchObject({ status: 'running', threadId: 'thread-1' });
+    // 用工具之前的開場白不算：通知寫最後一段（08A-7）
+    ev('run-1', { type: 'text', text: '好的，我來整理' });
+    ev('run-1', { type: 'toolCall', toolCallId: 'c1', toolName: 'readDocument', args: {} });
     ev('run-1', { type: 'text', text: '## 本週完成\n- 報價系統上線' });
     ev('run-1', { type: 'finish', reason: 'complete' });
     expect(store.get(t.id)?.runs?.[0]?.status).toBe('done');

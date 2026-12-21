@@ -58,3 +58,20 @@ describe('stepDesc：MCP 工具那一步的說明（UI-36 ⑦）', () => {
     expect(stepDesc('other_tool', { repo: 'x' }, {})).toBe('');
   });
 });
+
+describe('stepDesc：計算失敗的原因（08E-13）', () => {
+  it('逾時、沒有回傳結果寫中文；程式本身的錯照原文；成功寫幾行程式', () => {
+    const fail = (name: string, message: string) => ({ success: false, error: { name, message } });
+    const code = { code: 'a\nb' };
+    expect(stepDesc('execute_typescript', code, fail('TimeoutError', 'Code Mode execution timed out'), true)).toBe(
+      '計算超過時間上限，停下來了',
+    );
+    expect(stepDesc('execute_typescript', code, fail('NoResultError', 'Program exited'), true)).toBe(
+      '程式沒有回傳結果',
+    );
+    expect(stepDesc('execute_typescript', code, fail('ReferenceError', 'x is not defined'), true)).toBe(
+      '程式出錯：x is not defined',
+    );
+    expect(stepDesc('execute_typescript', code, { success: true, result: 1 })).toBe('2 行程式');
+  });
+});

@@ -58,6 +58,16 @@ export function mcpServersUsed(toolNames: readonly string[]): { id: string; name
 }
 
 /**
+ * 計算失敗的原因（全面檢查 08E-13）：Mastra 的 code mode 失敗時不丟錯，回 success: false 和英文的 error（逾時、沒有回傳結果）；
+ * 這兩種寫中文，其他的是程式本身的錯（JavaScript 的錯誤訊息），照原文
+ */
+function codeFailText(e: Obj): string {
+  if (e.name === 'TimeoutError') return '計算超過時間上限，停下來了';
+  if (e.name === 'NoResultError') return '程式沒有回傳結果';
+  return `程式出錯：${String(e.message ?? '')}`.slice(0, 200);
+}
+
+/**
  * 時間軸上那一步的一行說明。失敗的那一步（bad）直接顯示原因：工具丟錯時結果就是原因那句話
  * （Mastra 標準，App 的工具和 Workspace 的都一樣，技術驗證 66）
  */
@@ -92,6 +102,7 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目${failed}`;
     // 計算：寫了幾行程式；更新長期記憶：記憶現在幾字（全面檢查 39c，原本空白）
     case 'execute_typescript':
+      if (r.success === false) return codeFailText(obj(r.error));
       return typeof a.code === 'string' ? `${a.code.split('\n').length} 行程式` : '';
     case 'updateWorkingMemory':
       return typeof a.memory === 'string' ? `${a.memory.length.toLocaleString()} 字` : '';

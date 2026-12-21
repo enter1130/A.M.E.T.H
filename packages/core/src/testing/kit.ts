@@ -70,9 +70,11 @@ export function chatQueue(svc: MastraService, base: () => AgentChatSendArgs) {
     of(runId).filter((e): e is Extract<ChatEvent, { type: 'approvalRequired' }> => e.type === 'approvalRequired');
   /** 等這個回答結束 */
   const finished = (runId: string) => until(() => of(runId).some((e) => e.type === 'finish'), '回答結束', 60_000);
+  /** 送出一則、不等結束（例如等到確認卡就換一個 MastraService 接手，不留背景的等待，全面檢查 06-29） */
+  const start = (text: string, over: Partial<AgentChatSendArgs> = {}) => q.send({ ...base(), text, ...over });
   /** 送出一則、等到結束，回傳這次的事件；stopWhen：收到符合的事件就按停止 */
   const send = async (text: string, over: Partial<AgentChatSendArgs> = {}, stopWhen?: (e: ChatEvent) => boolean) => {
-    const r = q.send({ ...base(), text, ...over });
+    const r = start(text, over);
     if (stopWhen) {
       await until(() => of(r.runId).some(stopWhen), '要按停止的事件');
       q.stop(r.runId);
@@ -85,5 +87,5 @@ export function chatQueue(svc: MastraService, base: () => AgentChatSendArgs) {
     const run = q.parkedRuns().find((r) => r.toolCallId === toolCallId);
     return !!run && q.respond(run.runId, { decision, ...(content !== undefined ? { content } : {}) });
   };
-  return { q, events, of, asks, finished, send, respond, suspended: () => suspendedRuns(svc, base()) };
+  return { q, events, of, asks, finished, start, send, respond, suspended: () => suspendedRuns(svc, base()) };
 }

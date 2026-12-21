@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { McpServerConfig } from '@projecta/shared';
-import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { MastraService } from './mastra-service.js';
 import { McpManager } from './mcp.js';
 import { IMAGE_DATA_MAX } from './tool-output.js';
 import { chatArgs, chatQueue, fakeLlmConfig, until } from './testing/kit.js';
+import { startFakeLlm, type FakeLlm } from '@projecta/shared/testing';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;

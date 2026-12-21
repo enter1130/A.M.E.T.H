@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type ChatEvent, type ThreadSummary } from '@projecta/shared';
-import { attachmentsDir, attachmentsRoot, makeCjkPdf, makePdf, startFakeLlm } from '@projecta/shared/node';
+import { attachmentsDir, attachmentsRoot } from '@projecta/shared/node';
 import { type Ctx, wait, type Check, type Tools, fin } from './common.js';
+import { makeCjkPdf, makePdf, startFakeLlm, makeOffice } from '@projecta/shared/testing';
 
 /**
  * 3a：本機檔案工具（09 §7）。檔案放在系統暫存資料夾裡自己的一個資料夾（不在 App 資料夾、不碰使用者的檔案）；
@@ -268,13 +269,10 @@ export async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited
   );
 
   // Office 檔（docx、xlsx、pptx）：Agent 程序裡用 officeparser 轉成 Markdown（技術驗證 59），跟 PDF 同一條路；
-  // 測試檔用 officeparser 從 Markdown 產生（--- 分成兩張投影片、兩個工作表）
-  const { convert } = await import('officeparser');
-  const md = f('來源.md', '# 報價單\n\n| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n\n---\n\n交期 45 天\n');
+  // 測試檔從 Markdown 產生（--- 分成兩張投影片、兩個工作表）
+  const md = '# 報價單\n\n| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n\n---\n\n交期 45 天\n';
   const office = await Promise.all(
-    (['docx', 'xlsx', 'pptx'] as const).map(async (ext) =>
-      f(`報價單.${ext}`, Buffer.from((await convert(md, ext)).value as unknown as Uint8Array)),
-    ),
+    (['docx', 'xlsx', 'pptx'] as const).map(async (ext) => f(`報價單.${ext}`, await makeOffice(md, ext))),
   );
   const so = await send('交期幾天？', office);
   const evo = await t.untilFinish(so.runId);

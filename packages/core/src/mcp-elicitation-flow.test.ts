@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, McpServerConfig } from '@projecta/shared';
-import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { MastraService } from './mastra-service.js';
 import { McpManager } from './mcp.js';
 import { startFakeElicitMcp, type FakeElicitMcp } from './testing/fake-elicit-mcp.js';
 import { chatArgs, chatQueue, fakeLlmConfig, until } from './testing/kit.js';
+import { startFakeLlm, type FakeLlm } from '@projecta/shared/testing';
 
 const KEY = 'elicit-key-SECRET-7d2a';
 let llm: FakeLlm;

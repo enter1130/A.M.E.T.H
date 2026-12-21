@@ -6,7 +6,7 @@ import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFileTools, fileToolAsk, type FileToolEnv, type TreeFilesystem } from './files.js';
 import { DOCUMENT_CHARS_PER_CALL } from './read.js';
-import { blankPdf, makePdf } from '@projecta/shared/node';
+import { blankPdf, makePdf } from '@projecta/shared/testing';
 
 let root: string;
 let docs: string;

@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentChatSendArgs, ChatEvent, ThreadMessage } from '@projecta/shared';
-import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { Rejected, TASK_CANCELLED, TASK_UPDATE_CANCELLED } from '@projecta/tools';
@@ -15,6 +14,7 @@ import { MastraService } from './mastra-service.js';
 import type { McpManager } from './mcp.js';
 import { mergeSameRun, toThreadMessages, type DbMessage } from './thread-view.js';
 import { chatArgs, chatQueue, fakeLlmConfig, label, until } from './testing/kit.js';
+import { startFakeLlm, type FakeLlm } from '@projecta/shared/testing';
 
 const KEY = 'flow-key-SECRET-41d7';
 let llm: FakeLlm;

@@ -5,7 +5,6 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createWorkspaceTools } from '@mastra/core/workspace';
 import { createCodeTools, createFileTools, type TreeFilesystem } from '@projecta/tools';
-import { makePdf } from '@projecta/shared/node';
 import {
   buildWorkspace,
   READABLE_DIR,
@@ -15,6 +14,7 @@ import {
   savedFileOf,
   workspaceToolAsk,
 } from './workspace.js';
+import { makePdf, makeOffice } from '@projecta/shared/testing';
 
 const W = process.platform === 'win32';
 
@@ -307,12 +307,9 @@ describe('/附件 裡有原始檔和讀出來的文字（跟授權資料夾一�
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'att-')));
     const full = path.join(dir, READABLE_DIR);
     fs.mkdirSync(full);
-    const md = path.join(dir, 'src.md');
-    fs.writeFileSync(md, '| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n');
-    const { convert } = await import('officeparser');
     fs.writeFileSync(
       path.join(full, '1-0-表.xlsx'),
-      Buffer.from((await convert(md, 'xlsx')).value as unknown as Uint8Array),
+      await makeOffice('| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n', 'xlsx'),
     );
     // 試算表只有原始檔（技術驗證 73）；PDF 有原始檔＋讀出來的文字
     fs.writeFileSync(path.join(full, '1-1-報價.pdf'), makePdf(['TOTAL 128400']));

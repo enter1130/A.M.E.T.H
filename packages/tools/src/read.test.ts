@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ATTACHMENT_MAX_FILE_BYTES } from '@projecta/shared';
 import { PAGE_SCALE, readFullText, readPages, renderPdfPages } from './read.js';
 import { readTable } from './table.js';
-import { makePdf } from '@projecta/shared/node';
+import { makePdf, makeOffice } from '@projecta/shared/testing';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'read-'));
 
@@ -21,7 +21,7 @@ describe('讀出全文（07 §4.9）', () => {
   it('文字類：整份、不截斷，拿掉 BOM', async () => {
     const f = path.join(tmp(), 'a.txt');
     const body = 'y'.repeat(100_000);
-    fs.writeFileSync(f, '﻿' + body);
+    fs.writeFileSync(f, '\uFEFF' + body);
     expect(await readFullText(f)).toEqual({ ok: true, text: body });
   });
 
@@ -43,14 +43,16 @@ describe('讀出全文（07 §4.9）', () => {
   });
 
   describe('Office 檔轉成 Markdown（技術驗證 59）', () => {
-    // 測試檔用 officeparser 從 Markdown 產生（--- 分成兩張投影片、兩個工作表）
+    // 測試檔從 Markdown 產生（--- 分成兩張投影片、兩個工作表）
     const make = async (ext: 'docx' | 'xlsx' | 'pptx') => {
-      const d = tmp();
-      const md = path.join(d, 'src.md');
-      fs.writeFileSync(md, '# 報價單\n\n| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n\n---\n\n交期 45 天\n');
-      const { convert } = await import('officeparser');
-      const f = path.join(d, `報價單.${ext}`);
-      fs.writeFileSync(f, Buffer.from((await convert(md, ext)).value as unknown as Uint8Array));
+      const f = path.join(tmp(), `報價單.${ext}`);
+      fs.writeFileSync(
+        f,
+        await makeOffice(
+          '# 報價單\n\n| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n\n---\n\n交期 45 天\n',
+          ext,
+        ),
+      );
       return f;
     };
 

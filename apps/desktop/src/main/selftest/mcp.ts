@@ -2,8 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ATTACHMENT_MAX_IMAGE_BYTES, type ChatEvent, type ThreadMessage } from '@projecta/shared';
-import { attachmentsDir, startFakeLlm } from '@projecta/shared/node';
+import { attachmentsDir } from '@projecta/shared/node';
 import { type Ctx, until, wait, type Check, type Tools } from './common.js';
+import { startFakeLlm } from '@projecta/shared/testing';
 
 /**
  * 3b-2：MCP（07 §7）。用 App 自己的執行檔跑測試用 MCP 伺服器（out/main/fake-mcp.js，ELECTRON_RUN_AS_NODE）；

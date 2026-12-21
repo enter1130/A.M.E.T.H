@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { MastraService } from './mastra-service.js';
 import { McpManager } from './mcp.js';
 import { chatArgs, chatQueue, fakeLlmConfig, until } from './testing/kit.js';
+import { startFakeLlm, type FakeLlm } from '@projecta/shared/testing';
 
 const KEY = 'corp-key-TK42';
 let llm: FakeLlm;

@@ -30,15 +30,9 @@ export interface TimingState {
 export class RunTiming {
   readonly state: TimingState;
 
+  /** saved：存起來的狀態，整份複製（接著記不會改到原本那份；原本只淺複製 steps，每一步的結束時間會寫回去，全面檢查 06-24） */
   constructor(saved?: TimingState) {
-    this.state = saved
-      ? {
-          ...saved,
-          steps: { ...saved.steps },
-          ...(saved.thinks ? { thinks: saved.thinks.map((x) => ({ ...x })) } : {}),
-          ...(saved.hidden ? { hidden: saved.hidden.map((x) => ({ ...x })) } : {}),
-        }
-      : { steps: {} };
+    this.state = saved ? structuredClone(saved) : { steps: {} };
   }
 
   /** 看一個送給畫面的事件 */

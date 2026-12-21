@@ -4,12 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MEMORY_TOO_LONG, type AgentChatSendArgs, type LlmConfig } from '@projecta/shared';
-import { FAKE_REPLY, FAKE_TITLE, startFakeLlm, type FakeLlm } from '@projecta/shared/node';
 import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { codeModeInstructions } from '@projecta/tools';
-import { blankPdf, makePdf } from '@projecta/shared/node';
 import { chatArgs, chatQueue, fakeLlmConfig, label, until } from './testing/kit.js';
 import type { McpManager } from './mcp.js';
 import { buildUserInput, splitAttachments } from './attachments.js';
@@ -23,6 +21,15 @@ import {
 } from './mastra-service.js';
 import { catalog, pickTestModel, testProvider } from './providers.js';
 import { plainText } from '@projecta/shared';
+import {
+  FAKE_REPLY,
+  FAKE_TITLE,
+  startFakeLlm,
+  type FakeLlm,
+  blankPdf,
+  makePdf,
+  makeOffice,
+} from '@projecta/shared/testing';
 
 const KEY = 'corp-key-ZX81';
 let llm: FakeLlm;
@@ -608,11 +615,12 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
 
   it('試算表：/附件 裡只有原始檔（用讀表讀，技術驗證 73）；訊息裡照樣附內容，說明指向原始檔', async () => {
     const threadId = tid();
-    const md = path.join(dir, `${threadId}.md`);
-    fs.writeFileSync(md, '| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n');
-    const { convert } = await import('officeparser');
     const xlsx = {
-      ...attIn(threadId, '報價.xlsx', Buffer.from((await convert(md, 'xlsx')).value as unknown as Uint8Array)),
+      ...attIn(
+        threadId,
+        '報價.xlsx',
+        await makeOffice('| 品名 | 小計 |\n| --- | --- |\n| 真空幫浦 | 170000 |\n', 'xlsx'),
+      ),
       kind: 'office' as const,
     };
     const input = (await buildUserInput('問', [xlsx])) as { content: { type: string; text?: string }[] }[];
@@ -1269,8 +1277,8 @@ describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確�
       for (const connected of [false, true]) {
         ran.length = 0;
         svc.mcp = mcpWith(tools);
-        const { send, events } = makeQueue();
-        void send(script, over);
+        const { start, events } = makeQueue();
+        start(script, over);
         await until(() => events.some((e) => e.type === 'approvalRequired'), '確認卡');
         const asked = events.find((e) => e.type === 'approvalRequired')!;
         // 重開：新的 MastraService 從資料庫找回暫停中的回答
@@ -1432,31 +1440,35 @@ describe('Skill（第二版，09 §17）', () => {
         return 'skill-7f3a';
       },
     } as never;
-    const answer = (d: 'allow' | 'deny') => {
-      const t = setInterval(() => {
-        const a = events.find((e) => e.type === 'approvalRequired' && e.toolName === 'skill_create');
-        if (a && a.type === 'approvalRequired' && respond(a.toolCallId, d)) clearInterval(t);
-      }, 20);
-    };
-    const call = `TOOLCALLS ${JSON.stringify([{ name: 'skill_create', args: draft }])}`;
-    answer('allow');
-    const r = await send(call);
-    expect(toolNames()).toContain('skill_create');
-    const ask = r.ev.find((e) => e.type === 'approvalRequired');
-    expect(ask).toMatchObject({ toolName: 'skill_create', args: draft, reason: '新增 Skill「報價單計算」' });
-    // 結果帶 ID：模型之後建立任務才填得對（技術驗證 56）
-    expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain(
-      '已存成 Skill「報價單計算」（skill-7f3a）',
-    );
-    expect(saved).toEqual([['skills.save', { draft, resourceId: 'me', threadId: expect.any(String) }]]);
-    events.length = 0;
-    answer('deny');
-    const r2 = await send(call);
-    expect(JSON.stringify(r2.ev.find((e) => e.type === 'toolResult'))).toContain(
-      '使用者在確認卡上按了取消，Skill 沒有存',
-    );
-    expect(saved).toHaveLength(1);
-    svc.bridge = oldBridge;
+    // 換掉的 bridge 一定還原（失敗時不影響後面的測試，全面檢查 06-28）
+    try {
+      const answer = (d: 'allow' | 'deny') => {
+        const t = setInterval(() => {
+          const a = events.find((e) => e.type === 'approvalRequired' && e.toolName === 'skill_create');
+          if (a && a.type === 'approvalRequired' && respond(a.toolCallId, d)) clearInterval(t);
+        }, 20);
+      };
+      const call = `TOOLCALLS ${JSON.stringify([{ name: 'skill_create', args: draft }])}`;
+      answer('allow');
+      const r = await send(call);
+      expect(toolNames()).toContain('skill_create');
+      const ask = r.ev.find((e) => e.type === 'approvalRequired');
+      expect(ask).toMatchObject({ toolName: 'skill_create', args: draft, reason: '新增 Skill「報價單計算」' });
+      // 結果帶 ID：模型之後建立任務才填得對（技術驗證 56）
+      expect(JSON.stringify(r.ev.find((e) => e.type === 'toolResult'))).toContain(
+        '已存成 Skill「報價單計算」（skill-7f3a）',
+      );
+      expect(saved).toEqual([['skills.save', { draft, resourceId: 'me', threadId: expect.any(String) }]]);
+      events.length = 0;
+      answer('deny');
+      const r2 = await send(call);
+      expect(JSON.stringify(r2.ev.find((e) => e.type === 'toolResult'))).toContain(
+        '使用者在確認卡上按了取消，Skill 沒有存',
+      );
+      expect(saved).toHaveLength(1);
+    } finally {
+      svc.bridge = oldBridge;
+    }
   });
 });
 
@@ -1477,10 +1489,6 @@ describe('回答收尾只讀這個回答的訊息（技術驗證 41）', () => {
       svc.memory.recall = recall;
     }
     const full = calls.filter((c) => c.perPage === false && !c.filter?.dateRange);
-    console.log(
-      'recall 呼叫',
-      JSON.stringify(calls.map((c) => ({ perPage: c.perPage, since: !!c.filter?.dateRange }))),
-    );
     expect(full).toEqual([]);
     expect(calls.some((c) => c.filter?.dateRange?.start)).toBe(true);
     const msgs = await svc.getThread(first.threadId, 'me');

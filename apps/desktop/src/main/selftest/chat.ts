@@ -8,7 +8,6 @@ import {
   type ChatSent,
   type ThreadSummary,
 } from '@projecta/shared';
-import { FAKE_REPLY, FAKE_TITLE, startFakeLlm } from '@projecta/shared/node';
 import {
   type Ctx,
   KEY,
@@ -29,6 +28,7 @@ import { phaseProfiles } from './profiles.js';
 import { phaseTasks } from './tasks.js';
 import { phaseConfirm } from './confirm.js';
 import { phaseBall } from './ball.js';
+import { FAKE_REPLY, FAKE_TITLE, startFakeLlm } from '@projecta/shared/testing';
 
 export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
   const { host, logsDir, debug } = ctx;

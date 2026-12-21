@@ -66,13 +66,14 @@ describe('RunTiming', () => {
     const a = new RunTiming();
     a.see({ type: 'reasoning', text: '想' }, 0);
     a.see({ type: 'toolCall', toolCallId: 'a', toolName: 'x', args: {} }, 2_000);
-    const b = new RunTiming(JSON.parse(JSON.stringify(a.state)));
+    // 直接給原本那份（不先複製）：接著記的不會改到原本的（全面檢查 06-24：原本測試自己先複製，檢查不到）
+    const before = JSON.stringify(a.state);
+    const b = new RunTiming(a.state);
     b.see({ type: 'toolResult', toolCallId: 'a', result: {}, isError: false }, 30_000);
     b.see({ type: 'reasoning', text: '再想' }, 31_000);
     b.see({ type: 'text', text: '好' }, 35_000);
     expect(b.result(undefined, 35_000).thinkSecs).toEqual([2, 4]);
-    // 讀回來的是複本：原本那份不受影響
-    expect(a.state.thinks).toHaveLength(1);
+    expect(JSON.stringify(a.state)).toBe(before);
   });
 
   it('存進資料庫（JSON）再讀回來接著記；接回時再送一次同一個工具呼叫，開始時間不變', () => {
@@ -83,7 +84,5 @@ describe('RunTiming', () => {
     b.see({ type: 'userResponded', toolCallId: 'a', decision: 'deny' }, 60_000);
     b.see({ type: 'toolResult', toolCallId: 'a', result: { error: '使用者拒絕' }, isError: false }, 61_000);
     expect(b.result(undefined, 62_000)).toEqual({ steps: { a: { sec: 60, decided: 'deny' } } });
-    // 讀回來的是複本：原本那份不受影響
-    expect(a.state.steps.a!.to).toBeUndefined();
   });
 });

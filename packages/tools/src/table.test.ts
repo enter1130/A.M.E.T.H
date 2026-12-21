@@ -6,18 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { LocalFilesystem, Workspace } from '@mastra/core/workspace';
 import { createFileTools, type TreeFilesystem } from './files.js';
 import { codeModeInstructions, createCodeTools, readTable } from './table.js';
-import { makePdf } from '@projecta/shared/node';
+import { makePdf, makeOffice } from '@projecta/shared/testing';
 
 const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'table-')));
 
-/** 測試檔：officeparser 從 Markdown 產生（--- 分成兩個工作表） */
+/** 測試檔：從 Markdown 產生（--- 分成兩個工作表） */
 async function makeXlsx(md: string): Promise<string> {
-  const d = tmp();
-  const src = path.join(d, 'src.md');
-  fs.writeFileSync(src, md);
-  const { convert } = await import('officeparser');
-  const f = path.join(d, '申請單.xlsx');
-  fs.writeFileSync(f, Buffer.from((await convert(src, 'xlsx')).value as unknown as Uint8Array));
+  const f = path.join(tmp(), '申請單.xlsx');
+  fs.writeFileSync(f, await makeOffice(md, 'xlsx'));
   return f;
 }
 
@@ -139,7 +135,7 @@ describe('計算（execute_typescript）', () => {
     const dir = tmp();
     // 3,000 列、約 96 KB：Workspace 的讀檔只回前面一段。開頭有 BOM（Excel 存的 CSV）：第一個欄位名稱不能多一個看不見的字
     const lines = Array.from({ length: 3000 }, (_, i) => `SO-${String(i + 1).padStart(5, '0')},零件,${i + 1}`);
-    fs.writeFileSync(path.join(dir, '訂單.csv'), '﻿' + ['編號,類別,金額', ...lines].join('\n'));
+    fs.writeFileSync(path.join(dir, '訂單.csv'), '\uFEFF' + ['編號,類別,金額', ...lines].join('\n'));
     const r = await run(
       `const { text } = await external_readText({ path: '/訂單/訂單.csv' });
        const rows = text.split('\\n');

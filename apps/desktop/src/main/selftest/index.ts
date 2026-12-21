@@ -6,9 +6,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { startFakeLlm } from '@projecta/shared/node';
 import { type Ctx, KEY, wait, BROKEN_CONFIG, tools } from './common.js';
 import { phaseMain, phaseRestart } from './chat.js';
+import { startFakeLlm } from '@projecta/shared/testing';
 
 interface Result {
   name: string;

@@ -554,7 +554,8 @@ export function useAppState() {
 
   const stop = (runId: string) => void runChat(() => api.chat.stop(runId), '沒辦法停止');
   const newChat = () => void api.threads.setCurrent(null);
-  const openThread = (id: string) => void api.threads.setCurrent(id);
+  // 打不開（不是這個個人檔案的、助理沒在運作查不了）：原因寫在輸入膠囊上方，跟 Main 要換對話時同一句
+  const openThread = (id: string) => void runChat(() => api.threads.setCurrent(id), '打不開這段對話');
 
   // ---- 算出來的狀態 ----
 

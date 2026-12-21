@@ -39,7 +39,6 @@ import {
   type NavigateTo,
   type SuspendedRun,
   type SuspendedRunsArgs,
-  type Task,
   type ThreadMessage,
 } from '@projecta/shared';
 import { attachmentsDir, createLogger, mcpWorkDir, pasteDir, THREAD_ID_RE } from '@projecta/shared/node';
@@ -54,9 +53,11 @@ import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
 import { TaskScheduler } from './scheduler.js';
+import { Notifier, type Note, type NoteOpen } from './notes.js';
 import { TaskRunner } from './task-runner.js';
 import { SkillStore } from './store/skills.js';
 import { createTray, skinTrayOk, trayIcon } from './tray.js';
+import type { Tray } from 'electron';
 import { loadSkins, skinsView, type SkinLoad } from './skins.js';
 import { Ball } from './ball.js';
 import { createDetector, onBallScreen } from './fullscreen.js';
@@ -299,8 +300,11 @@ function isOwnPage(e: IpcMainInvokeEvent): boolean {
     return false;
   }
 }
-/** 懸浮球（app ready 後建立） */
+/** 懸浮球、系統匣：設定精靈完成後才建立（UI-37 ⑨） */
 let ball: Ball | null = null;
+let tray: Tray | null = null;
+/** 建立懸浮球、系統匣（app ready 後才設定） */
+let startShell: () => Promise<void> = async () => {};
 /** 換系統匣圖示（09 §22 造型）：系統匣建立後才有；設定的 handler 比系統匣早建立，所以經過這裡 */
 let setTraySkin: (skin: BallSkin) => void = () => {};
 /** 懸浮球的造型包（09 §22）：內建的（打包後在 resources/skins）＋自己做的（<userData>/skins） */
@@ -327,10 +331,10 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
   'app.openLogsFolder': async () => {
     await shell.openPath(logsDir);
   },
-  // 懸浮球的小面板（「前往設定」等）：打開主視窗並切到指定頁面（03 §2.3）
+  // 懸浮球的小面板（「前往設定」等）：打開主視窗並切到指定頁面（03 §2.3）；沒給頁面就停在原本那頁（UI-37 ⑧ 先叫出來再問）
   'app.openMainWindow': (page) => {
     showMain();
-    navigate(page === 'settings' ? { page: 'settings' } : { page: 'chat' });
+    if (page === 'settings' || page === 'chat') navigate({ page });
   },
   // 懸浮球視窗專用（下面再檢查是不是球的視窗送來的）
   'ball.press': (down) => ball?.press(down === true),
@@ -356,9 +360,13 @@ const mainHandlers: Record<string, (args: unknown) => unknown> = {
 
 // ---- 主視窗：按 ✕ 只是隱藏，App 留在系統匣繼續計時（07 §5.7） ----
 let mainWin: BrowserWindow | null = null;
-/** 結束前要做的事（暫停通知中還沒發的提醒改成錯過）；app ready 後才設定 */
+/** 結束前要做的事（任務的執行收尾）；app ready 後才設定 */
 let beforeQuit = () => {};
 let quitting = false;
+/** 結束的確認視窗開著（連按「結束」只跳一個，UI-37 ⑦） */
+let askingQuit = false;
+/** 正在進行的回答裡，有幾個是任務（結束時分開數）；app ready 後才設定 */
+let isTaskRun: (runId: string) => boolean = () => false;
 /** 要畫面換頁（還在載入就等載入完再送） */
 let pendingNav: NavigateTo | null = null;
 function navigate(to: NavigateTo): void {
@@ -373,17 +381,29 @@ function showMain(): BrowserWindow {
   mainWin.focus();
   return mainWin;
 }
-/** 結束（系統匣「結束」）：有正在回答的先確認 */
+/**
+ * 結束（系統匣「結束」、macOS 的 Cmd+Q，UI-37 ⑦）：有正在進行的回答、任務先確認，回答和任務分開數；
+ * 視窗開著時再按一次不會多跳一個
+ */
 async function quitApp(): Promise<void> {
+  if (askingQuit) return;
+  const tasksN = [...activeRuns].filter((id) => isTaskRun(id)).length;
+  const answersN = activeRuns.size - tasksN;
   if (activeRuns.size) {
-    const r = await dialog.showMessageBox({
-      type: 'question',
-      buttons: ['結束', '取消'],
-      defaultId: 1,
-      cancelId: 1,
-      message: `還有 ${activeRuns.size} 則回答正在進行，要結束嗎？`,
-      detail: '結束後回答會停止，下次開啟時會標「沒回答完」，可以按重試。',
-    });
+    askingQuit = true;
+    const what = [answersN ? `${answersN} 則回答` : '', tasksN ? `${tasksN} 個任務` : ''].filter(Boolean).join('、');
+    const r = await dialog
+      .showMessageBox({
+        type: 'question',
+        buttons: ['結束', '取消'],
+        defaultId: 1,
+        cancelId: 1,
+        message: `還有 ${what}正在進行，要結束嗎？`,
+        detail:
+          (answersN ? '回答會停止，下次開啟時會標「沒回答完」，可以按重試。' : '') +
+          (tasksN ? '任務這次記成沒做完，會通知你。' : ''),
+      })
+      .finally(() => (askingQuit = false));
     if (r.response !== 0) return;
   }
   quitting = true;
@@ -391,20 +411,19 @@ async function quitApp(): Promise<void> {
 }
 app.on('second-instance', () => showMain());
 
-// ---- 系統通知（07 §5.5、§5.6）：自動測試時記下來，不真的跳出 ----
-interface Note {
-  title: string;
-  body: string;
-  click: () => void;
-}
-const selftestNotes: Note[] = [];
+// ---- 系統通知（07 §5.5、§5.6、UI-37）：都經過 notes.ts 的 Notifier（暫停只有那裡管）；自動測試時記下來，不真的跳出 ----
+const selftestNotes: { title: string; body: string; click: () => void }[] = [];
+/** 點了通知：打開它說的地方（app ready 後才設定） */
+/** 一般對話停在卡片等你、沒人在看的發通知（UI-37 ②）；設定讀好之後才有 */
+let notifyWaiting: () => void = () => {};
+let openNote: (n: Note) => void = () => {};
 /** 留著通知物件，點了才收得到（Windows 通知中心裡的也算）；最多留 50 個 */
 const liveNotes = new Set<Notification>();
-function systemNote(title: string, body: string, click: () => void): void {
-  const n = new Notification({ title, body });
+function systemNote(note: Note): void {
+  const n = new Notification({ title: note.title, body: note.body });
   n.on('click', () => {
     liveNotes.delete(n);
-    click();
+    openNote(note);
   });
   liveNotes.add(n);
   if (liveNotes.size > 50) liveNotes.delete(liveNotes.values().next().value as Notification);
@@ -419,7 +438,7 @@ async function pickOne(opts: Electron.OpenDialogOptions): Promise<string | null>
 
 /** 啟動時選一次：正式用系統通知；自動測試記下來 */
 const showNote = SELFTEST
-  ? (title: string, body: string, click: () => void) => void selftestNotes.push({ title, body, click })
+  ? (n: Note) => void selftestNotes.push({ title: n.title, body: n.body, click: () => openNote(n) })
   : systemNote;
 
 /** MCP 登入網址（啟動時選一次）：正式用系統瀏覽器打開；自動測試不開真的瀏覽器，用程式代替使用者按同意 */
@@ -481,18 +500,19 @@ function createWindow(show: boolean): BrowserWindow {
     if (!win.isDestroyed()) win.webContents.reload();
   });
   // Windows 關機、重新開機、登出：系統直接結束 App，不會送 before-quit（Electron 的 session-end 是給視窗的事件），
-  // 在這裡做結束前要做的事，不然暫停中還沒發的提醒會漏掉（2026-12-08 補上）。主視窗一開 App 就建立、按 ✕ 只是隱藏，一定收得到
+  // 在這裡做結束前要做的事（正在跑的任務記成沒做完，2026-12-08 補上）。主視窗一開 App 就建立、按 ✕ 只是隱藏，一定收得到
   win.on('session-end', () => {
     quitting = true;
     log.info('Windows 關機或登出，App 結束');
     beforeQuit();
     host.stop();
   });
-  // 按 ✕：隱藏，不結束（系統匣「結束」才真的結束）
+  // 按 ✕：隱藏，不結束（系統匣「結束」才真的結束）；設定精靈還沒完成時沒有系統匣，關掉就是結束（UI-37 ⑨）
   win.on('close', (ev) => {
     if (quitting) return;
     ev.preventDefault();
-    win.hide();
+    if (tray) win.hide();
+    else void quitApp();
   });
   if (rendererUrl) void win.loadURL(rendererUrl);
   else void win.loadFile(rendererFile);
@@ -539,52 +559,99 @@ app.whenReady().then(async () => {
 
   // ---- 任務（07 §5）：保存、計時、通知 ----
   const tasks = new TaskStore(userData, (id, tool) => mcp.asks(id, tool));
-  // 設定檔都讀完了：讀不出來、改名留著的跳一次通知，點了打開留著的位置（08 §2）
+  /** 系統匣滑過去的提示（UI-37 ③④）：產品名稱，助理無法啟動、通知暫停時多一行 */
+  const refreshTray = () => {
+    if (!tray) return;
+    const until = notifier.pausedUntil;
+    const lines = [
+      PRODUCT.name,
+      ...(host.status === 'failed' ? ['助理無法啟動'] : []),
+      ...(until ? [`通知暫停到 ${new Date(until).toTimeString().slice(0, 5)}`] : []),
+    ];
+    tray.setToolTip(lines.join('\n'));
+  };
+  const notifier = new Notifier({
+    userData,
+    show: showNote,
+    onShown: (shown) => {
+      // 提醒真的發出去：記一筆「提醒過了」，球跳（暫停中到點的，恢復時才算，提案-懸浮球 §5）
+      const reminders = shown.filter((n) => n.reminder);
+      if (!reminders.length) return;
+      for (const n of reminders) tasks.addRun(n.reminder!.taskId, { at: n.reminder!.at, status: 'done' });
+      tasksChanged();
+      // 球跳，點了到哪裡現在就決定：只有一個、它的對話還在 → 小面板打開那段對話；不然主視窗的任務頁
+      const one = reminders.length === 1 ? reminders[0]! : null;
+      void (one ? resolveOpen(one.open, one.reminder!.taskId) : Promise.resolve(null)).then((to) =>
+        ball?.alert(to ?? { page: 'settings', cat: 'tasks' }),
+      );
+      log.info('提醒到點', { count: reminders.length });
+    },
+    onPauseChanged: () => refreshTray(),
+  });
+  // 設定檔都讀完了：讀不出來、改名留著的跳一次通知，點了打開它們所在的資料夾（08 §2、UI-37 ⑤）
   const broken = takeBrokenFiles();
   if (broken.length) {
     log.warn('設定檔讀不出來，原檔改名留著，用預設值開啟', {
       files: broken.map((b) => `${path.basename(b.file)} → ${path.basename(b.kept)}`),
     });
-    showNote(
-      '設定檔讀不出來',
-      `已經另存成 ${broken.map((b) => path.basename(b.kept)).join('、')}，先用預設值開啟`,
-      () => shell.showItemInFolder(broken[0]!.kept),
-    );
+    notifier.post({
+      title: '設定檔讀不出來',
+      body: `已經另存成 ${broken.map((b) => path.basename(b.kept)).join('、')}，先用預設值開啟`,
+      open: { kind: 'folder', path: path.dirname(broken[0]!.kept) },
+    });
   }
   const tasksChanged = () => {
     broadcast(CHANNELS.tasksChanged, null);
     broadcast(CHANNELS.configChanged, null); // 個人檔案清單的紅點（hasMissed）
   };
-  /** 點提醒的通知：打開主視窗 → 切到那個個人檔案 → 打開建立提醒的對話（對話刪掉了就不換） */
-  let lastAlert: Task | null = null;
-  /** 切到提醒的個人檔案和對話（點通知、點正在跳的球都用） */
-  const switchToTask = async (t: Task) => {
-    if (t.profileId !== cfg.currentProfileId && cfg.listProfiles().some((p) => p.id === t.profileId))
-      await handlers['profiles.setCurrent']?.(t.profileId);
-    if (!t.threadId) return;
-    const list = (await host.request('threads.list', { resourceId: t.profileId }).catch(() => [])) as { id: string }[];
-    if (list.some((x) => x.id === t.threadId)) await handlers['threads.setCurrent']?.(t.threadId);
+  /** 那段對話還在嗎（點提醒的通知、跳動的球：刪掉了就到任務頁） */
+  const threadExists = async (profileId: string, threadId: string) => {
+    const list = (await host.request('threads.list', { resourceId: profileId }).catch(() => [])) as { id: string }[];
+    return list.some((x) => x.id === threadId);
   };
-  /** 任務通知的標題：不是目前個人檔案的，加上名稱，例如「提醒（私人）」 */
+  /** 個人檔案還在才換過去 */
+  const profileOf = (id?: string) => (id && cfg.listProfiles().some((p) => p.id === id) ? id : undefined);
+  /**
+   * 通知要打開的地方 → 主視窗（UI-37 ⑤）：對話不在了、提醒沒有對話就到任務頁選好那一筆。
+   * 換個人檔案、對話、頁面都交給主視窗一起做（改過沒存的先問，按「繼續編輯」就都不換）
+   */
+  const resolveOpen = async (o: NoteOpen, taskId?: string): Promise<NavigateTo | null> => {
+    if (o.kind === 'folder') return null;
+    const profileId = profileOf(o.profileId);
+    const who = profileId ? { profileId } : {};
+    if (o.kind === 'tasks')
+      return { page: 'settings', cat: 'tasks', ...who, ...(o.taskId ? { taskId: o.taskId } : {}) };
+    if (o.threadId && profileId && (await threadExists(profileId, o.threadId)))
+      return { page: 'chat', ...who, threadId: o.threadId };
+    return taskId ? { page: 'settings', cat: 'tasks', ...who, taskId } : { page: 'chat', ...who };
+  };
+  openNote = (n) => {
+    if (n.reminder) ball?.stopAlert();
+    if (n.open.kind === 'folder') return void shell.openPath(n.open.path);
+    void resolveOpen(n.open, n.reminder?.taskId).then((to) => {
+      showMain();
+      if (to) navigate(to);
+    });
+  };
+  /** 通知的標題：不是目前個人檔案的，加上名稱，例如「提醒：開會（私人）」 */
   const titleFor = (title: string, profileId: string) => {
     const other =
       profileId !== cfg.currentProfileId ? cfg.listProfiles().find((p) => p.id === profileId)?.name : undefined;
     return other ? `${title}（${other}）` : title;
   };
-  const openTask = async (t: Task) => {
-    showMain();
-    navigate({ page: 'chat' });
-    await switchToTask(t);
-  };
   const scheduler = new TaskScheduler(tasks, {
-    notify: (due) => {
-      // 通知上的字是提醒內容（createTask 的 text 欄位說明寫的就是這個，技術驗證 101）
-      for (const { task, text } of due) showNote(titleFor('提醒', task.profileId), text, () => void openTask(task));
-      // 懸浮球一直跳，直到點球或 1 分鐘（提案-懸浮球 §4）；點球打開最後到點的那個
-      lastAlert = due.at(-1)?.task ?? null;
-      ball?.alert();
-      log.info('提醒到點', { count: due.length });
-    },
+    // 標題「提醒：名稱」，內文是提醒內容（createTask 的 text 欄位說明寫的就是這個，技術驗證 101）；點了打開建立它的對話
+    notify: (due) =>
+      notifier.post(
+        ...due.map(({ task, at, text }): Note => ({
+          title: titleFor(`提醒：${task.name}`, task.profileId),
+          body: text === task.name ? '' : text,
+          open: task.threadId
+            ? { kind: 'chat', profileId: task.profileId, threadId: task.threadId }
+            : { kind: 'tasks', profileId: task.profileId, taskId: task.id },
+          reminder: { taskId: task.id, threadId: task.threadId, profileId: task.profileId, at },
+        })),
+      ),
     // 讓助理做事到點（或補做）：交給任務執行，排隊、一次開始一個（09 §19 決定 ②）
     run: (t, o) => runner.due(t, o.makeup),
     onChanged: tasksChanged,
@@ -602,22 +669,73 @@ app.whenReady().then(async () => {
       handlers['tasks.startRun']!({ task, thread }) as Promise<{ runId: string; threadId: string }>,
     stop: (runId) => host.request('chat.stop', { runId }),
     notify: (title, body, open) =>
-      showNote(
-        titleFor(title, open.profileId),
+      notifier.post({
+        title: titleFor(title, open.profileId),
         body,
-        () => void openTask({ profileId: open.profileId, threadId: open.threadId ?? null } as Task),
-      ),
+        open: open.threadId
+          ? { kind: 'chat', profileId: open.profileId, threadId: open.threadId }
+          : { kind: 'tasks', profileId: open.profileId, ...(open.taskId ? { taskId: open.taskId } : {}) },
+      }),
     onChanged: tasksChanged,
     suspended: () => suspendedRuns(),
     log,
     ready: () => host.status === 'running',
   });
   host.on('event', (e: ChatEvent) => runner.onEvent(e));
+  isTaskRun = (runId) => runner.has(runId);
+  // 一般對話停在卡片等你（UI-37 ②）：沒人在看這段對話時發通知，每張卡一次，寫法跟任務的一樣。
+  // 卡片出現時看一次；你不看了（小面板收起、主視窗藏起來或換到別的視窗）再看一次。
+  // 任務的由 TaskRunner 發；App 重開後補上的暫停中回答（restoreSuspended）不走這裡，不會一開 App 就跳一堆
+  /** 還沒發通知的卡：toolCallId → 回答 ID */
+  const unseen = new Map<string, string>();
+  host.on('event', (e: ChatEvent) => {
+    if (e.type !== 'approvalRequired' || runner.has(e.runId)) return;
+    unseen.set(e.toolCallId, e.runId);
+    notifyWaiting();
+  });
+  notifyWaiting = () => {
+    const focused = !!mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused();
+    for (const [toolCallId, runId] of unseen) {
+      const e = liveRuns.get(runId)?.events.at(-1);
+      // 已經回覆、停止、結束了：不用發
+      if (e?.type !== 'approvalRequired' || e.toolCallId !== toolCallId) {
+        unseen.delete(toolCallId);
+        continue;
+      }
+      if ((focused || ball?.state().panel) && cfg.currentThread === e.threadId) continue;
+      unseen.delete(toolCallId);
+      postWaiting(e, runId);
+    }
+  };
+  const postWaiting = (e: Extract<ChatEvent, { type: 'approvalRequired' }>, runId: string) => {
+    const profileId = runProfiles.get(runId) ?? cfg.currentProfileId;
+    const asked = liveRuns.get(runId)?.sent?.text ?? '';
+    void host
+      .request('threads.list', { resourceId: profileId })
+      .catch(() => [])
+      .then((list) => {
+        const t = (list as { id: string; title?: string }[]).find((x) => x.id === e.threadId)?.title;
+        const name = t || asked.split('\n')[0]!.slice(0, 20) || '對話';
+        const [what, body] = e.login
+          ? ['等你登入', `${e.login.server} 要重新登入`]
+          : e.input
+            ? ['等你回答', `${e.input.server} 需要你回答，打開對話回答`]
+            : ['等你確認', '有一個操作要先問你，打開對話確認'];
+        notifier.post({
+          title: titleFor(`${what}：${name}`, profileId),
+          body,
+          open: { kind: 'chat', profileId, threadId: e.threadId },
+        });
+      });
+  };
   // Agent 第一次運作時對過上次還在執行的任務：還在等確認的接回，其他的記失敗並通知（09 §21）
   host.on('status', (s) => (s === 'running' ? void runner.agentUp() : runner.agentDown()));
   // 助理起不來（短時間當掉太多次，不再自動重啟）：主視窗沒開時看不到輸入框上方那一行，發一則通知（排隊的任務也在等它）
+  // 點了到對話頁（設定頁看不到「重新啟動」，UI-37 ③）；系統匣的提示跟著換
   host.on('status', (s) => {
-    if (s === 'failed') showNote('助理無法啟動', '點這裡打開主視窗，按「重新啟動」', () => void showMain());
+    if (s === 'failed')
+      notifier.post({ title: '助理無法啟動', body: '點這裡打開主視窗，按「重新啟動」', open: { kind: 'chat' } });
+    refreshTray();
   });
 
   // Skill（第二版，09 §17）：userData/skills/<內部名稱>/SKILL.md
@@ -626,7 +744,7 @@ app.whenReady().then(async () => {
   // 只做一次：Windows 關機時 session-end 先做了，之後如果還有 before-quit 不再做
   beforeQuit = () => {
     beforeQuit = () => {};
-    scheduler.holdToMissed();
+    notifier.stop();
     runner.shutdown();
   };
 
@@ -641,6 +759,8 @@ app.whenReady().then(async () => {
     log,
     userData,
     onCurrentThreadChanged: (id) => broadcast(CHANNELS.currentThread, id),
+    onOnboarded: () => startShell(),
+    switchProfile: (profileId) => navigate({ profileId }),
     applyAppearance: (a) => {
       nativeTheme.themeSource = a;
     },
@@ -751,89 +871,117 @@ app.whenReady().then(async () => {
   host.start();
   const win = createWindow(!SELFTEST && !START_HIDDEN);
   mainWin = win;
+  for (const ev of ['blur', 'hide', 'minimize'] as const) win.on(ev as 'blur', () => notifyWaiting());
 
   // 系統匣（09 §9 決定 ①④）；圖示打包後在 resources/tray
   const iconDir = resourceDir('tray', '../../resources');
-  // 懸浮球（09 §10）：主視窗開著時去邊緣偷看
-  ball = new Ball({
-    cfg,
-    log,
-    load: (w, page) => {
-      if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, `/${page}.html`));
-      else void w.loadFile(page === 'ball' ? ballFile : panelFile);
-    },
-    // 點正在跳的球：切到那個提醒的對話（小面板由 ball-state 展開）
-    onAlertClicked: () => {
-      if (lastAlert) void switchToTask(lastAlert);
-    },
-    onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
-    openMain: (page) => {
-      showMain();
-      navigate({ page });
-    },
-    newChat: () => handlers['threads.setCurrent']?.(null),
-  });
-  ball.create();
-  ball.setMainOpen(win.isVisible());
-  // 其他 App 全螢幕時自動隱藏（09 §10 6c；只有 Windows）：每 0.5 秒看最前面的視窗是不是蓋滿球所在的螢幕；小面板開著時不藏（狀態機決定，ball-state.ts）
+  // 其他 App 全螢幕時自動隱藏（09 §10 6c；只有 Windows）
   let fsDetectOk = false;
   /** 最後一次偵測的結果（自動測試看得到） */
   let fsLast: unknown = null;
   /** 自動測試時暫停偵測（不然手動叫球藏起來，下一次偵測又叫回來） */
   let fsPaused = false;
-  await createDetector().then(
-    (detect) => {
-      if (!detect) return;
-      fsDetectOk = true;
-      log.info('全螢幕偵測已啟動');
-      setInterval(() => {
-        if (!ball || fsPaused) return;
-        try {
-          const st = detect();
-          const hide = onBallScreen(st, ball.center);
-          fsLast = { ...st, hide, center: ball.center };
-          ball.setFsHidden(hide);
-        } catch (e) {
-          log.warn('全螢幕偵測出錯', { name: (e as Error)?.name });
+  /**
+   * 懸浮球、系統匣、全螢幕偵測：設定精靈按了「開始使用」才出現（UI-37 ⑨，精靈還沒完成時從它們點「設定」只會看到精靈）。
+   * 已經完成過的，開 App 就出現
+   */
+  let shellStarted = false;
+  startShell = async () => {
+    if (shellStarted) return;
+    shellStarted = true;
+    // 懸浮球（09 §10）：主視窗開著時去邊緣偷看
+    ball = new Ball({
+      cfg,
+      log,
+      load: (w, page) => {
+        if (rendererUrl) void w.loadURL(rendererUrl.replace(/\/?$/, `/${page}.html`));
+        else void w.loadFile(page === 'ball' ? ballFile : panelFile);
+      },
+      // 點正在跳的球（UI-37 ⑤）：只有一個提醒、對話還在 → 小面板打開那段對話（ball-state 展開）；不然打開主視窗的任務頁
+      onAlertClicked: (to) => {
+        // 對話：小面板已經展開，主視窗停在原本那頁，只換個人檔案和對話
+        if (to.page === 'chat') {
+          const { page: _p, ...rest } = to;
+          navigate(rest);
+        } else {
+          showMain();
+          navigate(to);
         }
-      }, 500);
-    },
-    (e: unknown) =>
-      log.warn('全螢幕偵測載入失敗，懸浮球不會自動隱藏', {
-        name: (e as Error)?.name,
-        message: errText(e).slice(0, 300),
-      }),
-  );
-
-  const tray = createTray({
-    icon: () => trayIcon(iconDir, skinDir(cfg.ballSkin())),
-    ballHidden: () => ball?.hidden ?? false,
-    setBallHidden: (h) => ball?.setHidden(h),
-    openMain: () => void showMain(),
-    openSettings: () => {
-      showMain();
-      navigate({ page: 'settings' });
-    },
-    paused: () => scheduler.paused,
-    pauseLeftMinutes: () => scheduler.pauseLeftMinutes(),
-    pause: () => scheduler.pause(),
-    resume: () => scheduler.resume(),
-    quit: () => void quitApp(),
-  });
-  setTraySkin = (skin) => tray.setImage(trayIcon(iconDir, skinDir(skin)));
+      },
+      onPanelHidden: () => notifyWaiting(),
+      onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
+      openMain: (page) => {
+        showMain();
+        if (page) navigate({ page });
+      },
+      newChat: () => handlers['threads.setCurrent']?.(null),
+    });
+    ball.create();
+    ball.setMainOpen(!!mainWin && !mainWin.isDestroyed() && mainWin.isVisible());
+    // 每 0.5 秒看最前面的視窗是不是蓋滿球所在的螢幕；小面板開著時不藏（狀態機決定，ball-state.ts）
+    void createDetector().then(
+      (detect) => {
+        if (!detect) return;
+        fsDetectOk = true;
+        log.info('全螢幕偵測已啟動');
+        setInterval(() => {
+          if (!ball || fsPaused) return;
+          try {
+            const st = detect();
+            const hide = onBallScreen(st, ball.center);
+            fsLast = { ...st, hide, center: ball.center };
+            ball.setFsHidden(hide);
+          } catch (e) {
+            log.warn('全螢幕偵測出錯', { name: (e as Error)?.name });
+          }
+        }, 500);
+      },
+      (e: unknown) =>
+        log.warn('全螢幕偵測載入失敗，懸浮球不會自動隱藏', {
+          name: (e as Error)?.name,
+          message: errText(e).slice(0, 300),
+        }),
+    );
+    tray = createTray({
+      icon: () => trayIcon(iconDir, skinDir(cfg.ballSkin())),
+      ballHidden: () => ball?.hidden ?? false,
+      setBallHidden: (h) => ball?.setHidden(h),
+      openMain: () => void showMain(),
+      openSettings: () => {
+        showMain();
+        navigate({ page: 'settings' });
+      },
+      paused: () => notifier.paused,
+      pauseLeftMinutes: () => notifier.pauseLeftMinutes(),
+      pause: () => notifier.pause(),
+      resume: () => notifier.resume(),
+      quit: () => void quitApp(),
+    });
+    const t = tray;
+    setTraySkin = (skin) => t.setImage(trayIcon(iconDir, skinDir(skin)));
+    refreshTray();
+  };
+  if (cfg.getSettings().onboarded) await startShell();
 
   // 啟動時錯過的（App 沒開時到點）：只發一則；點了打開任務頁（有錯過的個人檔案，07 §5「任務和個人檔案」）
   const missed = scheduler.start();
-  if (missed.length)
-    showNote('提醒', `你有 ${missed.length} 個錯過的提醒`, () => {
-      showMain();
-      const withMissed = tasks.profilesWithMissed();
-      const target = withMissed.has(cfg.currentProfileId)
-        ? null
-        : cfg.listProfiles().find((p) => withMissed.has(p.id))?.id;
-      if (target) void handlers['profiles.setCurrent']?.(target);
-      navigate({ page: 'settings', cat: 'tasks' });
+  if (missed.length) {
+    const withMissed = tasks.profilesWithMissed();
+    const target = withMissed.has(cfg.currentProfileId)
+      ? cfg.currentProfileId
+      : cfg.listProfiles().find((p) => withMissed.has(p.id))?.id;
+    const one = new Set(missed.map((t) => t.profileId));
+    notifier.post({
+      title:
+        one.size === 1
+          ? titleFor(`錯過的提醒：${missed.length} 個`, missed[0]!.profileId)
+          : `錯過的提醒：${missed.length} 個`,
+      body: missed.map((t) => t.name).join('、'),
+      open: { kind: 'tasks', ...(target ? { profileId: target } : {}) },
     });
+  }
+  // 暫停通知存起來的（UI-37 ④）：還在暫停就等到時間；已經過了的現在發
+  notifier.start();
 
   if (SELFTEST) {
     const ok = await runSelftest({
@@ -844,10 +992,18 @@ app.whenReady().then(async () => {
       debug: (fn) => host.request(fn),
       notes: selftestNotes,
       scheduler,
+      notifier,
       tasks,
-      tray,
-      ball,
-      fsDetectOk,
+      // 懸浮球、系統匣、全螢幕偵測在設定精靈完成後才建立（自動測試中途才完成精靈）：用的時候才拿
+      get tray() {
+        return tray!;
+      },
+      get ball() {
+        return ball!;
+      },
+      get fsDetectOk() {
+        return fsDetectOk;
+      },
       fsLast: () => fsLast,
       fsPause: (on: boolean) => (fsPaused = on),
       trayIconOk: !trayIcon(iconDir).isEmpty(),
@@ -860,8 +1016,14 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('before-quit', () => {
-  quitting = true;
+// macOS 的 Cmd+Q、應用程式選單的「結束」：跟系統匣「結束」一樣先確認（UI-37 ⑦）。
+// quitApp 確認過、Windows 關機（session-end）都先設好 quitting；自動測試用 app.exit，不經過這裡
+app.on('before-quit', (ev) => {
+  if (!quitting) {
+    ev.preventDefault();
+    void quitApp();
+    return;
+  }
   beforeQuit();
   log.info('App 結束');
   host.stop();

@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { Menu, nativeImage, Tray, type NativeImage } from 'electron';
 import { PRODUCT } from '@projecta/shared';
-import { PAUSE_MS } from './scheduler.js';
+import { PAUSE_MS } from './notes.js';
 
 interface TrayDeps {
   /** 啟動時的圖示（懸浮球目前的角色，09 §22）；之後換角色由呼叫的人 setImage */

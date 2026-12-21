@@ -322,15 +322,17 @@ describe('原本的行為', () => {
     expect(w.ballShown).toBe(false);
   });
 
-  it('提醒：藏著時不跳；點正在跳的球 → 停、切到那個對話、展開小面板；1 分鐘自己停（舊的計時不算）', () => {
+  it('提醒：藏著時不跳、回來補跳；點正在跳的球 → 停、切到那個對話、展開小面板；1 分鐘自己停（舊的計時不算）', () => {
     const w = World.started({ trayHidden: true });
-    w.send({ t: 'alert' });
+    w.send({ t: 'alert', panel: true });
     expect(w.m.alert).toBe(false);
-    w.send({ t: 'trayHidden', on: false }).flush();
-    w.send({ t: 'alert' });
+    w.send({ t: 'trayHidden', on: false }).deliver('rollDone');
+    expect(w.m.alert).toBe(true);
+    expect(w.m.vis).toBe('shown');
+    w.send({ t: 'alert', panel: true });
     const first = w.pending.find((p) => p.t === 'alertTimeout')!;
     w.pending = w.pending.filter((p) => p !== first);
-    w.send({ t: 'alert' });
+    w.send({ t: 'alert', panel: true });
     w.send(first);
     expect(w.m.alert).toBe(true);
     w.send({ t: 'click' }).flush();
@@ -338,8 +340,13 @@ describe('原本的行為', () => {
     expect(w.alertClicks).toBe(1);
     expect(w.m.panel).toBe('open');
     const v = World.started();
-    v.send({ t: 'alert' }).deliver('alertTimeout');
+    v.send({ t: 'alert', panel: true }).deliver('alertTimeout');
     expect(v.m.alert).toBe(false);
+    // 好幾個提醒、或對話不在了：點球不展開小面板（Main 打開主視窗的任務頁）
+    const u = World.started();
+    u.send({ t: 'alert', panel: false }).send({ t: 'click' }).flush();
+    expect(u.alertClicks).toBe(1);
+    expect(u.m.panel).toBe('closed');
   });
 
   it('拖動：球整顆留在工作區；放開超過 3px 記住位置，主視窗開著就等落地播完再躲到邊', () => {
@@ -446,7 +453,7 @@ describe('亂序事件', () => {
     () => ({ t: 'dragEnd' }),
     () => ({ t: 'ballDown' }),
     () => ({ t: 'ballUp' }),
-    () => ({ t: 'alert' }),
+    () => ({ t: 'alert', panel: true }),
     () => ({ t: 'ballLoaded' }),
     () => ({ t: 'ballGone' }),
     () => ({ t: 'panelLoaded' }),

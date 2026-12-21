@@ -139,7 +139,7 @@ describe('任務執行', () => {
     const again = setup();
     await flush();
     expect(again.store.get(a.id)?.runs?.[0]?.status).toBe('failed');
-    expect(again.notes).toEqual(['任務沒有做完：A｜App 結束時還在執行，這次沒有做完｜thread-1']);
+    expect(again.notes).toEqual(['任務沒做完：A｜App 結束時還在執行，這次沒有做完｜thread-1']);
     expect(again.started.map((s) => s.task.name)).toEqual(['B']);
     expect(again.started[0]?.thread).toMatchObject({ makeup: true });
     expect(again.store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['running']);
@@ -157,7 +157,7 @@ describe('任務執行', () => {
     await flush();
     expect(again.store.get(t.id)?.runs?.map((r) => r.status)).toEqual(['running', 'failed']);
     expect(again.started[0]?.thread).toMatchObject({ name: '週報', makeup: true });
-    expect(again.notes).toEqual(['任務沒有做完：週報｜App 結束時還在執行，這次沒有做完｜th-old']);
+    expect(again.notes).toEqual(['任務沒做完：週報｜App 結束時還在執行，這次沒有做完｜th-old']);
   });
 
   it('等你確認的不佔位置：下一個先開始；回覆後接著跑、各自結束；兩個都在等時各自算 24 小時', async () => {
@@ -329,8 +329,8 @@ describe('任務執行', () => {
     expect(again.store.get(a.id)?.runs?.[0]?.status).toBe('failed');
     expect(again.store.get(b.id)?.runs?.map((r) => r.status)).toEqual(['failed', 'done']);
     expect(again.notes).toEqual([
-      '任務沒有做完：A｜App 結束時還在執行，這次沒有做完｜th-a',
-      '任務沒有做完：B（補做）｜App 結束時還在執行，這次沒有做完｜th-b',
+      '任務沒做完：A｜App 結束時還在執行，這次沒有做完｜th-a',
+      '任務沒做完：B（補做）｜App 結束時還在執行，這次沒有做完｜th-b',
     ]);
   });
 

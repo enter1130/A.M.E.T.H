@@ -31,7 +31,8 @@ interface TaskRunnerDeps {
   /** 停止（等你確認超過 24 小時） */
   stop: (runId: string) => Promise<unknown>;
   /** 系統通知；點了打開那個對話 */
-  notify: (title: string, body: string, open: { profileId: string; threadId?: string }) => void;
+  /** open：點了打開那段對話；還沒有對話（開始不了）就到任務頁選好那個任務（UI-37 ⑤） */
+  notify: (title: string, body: string, open: { profileId: string; threadId?: string; taskId?: string }) => void;
   /** 任務的執行紀錄有變動（設定頁） */
   onChanged: () => void;
   /** 暫停中、等使用者確認的回答（Agent 的 chat.suspended） */
@@ -191,7 +192,7 @@ export class TaskRunner {
     } catch (e) {
       // 開始不了（例如還沒設定 LLM、指定的 Skill 沒有啟用）：記失敗、通知，換下一個
       this.d.store.updateRun(task.id, run.at, { at, status: 'failed' });
-      this.d.notify(`任務失敗：${noteName(task, makeup)}`, errText(e), { profileId: task.profileId });
+      this.d.notify(`任務失敗：${noteName(task, makeup)}`, errText(e), { profileId: task.profileId, taskId: task.id });
       this.d.log.warn('任務沒辦法開始');
     } finally {
       this.sending.delete(task.id);
@@ -323,7 +324,7 @@ export class TaskRunner {
       }
       this.d.store.updateRun(t.id, r.at, { status: 'failed' });
       this.d.notify(
-        `任務沒有做完：${noteName(t, !!r.makeup)}`,
+        `任務沒做完：${noteName(t, !!r.makeup)}`,
         'App 結束時還在執行，這次沒有做完',
         openOf(t.profileId, r.threadId),
       );
@@ -336,6 +337,11 @@ export class TaskRunner {
    * App 結束：之後 Agent 的收尾事件不再處理。執行紀錄不動：正在跑的那次下次開啟時記失敗並通知、等你確認的接回、
    * 排隊中的接著跑（都在 recover，跟當掉、被直接關掉同一條路）
    */
+  /** 這個回答是任務的一次執行嗎（一般對話等你確認的通知不重複發；結束 App 時分開數，UI-37） */
+  has(runId: string): boolean {
+    return this.runs.has(runId);
+  }
+
   shutdown(): void {
     if (this.waitTimer) clearTimeout(this.waitTimer);
     this.waitTimer = null;

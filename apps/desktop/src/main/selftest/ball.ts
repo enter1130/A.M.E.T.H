@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { BrowserWindow } from 'electron';
+import type { ChatEvent } from '@projecta/shared';
 import {
   paintedPixels,
   windowAbove,
@@ -85,7 +86,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   );
 
   // 6a-4. 提醒到點：一直跳；點球停下
-  ctx.ball.alert();
+  ctx.ball.alert({ page: 'chat' });
   await wait(200);
   const jumping = await stateOf();
   await bjs(`${API}.ball.click()`);
@@ -184,6 +185,63 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
         bwin.webContents.getBackgroundThrottling() &&
         pwin.webContents.getBackgroundThrottling(),
       { 洋紅像素: painted, 子視窗顯示: child, 狀態: ctx.ball.state() },
+    );
+  }
+
+  // 6a-13. 球的視窗重新建立（藏起再出現）時，回答正在等你確認：出現後還是「等待確認」（UI-37 ①，chat.live 補上進行中的回答）。
+  // 先在小面板開著時讓卡出現：正在看，不發通知；收起小面板才發一則（UI-37 ②）
+  if (process.platform === 'win32') {
+    await t.call('threads.setCurrent(null)');
+    await ctx.ball.win!.webContents.executeJavaScript(`${API}.ball.click()`, true);
+    const t00 = Date.now();
+    while (ctx.ball.state().panelPhase !== 'open' && Date.now() - t00 < 8_000) await wait(100);
+    const n0 = ctx.notes.length;
+    const waitingNotes = () => ctx.notes.slice(n0).filter((n) => n.title.startsWith('等你確認：')).length;
+    const later = new Date(Date.now() + 3_600_000);
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const time = `${later.getFullYear()}-${p2(later.getMonth() + 1)}-${p2(later.getDate())}T${p2(later.getHours())}:${p2(later.getMinutes())}:00`;
+    const call = {
+      name: 'createTask',
+      args: { name: '球的測試', schedule: 'once', time, action: 'remind', text: '球的測試' },
+    };
+    const rq = await t.send(`TOOLCALLS ${JSON.stringify([call])}`);
+    const t0 = Date.now();
+    let card: ChatEvent | undefined;
+    while (!card && Date.now() - t0 < 15_000) {
+      card = (await t.eventsOf(rq.runId)).find((e) => e.type === 'approvalRequired');
+      if (!card) await wait(100);
+    }
+    await wait(500);
+    const whileOpen = waitingNotes();
+    ctx.ball.closePanel();
+    const t01 = Date.now();
+    while (waitingNotes() === 0 && Date.now() - t01 < 5_000) await wait(100);
+    await wait(300);
+    const afterClose = waitingNotes();
+    const nowState = () =>
+      ctx.ball.win!.webContents.executeJavaScript(
+        `document.querySelector('[data-state]')?.dataset.state ?? ''`,
+        true,
+      ) as Promise<string>;
+    await wait(300);
+    const before = await nowState();
+    ctx.ball.setHidden(true);
+    await wait(1_600);
+    ctx.ball.setHidden(false);
+    const t1 = Date.now();
+    while (Date.now() - t1 < 8_000 && ctx.ball.state().vis !== 'shown') await wait(100);
+    const t2 = Date.now();
+    let again = '';
+    while (Date.now() - t2 < 3_000 && (again = await nowState().catch(() => '')) !== 'confirm') await wait(100);
+    if (card?.type === 'approvalRequired')
+      await t.call(`chat.respondApproval(${JSON.stringify(card.toolCallId)}, 'deny')`);
+    await t.untilFinish(rq.runId);
+    await t.call(`threads.delete(${JSON.stringify(rq.threadId)})`).catch(() => {});
+    await t.call(`threads.setCurrent(${JSON.stringify(prevCurrent)})`);
+    check(
+      '6a-13. 等你確認：小面板開著時不發通知，收起才發一則；球藏起再出現還是「等待確認」（補上進行中的回答）',
+      !!card && whileOpen === 0 && afterClose === 1 && before === 'confirm' && again === 'confirm',
+      { 確認卡: !!card, 開著時的通知: whileOpen, 收起後的通知: afterClose, 藏之前: before, 出現後: again },
     );
   }
 

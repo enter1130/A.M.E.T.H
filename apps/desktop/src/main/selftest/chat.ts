@@ -141,9 +141,16 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   check(
     '2a. Main 附上 Key、稱呼給 LLM；現在時間在提問前面（不在最前面的指示裡）',
     chatReq?.auth === `Bearer ${KEY}` &&
-      !sys.includes('現在時間') &&
-      ctxMsg.includes('現在時間') &&
+      !sys.includes('現在時間：') &&
+      ctxMsg.includes('現在時間：') &&
       sys.includes('小明'),
+    // 「現在時間：…」那行；指示裡可以提到「現在時間」（長期記憶那句叫它不要記，技術驗證 99、100）
+    {
+      Key: chatReq?.auth === `Bearer ${KEY}`,
+      指示裡有時間: sys.includes('現在時間：'),
+      提問前有時間: ctxMsg.includes('現在時間：'),
+      稱呼: sys.includes('小明'),
+    },
   );
 
   // 2a-8. 助理的名字（UI-10，每個個人檔案一個）：設了就在指示裡說一句；稱呼寫清楚是使用者的（2026-12-02 gemma 拿使用者的稱呼叫自己）。
@@ -358,7 +365,18 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   await phaseMemory(ctx, t, check, llm);
   // 主視窗到這裡一直停在設定精靈（前面的檢查都不靠畫面）：結束精靈、重新載入，
   // 之後要看對話頁的檢查（3b-4 MCP 的圖片、5-x 建立任務的卡片）才畫得出回答和卡片
+  // 設定精靈完成前沒有懸浮球和系統匣，按了「開始使用」才出現（UI-37 ⑨）
+  const shell = () => ({ 球: (ctx.ball as unknown) != null, 系統匣: (ctx.tray as unknown) != null });
+  const beforeOnboard = shell();
   await t.call('app.finishOnboarding()');
+  const t0o = Date.now();
+  while (!shell().球 && Date.now() - t0o < 5_000) await wait(100);
+  const afterOnboard = shell();
+  check(
+    '1-6. 設定精靈完成前沒有懸浮球和系統匣；完成後才出現',
+    !beforeOnboard.球 && !beforeOnboard.系統匣 && afterOnboard.球 && afterOnboard.系統匣,
+    { 完成前: beforeOnboard, 完成後: afterOnboard },
+  );
   ctx.win.webContents.reload();
   await t.ready();
   await phaseMcp(ctx, t, check, llm);
@@ -483,7 +501,7 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
     ctx.tasks.remove(pending.taskId, pid);
   }
   // 第 5 階段：上一次關掉時還沒到點的提醒 → 錯過（09 §9）
-  const missedNote = ctx.notes.find((n) => n.body.includes('錯過的提醒'));
+  const missedNote = ctx.notes.find((n) => n.title.startsWith('錯過的提醒：'));
   type TaskRow = { task: { id: string; status: string }; threadTitle?: string | null };
   const ml = await t.call<TaskRow[]>('tasks.list()');
   const plist2 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
@@ -494,8 +512,8 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
   const ml2 = await t.call<TaskRow[]>('tasks.list()');
   const plist3 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
   check(
-    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知、點了打開任務頁；紅點；「知道了」後移到已結束、紅點消失；對話刪掉了顯示「來自已刪除的對話」',
-    missedNote?.body === '你有 1 個錯過的提醒' &&
+    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知「錯過的提醒：1 個」、點了打開任務頁；紅點；「知道了」後移到已結束、紅點消失；對話刪掉了顯示「來自已刪除的對話」',
+    missedNote?.title === '錯過的提醒：1 個' &&
       ml.length === 1 &&
       ml[0]?.task.status === 'missed' &&
       ml[0]?.threadTitle === null &&
@@ -504,7 +522,7 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
       ml2.length === 1 &&
       ml2[0]?.task.status === 'ended' &&
       !plist3.some((p) => p.hasMissed),
-    { 通知: ctx.notes.map((n) => n.body), 清單: ml, 換頁: nav },
+    { 通知: ctx.notes.map((n) => n.title), 清單: ml, 換頁: nav },
   );
   if (ml[0]) await t.call(`tasks.remove(${JSON.stringify(ml[0].task.id)})`);
   // 6a：系統匣隱藏懸浮球，重開後還是隱藏（09 §10 決定 ⑤）

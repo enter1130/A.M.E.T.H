@@ -130,6 +130,7 @@ const api: AppApi = {
     list: () => invoke('profiles.list'),
     getCurrent: () => invoke('profiles.getCurrent'),
     setCurrent: (profileId) => invoke('profiles.setCurrent', profileId),
+    switchTo: (profileId) => invoke('profiles.switchTo', profileId),
     create: (input) => invoke('profiles.create', input),
     update: (update) => invoke('profiles.update', update),
     delete: (profileId) => invoke('profiles.delete', profileId),

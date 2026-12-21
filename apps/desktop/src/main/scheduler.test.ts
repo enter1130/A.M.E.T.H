@@ -97,7 +97,9 @@ describe('任務的保存', () => {
     const t = remind(store, at(1), '開會');
     sch.start();
     vi.advanceTimersByTime(60_000);
-    expect(store.get(t.id)).toMatchObject({ status: 'ended', runs: [{ status: 'done' }] });
+    expect(store.get(t.id)?.status).toBe('ended');
+    // 「完成」是通知真的發出去時 App 記的（index 的 onShown，selftest 5-1、5-5）：這裡直接記一筆，看改時間後留著
+    store.addRun(t.id, { at: at(1), status: 'done' });
     // 時間沒改：存不了
     expect(() => store.save('p', null, { name: t.name, trigger: t.trigger, action: t.action }, t.id)).toThrow(
       '這個時間已經過了',
@@ -164,7 +166,7 @@ describe('任務的保存', () => {
 });
 
 describe('計時', () => {
-  it('到點：變成已結束、發通知、記一筆「完成」；照時間先後', () => {
+  it('到點：變成已結束、發通知（「完成」由發出通知那邊記）；照時間先後', () => {
     const { store, sch, fired } = setup();
     remind(store, at(2), '第二');
     remind(store, at(1), '第一');
@@ -174,9 +176,9 @@ describe('計時', () => {
     vi.advanceTimersByTime(60_000);
     expect(fired).toEqual(['第一', '第二']);
     expect(store.pending()).toEqual([]);
-    expect(store.listFor('p').map((t) => [t.name, t.status, t.runs?.[0]?.status])).toEqual([
-      ['第二', 'ended', 'done'],
-      ['第一', 'ended', 'done'],
+    expect(store.listFor('p').map((t) => [t.name, t.status, t.runs])).toEqual([
+      ['第二', 'ended', undefined],
+      ['第一', 'ended', undefined],
     ]);
   });
 
@@ -218,42 +220,6 @@ describe('計時', () => {
     sch.reschedule();
     expect(fired).toEqual(['睡著時到點']);
     expect(store.listFor('p').map((t) => t.status)).toEqual(['ended']);
-  });
-
-  it('暫停通知：到點的先不發，恢復時一次發出；1 小時後自動恢復', () => {
-    const { store, sch, fired } = setup();
-    remind(store, at(1), 'A');
-    remind(store, at(2), 'B');
-    sch.start();
-    sch.pause();
-    expect(sch.paused).toBe(true);
-    vi.advanceTimersByTime(3 * 60_000);
-    expect(fired).toEqual([]);
-    expect(store.pending()).toEqual([]);
-    expect(sch.pauseLeftMinutes()).toBe(57);
-    sch.resume();
-    expect(fired).toEqual(['A', 'B']);
-
-    // 暫停中結束 App：還沒發的改成錯過
-    remind(store, at(4), 'D');
-    sch.reschedule();
-    sch.pause();
-    vi.advanceTimersByTime(60_000);
-    sch.holdToMissed();
-    expect(store.listFor('p').map((t) => [t.name, t.status, t.runs?.[0]?.status])).toEqual([
-      ['D', 'missed', 'missed'],
-      ['B', 'ended', 'done'],
-      ['A', 'ended', 'done'],
-    ]);
-    sch.resume();
-    expect(fired).toEqual(['A', 'B']);
-
-    remind(store, at(10), 'C');
-    sch.reschedule();
-    sch.pause();
-    vi.advanceTimersByTime(60 * 60_000);
-    expect(sch.paused).toBe(false);
-    expect(fired).toEqual(['A', 'B', 'C']);
   });
 });
 
@@ -378,36 +344,6 @@ describe('任務（第二版）', () => {
     expect(again.store.get(k.id)?.runs?.at(-1)).toMatchObject({ at: 'q', status: 'queued' });
   });
 
-  it('重複的提醒在暫停通知期間到點：通知發出去才記「完成」；還沒發就結束 App 記「錯過」', () => {
-    const { store, sch, fired } = setup();
-    const t = store.save('p', null, {
-      name: '喝水',
-      trigger: { kind: 'daily', time: '10:05' },
-      action: { kind: 'remind', text: '喝水' },
-    });
-    sch.start();
-    sch.pause();
-    vi.advanceTimersByTime(5 * 60_000);
-    expect(fired).toEqual([]);
-    expect(store.get(t.id)?.runs).toBeUndefined();
-    sch.resume();
-    expect(fired).toEqual(['喝水']);
-    expect(store.get(t.id)?.runs?.map((r) => r.status)).toEqual(['done']);
-
-    sch.pause();
-    vi.advanceTimersByTime(24 * 60 * 60_000);
-    // 暫停 1 小時後自動恢復了：隔天那次照常發
-    expect(store.get(t.id)?.runs?.map((r) => r.status)).toEqual(['done', 'done']);
-    sch.pause();
-    vi.advanceTimersByTime(24 * 60 * 60_000 - 30 * 60_000);
-    sch.pause();
-    vi.advanceTimersByTime(30 * 60_000);
-    sch.holdToMissed();
-    expect(store.get(t.id)?.runs?.map((r) => r.status)).toEqual(['missed', 'done', 'done']);
-    sch.resume();
-    expect(fired).toEqual(['喝水', '喝水']);
-  });
-
   it('自己個人檔案、等待中的任務（暫停、在對話裡執行、馬上執行共用）：別的個人檔案、已結束、刪掉的都是「找不到」', () => {
     const { store } = setup();
     const t = store.save('p', null, weekly);
@@ -422,7 +358,7 @@ describe('任務（第二版）', () => {
     expect(() => store.pendingOf(t.id, 'p')).toThrow('找不到這個任務');
   });
 
-  it('重複的提醒：到點發通知、記一筆、算下一次，一直是等待中', () => {
+  it('重複的提醒：到點發通知、算下一次，一直是等待中（「完成」由發出通知那邊記）', () => {
     const { store, sch, fired } = setup();
     const t = store.save('p', null, {
       name: '喝水',
@@ -435,7 +371,7 @@ describe('任務（第二版）', () => {
     const after = store.get(t.id)!;
     expect(after.status).toBe('pending');
     expect(hm(after.next)).toBe('11/28 10:05');
-    expect(after.runs?.[0]?.status).toBe('done');
+    expect(after.runs).toBeUndefined();
   });
 
   it('讓助理做事：到點交給執行（不發提醒通知），重複的算下一次；單次的到點就是已結束、不再計時', () => {

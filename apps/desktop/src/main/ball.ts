@@ -13,7 +13,7 @@
 // - 小面板的視窗：透明、固定大小（面板四周留 40px 給陰影和展開的回彈），收著時藏起來，展開時放到球旁邊顯示、拿焦點；對話在這個視窗，球藏起來不影響正在進行的回答
 // - 移動一律 setBounds 帶固定寬高（setPosition 會讓大小跑掉，spikes/02-06、22）
 import { app, BrowserWindow, Menu, screen } from 'electron';
-import { CHANNELS, errText } from '@projecta/shared';
+import { CHANNELS, errText, type NavigateTo } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import { ballWindow, PANEL, PANEL_MARGIN, rollOffset, ROLL_MS, type Display, type Point } from './ball-geometry.js';
 import {
@@ -39,12 +39,14 @@ interface BallDeps {
   log: Logger;
   /** 載入頁面（開發時是 Vite 的網址，打包後是 out/renderer/ball.html、panel.html） */
   load: (win: BrowserWindow, page: 'ball' | 'panel') => void;
-  /** 點了正在跳的球（提醒到點）：切到那個提醒的對話 */
-  onAlertClicked: () => void;
+  /** 點了正在跳的球（提醒到點）：到跳的時候決定好的地方（UI-37 ⑤；page 是 chat：小面板已經展開，只換個人檔案和對話） */
+  onAlertClicked: (to: NavigateTo) => void;
+  /** 小面板收起了（對話停在卡片等你、沒人在看就發通知，UI-37 ②） */
+  onPanelHidden: () => void;
   /** 頁面載入完成（含重新載入）：送 Agent 的狀態過去，跟主視窗一樣 */
   onLoaded: (win: BrowserWindow) => void;
-  /** 右鍵選單：打開主視窗（對話 / 設定） */
-  openMain: (page: 'chat' | 'settings') => void;
+  /** 右鍵選單：打開主視窗（沒給頁面：停在原本那頁，跟系統匣一樣，UI-37 ⑥；設定） */
+  openMain: (page?: 'settings') => void;
   /** 右鍵選單「新對話」：切到新對話（接著展開小面板） */
   newChat: () => Promise<unknown> | unknown;
 }
@@ -66,6 +68,8 @@ export class Ball {
   private cur: Point;
   private interactive = false;
   private quitting = false;
+  /** 正在跳的球點了到哪裡（alert 時給的） */
+  private alertTo: NavigateTo = {};
   /** 建立時要做的（create() 才做） */
   private pending: Effect[] | null;
 
@@ -100,9 +104,11 @@ export class Ball {
   /** 狀態機走一步，照著做 */
   private dispatch(ev: BallEvent): void {
     if (this.quitting) return;
+    const was = panelVisible(this.m);
     const r = step(this.m, ev);
     this.m = r.m;
     this.run(r.fx);
+    if (was && !panelVisible(this.m)) this.d.onPanelHidden();
   }
 
   private later(ms: number, ev: BallEvent): void {
@@ -214,7 +220,7 @@ export class Ball {
         this.d.cfg.setBall({ hidden: e.on });
         return;
       case 'alertClicked':
-        this.d.onAlertClicked();
+        this.d.onAlertClicked(this.alertTo);
         return;
       case 'after':
         this.later(e.ms, e.ev);
@@ -369,7 +375,7 @@ export class Ball {
   menu(): void {
     if (!this.alive(this.win)) return;
     Menu.buildFromTemplate([
-      { label: '開啟主頁面', click: () => this.d.openMain('chat') },
+      { label: '開啟主頁面', click: () => this.d.openMain() },
       {
         label: '新對話',
         click: () =>
@@ -402,11 +408,12 @@ export class Ball {
   get center(): Point {
     return { ...this.m.at };
   }
-  /** 提醒到點：一直跳，直到點球或 1 分鐘（提案 §4） */
-  alert(): void {
-    this.dispatch({ t: 'alert' });
+  /** 提醒到點：一直跳，直到點球、點通知或 1 分鐘（提案 §4）；to：點球到哪裡（對話：展開小面板） */
+  alert(to: NavigateTo): void {
+    this.alertTo = to;
+    this.dispatch({ t: 'alert', panel: to.page === 'chat' });
   }
-  /** 停止跳動。目前只有自動測試用（平常是點球或 1 分鐘後自己停） */
+  /** 停止跳動：點了提醒的通知（UI-37 ⑤） */
   stopAlert(): void {
     this.dispatch({ t: 'alertStop' });
   }

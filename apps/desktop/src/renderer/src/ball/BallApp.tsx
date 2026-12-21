@@ -54,6 +54,8 @@ export function BallApp() {
   /** 播一輪的動畫（完成、失敗）、拖檔案的動畫：蓋過 mood */
   const [once, setOnce] = useState<BallState | null>(null);
   const [hold, setHold] = useState(false);
+  /** 助理無法啟動（連續當掉，不再自動重啟）：一直播「失敗」，重新啟動成功才停（UI-37 ③） */
+  const [agentDown, setAgentDown] = useState(false);
   /** Main 送來的整份狀態 */
   const [v, setV] = useState<BallView>({
     peek: null,
@@ -157,11 +159,21 @@ export function BallApp() {
       if (r) playOnce(r, ONCE[r]);
     });
     const offStatus = api.app.onAgentStatus((st) => {
+      setAgentDown(st === 'failed');
       if (st !== 'running') {
         moodRef.current.reset();
         setMood('idle');
       }
     });
+    // 進行中的回答：球的視窗是後來才建立的（藏起來再出現、全螢幕回來、頁面當掉重新載入）也接得上，
+    // 正在等你確認的照樣是「等待確認」（UI-37 ①，主視窗、小面板一樣用 chat.live 補）；先訂閱再補，同一個回答的 start 只算一次
+    void api.chat.live().then(
+      (list) => {
+        for (const r of list) for (const e of r.events) moodRef.current.onEvent(e);
+        setMood(moodRef.current.mood);
+      },
+      () => {},
+    );
     const offView = api.ball.onView(onView);
     // 訂閱之前 Main 送的會漏掉：問一次目前的狀態（頁面重新載入也是，09 §20 #3）
     api.ball.getView().then(
@@ -281,10 +293,10 @@ export function BallApp() {
     };
   }, [once]);
 
-  // 球的狀態：提醒到點 > 播一輪的 > 送出（紙飛機射出）> 回答的狀態 > 小面板有字還沒送出（紙飛機繞圈）> 待機
+  // 球的狀態：提醒到點 > 播一輪的 > 助理無法啟動 > 送出（紙飛機射出）> 回答的狀態 > 小面板有字還沒送出（紙飛機繞圈）> 待機
   const state: BallState = v.alert
     ? 'alert'
-    : (once ?? (shoot ? 'shoot' : mood !== 'idle' ? mood : v.typing ? 'typing' : 'idle'));
+    : (once ?? (agentDown ? 'error' : shoot ? 'shoot' : mood !== 'idle' ? mood : v.typing ? 'typing' : 'idle'));
   /** 畫面上的角色；換角色的動畫播放中是 null（兩個都畫在動畫裡） */
   const cur: BallSkin | null = swap ? null : (shown ?? 'ball');
   // fb：造型包的 CSS 用 .fb.<造型的 class>.<外層狀態> 選（skins/README.md），不能拿掉

@@ -50,4 +50,16 @@ describe('球跟著回答的狀態', () => {
     m.onEvent(ev('x', { type: 'state', state: 'thinking' }));
     expect(m.mood).toBe('idle');
   });
+
+  it('球的視窗重新建立：用 chat.live 補上進行中的回答，等確認的照樣是等待確認；重複、結束後才補到的不算（UI-37 ①）', () => {
+    const m = new AgentMood();
+    const start = ev('r', { type: 'start' });
+    const wait = ev('r', { type: 'state', state: 'awaitingApproval' });
+    for (const e of [start, wait]) m.onEvent(e);
+    for (const e of [start, wait]) m.onEvent(e);
+    expect(m.mood).toBe('confirm');
+    m.onEvent(ev('r', { type: 'finish', reason: 'complete' }));
+    for (const e of [start, wait]) m.onEvent(e);
+    expect(m.mood).toBe('idle');
+  });
 });

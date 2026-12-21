@@ -3,6 +3,7 @@ import { BrowserWindow, desktopCapturer, screen, type Tray } from 'electron';
 import { PRODUCT, type AgentStatus, type ChatEvent } from '@projecta/shared';
 import type { AgentHost } from '../agent-host.js';
 import type { TaskScheduler } from '../scheduler.js';
+import type { Notifier } from '../notes.js';
 import type { TaskStore } from '../store/tasks.js';
 import type { Ball } from '../ball.js';
 import { createRequire } from 'node:module';
@@ -81,6 +82,7 @@ export interface Ctx {
   /** 自動測試時的系統通知：記下來，不真的跳出（click 等於點通知） */
   notes: { title: string; body: string; click: () => void }[];
   scheduler: TaskScheduler;
+  notifier: Notifier;
   /** 任務的保存（任務第二版的檢查用） */
   tasks: TaskStore;
   tray: Tray;

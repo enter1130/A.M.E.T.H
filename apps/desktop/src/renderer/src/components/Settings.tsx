@@ -124,7 +124,7 @@ export function Settings({ s }: { s: AppState }) {
             <ProfilePage s={s} fresh={v.edit === 'new'} />
           </>
         )}
-        {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} onBack={toChat} />}
+        {v.cat === 'tasks' && <TasksPage key={s.profile?.id} s={s} onBack={toChat} pick={v.edit} />}
         {v.cat === 'general' && (
           <>
             {head('一般', DESC.general)}

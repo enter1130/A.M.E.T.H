@@ -61,6 +61,10 @@ export interface BallModel {
   sent: number;
   alert: boolean;
   alertSeq: number;
+  /** 點跳動的球要不要展開小面板（只有一個提醒、它的對話還在；不然 Main 打開主視窗的任務頁，UI-37 ⑤） */
+  alertPanel: boolean;
+  /** 到點時球藏著（系統匣隱藏、全螢幕）：出現時補跳；值是 alertPanel（UI-37） */
+  alertLater: boolean | null;
   /** 球的頁面說按住了（還沒放開） */
   pressed: boolean;
   /** 出現 / 隱藏第幾次（頁面看到變了才重播動畫） */
@@ -104,7 +108,7 @@ export type BallEvent =
   /** 收起：instant 不等動畫 */
   | { t: 'closePanel'; instant: boolean }
   | { t: 'panelInput'; typing?: boolean; sent?: boolean }
-  | { t: 'alert' }
+  | { t: 'alert'; panel: boolean }
   | { t: 'alertStop' }
   | { t: 'alertTimeout'; seq: number }
   | { t: 'displays'; displays: Display[]; primary: Display };
@@ -180,6 +184,8 @@ export function init(o: {
     sent: 0,
     alert: false,
     alertSeq: 0,
+    alertPanel: true,
+    alertLater: null,
     pressed: false,
     showN: 0,
     seq: 0,
@@ -341,7 +347,7 @@ export function step(m0: BallModel, ev: BallEvent): { m: BallModel; fx: Effect[]
         m.alert = false;
         m.alertSeq++;
         fx.push({ t: 'alertClicked' });
-        openPanel();
+        if (m.alertPanel) openPanel();
       } else if (panelVisible(m)) closePanelAnimated();
       else openPanel();
       break;
@@ -407,13 +413,12 @@ export function step(m0: BallModel, ev: BallEvent): { m: BallModel; fx: Effect[]
       if (ev.sent) m.sent++;
       break;
     case 'alert':
-      if (suppressed(m)) break;
-      m.alert = true;
-      m.alertSeq++;
-      fx.push({ t: 'after', ms: ALERT_MS, ev: { t: 'alertTimeout', seq: m.alertSeq } });
+      if (suppressed(m)) m.alertLater = ev.panel;
+      else startAlert(ev.panel);
       break;
     case 'alertStop':
       m.alert = false;
+      m.alertLater = null;
       m.alertSeq++;
       break;
     case 'alertTimeout':
@@ -443,6 +448,14 @@ export function step(m0: BallModel, ev: BallEvent): { m: BallModel; fx: Effect[]
   reconcile();
   if (forceView || JSON.stringify(view(m)) !== JSON.stringify(view(m0))) fx.push({ t: 'view' });
   return { m, fx };
+
+  /** 提醒：一直跳，直到點球或 1 分鐘 */
+  function startAlert(panel: boolean) {
+    m.alert = true;
+    m.alertPanel = panel;
+    m.alertSeq++;
+    fx.push({ t: 'after', ms: ALERT_MS, ev: { t: 'alertTimeout', seq: m.alertSeq } });
+  }
 
   /** 照「現在該是什麼樣子」補做 */
   function reconcile() {
@@ -482,6 +495,11 @@ export function step(m0: BallModel, ev: BallEvent): { m: BallModel; fx: Effect[]
         const seq = next();
         m.motion = { kind: 'roll', visible: true, seq };
         fx.push({ t: 'roll', home: m.home, side: rollSide(m.home, m.displays), visible: true, seq });
+        // 藏著時到點的提醒：回來就補跳
+        if (m.alertLater !== null) {
+          startAlert(m.alertLater);
+          m.alertLater = null;
+        }
       }
     }
 

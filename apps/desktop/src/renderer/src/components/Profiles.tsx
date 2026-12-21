@@ -59,7 +59,7 @@ async function createProfile(s: AppState) {
 export function ProfileMenu({ s, m }: { s: AppState; m: MenuState }) {
   const go = async (p: ProfileSummary) => {
     m.close();
-    if (p.id !== s.profile?.id) await api.profiles.setCurrent(p.id).catch(() => {});
+    if (p.id !== s.profile?.id) await api.profiles.switchTo(p.id).catch(() => {});
   };
   return (
     <Menu m={m} className="menu pmenu">

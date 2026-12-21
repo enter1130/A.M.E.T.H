@@ -235,6 +235,8 @@ export interface AppApi {
     list(): Promise<ProfileSummary[]>;
     getCurrent(): Promise<Profile>;
     setCurrent(profileId: string): Promise<void>;
+    /** 從個人檔案選單換（側欄、小面板）：交給主視窗，設定改到一半先問，按「放棄」才換（UI-37 ⑧） */
+    switchTo(profileId: string): Promise<void>;
     /** 新增：模型複製目前的；授權資料夾、MCP 是空的；不會自動切換（畫面接著呼叫 setCurrent） */
     create(input: ProfileInput): Promise<string>;
     update(update: ProfileUpdate): Promise<void>;
@@ -278,9 +280,9 @@ export interface AppApi {
     onBallSkinsChanged(handler: (view: BallSkinsView) => void): Unsubscribe;
     setMaxSteps(n: number): Promise<void>;
     setLaunchAtLogin(on: boolean): Promise<void>;
-    /** 打開主視窗（或叫到最前面）並切到指定頁面（懸浮球右鍵選單，03 §2.3） */
+    /** 打開主視窗（或叫到最前面）並切到指定頁面；沒給頁面就停在原本那頁（03 §2.3、UI-37 ⑥） */
     openMainWindow(page?: 'chat' | 'settings'): Promise<void>;
-    /** Main 要畫面換頁（點「你有 N 個錯過的提醒」通知 → 任務頁） */
+    /** Main 要主視窗換頁、換個人檔案或對話（點通知、點跳動的球、從小面板換個人檔案；UI-37 ⑤⑧） */
     onNavigate(handler: (to: NavigateTo) => void): Unsubscribe;
   };
 }
@@ -338,6 +340,7 @@ export const RENDERER_FUNCTIONS = [
   'profiles.list',
   'profiles.getCurrent',
   'profiles.setCurrent',
+  'profiles.switchTo',
   'profiles.create',
   'profiles.update',
   'profiles.delete',
@@ -417,8 +420,21 @@ export interface PanelOpen {
   instant: boolean;
 }
 
-/** Main 要畫面打開的地方 */
-export type NavigateTo = { page: 'chat' } | { page: 'settings'; cat?: 'tasks' };
+/**
+ * Main 要主視窗打開的地方（UI-37 ⑤⑧）：都經過主視窗「改過沒存的先問」，按「繼續編輯」就什麼都不換。
+ * page 沒給：停在原本那頁，只換個人檔案、對話（小面板、跳動的球那邊換的）；設定頁改到一半時先叫出主視窗再問
+ */
+export interface NavigateTo {
+  page?: 'chat' | 'settings';
+  /** 設定頁的分類（沒給：助理設定） */
+  cat?: 'tasks';
+  /** 先換到這個個人檔案 */
+  profileId?: string;
+  /** 換到這段對話 */
+  threadId?: string;
+  /** 任務頁：選好這一筆 */
+  taskId?: string;
+}
 
 /** 畫面取得介面：不寫死名稱，從產品設定讀 */
 export function getApi(): AppApi {

@@ -86,6 +86,10 @@ export interface HandlerDeps {
   liveRuns: () => LiveRunEvents[];
   /** 目前的對話改變時通知所有視窗（03 §7） */
   onCurrentThreadChanged: (threadId: string | null) => void;
+  /** 設定精靈按了「開始使用」：這時才出現懸浮球和系統匣（UI-37 ⑨） */
+  onOnboarded: () => void;
+  /** 個人檔案選單換個人檔案：交給主視窗先問有沒有沒存的（UI-37 ⑧） */
+  switchProfile: (profileId: string) => void;
   /** 套用外觀（Electron nativeTheme）；畫面重讀設定靠 ConfigStore 存檔時的通知 */
   applyAppearance: (a: Appearance) => void;
   /** 懸浮球的角色換了（09 §22）：換系統匣圖示並通知所有視窗 */
@@ -709,6 +713,11 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
       onCurrentThreadChanged(cfg.currentThread);
       skinFollowsProfile(skin);
     },
+    'profiles.switchTo': (id) => {
+      const pid = str(id, '個人檔案');
+      if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError('找不到這個個人檔案');
+      d.switchProfile(pid);
+    },
     'profiles.create': (input) => {
       const id = cfg.createProfile(input as ProfileInput);
       log.info('新增個人檔案');
@@ -742,7 +751,10 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
 
     // ---- 一般設定 ----
     'app.getSettings': () => cfg.getSettings(),
-    'app.finishOnboarding': () => cfg.finishOnboarding(),
+    'app.finishOnboarding': () => {
+      cfg.finishOnboarding();
+      d.onOnboarded();
+    },
     'app.setAppearance': (a) => {
       cfg.setAppearance(a as Appearance);
       d.applyAppearance(a as Appearance);

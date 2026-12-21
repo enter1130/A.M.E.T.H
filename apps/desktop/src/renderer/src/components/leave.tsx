@@ -29,6 +29,9 @@ export function useEditing(dirty: boolean, title: string) {
   }, [dirty, title, owner]);
 }
 
+/** 有改過沒存的表單嗎（Main 要在背後換個人檔案時，先叫出主視窗再問） */
+export const isEditing = (): boolean => editing !== null;
+
 /** 換頁：有改過沒存的先問，按「放棄」才換 */
 export function leave(go: () => void) {
   if (!editing) return go();

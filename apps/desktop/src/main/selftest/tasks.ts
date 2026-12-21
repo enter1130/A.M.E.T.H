@@ -43,10 +43,12 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   };
   const results = (ev: ChatEvent[]) =>
     ev.flatMap((e) => (e.type === 'toolResult' ? [e.result as Record<string, unknown>] : []));
-  const untilNote = async (n: number, ms = 6_000) => {
+  /** from 之後、標題這樣開頭的通知（對話等你確認也會發通知，不能拿最新一則） */
+  const noteAfter = (from: number, title: string) => ctx.notes.slice(from).find((n) => n.title.startsWith(title));
+  const untilNote = async (from: number, title: string, ms = 6_000) => {
     const t0 = Date.now();
-    while (ctx.notes.length < n && Date.now() - t0 < ms) await wait(100);
-    return ctx.notes.length >= n;
+    while (!noteAfter(from, title) && Date.now() - t0 < ms) await wait(100);
+    return noteAfter(from, title);
   };
   type Row = { task: { id: string; name: string; status: string }; threadTitle?: string | null };
   const rows = () => t.call<Row[]>('tasks.list()');
@@ -60,23 +62,24 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   const res1 = results(r1.ev)[0] ?? {};
   const list1 = await rows();
   const tc1 = await t.js<number>('window.__tc');
-  const fired = await untilNote(n0 + 1);
-  const note1 = ctx.notes[n0];
+  const note1 = await untilNote(n0, '提醒：喝水');
   const list1b = await rows();
+  // 通知發出去才記「完成」（07 §5.5）
+  const run1 = list1[0] ? ctx.tasks.get(list1[0].task.id)?.runs?.[0]?.status : undefined;
   check(
-    '5-1. 在對話中建立提醒：跳「建立任務」卡、按建立才存、畫面收到變動；時間到發通知「提醒：喝水」，移到已結束',
+    '5-1. 在對話中建立提醒：跳「建立任務」卡、按建立才存、畫面收到變動；時間到發通知「提醒：喝水」（名稱和內容一樣時內文空白），移到已結束',
     r1.ev.some((e) => e.type === 'approvalRequired' && e.toolName === 'createTask') &&
       res1.name === '喝水' &&
       list1.length === 1 &&
       list1[0]?.task.name === '喝水' &&
       list1[0]?.task.status === 'pending' &&
       tc1 > tc0 &&
-      fired &&
-      note1?.title === '提醒' &&
-      note1?.body === '喝水' &&
+      note1?.title === '提醒：喝水' &&
+      note1?.body === '' &&
       list1b.length === 1 &&
-      list1b[0]?.task.status === 'ended',
-    { 工具結果: res1, 清單: list1, 通知: note1 && { title: note1.title, body: note1.body } },
+      list1b[0]?.task.status === 'ended' &&
+      run1 === 'done',
+    { 工具結果: res1, 清單: list1, 通知: note1 && { title: note1.title, body: note1.body }, 執行紀錄: run1 },
   );
 
   // 5-2. 時間已經過了：卡片上按「建立」存不了，卡片帶著原因再跳一次（UI-31）；按取消就沒有建立
@@ -141,39 +144,59 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   const rb = await runWith(script([remind(3_000, '繳電話費')]), 'allow', later.threadId);
   await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);
   const n4 = ctx.notes.length;
-  const fired4 = await untilNote(n4 + 1);
-  const note4 = ctx.notes[n4];
+  const note4 = await untilNote(n4, '提醒：繳電話費');
   note4?.click();
   await wait(800);
   const curP = await t.call<{ id: string }>('profiles.getCurrent()');
   const curT = await t.call<string | null>('threads.getCurrent()');
+  // 個人檔案選單換個人檔案（UI-37 ⑧）：交給主視窗，沒有改到一半的設定就直接換
+  await t.call(`profiles.switchTo(${JSON.stringify(a.id)})`);
+  const t0s = Date.now();
+  const curId = async () => (await t.call<{ id: string }>('profiles.getCurrent()')).id;
+  while ((await curId()) !== a.id && Date.now() - t0s < 3_000) await wait(100);
+  const switched = (await curId()) === a.id;
   await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);
   await t.call(`profiles.delete(${JSON.stringify(bid)})`);
   const tasksJson = JSON.parse(fs.readFileSync(path.join(ctx.userData, 'tasks.json'), 'utf8')) as {
     tasks: { profileId: string }[];
   };
   check(
-    '5-4. 別的個人檔案的提醒：通知「提醒（私人）」；點了切到那個個人檔案、打開那個對話；刪除個人檔案時它的任務一起刪',
-    fired4 &&
-      note4?.title === '提醒（私人）' &&
+    '5-4. 別的個人檔案的提醒：通知「提醒：繳電話費（私人）」；點了切到那個個人檔案、打開那個對話；個人檔案選單換回來；刪除個人檔案時它的任務一起刪',
+    note4?.title === '提醒：繳電話費（私人）' &&
       curP.id === bid &&
       curT === rb.threadId &&
+      switched &&
       !tasksJson.tasks.some((x) => x.profileId === bid),
-    { 通知: note4 && { title: note4.title, body: note4.body }, 切到: curP.id === bid, 對話: curT === rb.threadId },
+    {
+      通知: note4 && { title: note4.title, body: note4.body },
+      切到: curP.id === bid,
+      對話: curT === rb.threadId,
+      選單換回: switched,
+    },
   );
 
   // 5-5. 暫停通知：到點先不發，恢復時一次發出
-  ctx.scheduler.pause();
+  ctx.notifier.pause();
   const n5 = ctx.notes.length;
   await runWith(script([remind(3_000, '暫停中到點')]));
   await wait(4_000);
   const during = ctx.notes.length - n5;
-  const left = ctx.scheduler.pauseLeftMinutes();
-  ctx.scheduler.resume();
+  const left = ctx.notifier.pauseLeftMinutes();
+  const id5 = (await rows()).find((x) => x.task.name === '暫停中到點')?.task.id ?? '';
+  const runDuring = ctx.tasks.get(id5)?.runs?.[0]?.status ?? null;
+  ctx.notifier.resume();
+  const note5 = noteAfter(n5, '提醒：暫停中到點');
+  const runAfter = ctx.tasks.get(id5)?.runs?.[0]?.status ?? null;
   check(
-    '5-5. 暫停通知 1 小時：到點先不發；恢復時一次發出',
-    during === 0 && left > 55 && ctx.notes[n5]?.body === '暫停中到點',
-    { 暫停中: during, 剩幾分: left, 恢復後: ctx.notes[n5]?.body },
+    '5-5. 暫停通知 1 小時：到點先不發、還沒記「完成」；恢復時一次發出、這時才記',
+    during === 0 && left > 55 && !!note5 && runDuring === null && runAfter === 'done',
+    {
+      暫停中: during,
+      剩幾分: left,
+      恢復後: ctx.notes.slice(n5).map((n) => n.title),
+      暫停中的紀錄: runDuring,
+      恢復後的紀錄: runAfter,
+    },
   );
 
   // 5-6. 按 ✕：視窗只是隱藏，App 還在、計時照常；系統匣有圖示
@@ -182,11 +205,11 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   const hidden = !ctx.win.isDestroyed() && !ctx.win.isVisible();
   const n6 = ctx.notes.length;
   await runWith(script([remind(3_000, '視窗關著')]));
-  const fired6 = await untilNote(n6 + 1);
+  const note6 = await untilNote(n6, '提醒：視窗關著');
   check(
     '5-6. 按 ✕ 只是隱藏：App 還在、提醒照常通知；系統匣有圖示',
-    hidden && fired6 && ctx.notes[n6]?.body === '視窗關著' && !ctx.tray.isDestroyed() && ctx.trayIconOk,
-    { 隱藏: hidden, 通知: ctx.notes[n6]?.body },
+    hidden && !!note6 && !ctx.tray.isDestroyed() && ctx.trayIconOk,
+    { 隱藏: hidden, 通知: ctx.notes.slice(n6).map((n) => n.title) },
   );
 
   // 5-8. 開機自動啟動：設定會存；dev 模式不寫進系統的開機項目
@@ -324,7 +347,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     const line = await t.js<string | null>(
       `[...document.querySelectorAll('.think .th0 span')].map((x) => x.textContent).find((x) => x.startsWith('執行任務：')) ?? null`,
     );
-    const msgs = await t.call<{ role: string; text: string; taskCard?: { name: string } }[]>(
+    const msgs = await t.call<{ role: string; text: string; asked?: { taskCard?: { name: string } } }[]>(
       `threads.get(${JSON.stringify(r.threadId)})`,
     );
     const run = ctx.tasks.get(card.id)?.runs?.[0];
@@ -335,8 +358,8 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
         line === '執行任務：卡片測試' &&
         run?.status === 'done' &&
         run.threadId === r.threadId &&
-        msgs.find((m) => m.role === 'assistant')?.taskCard?.name === '卡片測試',
-      { 提問: msgs[0]?.text, 畫面: line, 執行紀錄: run, 紀錄裡: msgs.find((m) => m.role === 'assistant')?.taskCard },
+        msgs[0]?.asked?.taskCard?.name === '卡片測試',
+      { 提問: msgs[0]?.text, 畫面: line, 執行紀錄: run, 紀錄裡: msgs[0]?.asked?.taskCard?.name ?? null },
     );
   }
 

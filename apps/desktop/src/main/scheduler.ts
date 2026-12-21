@@ -3,24 +3,22 @@
 // - 啟動時已經過了的：提醒不補發，記一筆「錯過」（單次的標成錯過了、等使用者按「知道了」，重複的跳到下一次）；
 //   讓助理做事**只補做最近錯過的一次**（09 §19 決定 ④）
 // - 之後到點的（包括電腦睡眠中到點、醒來才發現）：照常通知或執行（決定 ②）
-// - 暫停通知：到點的提醒照樣算到過，先不發；恢復時一次發出（提案-懸浮球 §5）。讓助理做事照樣執行
-// - 提醒：通知真的發出去才記一筆「完成」；暫停通知期間到點、還沒發就結束 App 的記「錯過」
+// - 提醒到點交給通知（notes.ts）：暫停通知也在那裡管，真的發出去才記一筆「提醒過了」。讓助理做事暫停中照樣執行
 // - 到點了：單次的變成已結束（設定頁「已結束」那一組，留 30 天），重複的算下一次
 import { dueAt, type Task } from '@projecta/shared';
 import type { TaskStore } from './store/tasks.js';
 
 export const MAX_WAIT = 60_000;
-export const PAUSE_MS = 60 * 60_000;
 
 /** 到點的提醒：哪一個、什麼時候到點、提醒內容 */
-interface Due {
+export interface Due {
   task: Task;
   at: string;
   text: string;
 }
 
 interface SchedulerDeps {
-  /** 提醒到點：發通知（text 是提醒內容，通知上顯示的字） */
+  /** 提醒到點：發通知（text 是提醒內容，通知上顯示的字）；發出去時由通知那邊記「提醒過了」 */
   notify: (due: Due[]) => void;
   /** 讓助理做事到點（makeup：錯過了、補做的那一次）：交給任務的執行（09 §19 步驟 3），排隊、一次開始一個 */
   run?: (task: Task, o: { makeup: boolean }) => void;
@@ -31,10 +29,6 @@ interface SchedulerDeps {
 
 export class TaskScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private pauseTimer: ReturnType<typeof setTimeout> | null = null;
-  private pausedUntil = 0;
-  /** 暫停通知期間到點、還沒發的提醒（at：到點的時間） */
-  private held: Due[] = [];
   private readonly now: () => number;
 
   constructor(
@@ -85,51 +79,7 @@ export class TaskScheduler {
 
   stop(): void {
     if (this.timer) clearTimeout(this.timer);
-    if (this.pauseTimer) clearTimeout(this.pauseTimer);
-    this.timer = this.pauseTimer = null;
-  }
-
-  get paused(): boolean {
-    return this.pausedUntil > this.now();
-  }
-
-  /** 暫停剩幾分鐘（系統匣「恢復通知（剩 N 分）」） */
-  pauseLeftMinutes(): number {
-    return Math.max(0, Math.ceil((this.pausedUntil - this.now()) / 60_000));
-  }
-
-  pause(ms = PAUSE_MS): void {
-    this.pausedUntil = this.now() + ms;
-    if (this.pauseTimer) clearTimeout(this.pauseTimer);
-    this.pauseTimer = setTimeout(() => this.resume(), ms);
-  }
-
-  /** 恢復通知：暫停期間到點的一次發出 */
-  resume(): void {
-    this.pausedUntil = 0;
-    if (this.pauseTimer) clearTimeout(this.pauseTimer);
-    this.pauseTimer = null;
-    const held = this.held;
-    this.held = [];
-    this.deliver(held);
-  }
-
-  /** 發提醒的通知，這時才記一筆「完成」 */
-  private deliver(due: Due[]): void {
-    if (!due.length) return;
-    for (const { task, at } of due) this.store.addRun(task.id, { at, status: 'done' });
-    this.d.notify(due);
-  }
-
-  /** 結束 App 時：暫停中到點、還沒發通知的提醒算「錯過」（不然就漏掉了）：記一筆，單次的下次開啟時會列在錯過的 */
-  holdToMissed(): void {
-    const held = this.held;
-    this.held = [];
-    for (const { task, at } of held) this.store.addRun(task.id, { at, status: 'missed' });
-    this.store.setStatus(
-      held.filter((x) => x.task.trigger.kind === 'once').map((x) => x.task.id),
-      'missed',
-    );
+    this.timer = null;
   }
 
   private tick(): void {
@@ -143,8 +93,7 @@ export class TaskScheduler {
         if (t.action.kind === 'run') this.d.run?.(t, { makeup: false });
         else remind.push({ task: t, at: iso, text: t.action.text });
       }
-      if (this.paused) this.held.push(...remind);
-      else this.deliver(remind);
+      if (remind.length) this.d.notify(remind);
       this.d.onChanged();
     }
     this.arm();

@@ -26,7 +26,7 @@ import {
   type ThreadMessage,
   type ThreadSummary,
 } from '@projecta/shared';
-import { leave } from './components/leave';
+import { isEditing, leave } from './components/leave';
 import { setMcpServers } from './components/toolText';
 import { withSent } from './runs';
 
@@ -263,10 +263,25 @@ export function useAppState() {
     // 伺服器狀態改變（連線中 → 已連線／錯誤）：重讀清單（工具數量、前綴）
     const offMcp = api.mcp.onStatusChanged(() => void loadMcp());
     const offConfig = api.app.onConfigChanged(() => void loadConfig());
-    // Main 要換頁：點提醒的通知回到對話、點「你有 N 個錯過的提醒」打開任務頁、系統匣的「設定」
-    const offNav = api.app.onNavigate((to) =>
-      go(to.page === 'chat' ? { page: 'chat' } : { page: 'settings', cat: to.cat ?? 'model' }),
-    );
+    // Main 要換頁、換個人檔案或對話（點通知、點跳動的球、系統匣的「設定」、小面板換個人檔案；UI-37 ⑤⑧）：
+    // 全部一起經過「改過沒存的先問」，按「繼續編輯」就什麼都不換。只換個人檔案（沒給頁面）時主視窗可能藏著，要問就先叫出來
+    const offNav = api.app.onNavigate((to) => {
+      if (!to.page && isEditing()) void api.app.openMainWindow();
+      leave(() => {
+        void (async () => {
+          if (to.profileId && to.profileId !== profileId.current)
+            await api.profiles.setCurrent(to.profileId).catch(() => {});
+          if (to.threadId) await api.threads.setCurrent(to.threadId).catch(() => {});
+          if (!to.page) return;
+          setView(
+            to.page === 'chat'
+              ? { page: 'chat' }
+              : { page: 'settings', cat: to.cat ?? 'model', ...(to.taskId ? { edit: to.taskId } : {}) },
+          );
+          setVisit((n) => n + 1);
+        })();
+      });
+    });
     return () => {
       offConfig();
       offNav();

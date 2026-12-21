@@ -40,9 +40,17 @@ const endedText = (t: Task): string => {
 /** 編輯頁標題下面那一行 */
 const ENDED_HOW = { reminded: '提醒過了', missed: '錯過了', ran: '執行過了' };
 
-export function TasksPage({ s, onBack }: { s: AppState; onBack: () => void }) {
+/** pick：一打開就選好這個任務（點通知到任務頁，UI-37 ⑤）；找不到就停在清單 */
+export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void; pick?: string | undefined }) {
   const [list, setList] = useState<TaskInfo[] | null>(null);
   const [edit, setEdit] = useState<Task | 'new' | null>(null);
+  const picked = useRef(false);
+  useEffect(() => {
+    if (!list || !pick || picked.current) return;
+    picked.current = true;
+    const t = list.find((x) => x.task.id === pick)?.task;
+    if (t) setEdit(t);
+  }, [list, pick]);
   const rows = useRowErrs();
   const load = () => void rows.run('list', async () => setList(await api.tasks.list()));
   useEffect(() => {

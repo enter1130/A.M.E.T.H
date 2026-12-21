@@ -1,7 +1,7 @@
 /* ======================================================================
    projectA 共用樣式：Apple 風（zh-apple-ui-web）
-   基礎 token 與元件照 UI-01-整體視覺風格.html（2026-11-25 已確認）；
-   後面「補充元件」是 UI-01 沒有、其他 mockup 需要的元件，同樣照 zh-apple-ui-web。
+   基礎 token 與元件是 2026-11-25 確認的整體視覺風格（UI-01）；
+   後面「補充元件」是後來其他 mockup 需要的元件，同樣照 zh-apple-ui-web。
    ====================================================================== */
 :root{--ease:cubic-bezier(.16,1,.3,1);
   --bg:#F5F5F7;--surface:#FFFFFF;--surface-2:#FAFAFC;--line:#D2D2D7;--line-soft:#E8E8ED;

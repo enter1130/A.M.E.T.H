@@ -220,7 +220,6 @@ function runContext(now: Date, skill?: { id: string; name: string }): string {
   return lines.join('\n');
 }
 
-/** 測試用工具：只有 AGENT_DEBUG 時才有，讓自動測試能觸發「步數上限」 */
 /** 接回：使用者實際的決定（一律允許可能降成允許這一次）和暫停在哪個工具呼叫（Mastra 的 listSuspendedRuns） */
 type Decided = {
   toolCallId: string;
@@ -228,6 +227,7 @@ type Decided = {
   call: Awaited<ReturnType<Agent['listSuspendedRuns']>>['runs'][number]['toolCalls'][number] | undefined;
 };
 
+/** 測試用工具：只有 AGENT_TEST_TOOLS=1 時才有（selftest，或 dev 設了 AMETH_TEST_TOOLS=1），讓自動測試能觸發「步數上限」 */
 const PING_TOOL = createTool({
   id: 'ping',
   description: '測試用：回傳 pong',

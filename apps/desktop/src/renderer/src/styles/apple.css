@@ -1,7 +1,7 @@
 /* ======================================================================
    App 共用樣式（主視窗、懸浮球、小面板都載入）：Apple 風（zh-apple-ui-web）
-   基礎 token 與元件照 UI-01-整體視覺風格.html（2026-11-25 已確認）；
-   後面「補充元件」是 UI-01 沒有、App 其他畫面需要的元件，同樣照 zh-apple-ui-web。
+   基礎 token 與元件是 2026-11-25 確認的整體視覺風格（UI-01）；
+   後面「補充元件」是後來App 其他畫面需要的元件，同樣照 zh-apple-ui-web。
    ====================================================================== */
 :root {
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -424,7 +424,7 @@ button:focus-visible {
   background: transparent;
   color: var(--accent);
 }
-/* 有「取消／儲存」的表單：刪除放同一列最左邊（Skill 編輯） */
+/* 有「取消／儲存」的表單（FormActions：提供者、Skill、任務的編輯頁）：刪除放同一列最左邊 */
 .frm .btn.del {
   color: var(--danger);
   margin-right: auto;

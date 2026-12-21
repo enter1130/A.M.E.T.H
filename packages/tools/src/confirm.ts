@@ -11,6 +11,7 @@ import {
   type ApprovalInput,
   type ApprovalLogin,
   type ApprovalShow,
+  UserError,
 } from '@projecta/shared';
 
 /** 三種等級：安全（不問）、需確認（可以「一律允許」，只在這個對話有效）、危險（每次都問，不接受「一律允許」） */
@@ -57,9 +58,6 @@ export interface Reply {
  * 只有允許才做：拒絕、等的時候按停止、看不懂的回覆都不做（這幾種卡沒有「一律允許」，接回前已經轉成允許）
  */
 export const saidYes = (r: Reply): boolean => r.decision === 'allow';
-
-/** Main 擋下來的（使用者看得懂、改一下內容就可以的原因，例如名稱重複、時間已經過了）；其他的錯是一般的 Error */
-export class Rejected extends Error {}
 
 /**
  * 工具執行中的卡的種類：danger（可以改內容的卡：新增 Skill、建立任務）、
@@ -135,7 +133,7 @@ export async function askUser(ctx: unknown, req: CardRequest): Promise<Reply | n
 }
 
 /**
- * 可以改內容的卡按了「建立」「儲存」之後存（經 Main）：Main 擋下來（Rejected）就帶著使用者改好的內容和原因，
+ * 可以改內容的卡按了「建立」「儲存」之後存（經 Main）：Main 擋下來（UserError）就帶著使用者改好的內容和原因，
  * 同一張卡再跳一次（回 null，這次回答又暫停；Mastra 的 suspend 可以在接回的那次執行裡再呼叫）。其他的錯照樣丟出去
  */
 export async function saveFromCard<T>(
@@ -146,7 +144,7 @@ export async function saveFromCard<T>(
   try {
     return { value: await save() };
   } catch (e) {
-    if (!(e instanceof Rejected)) throw e;
+    if (!(e instanceof UserError)) throw e;
     await (ctx as AgentCtx)?.agent?.suspend?.({ ...req, problem: e.message });
     return null;
   }

@@ -249,18 +249,6 @@ function SecretRows(p: { type: McpServerType; rows: SecretRow[]; onRows: (r: Sec
   );
 }
 
-function PermSeg({ value, onPick }: { value: McpPermission | ''; onPick: (p: McpPermission) => void }) {
-  return (
-    <div className="seg sm">
-      {PERM.map(([v, t]) => (
-        <button key={v} className={v === value ? 'on' : ''} onClick={() => onPick(v)}>
-          {t}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /**
  * 清單：名稱、狀態、開關、›；最後一列「新增伺服器…」。開關存不進去：原因在那一列下面（UI-35）。
  * 一次新增好幾個伺服器後回到這裡：捲到第一個新的列（focus，UI-18），各列自己顯示連線中、結果
@@ -679,7 +667,7 @@ function ToolRows({
       {(more ? tools : tools.slice(0, TOOLS_SHOWN)).map((t) => (
         <div key={t.name} className="gr tool">
           <Lbl err={errOf(t.name)}>{t.name}</Lbl>
-          <PermSeg value={t.permission} onPick={(p) => onPick(t.name, p)} />
+          <Seg small label={`${t.name} 的權限`} value={t.permission} items={PERM} onPick={(p) => onPick(t.name, p)} />
         </div>
       ))}
       {tools.length > TOOLS_SHOWN && (
@@ -777,7 +765,7 @@ export function McpEditor({ s, id, onBack }: { s: AppState; id: string; onBack: 
               <Lbl err={toolErr(MCP_ALL_TOOLS)} note="允許就直接執行；詢問會先問你；拒絕的助理看不到">
                 全部工具
               </Lbl>
-              <PermSeg value={all} onPick={(p) => setPerm(MCP_ALL_TOOLS, p)} />
+              <Seg small label="全部工具的權限" value={all} items={PERM} onPick={(p) => setPerm(MCP_ALL_TOOLS, p)} />
             </div>
             <ToolRows tools={rest} errOf={toolErr} onPick={setPerm} />
           </div>

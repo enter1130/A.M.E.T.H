@@ -44,6 +44,7 @@ import {
   type SuspendedRun,
   type SuspendedRunsArgs,
   type ThreadMessage,
+  UserError,
 } from '@projecta/shared';
 import { attachmentsDir, createLogger, mcpWorkDir, pasteDir, THREAD_ID_RE } from '@projecta/shared/node';
 import { AgentHost, IpcError, type AgentProcess } from './agent-host.js';
@@ -52,7 +53,7 @@ import { createAgentRequests } from './agent-requests.js';
 import { createHandlers, placesFor } from './handlers.js';
 import { runSelftest } from './selftest/index.js';
 import { cleanOldFiles, MCP_TMP_KEEP_DAYS } from './tmp-cleanup.js';
-import { ConfigStore, UserError } from './store/config.js';
+import { ConfigStore } from './store/config.js';
 import { takeBrokenFiles } from './store/json-file.js';
 import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';

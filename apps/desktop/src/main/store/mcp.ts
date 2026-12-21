@@ -15,8 +15,9 @@ import {
   type McpServerType,
   type McpTool,
   type McpToolInfo,
+  UserError,
 } from '@projecta/shared';
-import { newId, UserError } from './config.js';
+import { newId } from './config.js';
 import { hasList, readJson, writeJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 

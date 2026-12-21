@@ -15,9 +15,9 @@ import {
   type AttachmentInfo,
   type SendAttachment,
   type ThreadMessage,
+  UserError,
 } from '@projecta/shared';
 import { attachmentsDir, THREAD_ID_RE } from '@projecta/shared/node';
-import { UserError } from './store/config.js';
 
 export const newThreadId = () => `thread-${crypto.randomUUID()}`;
 

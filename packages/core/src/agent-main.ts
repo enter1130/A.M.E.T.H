@@ -9,7 +9,7 @@ import type {
   SuspendedRunsArgs,
 } from '@projecta/shared';
 import type { Decision } from '@projecta/tools';
-import { HEARTBEAT_FN } from '@projecta/shared';
+import { HEARTBEAT_FN, UserError } from '@projecta/shared';
 import { assistantFilesRoot, createLogger } from '@projecta/shared/node';
 import { ChatQueue } from './chat-queue.js';
 import { createMainBridge } from './main-bridge.js';
@@ -102,7 +102,7 @@ const ready = svc.parkedRuns().then(
   (err: unknown) => log.error('找暫停中的回答時出錯', { name: (err as Error)?.name }),
 );
 const need = (v: unknown, what: string): string => {
-  if (typeof v !== 'string' || !v) throw new Error(`缺少 ${what}`);
+  if (typeof v !== 'string' || !v) throw new Error(`App 出錯了：請求少了 ${what}`);
   return v;
 };
 
@@ -111,9 +111,9 @@ const handlers: Record<string, Handler> = {
   'chat.send': async (args) => {
     const a = args as AgentChatSendArgs;
     // 一定要有問題；只有附件不能送（10 §6.4，2026-11-26）
-    if (typeof a?.text !== 'string' || !a.text.trim()) throw new Error('訊息不能是空的');
+    if (typeof a?.text !== 'string' || !a.text.trim()) throw new UserError('訊息不能是空的');
     need(a.resourceId, 'resourceId');
-    if (!a.llm?.model) throw new Error('還沒設定 LLM');
+    if (!a.llm?.model) throw new UserError('還沒設定 LLM');
     if (a.threadId) await svc.checkSendTo(a.threadId, a.resourceId);
     // 排進佇列就回；附件在回答開始時讀（07 §4.6、技術驗證 30）
     return chat.send(a);
@@ -130,8 +130,8 @@ const handlers: Record<string, Handler> = {
       seq?: number;
     };
     const run = chat.parkedRuns().find((r) => r.runId === a?.runId || r.toolCallId === a?.toolCallId);
-    if (!run || !a?.decision || a.decision === 'stopped') throw new Error('這個確認已經結束了');
-    if (!a.args?.llm?.model) throw new Error('還沒設定 LLM');
+    if (!run || !a?.decision || a.decision === 'stopped') throw new UserError('這個確認已經結束了');
+    if (!a.args?.llm?.model) throw new UserError('還沒設定 LLM');
     chat.respond(
       run.runId,
       { decision: a.decision, ...(a.content !== undefined ? { content: a.content } : {}) },

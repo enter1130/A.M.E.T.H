@@ -1,9 +1,9 @@
+import { UserError } from '@projecta/shared';
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentStatus, ChatEvent, IpcMessage } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import { AgentHost, type AgentProcess } from './agent-host.js';
-import { UserError } from './store/config.js';
 
 /** 假的 Agent 程序：可以設定要不要回心跳、要不要回覆 */
 class FakeProc extends EventEmitter implements AgentProcess {
@@ -98,6 +98,29 @@ describe('AgentHost', () => {
     const req = procs[0]!.lastReq('chat.send');
     procs[0]!.reply(req.id, { runId: 'r1', threadId: 't1' });
     await expect(p).resolves.toEqual({ runId: 'r1', threadId: 't1' });
+  });
+
+  it('Agent 回 rejected：轉成 UserError（使用者看得懂的原因）；其他的錯是 IpcError', async () => {
+    const h = make();
+    h.start();
+    await flush();
+    const p1 = h.request('threads.rename', {});
+    const r1 = procs[0]!.lastReq('threads.rename');
+    procs[0]!.emit('message', {
+      kind: 'res',
+      id: r1.id,
+      ok: false,
+      error: { code: 'rejected', message: '標題不能空白' },
+    });
+    const e1 = await p1.catch((e: unknown) => e);
+    expect(e1).toBeInstanceOf(UserError);
+    expect(e1).toMatchObject({ message: '標題不能空白' });
+    const p2 = h.request('threads.rename', {});
+    const r2 = procs[0]!.lastReq('threads.rename');
+    procs[0]!.emit('message', { kind: 'res', id: r2.id, ok: false, error: { code: 'failed', message: '壞了' } });
+    const e2 = await p2.catch((e: unknown) => e);
+    expect(e2).not.toBeInstanceOf(UserError);
+    expect(e2).toMatchObject({ code: 'failed' });
   });
 
   it('沒回覆時 10 秒逾時：「助理沒有回應」', async () => {

@@ -15,8 +15,8 @@ import {
   type SkillDraft,
   type SkillMcpNeed,
   type SkillReference,
+  UserError,
 } from '@projecta/shared';
-import { UserError } from './config.js';
 
 /** 內部名稱：skill- 加 4 個十六進位字（Mastra 規定小寫英文、數字、連字號，資料夾名稱要一樣） */
 const ID_RE = /^skill-[0-9a-f]{4,8}$/;

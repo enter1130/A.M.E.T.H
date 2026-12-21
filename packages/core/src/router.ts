@@ -1,6 +1,6 @@
 // 處理 Main 送來的請求：依功能名稱找到處理函式，回傳回覆（docs/03 §3.2）
 import type { IpcReply, IpcRequest } from '@projecta/shared';
-import { errText } from '@projecta/shared';
+import { errText, UserError } from '@projecta/shared';
 
 /** 處理函式回傳 NO_REPLY 時不回覆（只有測試「逾時」時用） */
 export const NO_REPLY = Symbol('no-reply');
@@ -25,7 +25,8 @@ export function createRouter(handlers: Record<string, Handler>) {
         kind: 'res',
         id: req.id,
         ok: false,
-        error: { code: 'failed', message: errText(err) },
+        // 使用者看得懂的（UserError）回 rejected：Main 轉回 UserError，日誌不記成出錯
+        error: { code: err instanceof UserError ? 'rejected' : 'failed', message: errText(err) },
       };
     }
   };

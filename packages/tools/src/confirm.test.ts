@@ -1,6 +1,7 @@
 // 工具執行中問使用者（askUser，09 §21）：Mastra 原生的 suspend / resumeData，Mastra 的 ctx 用假的
 import { describe, expect, it } from 'vitest';
-import { askUser, asReply, parkedCard, Rejected, saidYes, saveFromCard, type CardRequest } from './confirm.js';
+import { UserError } from '@projecta/shared';
+import { askUser, asReply, parkedCard, saidYes, saveFromCard, type CardRequest } from './confirm.js';
 
 /** 假的 Mastra 工具 ctx：記下暫停的內容。resumeData＋suspendPayload：接回時 Mastra 給的（使用者的回覆、暫停時存的卡） */
 const ctxOf = (resumeData?: unknown, suspendPayload?: unknown) => {
@@ -88,7 +89,7 @@ describe('askUser', () => {
     const { ctx, suspended } = ctxOf({ decision: 'allow' }, req);
     expect(await saveFromCard(ctx, req, async () => 'id-1')).toEqual({ value: 'id-1' });
     expect(suspended).toEqual([]);
-    expect(await saveFromCard(ctx, req, () => Promise.reject(new Rejected('這個時間已經過了')))).toBeNull();
+    expect(await saveFromCard(ctx, req, () => Promise.reject(new UserError('這個時間已經過了')))).toBeNull();
     expect(suspended).toEqual([{ ...req, problem: '這個時間已經過了' }]);
     await expect(saveFromCard(ctx, req, () => Promise.reject(new Error('沒有回應')))).rejects.toThrow('沒有回應');
     expect(suspended).toHaveLength(1);

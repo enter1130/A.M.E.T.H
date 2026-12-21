@@ -18,9 +18,9 @@ import {
   type IpcErrorCode,
   type IpcMessage,
   type McpStatus,
+  UserError,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
-import { UserError } from './store/config.js';
 
 /** Agent 程序（utilityProcess 或測試用的假程序） */
 export interface AgentProcess {
@@ -184,7 +184,11 @@ export class AgentHost extends EventEmitter<AgentHostEvents> {
             this.runs.set(r.runId, { threadId: r.threadId, lastSeq: 0 });
         }
         p.resolve(m.result);
-      } else p.reject(new IpcError(m.error.code, m.error.message));
+      } else
+        p.reject(
+          // Agent 回 rejected：使用者看得懂的原因，轉回 UserError（跟 Agent 收到 Main 的一樣，03 §3）
+          m.error.code === 'rejected' ? new UserError(m.error.message) : new IpcError(m.error.code, m.error.message),
+        );
     } else if (m.kind === 'evt') {
       const e = m.event;
       const run = this.runs.get(e.runId) ?? { threadId: e.threadId, lastSeq: 0 };

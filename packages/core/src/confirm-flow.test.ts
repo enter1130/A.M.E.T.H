@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AgentChatSendArgs, ChatEvent, ThreadMessage } from '@projecta/shared';
+import { UserError, type AgentChatSendArgs, type ChatEvent, type ThreadMessage } from '@projecta/shared';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { Rejected, TASK_CANCELLED, TASK_UPDATE_CANCELLED } from '@projecta/tools';
+import { TASK_CANCELLED, TASK_UPDATE_CANCELLED } from '@projecta/tools';
 import { EXTERNAL_DRAFT_NOTE, EXTERNAL_NOTE } from './approval.js';
 import { MastraService } from './mastra-service.js';
 import type { McpManager } from './mcp.js';
@@ -691,7 +691,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
   it('可以改內容的卡存不了（Main 擋下來）：卡片帶著改過的內容和原因再跳一次，改好再按才存；其他的錯照樣是那一步失敗；等的時候按停止沒有存', async () => {
     const { s } = make('again');
     const saved: unknown[] = [];
-    let reject: Error | null = new Rejected('這個時間已經過了');
+    let reject: Error | null = new UserError('這個時間已經過了');
     s.svc.bridge = {
       request: async (fn: string, a: unknown) => {
         if (reject) throw reject;
@@ -735,7 +735,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     expect(s.of(r.runId).at(-1)).toMatchObject({ type: 'finish', reason: 'complete' });
 
     // 再跳一次之後按取消、按停止：都沒有存
-    reject = new Rejected('這個時間已經過了');
+    reject = new UserError('這個時間已經過了');
     saved.length = 0;
     const r2 = s.q.send(s.args({ text }));
     await until(() => s.asks(r2.runId).length === 1, '確認卡');
@@ -745,7 +745,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     s.q.respond(r2.runId, { decision: 'deny' });
     await s.finished(r2.runId);
     expect(results(s, r2.runId)).toMatchObject([{ result: TASK_CANCELLED, isError: false }]);
-    reject = new Rejected('這個時間已經過了');
+    reject = new UserError('這個時間已經過了');
     const r3 = s.q.send(s.args({ text }));
     await until(() => s.asks(r3.runId).length === 1, '確認卡');
     s.q.respond(r3.runId, { decision: 'allow' });

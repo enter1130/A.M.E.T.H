@@ -30,6 +30,7 @@ import {
   type ProviderDraft,
   type ProviderInfo,
   type ProviderInput,
+  UserError,
 } from '@projecta/shared';
 import { assistantFilesRoot } from '@projecta/shared/node';
 import { hasList, isRecord, readJson, writeJson } from './json-file.js';
@@ -61,9 +62,6 @@ interface StoredProvider {
   /** 自訂網址：同一次查到的上下文長度（伺服器有回報的模型才有） */
   serverContext?: Record<string, number>;
 }
-
-/** 使用者看得懂的錯誤（例如「還沒設定 LLM」），畫面直接顯示 message */
-export class UserError extends Error {}
 
 const keyName = (id: string) => `provider:${id}:key`;
 /** 設定、任務、MCP 伺服器的 ID：「前綴-8 碼」 */
@@ -111,7 +109,7 @@ export class ConfigStore {
     ).providers;
     const s = readJson<Partial<AppSettings>>(this.f.settings, {}, isRecord);
     this.settings = {
-      maxSteps: s.maxSteps ?? MAX_STEPS_DEFAULT,
+      maxSteps: validSteps(s.maxSteps) ? s.maxSteps : MAX_STEPS_DEFAULT,
       onboarded: s.onboarded ?? false,
       appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
       launchAtLogin: s.launchAtLogin === true,
@@ -634,13 +632,15 @@ export class ConfigStore {
   }
 
   setMaxSteps(n: number): void {
-    if (!Number.isInteger(n) || n < MAX_STEPS_RANGE[0] || n > MAX_STEPS_RANGE[1])
-      throw new UserError(`步數上限要在 ${MAX_STEPS_RANGE[0]}～${MAX_STEPS_RANGE[1]} 之間`);
+    if (!validSteps(n)) throw new UserError(`步數上限要在 ${MAX_STEPS_RANGE[0]}～${MAX_STEPS_RANGE[1]} 之間`);
     this.settings.maxSteps = n;
     this.write(this.f.settings, this.settings);
   }
 }
 
+/** 步數上限：畫面設的、設定檔讀進來的同一個檢查（設定檔被改成範圍外的用預設，全面檢查 02-29） */
+const validSteps = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isInteger(n) && n >= MAX_STEPS_RANGE[0] && n <= MAX_STEPS_RANGE[1];
 const APPEARANCES: Appearance[] = ['system', 'light', 'dark'];
 /** 稱呼、助理的名字：最多 NAME_MAX 字（畫面的欄位打不下，Main 也擋） */
 function shortText(v: unknown, what: string): string {

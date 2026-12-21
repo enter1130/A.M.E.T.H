@@ -1,10 +1,16 @@
 // Agent 要 Main 代做的事（docs/03 §3.7）：一個功能一格，名稱就是白名單 AGENT_TO_MAIN_ALLOWED（少一格、多一格都編譯不過）。
 // 都只動送出訊息那個個人檔案的（resourceId 先檢查）；存任務、存 Skill 跟設定頁同一份（actions.ts）
-import { fmtTrigger, skillUsageText, type AgentToMainFn, type Base64Image, type Task } from '@projecta/shared';
+import {
+  fmtTrigger,
+  skillUsageText,
+  type AgentToMainFn,
+  type Base64Image,
+  type Task,
+  UserError,
+} from '@projecta/shared';
 import { checkTrash } from '@projecta/shared/node';
 import { checkedProfileId, deleteSkill, saveSkill, saveTask, type ActionDeps } from './actions.js';
 import type { HandlerDeps } from './handlers.js';
-import { UserError } from './store/config.js';
 
 interface AgentRequestDeps extends ActionDeps, Pick<HandlerDeps, 'mcp' | 'userData'> {
   /** 打開 MCP 登入網址（正式用系統瀏覽器） */
@@ -107,7 +113,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     'mcp.saveAuth': async (args) => {
       const a = argsOf(args);
       const sid = String(a.serverId ?? '');
-      if (!d.mcp.isOAuth(sid)) throw new Error('找不到這個伺服器');
+      if (!d.mcp.isOAuth(sid)) throw new UserError('這個伺服器不是用瀏覽器登入');
       const pid = checkedProfileId(cfg, a.profileId);
       const data = Object.fromEntries(
         Object.entries((a.data ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),

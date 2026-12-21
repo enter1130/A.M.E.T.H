@@ -1,7 +1,7 @@
 // 畫面（handlers.ts）和 Agent（agent-requests.ts）都會做的事：同一份做法，存完一樣通知、記錄
-import { taskSkillId, taskSkillProblem, type SkillDraft, type TaskDraft } from '@projecta/shared';
+import { taskSkillId, taskSkillProblem, type SkillDraft, type TaskDraft, UserError } from '@projecta/shared';
 import type { HandlerDeps } from './handlers.js';
-import { UserError, type ConfigStore } from './store/config.js';
+import type { ConfigStore } from './store/config.js';
 
 export type ActionDeps = Pick<HandlerDeps, 'cfg' | 'log' | 'tasks' | 'skills' | 'onTasksChanged' | 'onSkillsChanged'>;
 

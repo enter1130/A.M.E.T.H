@@ -16,8 +16,9 @@ import {
   type TaskDraft,
   type TaskRun,
   type TaskTrigger,
+  UserError,
 } from '@projecta/shared';
-import { newId, UserError } from './config.js';
+import { newId } from './config.js';
 import { hasList, readJson, writeJson } from './json-file.js';
 
 /** 2026-12-17 以前存的樣子：單次提醒可以沒有名稱；狀態有「已提醒」「已取消」 */

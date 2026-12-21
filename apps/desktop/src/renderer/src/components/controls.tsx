@@ -126,12 +126,15 @@ export function Switch(p: {
 /** 分段控制：[值, 顯示文字, 停用] */
 export function Seg<T extends string>(p: {
   label: string;
-  value: T;
+  /** 空字串：一個都沒選（例如工具權限各不相同時的「全部」） */
+  value: T | '';
   items: readonly (readonly [T, string, boolean?])[];
   onPick: (v: T) => void;
+  /** 小的（清單的列裡用，例如 MCP 工具權限） */
+  small?: boolean;
 }) {
   return (
-    <div className="seg" role="group" aria-label={p.label}>
+    <div className={'seg' + (p.small ? ' sm' : '')} role="group" aria-label={p.label}>
       {p.items.map(([k, l, off]) => (
         <button
           key={k}

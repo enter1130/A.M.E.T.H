@@ -1,7 +1,6 @@
 // Agent 向 Main 發請求（docs/03 §3.7）：例如移到資源回收筒只有 Main 能做（files.trash）
 // 格式跟 Main → Agent 一樣；Main 只接受白名單裡的功能；逾時 10 秒
-import { timeoutFor, type IpcMessage, type IpcReply } from '@projecta/shared';
-import { Rejected } from '@projecta/tools';
+import { timeoutFor, UserError, type IpcMessage, type IpcReply } from '@projecta/shared';
 
 /** 等 Main 回應逾時：工具的結果、確認卡上看得到 */
 export const MAIN_TIMEOUT = 'App 沒有回應，請重試';
@@ -38,7 +37,7 @@ export function createMainBridge(post: (m: IpcMessage) => void): MainBridge {
       pending.delete(r.id);
       clearTimeout(p.timer);
       if (r.ok) p.resolve(r.result);
-      else p.reject(r.error.code === 'rejected' ? new Rejected(r.error.message) : new Error(r.error.message));
+      else p.reject(r.error.code === 'rejected' ? new UserError(r.error.message) : new Error(r.error.message));
     },
   };
 }

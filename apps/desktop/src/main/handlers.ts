@@ -29,10 +29,11 @@ import {
   ymd,
   type SkillMcpMissing,
   type Task,
+  UserError,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
-import { UserError, type ConfigStore } from './store/config.js';
+import type { ConfigStore } from './store/config.js';
 import { skinOfPhrase, skinsView, type SkinLoad } from './skins.js';
 import {
   attachmentsRoot,

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PERSONA } from '@projecta/shared';
+import { DEFAULT_PERSONA, MAX_STEPS_DEFAULT } from '@projecta/shared';
 import { ConfigStore } from './config.js';
 import { takeBrokenFiles } from './json-file.js';
 import { McpStore } from './mcp.js';
@@ -338,6 +338,9 @@ describe('設定（profiles、providers、settings）', () => {
       appearance: 'system',
       launchAtLogin: false,
     });
+    // 設定檔被改成範圍外：用預設（全面檢查 02-29）
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ ...b.getSettings(), maxSteps: 999 }));
+    expect((await open()).cfg.getSettings().maxSteps).toBe(MAX_STEPS_DEFAULT);
   });
 
   it('助理的名字（UI-10）：每個個人檔案一個；前後空白拿掉、超過 20 字擋下、空白＝沒取（不留欄位）；重開還在', async () => {

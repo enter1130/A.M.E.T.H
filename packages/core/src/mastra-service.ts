@@ -29,6 +29,7 @@ import {
   MEMORY_MAX_CHARS,
   MEMORY_TOO_LONG,
   type MemorySave,
+  UserError,
 } from '@projecta/shared';
 import { INTERNAL_ERROR, type ResumeReply, type Resumer, type Runner } from './chat-queue.js';
 import {
@@ -638,7 +639,7 @@ export class MastraService {
   /** 任務、Skill、刪除檔案的工具向 Main 發請求：附上送出訊息的個人檔案和對話 */
   private mainRequest(resourceId: string, threadId: string) {
     return async (fn: string, a: Record<string, unknown>) => {
-      if (!this.bridge) throw new Error('目前無法使用這個功能，請重試');
+      if (!this.bridge) throw new UserError('目前無法使用這個功能，請重試');
       return this.bridge.request(fn, { ...a, resourceId, threadId });
     };
   }
@@ -907,7 +908,7 @@ export class MastraService {
   /** 是這個個人檔案的對話才回傳，不是就丟「找不到這個對話」（刪除、改名、讀之前先查） */
   async owned(threadId: string, resourceId: string) {
     const t = await this.memory.getThreadById({ threadId });
-    if (!t || t.resourceId !== resourceId) throw new Error('找不到這個對話');
+    if (!t || t.resourceId !== resourceId) throw new UserError('找不到這個對話');
     return t;
   }
 
@@ -969,7 +970,7 @@ export class MastraService {
   }
 
   async renameThread(threadId: string, resourceId: string, title: string): Promise<void> {
-    if (!title.trim()) throw new Error('標題不能空白');
+    if (!title.trim()) throw new UserError('標題不能空白');
     const t = await this.owned(threadId, resourceId);
     await this.memory.updateThread({
       id: threadId,

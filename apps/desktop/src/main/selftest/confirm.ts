@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type ChatEvent } from '@projecta/shared';
-import { type Ctx, KEY, wait, type Check, type Tools, PENDING_FILE } from './common.js';
+import { type Ctx, KEY, until, wait, type Check, type Tools, PENDING_FILE } from './common.js';
 
 /** 09 §21：確認改用 Mastra 原生的暫停 / 接回——Agent 重新啟動接得回來；暫停中資料庫沒有金鑰；留一個給 App 重開後接回 */
 export async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
@@ -13,14 +13,6 @@ export async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   // 建資料夾：Workspace 原生的 mkdir（09 §24），路徑是樹裡的（授權資料夾掛在 /資料夾名稱）
   const mkdir = (p: string) =>
     `TOOLCALLS ${JSON.stringify([{ name: 'mastra_workspace_mkdir', args: { path: `/${path.basename(ws)}/${path.basename(p)}` } }])}`;
-  const until = async (ok: () => Promise<boolean>, ms = 20_000) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < ms) {
-      if (await ok()) return true;
-      await wait(100);
-    }
-    return false;
-  };
   const askOf = async (runId: string) => {
     const live = await t.call<{ events: ChatEvent[] }[]>('chat.live()');
     const ev = live.flatMap((r) => r.events).filter((e) => e.runId === runId);
@@ -32,7 +24,7 @@ export async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   await t.call('threads.setCurrent(null)');
   const a = path.join(ws, '重新啟動後');
   const r1 = await t.send(mkdir(a));
-  const waited = await until(async () => !!(await askOf(r1.runId)));
+  const waited = await until(async () => !!(await askOf(r1.runId)), 20_000);
   await t.call('app.restartAgent()');
   await t.untilStatus('running', 15_000);
   await wait(1_000);
@@ -72,7 +64,7 @@ export async function phaseConfirm(ctx: Ctx, t: Tools, check: Check) {
   const r2 = await t.call<{ runId: string; threadId: string }>(
     `chat.send(${JSON.stringify({ text: `TOOLCALLS ${JSON.stringify(steps)}`, task: card.id })})`,
   );
-  const parked = await until(async () => !!(await askOf(r2.runId)));
+  const parked = await until(async () => !!(await askOf(r2.runId)), 20_000);
   await wait(500);
   const hits: string[] = [];
   const unreadable: string[] = [];

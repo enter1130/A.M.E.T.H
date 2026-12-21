@@ -155,6 +155,12 @@ const activeRuns = new Set<string>();
  * 才接得上正在進行的回答（2026-11-30 使用者回報：懸浮球重新建立後，小面板看不到主視窗正在跑的回答）
  */
 const liveRuns = new Map<string, { sent?: ChatSent; events: ChatEvent[] }>();
+type WaitingCard = Extract<ChatEvent, { type: 'approvalRequired' }>;
+/** 這個回答正在等的確認卡（最後一個事件是 approvalRequired）；沒在等是 undefined */
+const waitingCard = (runId: string): WaitingCard | undefined => {
+  const last = liveRuns.get(runId)?.events.at(-1);
+  return last?.type === 'approvalRequired' ? last : undefined;
+};
 /** 回答屬於哪個個人檔案（接回暫停的回答時用那個個人檔案的設定，09 §21） */
 const runProfiles = new Map<string, string>();
 /**
@@ -238,9 +244,9 @@ const restoreSuspended = async () => {
 };
 /** 那個 MCP 伺服器在那個個人檔案登入好了（從卡片登入、從設定頁登入都算）：接回等它的回答 */
 const resumeLoggedIn = (serverId: string, profileId: string) => {
-  for (const [runId, r] of liveRuns) {
-    const last = r.events.at(-1);
-    if (last?.type !== 'approvalRequired' || last.login?.serverId !== serverId) continue;
+  for (const runId of liveRuns.keys()) {
+    const last = waitingCard(runId);
+    if (last?.login?.serverId !== serverId) continue;
     if ((last.login.profileId ?? runProfiles.get(runId)) !== profileId) continue;
     void resumeLogin(last.toolCallId).catch((e: unknown) => log.warn('登入後接不回回答', { name: (e as Error)?.name }));
   }
@@ -297,8 +303,9 @@ const ballFile = path.join(import.meta.dirname, '../renderer/ball.html');
 const panelFile = path.join(import.meta.dirname, '../renderer/panel.html');
 function isOwnPage(e: IpcMainInvokeEvent): boolean {
   const url = e.senderFrame?.url ?? '';
-  if (rendererUrl && url.startsWith(rendererUrl)) return true;
   try {
+    // 開發時：同一個來源（協定、主機、埠都一樣）；不用字首比對，localhost:51730、localhost:5173.example.com 不算
+    if (rendererUrl && new URL(url).origin === new URL(rendererUrl).origin) return true;
     const p = path.normalize(decodeURIComponent(new URL(url).pathname).replace(/^\/(\w:)/, '$1'));
     return (
       new URL(url).protocol === 'file:' && [rendererFile, ballFile, panelFile].some((f) => p === path.normalize(f))
@@ -508,8 +515,8 @@ ipcMain.handle(CHANNELS.invoke, async (e, fn: string, args: unknown) => {
     return { ok: true, result: await handler(args) };
   } catch (err) {
     const code = err instanceof IpcError ? err.code : 'failed';
-    if (!(err instanceof IpcError) && !(err instanceof UserError))
-      log.error('處理請求時出錯', { fn, name: (err as Error)?.name });
+    // 使用者看得懂的（UserError）不記；其他的記哪個功能、哪一種錯（Agent 回的帶 code），不記訊息（可能有路徑，08 §3）
+    if (!(err instanceof UserError)) log.error('處理請求時出錯', { fn, code, name: (err as Error)?.name });
     return { ok: false, error: { code, message: errText(err) } };
   }
 });
@@ -662,14 +669,14 @@ app.whenReady().then(async () => {
     return list.some((x) => x.id === threadId);
   };
   /** 個人檔案還在才換過去 */
-  const profileOf = (id?: string) => (id && cfg.listProfiles().some((p) => p.id === id) ? id : undefined);
+  const existingProfileId = (id?: string) => (id && cfg.listProfiles().some((p) => p.id === id) ? id : undefined);
   /**
    * 通知要打開的地方 → 主視窗（UI-37 ⑤）：對話不在了、提醒沒有對話就到任務頁選好那一筆。
    * 換個人檔案、對話、頁面都交給主視窗一起做（改過沒存的先問，按「繼續編輯」就都不換）
    */
   const resolveOpen = async (o: NoteOpen, taskId?: string): Promise<NavigateTo | null> => {
     if (o.kind === 'folder') return null;
-    const profileId = profileOf(o.profileId);
+    const profileId = existingProfileId(o.profileId);
     const who = profileId ? { profileId } : {};
     if (o.kind === 'tasks')
       return { page: 'settings', cat: 'tasks', ...who, ...(o.taskId ? { taskId: o.taskId } : {}) };
@@ -747,9 +754,9 @@ app.whenReady().then(async () => {
   notifyWaiting = () => {
     const focused = !!mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && mainWin.isFocused();
     for (const [toolCallId, runId] of unseen) {
-      const e = liveRuns.get(runId)?.events.at(-1);
+      const e = waitingCard(runId);
       // 已經回覆、停止、結束了：不用發
-      if (e?.type !== 'approvalRequired' || e.toolCallId !== toolCallId) {
+      if (e?.toolCallId !== toolCallId) {
         unseen.delete(toolCallId);
         continue;
       }
@@ -758,7 +765,7 @@ app.whenReady().then(async () => {
       postWaiting(e, runId);
     }
   };
-  const postWaiting = (e: Extract<ChatEvent, { type: 'approvalRequired' }>, runId: string) => {
+  const postWaiting = (e: WaitingCard, runId: string) => {
     const profileId = runProfiles.get(runId) ?? cfg.currentProfileId;
     const asked = liveRuns.get(runId)?.sent?.text ?? '';
     void host
@@ -865,9 +872,9 @@ app.whenReady().then(async () => {
       broadcast(CHANNELS.chatSent, s);
     },
     parkedRun: (toolCallId) => {
-      for (const [runId, r] of liveRuns) {
-        const last = r.events.at(-1);
-        if (last?.type !== 'approvalRequired' || last.toolCallId !== toolCallId) continue;
+      for (const runId of liveRuns.keys()) {
+        const last = waitingCard(runId);
+        if (last?.toolCallId !== toolCallId) continue;
         const profileId = runProfiles.get(runId);
         return profileId
           ? { runId, threadId: last.threadId, profileId, seq: last.seq, ...(last.login ? { login: last.login } : {}) }

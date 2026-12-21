@@ -8,6 +8,7 @@ import {
   windowAbove,
   inputChildVisible,
   type Ctx,
+  until,
   wait,
   API,
   type Check,
@@ -132,21 +133,18 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
   // 6c-1. 其他 App 全螢幕時自動隱藏：偵測有在跑（讀得到最前面的視窗）、藏起來 → 滾回來的流程正常。
   // 不用「開一個全螢幕視窗」測：使用者正在用電腦時，Windows 不讓背景的程式搶到最前面，測試視窗不會是前景（2026-11-27 試過）；真的全螢幕交給使用者試
   if (process.platform === 'win32') {
-    const until = async (ok: () => boolean, ms: number) => {
+    /** 等到成立要幾毫秒；沒等到是 null */
+    const msUntil = async (ok: () => boolean, ms: number) => {
       const t0 = Date.now();
-      while (Date.now() - t0 < ms) {
-        if (ok()) return Date.now() - t0;
-        await wait(100);
-      }
-      return null;
+      return (await until(ok, ms)) ? Date.now() - t0 : null;
     };
     await wait(700);
     const seen = ctx.fsLast() as { cls?: string } | null;
     ctx.fsPause(true);
     ctx.ball.setFsHidden(true);
-    const hidMs = await until(() => !ctx.ball.state().visible, 4_000);
+    const hidMs = await msUntil(() => !ctx.ball.state().visible, 4_000);
     ctx.ball.setFsHidden(false);
-    const backMs = await until(() => ctx.ball.state().visible, 5_000);
+    const backMs = await msUntil(() => ctx.ball.state().visible, 5_000);
     ctx.fsPause(false);
     check(
       '6c-1. 全螢幕偵測有在跑；全螢幕時球播完隱藏動畫藏起來，離開時滾回來',
@@ -247,11 +245,6 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
 
   // 6b：09 §20 的情境（小面板開關、頁面重新載入、拖動、螢幕變更），小面板有沒有真的畫在螢幕上用螢幕擷取量（決定 ⑥）
   if (process.platform === 'win32') {
-    const until = async (ok: () => boolean, ms = 8_000) => {
-      const t0 = Date.now();
-      while (Date.now() - t0 < ms && !ok()) await wait(100);
-      return ok();
-    };
     const ballJs = (code: string) => ctx.ball.win!.webContents.executeJavaScript(code, true) as Promise<unknown>;
     const clickBall = () => ballJs(`${API}.ball.click()`);
     const phase = () => ctx.ball.state().panelPhase;
@@ -371,11 +364,6 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
 
   // 6b-7、6b-8：球是小面板的子視窗（2026-12-02：一開始打字，Windows 就把小面板排到球前面）
   if (process.platform === 'win32') {
-    const until = async (ok: () => boolean, ms = 8_000) => {
-      const t0 = Date.now();
-      while (Date.now() - t0 < ms && !ok()) await wait(100);
-      return ok();
-    };
     const clickBall = () =>
       ctx.ball.win!.webContents.executeJavaScript(`${API}.ball.click()`, true) as Promise<unknown>;
     const phase = () => ctx.ball.state().panelPhase;

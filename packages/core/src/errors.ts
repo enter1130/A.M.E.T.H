@@ -16,7 +16,6 @@ interface ErrorLike {
   message?: string;
   statusCode?: number;
   code?: string;
-  cause?: unknown;
   /** 伺服器的回應內容：真正的原因通常在這裡（message 常常只有「Bad Request」） */
   responseBody?: string;
 }
@@ -36,7 +35,9 @@ const NETWORK =
 // 400 的原因（2026-11-27：原本 400 一律當成模型設定錯誤，使用者看不出是內容太長）
 const TOO_LONG =
   /context (length|window)|maximum context|max_model_len|too many tokens|token limit|prompt is too long|too long|exceeds? (the )?(maximum|limit)|input.*too large|request too large/i;
-const NO_IMAGE = /image|vision|multimodal|multi-modal|image_url/i;
+// 模型不接受圖片：要同時提到圖片和「不支援」（原本只要提到 image 就算，例如「image too large」也被說成不接受圖片，全面檢查 01-23）
+const NO_IMAGE =
+  /(image|vision|multimodal|multi-modal|image_url).{0,60}(not (be )?supported|unsupported|not support|not allowed|not accepted|does not (accept|support))|(not support|unsupported|does not (accept|support)|cannot (accept|process|handle)).{0,60}(image|vision|multimodal|multi-modal|image_url)/i;
 // 模型不支援工具（2026-12-08）：Mastra 的模型資料、AI SDK 都沒有「支不支援工具」的欄位，只能看伺服器的錯誤文字。
 // 例如 Ollama「… does not support tools」、vLLM「"auto" tool choice requires --enable-auto-tool-choice」。
 // 重試也一樣會失敗，要換模型（原本當成「伺服器拒絕」、給「重試」）

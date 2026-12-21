@@ -55,7 +55,7 @@ import { authOf, type McpStore } from './store/mcp.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
 import { deleteSkill, saveSkill, saveTask } from './actions.js';
-import { AttachmentError, discardCopies, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
+import { discardCopies, newThreadId, prepareAttachments, removeAttachments } from './attachments.js';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -309,13 +309,7 @@ export function createHandlers(d: HandlerDeps): Record<string, Handler> {
         : undefined;
       /** 複製附件、送出 */
       const post = async () => {
-        const { list: attachments, copied } = (() => {
-          try {
-            return prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
-          } catch (e) {
-            throw e instanceof AttachmentError ? new UserError(e.message) : e;
-          }
-        })();
+        const { list: attachments, copied } = prepareAttachments(a.attachments, threadId, d.userData, base.llm.vision);
         const req: AgentChatSendArgs = {
           ...base,
           ...(attachments.length ? { attachments } : {}),

@@ -75,10 +75,6 @@ export interface BallModel {
   seq: number;
 }
 
-/** 球的頁面要畫的（每次都整份送，頁面重新載入也是送這一份，09 §20 #3） */
-export type { BallView };
-type PanelOpenMsg = PanelOpen;
-
 export type BallEvent =
   | { t: 'ballLoaded' }
   | { t: 'ballGone' }
@@ -138,7 +134,7 @@ export type Effect =
   /** 小面板：放到這裡並顯示、拿焦點（球是小面板的子視窗，本來就在上面，09 §20） */
   | { t: 'panelShow'; win: Rect }
   | { t: 'panelHide' }
-  | { t: 'panelSend'; msg: PanelOpenMsg }
+  | { t: 'panelSend'; msg: PanelOpen }
   | { t: 'panelFiles'; paths: string[] }
   | { t: 'saveHome'; home: Point | null }
   | { t: 'saveHidden'; on: boolean }
@@ -202,6 +198,7 @@ export function init(o: {
 export const suppressed = (m: BallModel) => m.trayHidden || m.fsHidden;
 export const panelVisible = (m: BallModel) => m.panel === 'opening' || m.panel === 'open';
 
+/** 球的頁面要畫的（每次都整份送，頁面重新載入也是送這一份，09 §20 #3） */
 export function view(m: BallModel): BallView {
   return {
     peek: m.peek,

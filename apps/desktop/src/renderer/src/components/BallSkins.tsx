@@ -83,7 +83,7 @@ export function SkinPacks() {
               {p.pack}
               <small>{p.reason}</small>
             </span>
-            <span className="pill warn">讀不進來</span>
+            <span className="warnpill">讀不進來</span>
           </div>
         ))}
       </div>

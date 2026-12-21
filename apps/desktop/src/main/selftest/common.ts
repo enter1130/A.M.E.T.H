@@ -104,6 +104,16 @@ export const SECRET_TEXT = 'SELFTEST-對話內容-不應該出現在日誌';
 
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 每 0.1 秒看一次，到 ok 成立或超過 ms 為止；回傳最後有沒有成立 */
+export async function until(ok: () => boolean | Promise<boolean>, ms = 8_000): Promise<boolean> {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (await ok()) return true;
+    await wait(100);
+  }
+  return ok();
+}
+
 export const API = `window[${JSON.stringify(PRODUCT.apiName)}]`;
 
 export type Check = (name: string, ok: boolean, detail?: unknown) => void;

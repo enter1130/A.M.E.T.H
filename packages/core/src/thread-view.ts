@@ -83,7 +83,7 @@ export async function messagesSince(memory: Memory, threadId: string, resourceId
 
 /** 存好的訊息 → 畫面的對話（使用者的話、回答照順序的 parts），同一個回答的合成一則 */
 export function toThreadMessages(threadId: string, messages: DbMessage[]): ThreadMessage[] {
-  const shown = (messages as unknown as DbMessage[]).filter((m) => m.role === 'user' || m.role === 'assistant');
+  const shown = messages.filter((m) => m.role === 'user' || m.role === 'assistant');
   // 同一個回答（暫停前、接回後 Mastra 各存一則）：用回答 ID 對起來，合成一則顯示（09 §21 決定 ⑤）
   const runIds = shown.map((m) => (m.role === 'assistant' ? String(m.content.metadata?.runId ?? '') : ''));
   const merged = mergeSameRun(

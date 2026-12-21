@@ -15,8 +15,7 @@ import {
   type SendAttachment,
 } from '@projecta/shared';
 import { attachmentsDir, THREAD_ID_RE } from '@projecta/shared/node';
-
-export class AttachmentError extends Error {}
+import { UserError } from './store/config.js';
 
 export const newThreadId = () => `thread-${crypto.randomUUID()}`;
 
@@ -34,29 +33,29 @@ export function prepareAttachments(
   vision: boolean,
 ): { list: NonNullable<AgentChatSendArgs['attachments']>; copied: string[] } {
   if (items === undefined) return { list: [], copied: [] };
-  if (!Array.isArray(items) || !items.every(isAttachment)) throw new AttachmentError('附件格式不正確');
-  if (items.length > ATTACHMENT_MAX_COUNT) throw new AttachmentError(`一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`);
+  if (!Array.isArray(items) || !items.every(isAttachment)) throw new UserError('附件格式不正確');
+  if (items.length > ATTACHMENT_MAX_COUNT) throw new UserError(`一則訊息最多 ${ATTACHMENT_MAX_COUNT} 個附件`);
   const dir = attachmentsDir(userData, threadId);
   const checked = items.map((a) => {
     const p = a.path;
     // 顯示的名稱只取檔名；種類照檔案本身的副檔名（複本的檔名結尾就是原本的名稱）
     const name = path.basename(a.name) || path.basename(p);
     const kind = attachmentKind(path.basename(p));
-    if (!kind) throw new AttachmentError(unsupportedAttachment(name));
+    if (!kind) throw new UserError(unsupportedAttachment(name));
     let st: fs.Stats;
     try {
       st = fs.statSync(p);
     } catch {
-      throw new AttachmentError(`找不到檔案：${name}`);
+      throw new UserError(`找不到檔案：${name}`);
     }
-    if (!st.isFile()) throw new AttachmentError(`「${name}」不是檔案`);
+    if (!st.isFile()) throw new UserError(`「${name}」不是檔案`);
     const max = kind === 'image' ? ATTACHMENT_MAX_IMAGE_BYTES : ATTACHMENT_MAX_FILE_BYTES;
     if (st.size > max)
-      throw new AttachmentError(
+      throw new UserError(
         `「${name}」太大（${mbText(st.size)}），${kind === 'image' ? '圖片' : '這種檔案'}最多 ${mbText(max)}`,
       );
     if (kind === 'image' && !vision)
-      throw new AttachmentError('目前的模型設定不看圖片：可以到設定頁「助理設定」打開「看圖片」，或換一個能看圖的模型');
+      throw new UserError('目前的模型設定不看圖片：可以到設定頁「助理設定」打開「看圖片」，或換一個能看圖的模型');
     return { src: p, name, kind, mine: path.dirname(path.resolve(p)) === path.resolve(dir) };
   });
   const stamp = Date.now();

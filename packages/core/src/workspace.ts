@@ -22,7 +22,7 @@ import { pathItem, SCANNED_PAGES_SHOWN, type Ask, type Describe } from '@project
  */
 export const READABLE_DIR = 'fulltext';
 /** 附件在樹裡的位置 */
-export const ATTACHMENTS_MOUNT = '/附件';
+const ATTACHMENTS_MOUNT = '/附件';
 /** 本機 MCP 程式的工作資料夾（App 資料夾的 tmp/mcp）在樹裡的位置（07 §7、技術驗證 27） */
 export const MCP_MOUNT = '/MCP輸出';
 /** 助理的資料夾在樹裡的位置（UI-34）：助理的名字可以改，所以不用名字 */
@@ -157,7 +157,7 @@ const FOLDER_LABEL = '使用者授權的資料夾';
  * 存檔的地方（助理的資料夾、授權資料夾）。寫 CSV 時開頭補 BOM（2026-12-15 使用者決定）：沒有的話 Excel 雙擊打開中文是亂碼。
  * Mastra 的 write_file 沒有編碼的選項，用原生的擴充點（自訂 filesystem），寫檔、改檔都經過這裡。只補文字內容：複製（內容是 Buffer）照原樣；已經有的不重複補
  */
-export class CsvBomFilesystem extends LocalFilesystem {
+class CsvBomFilesystem extends LocalFilesystem {
   constructor(
     basePath: string,
     /** 掛載清單裡這個資料夾的說明 */
@@ -179,7 +179,7 @@ const foldersNote = (folders: readonly string[]) => `可以存檔的資料夾：
  * 複製或搬進來（使用者說存到不存在的 /文件，gemma 改存到這裡，還說存好了）。錯誤訊息說哪裡可以存（只刪字不加 prompt）。
  * 讀、列出、刪除照原生：搬出去（複製到授權資料夾再刪掉原檔）、複製出去都可以（技術驗證 27：Mastra 的 readOnly 連刪除也擋，搬不走）
  */
-export class McpOutputFilesystem extends LocalFilesystem {
+class McpOutputFilesystem extends LocalFilesystem {
   /** 掛載清單裡的說明（原本是「local (read-write)」，看起來可以存檔；技術驗證 93、95） */
   readonly displayName = 'App 的暫存（只能搬出、不能存檔）';
   constructor(

@@ -6,7 +6,7 @@ import { UserError, type ConfigStore } from './store/config.js';
 export type ActionDeps = Pick<HandlerDeps, 'cfg' | 'log' | 'tasks' | 'skills' | 'onTasksChanged' | 'onSkillsChanged'>;
 
 /** 有這個個人檔案才回傳它的 ID（Agent 帶來的 resourceId 要檢查） */
-export function profileOf(cfg: ConfigStore, id: unknown): string {
+export function checkedProfileId(cfg: ConfigStore, id: unknown): string {
   const rid = String(id ?? '');
   if (!cfg.listProfiles().some((p) => p.id === rid)) throw new UserError('找不到這個個人檔案');
   return rid;

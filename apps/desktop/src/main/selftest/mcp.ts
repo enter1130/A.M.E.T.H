@@ -3,29 +3,36 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ATTACHMENT_MAX_IMAGE_BYTES, type ChatEvent, type ThreadMessage } from '@projecta/shared';
 import { attachmentsDir, startFakeLlm } from '@projecta/shared/node';
-import { type Ctx, wait, type Check, type Tools } from './common.js';
+import { type Ctx, until, wait, type Check, type Tools } from './common.js';
 
 /**
  * 3b-2：MCP（07 §7）。用 App 自己的執行檔跑測試用 MCP 伺服器（out/main/fake-mcp.js，ELECTRON_RUN_AS_NODE）；
  * 新增、連線狀態、機密不外洩、工具權限（詢問／允許／拒絕）、個人檔案的開關、連不上、重新連線、刪除
  */
+interface McpStatus {
+  state: string;
+  toolCount?: number;
+  error?: string;
+  loggingIn?: boolean;
+  account?: string;
+}
+/** 畫面收到的這個伺服器最新的狀態 */
+const mcpStatusOf = (t: Tools, id: string) =>
+  t.js<McpStatus | undefined>(`window.__mcp.filter(s => s.serverId === ${JSON.stringify(id)}).at(-1)`);
+/** 等到這個伺服器是 states 其中一種（不在登入中），最多 ms；回傳最後的狀態 */
+async function untilMcpState(t: Tools, id: string, states: string[], ms = 30_000) {
+  await until(async () => {
+    const s = await mcpStatusOf(t, id);
+    return !!s && !s.loggingIn && states.includes(s.state);
+  }, ms);
+  return mcpStatusOf(t, id);
+}
+
 export async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<ReturnType<typeof startFakeLlm>>) {
   const SECRET = 'SELFTEST-MCP-SECRET-55';
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
   const created = new Set<string>();
-  const statusOf = (id: string) =>
-    t.js<{ state: string; toolCount?: number; error?: string } | undefined>(
-      `window.__mcp.filter(s => s.serverId === ${JSON.stringify(id)}).at(-1)`,
-    );
-  const untilState = async (id: string, states: string[], ms = 30_000) => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < ms) {
-      const s = await statusOf(id);
-      if (s && states.includes(s.state)) return s;
-      await wait(100);
-    }
-    return statusOf(id);
-  };
+  const untilState = (id: string, states: string[], ms?: number) => untilMcpState(t, id, states, ms);
   const lastTools = () =>
     (
       (llm.requests.filter((x) => x.body.stream).at(-1)?.body.tools as { function: { name: string } }[] | undefined) ??
@@ -266,19 +273,7 @@ export async function phaseMcpOAuth(ctx: Ctx, t: Tools, check: Check, llm: Await
   const fake = await startFakeOAuthMcp({ clientId: 'selftest-client' });
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
   try {
-    const statusOf = (id: string) =>
-      t.js<{ state: string; loggingIn?: boolean; account?: string; error?: string } | undefined>(
-        `window.__mcp.filter(s => s.serverId === ${JSON.stringify(id)}).at(-1)`,
-      );
-    const untilState = async (id: string, states: string[], ms = 30_000) => {
-      const t0 = Date.now();
-      while (Date.now() - t0 < ms) {
-        const s = await statusOf(id);
-        if (s && !s.loggingIn && states.includes(s.state)) return s;
-        await wait(100);
-      }
-      return statusOf(id);
-    };
+    const untilState = (id: string, states: string[], ms?: number) => untilMcpState(t, id, states, ms);
     const id = await t.call<string>(
       `mcp.save(${JSON.stringify({ name: 'OAuthFake', type: 'url', url: fake.url, auth: 'oauth', oauthClientId: fake.clientId })})`,
     );
@@ -365,19 +360,8 @@ export async function phaseMcpStepUp(t: Tools, check: Check) {
   const prevCurrent = await t.call<string | null>('threads.getCurrent()');
   let id = '';
   try {
-    const statusOf = (sid: string) =>
-      t.js<{ state: string; loggingIn?: boolean } | undefined>(
-        `window.__mcp.filter(s => s.serverId === ${JSON.stringify(sid)}).at(-1)`,
-      );
-    const untilState = async (sid: string, states: string[], ms = 30_000) => {
-      const t0 = Date.now();
-      while (Date.now() - t0 < ms) {
-        const s = await statusOf(sid);
-        if (s && !s.loggingIn && states.includes(s.state)) return s;
-        await wait(100);
-      }
-      return statusOf(sid);
-    };
+    const statusOf = (id: string) => mcpStatusOf(t, id);
+    const untilState = (id: string, states: string[], ms?: number) => untilMcpState(t, id, states, ms);
     id = await t.call<string>(
       `mcp.save(${JSON.stringify({ name: 'StepUp', type: 'url', url: fake.url, auth: 'oauth', oauthClientId: fake.clientId })})`,
     );

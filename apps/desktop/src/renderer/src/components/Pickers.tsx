@@ -135,12 +135,7 @@ function CalPanel(p: { value: string; onPick: (v: string) => void }) {
         ))}
         {days.map((d) => {
           const past = d < today;
-          const cls = [
-            d.getMonth() !== mo ? 'out' : '',
-            past ? 'past' : '',
-            +d === +today ? 'today' : '',
-            sel && +d === +sel ? 'on' : '',
-          ]
+          const cls = [d.getMonth() !== mo ? 'out' : '', +d === +today ? 'today' : '', sel && +d === +sel ? 'on' : '']
             .filter(Boolean)
             .join(' ');
           return (

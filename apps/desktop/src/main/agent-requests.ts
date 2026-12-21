@@ -2,7 +2,7 @@
 // 都只動送出訊息那個個人檔案的（resourceId 先檢查）；存任務、存 Skill 跟設定頁同一份（actions.ts）
 import { fmtTrigger, skillUsageText, type AgentToMainFn, type Base64Image, type Task } from '@projecta/shared';
 import { checkTrash } from '@projecta/shared/node';
-import { deleteSkill, profileOf, saveSkill, saveTask, type ActionDeps } from './actions.js';
+import { checkedProfileId, deleteSkill, saveSkill, saveTask, type ActionDeps } from './actions.js';
 import type { HandlerDeps } from './handlers.js';
 
 interface AgentRequestDeps extends ActionDeps, Pick<HandlerDeps, 'mcp' | 'userData'> {
@@ -38,11 +38,11 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
 
   return {
     // 這個個人檔案的任務，跟設定頁「任務」同一份（錯過了、等待中、已結束）
-    'tasks.list': (args) => tasks.listFor(profileOf(cfg, argsOf(args).resourceId)).map(brief),
+    'tasks.list': (args) => tasks.listFor(checkedProfileId(cfg, argsOf(args).resourceId)).map(brief),
     // 修改、刪除前拿那一筆（09 §29）：這個個人檔案的都給（清單上看得到的都拿得到），沒有回 null
     'tasks.get': (args) => {
       const a = argsOf(args);
-      const rid = profileOf(cfg, a.resourceId);
+      const rid = checkedProfileId(cfg, a.resourceId);
       const t = tasks.get(String(a.id ?? ''));
       if (!t || t.profileId !== rid) return null;
       return {
@@ -60,12 +60,12 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     // 「建立任務」「修改任務」卡片按了「建立」「儲存變更」（09 §21 決定 ③、§29）：記下那次回答的對話
     'tasks.save': (args) => {
       const a = argsOf(args);
-      return saveTask(d, profileOf(cfg, a.resourceId), threadOf(a), a.draft, a.id);
+      return saveTask(d, checkedProfileId(cfg, a.resourceId), threadOf(a), a.draft, a.id);
     },
     // 刪除（09 §29）：跟設定頁同一個 remove
     'tasks.remove': (args) => {
       const a = argsOf(args);
-      const t = tasks.remove(String(a.id ?? ''), profileOf(cfg, a.resourceId));
+      const t = tasks.remove(String(a.id ?? ''), checkedProfileId(cfg, a.resourceId));
       d.onTasksChanged();
       log.info('刪除任務');
       return { removed: t.id };
@@ -73,12 +73,12 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     // 「新增 Skill」「修改 Skill」卡片按了「儲存」「儲存變更」（09 §21 決定 ③、UI-42）：新增的在那次回答的個人檔案啟用
     'skills.save': (args) => {
       const a = argsOf(args);
-      return saveSkill(d, profileOf(cfg, a.resourceId), a.draft, a.id);
+      return saveSkill(d, checkedProfileId(cfg, a.resourceId), a.draft, a.id);
     },
     // 對話中的 Skill（UI-42，技術驗證 108）：Mastra 的 Skill 清單沒有中文名稱，使用者講中文名稱時助理先查這裡。
     // 跟設定頁同一份（所有的，標出這個個人檔案有沒有啟用）
     'skills.list': (args) => {
-      const on = new Set(cfg.skillsEnabled(profileOf(cfg, argsOf(args).resourceId)));
+      const on = new Set(cfg.skillsEnabled(checkedProfileId(cfg, argsOf(args).resourceId)));
       return d.skills.list().map((s) => ({
         id: s.id,
         name: s.name,
@@ -90,7 +90,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     // 修改、刪除前拿那一筆：完整內容（修改卡帶入原本的）和刪除確認卡上指定它的任務那一句；沒有回 null
     'skills.get': (args) => {
       const a = argsOf(args);
-      profileOf(cfg, a.resourceId);
+      checkedProfileId(cfg, a.resourceId);
       const id = String(a.id ?? '');
       if (!d.skills.ids().includes(id)) return null;
       return { ...d.skills.get(id), id, usage: skillUsageText(d.tasks.usingSkill(id).map((t) => t.name)) };
@@ -98,7 +98,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     // 刪除（UI-42）：跟設定頁同一個 deleteSkill
     'skills.remove': (args) => {
       const a = argsOf(args);
-      profileOf(cfg, a.resourceId);
+      checkedProfileId(cfg, a.resourceId);
       deleteSkill(d, String(a.id ?? ''));
       return { removed: a.id };
     },
@@ -107,7 +107,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       const a = argsOf(args);
       const sid = String(a.serverId ?? '');
       if (!d.mcp.isOAuth(sid)) throw new Error('找不到這個伺服器');
-      const pid = profileOf(cfg, a.profileId);
+      const pid = checkedProfileId(cfg, a.profileId);
       const data = Object.fromEntries(
         Object.entries((a.data ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
       );
@@ -135,7 +135,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     'files.trash': async (args) => {
       const a = argsOf(args);
       const paths = Array.isArray(a.paths) ? a.paths.map(String) : [];
-      const folders = cfg.fileRoots(profileOf(cfg, a.resourceId));
+      const folders = cfg.fileRoots(checkedProfileId(cfg, a.resourceId));
       for (const p of paths) {
         const r = checkTrash(p, folders, d.userData);
         if (!r.ok) throw new Error(r.reason);

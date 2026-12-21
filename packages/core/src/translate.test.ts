@@ -200,6 +200,13 @@ describe('錯誤分類和遮掉 Key', () => {
       message: '目前的模型不接受圖片',
     });
     expect(
+      classifyError({ statusCode: 400, message: 'x', responseBody: 'This model does not support image input' }).message,
+    ).toBe('目前的模型不接受圖片');
+    // 只是提到圖片（例如圖片太大、格式不對）不算「不接受圖片」
+    expect(
+      classifyError({ statusCode: 400, message: 'x', responseBody: 'image_url: invalid base64 data' }).message,
+    ).not.toBe('目前的模型不接受圖片');
+    expect(
       classifyError({ statusCode: 400, message: 'x', responseBody: 'The model `gemma9` does not exist' }).category,
     ).toBe('modelConfig');
   });

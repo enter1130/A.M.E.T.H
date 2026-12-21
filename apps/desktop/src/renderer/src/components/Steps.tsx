@@ -67,12 +67,9 @@ export function Steps(props: {
   const total = props.steps.reduce((a, s) => a + (s.sec ?? 0), 0);
   const stopped = props.steps.some((s) => s.state === 'stop');
   const n = props.steps.length;
+  // 等你的那一步：登入、回答、確認都寫是這一組的第幾步（全面檢查 07-67，原本回答卡沒寫）
   const title = waiting
-    ? waiting.approval?.login
-      ? `等待你登入 · 第 ${props.steps.indexOf(waiting) + 1} 步`
-      : waiting.approval?.input
-        ? '等待你回答'
-        : `等待你確認 · 第 ${props.steps.indexOf(waiting) + 1} 步`
+    ? `${waiting.approval?.login ? '等待你登入' : waiting.approval?.input ? '等待你回答' : '等待你確認'} · 第 ${props.steps.indexOf(waiting) + 1} 步`
     : props.live && running
       ? `正在執行 · 第 ${n} 步`
       : stopped && !props.live

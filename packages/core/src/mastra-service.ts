@@ -357,7 +357,6 @@ export class MastraService {
     // 回答的時間：照送給畫面的事件記（確認的決定也是）；App 重開後接回時，從對話 metadata 暫存的接著記
     const timing =
       this.timings.get(runId) ?? new RunTiming(resume ? await this.pendingTiming(threadId, runId) : undefined);
-    this.timings.set(runId, timing);
     if (!resume) timing.state.startedAt = startedAt;
     // 這個回答的提問：第一段是送來的；接回時 Main 不帶提問，從紀錄裡這個回答的那則提問取（打 / 指定的 Skill、任務卡記在它的 metadata）。
     // 接回的這一段也照它記「正在回答」（模型那邊 Mastra 從暫停時的快照接著做，本來就看得到第一段附上的資訊）
@@ -489,6 +488,8 @@ export class MastraService {
       ...(providerOptions ? { providerOptions } : {}),
     };
     // 記下這個回答（技術驗證 49、10 §6.3）：結束時紀錄裡有它就拿掉；App 被關掉時留著，重開後是「沒回答完 · 重試」
+    // 計時登記在這裡、跟下面的 try 之間沒有 await：前面準備時出錯（附件、MCP 連線）不會留下計時和外部內容的標記（全面檢查 01-12）
+    this.timings.set(runId, timing);
     this.running.start(recordOf(runId, threadId, args.resourceId, q, startedAt));
     let outcome: RunOutcome | undefined;
     try {

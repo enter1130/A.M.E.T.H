@@ -112,7 +112,7 @@ export function createSkillTools(env: SkillToolEnv) {
         // 帶上 ID：Mastra 的 Skill 清單只給模型 ID，沒有中文名稱；只看過中文名稱時建立任務會把名稱填進 skill（技術驗證 55、56）
         const ref = typeof id === 'string' && id ? `「${saved.name}」（${id}）` : `「${saved.name}」`;
         const note = changedNote(input, saved);
-        return { ok: `已存成 Skill${ref}，在目前的個人檔案啟用了${note ? `。${note}` : ''}` };
+        return { ok: `已存成 Skill${ref}，在這個對話的個人檔案啟用了${note ? `。${note}` : ''}`, name: saved.name };
       },
     }),
     // 修改（UI-42）：跳跟新增同一張卡，帶入原本的內容加上模型的修改；按「儲存變更」後經 Main 存（skills.save 帶 ID）

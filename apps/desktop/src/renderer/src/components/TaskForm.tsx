@@ -176,7 +176,7 @@ export function useTaskForm(
     date: was(!!b && b.mode === 'once' && dateOf(b.at) !== dateOf(at), b ? dateOf(b.at) : ''),
     otime: was(!!b && b.mode === 'once' && timeOf(b.at) !== timeOf(at), b ? timeOf(b.at) : ''),
     days: was(!!b && b.rep === 'weekly' && fmtWeekdays(b.days) !== fmtWeekdays(days), b ? fmtWeekdays(b.days) : ''),
-    day: was(!!b && b.rep === 'monthly' && b.day !== day, b ? `${b.day} 日` : ''),
+    day: was(!!b && b.rep === 'monthly' && b.day !== day, b ? `${b.day} 號` : ''),
     time: was(!!b && b.mode === 'repeat' && b.time !== time, b?.time ?? ''),
     paused: was(!!b && b.mode === 'repeat' && b.paused !== paused, b?.paused ? '開' : '關'),
     kind: was(!!b && bKind !== kind, bKind ? KIND_L[bKind] : ''),

@@ -69,6 +69,8 @@ const CAT_NAME: Record<SettingsCat, string> = {
 
 export function Settings({ s }: { s: AppState }) {
   const catalog = s.catalog;
+  // 提供者清單還沒讀到（例如助理剛好在重新啟動）：打開設定頁時再讀一次
+  useEffect(s.loadCatalog, []);
   const hasSkins = useHasBallSkins();
   const v = s.view.page === 'settings' ? s.view : { page: 'settings' as const, cat: 'model' as const };
   /** 一次新增好幾個 MCP 伺服器後，清單要捲到的那一列 */
@@ -227,7 +229,9 @@ export function Settings({ s }: { s: AppState }) {
                           ? '本機，不需要 API Key'
                           : p.hasKey
                             ? 'API Key 已設定'
-                            : 'API Key 未設定'}
+                            : p.kind === 'openai-compatible'
+                              ? '沒有 API Key'
+                              : 'API Key 未設定'}
                     </small>
                   </span>
                   <IcChev />

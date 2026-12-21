@@ -151,8 +151,9 @@ export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void
       </div>
     );
   };
-  // 等待中的：名稱＋「什麼時候 · 做什麼 · 做完通知」；重複的有暫停 / 繼續開關；點了編輯
-  const taskRow = ({ task: t }: TaskInfo) => {
+  // 等待中的：名稱＋「什麼時候 · 做什麼 · 做完通知 · 來自「對話」」；重複的有暫停 / 繼續開關；點了編輯
+  const taskRow = (i: TaskInfo) => {
+    const t = i.task;
     const sub = [
       fmtTrigger(t.trigger),
       whatOf(t),
@@ -174,6 +175,8 @@ export function TasksPage({ s, onBack, pick }: { s: AppState; onBack: () => void
                 </>
               )}
               {sub}
+              {/* 在對話裡建立的：跟錯過的一樣寫來自哪段對話（全面檢查 08A-12） */}
+              {from(i)}
             </small>
           )}
         </span>

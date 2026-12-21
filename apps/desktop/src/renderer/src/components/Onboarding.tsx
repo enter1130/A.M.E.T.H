@@ -1,6 +1,6 @@
 // 第一次啟動的設定精靈（10 §6.5）：歡迎＋稱呼 → 連接 LLM（測試成功才能下一步；已經設定的提供者也能選，UI-35 ⑥）→ 選模型 → 授權資料夾（可以略過）→ 設定完成
 // 「下一步」存不進去：原因在按鈕左邊，停在這一步
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isCustomKind, NAME_MAX, OLLAMA_DEFAULT_URL, PRODUCT, type CatalogProvider } from '@projecta/shared';
 import { api, type AppState } from '../state';
 import { modelChoice, defaultProviderName, kindName, testText, useProviderTest } from '../providers';
@@ -17,6 +17,9 @@ const RECOMMENDED: Record<string, string> = {
   google: 'gemini-2.5-pro',
   openrouter: 'openrouter/auto',
 };
+
+/** 設定精靈先列幾個模型（其他的按「顯示全部」） */
+const MODELS_SHOWN = 8;
 
 /** 選單裡的模型：推薦的在最前面，提供者已停用的排在最後（2026-12-08） */
 export function modelsFor(kind: string, catalog: CatalogProvider[], serverModels?: string[]): string[] {
@@ -37,6 +40,8 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [nick, setNick] = useState(s.profile?.nickname ?? '');
   const catalog = s.catalog;
+  // 提供者清單還沒讀到：打開設定精靈時再讀一次
+  useEffect(s.loadCatalog, []);
   const kinds = kindGroups(catalog, 'new:');
   /** 選單上選的：已經設定的提供者有 ID（存好的新提供者也是；清單是之後才重讀的，種類記在這裡） */
   const first = s.providers[0];
@@ -50,6 +55,8 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
   const { test, run: runTest, reset: resetTest } = useProviderTest();
   const [model, setModel] = useState('');
   const [manual, setManual] = useState('');
+  /** 模型清單展開全部（預設只列前 MODELS_SHOWN 個） */
+  const [allModels, setAllModels] = useState(false);
   const { err, setErr, busy, run } = useErr();
 
   const custom = isCustomKind(kind);
@@ -241,20 +248,30 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           <p>這個個人檔案對話時用的模型，之後可以在設定頁換。</p>
           <div className="group">
             {models.length ? (
-              models.slice(0, 8).map((m, i) => (
-                <div
-                  key={m}
-                  className={'gr mrow' + ((model || models[0]) === m ? ' on' : '')}
-                  onClick={() => setModel(m)}
-                >
-                  <span className="lbl">
-                    {modelLabel(kind, catalog, m)}
-                    {i === 0 && <span className="tag">建議</span>}
-                    <small>{name}</small>
-                  </span>
-                  <IcCheck />
-                </div>
-              ))
+              <>
+                {(allModels ? models : models.slice(0, MODELS_SHOWN)).map((m) => (
+                  <div
+                    key={m}
+                    className={'gr mrow' + ((model || models[0]) === m ? ' on' : '')}
+                    onClick={() => setModel(m)}
+                  >
+                    <span className="lbl">
+                      {modelLabel(kind, catalog, m)}
+                      {m === RECOMMENDED[kind] && <span className="tag">建議</span>}
+                      <small>{name}</small>
+                    </span>
+                    <IcCheck />
+                  </div>
+                ))}
+                {/* 超過的收起來，按了列出全部（全面檢查 08F-15，原本只能選前 8 個） */}
+                {!allModels && models.length > MODELS_SHOWN && (
+                  <div className="gr">
+                    <button className="lnk2" onClick={() => setAllModels(true)}>
+                      顯示全部 {models.length} 個模型
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="gr">
                 <span className="lbl">

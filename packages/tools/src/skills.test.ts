@@ -50,7 +50,7 @@ describe('skill_create', () => {
     expect((await run(null, withTools)).asked.map((a) => a.args)).toEqual([withTools]);
     const { r, saved } = await run({ decision: 'allow' }, withTools);
     expect(saved).toEqual([{ draft }]);
-    expect((r as { ok: string }).ok).toBe('已存成 Skill「報價單計算」（skill-1），在目前的個人檔案啟用了');
+    expect((r as { ok: string }).ok).toBe('已存成 Skill「報價單計算」（skill-1），在這個對話的個人檔案啟用了');
   });
 
   it('按取消：回報沒有存（一般的結果，不是失敗）', async () => {

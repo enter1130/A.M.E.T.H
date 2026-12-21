@@ -19,11 +19,21 @@ const mcpOf = (name: string) => mcpMatches(name, mcpServers)[0];
 
 /** Skill 的中文名稱（模型看到的是內部名稱 skill-7f3a） */
 let skillNames = new Map<string, string>();
+let skillNamesLoaded = false;
 export function setSkillNames(list: { id: string; name: string }[]): void {
   skillNames = new Map(list.map((x) => [x.id, x.name]));
+  skillNamesLoaded = true;
 }
-/** Skill 的中文名稱：步驟說明、「使用了 Skill：名稱」那一行都用這個；不認得的照原樣 */
-export const skillName = (id: unknown): string => skillNames.get(String(id ?? '')) ?? String(id ?? '');
+/**
+ * Skill 的中文名稱：步驟說明、「使用了 Skill：名稱」那一行都用這個。
+ * 清單是全部的 Skill（各個人檔案共用），讀好了還找不到的內部名稱就是刪掉了（全面檢查 08B-33）；不像內部名稱的照原樣（模型填的名稱）
+ */
+export const skillName = (id: unknown): string => {
+  const s = String(id ?? '');
+  const name = skillNames.get(s);
+  if (name) return name;
+  return skillNamesLoaded && /^skill-[0-9a-f]{4,8}$/.test(s) ? '已刪除的 Skill' : s;
+};
 /** skill 工具的參數 → 內部名稱（模型可能給名稱，也可能給 SKILL.md 的路徑） */
 export const skillIdOf = (v: unknown): string | null => /skill-[0-9a-f]{4,8}/.exec(String(v ?? ''))?.[0] ?? null;
 
@@ -80,6 +90,11 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `${items.length} 個項目 → ${basename(items[0]?.to)}${failed}`;
     case 'deleteFiles':
       return `${Array.isArray(a.paths) ? a.paths.length : 0} 個項目${failed}`;
+    // 計算：寫了幾行程式；更新長期記憶：記憶現在幾字（全面檢查 39c，原本空白）
+    case 'execute_typescript':
+      return typeof a.code === 'string' ? `${a.code.split('\n').length} 行程式` : '';
+    case 'updateWorkingMemory':
+      return typeof a.memory === 'string' ? `${a.memory.length.toLocaleString()} 字` : '';
     // 建立、修改、刪除（09 §29）：結果帶存好的名稱和時間
     case 'createTask':
     case 'updateTask':
@@ -93,10 +108,11 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return `${skillName(a.skillName)}：${basename(a.path)}`;
     case 'skill_search':
       return `「${String(a.query ?? '')}」`;
-    case 'skill_create':
-      return String(a.name ?? '');
     case 'skill_list':
       return Array.isArray(r.skills) ? `${r.skills.length} 個` : '';
+    // 存好的名稱（卡片上可能改過），還沒存好的用模型填的（全面檢查 39a）
+    case 'skill_create':
+      return typeof r.name === 'string' ? r.name : String(a.name ?? '');
     case 'skill_update':
     case 'skill_delete':
       return typeof r.name === 'string' ? r.name : skillName(a.id);

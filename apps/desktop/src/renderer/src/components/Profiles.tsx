@@ -194,7 +194,7 @@ export function ProfilePage({ s }: { s: AppState }) {
         open={askDel}
         onClose={() => setAskDel(false)}
         title={`刪除「${p.name}」？`}
-        text="對話、記憶和設定都會刪除，無法復原；助理的資料夾會移到資源回收筒。"
+        text="對話、記憶、任務、MCP 登入和設定都會刪除，無法復原；助理的資料夾會移到資源回收筒。"
         onConfirm={async () => {
           // 刪掉後回到對話：換成剩下的個人檔案上次開著的對話（Main 已經切好）
           if (await rows.run('del', () => api.profiles.delete(p.id))) s.setView({ page: 'chat' });

@@ -192,6 +192,20 @@ export function useAppState() {
   /** MCP 伺服器（07 §7）：設定頁的清單；步驟時間軸用它顯示「GitHub · MCP」 */
   const [mcp, setMcp] = useState<McpServerInfo[]>([]);
   const catalogLoaded = useRef(false);
+  /**
+   * 提供者清單（Mastra 的模型資料）：讀到一次就不再讀。讀不到（助理還沒好）不記，助理好了、打開設定精靈或設定頁都會再試
+   * （全面檢查 08F-16：原本第一次失敗就要等下次助理重新啟動）
+   */
+  const loadCatalog = () => {
+    if (catalogLoaded.current) return;
+    api.providers.catalog().then(
+      (c) => {
+        catalogLoaded.current = true;
+        setCatalog(c);
+      },
+      () => {},
+    );
+  };
   const currentRef = useRef<string | null>(null);
   currentRef.current = current;
   /** 新對話送出時，第一則訊息先暫時當標題（10 §6.2） */
@@ -247,14 +261,7 @@ export function useAppState() {
     const offStatus = api.app.onAgentStatus((s) => {
       setStatus(s);
       if (s === 'running') {
-        if (!catalogLoaded.current)
-          api.providers.catalog().then(
-            (c) => {
-              catalogLoaded.current = true;
-              setCatalog(c);
-            },
-            () => {},
-          );
+        loadCatalog();
         void loadThreads();
         void loadMcp();
         const id = currentRef.current;
@@ -599,6 +606,7 @@ export function useAppState() {
   return {
     status,
     catalog,
+    loadCatalog,
     settings,
     profile,
     profiles,

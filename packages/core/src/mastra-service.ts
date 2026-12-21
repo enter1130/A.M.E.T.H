@@ -260,6 +260,11 @@ export class MastraService {
   >();
   /** 回答的時間和結果（回答 ID → 記到一半的；暫停中也留著，回答結束時寫進回答的 metadata） */
   private readonly timings = new Map<string, RunTiming>();
+  /**
+   * 每個個人檔案現在的授權資料夾（Main 在設定頁加入、移除時送來，全面檢查 13）：進行中的回答移除了就不能再讀寫。
+   * 沒有這個個人檔案的（Agent 剛啟動、還沒改過）照送出時的清單
+   */
+  private readonly grantedFolders = new Map<string, readonly string[]>();
   /** 正在回答的（App 被關掉時用來找出被打斷的回答，技術驗證 49） */
   private readonly running: RunningAnswers;
   /** 確認（09 §21）：要不要問、「一律允許」（存在對話的 metadata） */
@@ -639,7 +644,13 @@ export class MastraService {
       ownFolder: a.ownFolder,
       attachmentDir: attachmentsDir(a.appDataDir, threadId),
       ...(mcpDir ? { mcpDir } : {}),
+      stillAllowed: (dir) => this.grantedFolders.get(a.resourceId)?.includes(dir) ?? true,
     });
+  }
+
+  /** Main 送來：這個個人檔案現在的授權資料夾（設定頁加入、移除後，全面檢查 13） */
+  setFolders(resourceId: string, folders: readonly string[]): void {
+    this.grantedFolders.set(resourceId, [...folders]);
   }
 
   /** 任務、Skill、刪除檔案的工具向 Main 發請求：附上送出訊息的個人檔案和對話 */

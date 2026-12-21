@@ -278,6 +278,17 @@ export function createHandlers(d: HandlerDeps): {
   });
   /** 設定頁的登入、登出：目前的個人檔案 */
   const oauthTarget = (serverId: unknown) => checkOAuth(str(serverId, '伺服器'), resourceId());
+  /**
+   * 授權資料夾改了：告訴 Agent，進行中的回答移除了的就不能再讀寫（全面檢查 13）。
+   * 助理沒在運作時沒有進行中的回答，不用送
+   */
+  const foldersChanged = () => {
+    if (host.status !== 'running') return;
+    host
+      .request('folders.changed', { resourceId: resourceId(), folders: cfg.folders() })
+      // 不記原因（可能帶路徑，08 §3）
+      .catch(() => log.warn('通知助理授權資料夾改了失敗'));
+  };
   const setCurrent = (id: string | null) => {
     if (cfg.currentThread === id) return;
     cfg.setCurrentThread(id);
@@ -449,6 +460,7 @@ export function createHandlers(d: HandlerDeps): {
       const r = checkFolderToAdd(picked, cfg.folders(), d.userData);
       if (!r.ok) return { added: null, reason: r.reason };
       cfg.addFolder(r.real);
+      foldersChanged();
       log.info('加入授權資料夾'); // 不記路徑（08 §3）
       return { added: r.real };
     },
@@ -463,6 +475,7 @@ export function createHandlers(d: HandlerDeps): {
     },
     'folders.remove': (p) => {
       cfg.removeFolder(String(p ?? ''));
+      foldersChanged();
       log.info('移除授權資料夾');
     },
     'app.openPath': async (p) => {
@@ -690,8 +703,8 @@ export function createHandlers(d: HandlerDeps): {
     // 設定頁新增或修改任務（09 §19）：目前的個人檔案。不屬於任何對話（2026-12-08：原本記成當時剛好開著的對話，
     // 點提醒通知會跳到不相干的對話）；對話中建立的走 Agent 那條（agent-requests.ts），記下那次回答的對話
     'tasks.save': (arg) => {
-      const o = (arg ?? {}) as { draft?: unknown; id?: unknown };
-      return saveTask(d, resourceId(), null, o.draft, o.id);
+      const o = (arg ?? {}) as { draft?: unknown; id?: unknown; base?: unknown };
+      return saveTask(d, resourceId(), null, o.draft, o.id, o.base);
     },
     'tasks.setPaused': (arg) => {
       const o = (arg ?? {}) as { id?: unknown; paused?: unknown };
@@ -723,10 +736,12 @@ export function createHandlers(d: HandlerDeps): {
       d.onTasksChanged();
     },
     'threads.getCurrent': () => cfg.currentThread,
-    // 沒給是新對話；給了要是對話 ID 的格式（全面檢查 05-11：原本什麼字串都收、存進設定）
-    'threads.setCurrent': (threadId) => {
+    // 沒給是新對話；給了要是對話 ID 的格式（全面檢查 05-11：原本什麼字串都收、存進設定），
+    // 已經有的對話要是目前個人檔案的（全面檢查 12：跟讀、送出同一個檢查）
+    'threads.setCurrent': async (threadId) => {
       if (threadId === null || threadId === undefined || threadId === '') return setCurrent(null);
       if (typeof threadId !== 'string' || !THREAD_ID_RE.test(threadId)) throw new UserError('找不到這段對話');
+      await host.request('threads.check', { resourceId: resourceId(), threadId });
       return setCurrent(threadId);
     },
 

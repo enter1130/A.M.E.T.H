@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dueAt, type Task, type TaskDraft } from '@projecta/shared';
+import { dueAt, TASK_CHANGED, taskDraftOf, type Task, type TaskDraft } from '@projecta/shared';
 import { MAX_WAIT, TaskScheduler } from './scheduler.js';
 import { TaskStore } from './store/tasks.js';
 
@@ -109,6 +109,21 @@ describe('任務的保存', () => {
     sch.reschedule();
     vi.advanceTimersByTime(2 * 60_000);
     expect(fired).toEqual(['開會', '開會']);
+  });
+
+  it('修改時打開之後別的地方改過（base 跟現在的不一樣）就不存；一樣、沒帶 base 照存（全面檢查 08A-15）', () => {
+    const { store } = setup();
+    const t = remind(store, at(10), '開會');
+    const opened = taskDraftOf(t);
+    // 另一邊先改了名稱
+    store.save('p', null, { ...opened, name: '開會（改）' }, t.id);
+    expect(() => store.save('p', null, { ...opened, trigger: { kind: 'once', at: at(20) } }, t.id, opened)).toThrow(
+      TASK_CHANGED,
+    );
+    expect(store.get(t.id)?.name).toBe('開會（改）');
+    const now = taskDraftOf(store.get(t.id)!);
+    store.save('p', null, { ...now, trigger: { kind: 'once', at: at(20) } }, t.id, now);
+    expect(store.get(t.id)).toMatchObject({ name: '開會（改）', trigger: { kind: 'once', at: at(20) } });
   });
 
   it('以前存的資料：沒名稱的單次提醒補名稱（太長截短）、「已提醒」是已結束、「已取消」的拿掉、錯過的補一筆錯過的紀錄', () => {

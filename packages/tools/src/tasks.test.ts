@@ -150,14 +150,14 @@ describe('mergeTaskEdit', () => {
 });
 
 describe('updateTask', () => {
-  const edit = async (input: Record<string, unknown>, reply: Reply | null) => {
+  const edit = async (input: Record<string, unknown>, reply: Reply | null, parkedArgs?: unknown) => {
     const asked: { level: string; reason: string; args: unknown }[] = [];
     const log: [string, unknown][] = [];
     const t = createTaskTools({ request: fakeMain(log) });
     const r = await (t.updateTask as unknown as AnyTool).execute(input, {
       agent: {
         toolCallId: 'c1',
-        ...(reply ? { resumeData: reply, suspendPayload: { level: 'danger' } } : {}),
+        ...(reply ? { resumeData: reply, suspendPayload: { level: 'danger', args: parkedArgs } } : {}),
         suspend: async (p: { level: string; reason: string; args: unknown }) =>
           void asked.push({ level: p.level, reason: p.reason, args: p.args }),
       },
@@ -181,13 +181,20 @@ describe('updateTask', () => {
   it('按儲存變更：用卡上改好的內容存（帶 ID），回報名稱和時間；取消：沒有修改', async () => {
     const changed = { ...infos.t1!.draft, trigger: { kind: 'daily' as const, time: '09:00' } };
     const a = await edit({ id: 't1', time: '08:30' }, { decision: 'allow', content: changed });
-    expect(a.log.at(-1)).toEqual(['tasks.save', { draft: changed, id: 't1' }]);
+    expect(a.log.at(-1)).toEqual(['tasks.save', { draft: changed, id: 't1', base: infos.t1!.draft }]);
     expect(a.r).toMatchObject({ name: '整理週報', time: '每天 09:00' });
     // 助理改成 08:30，使用者在卡上又改成每天 09:00：照存好的說
     expect((a.r as { ok: string }).ok).toContain('使用者在確認卡上改過：時間 每週五 08:30 → 每天 09:00。');
     const no = await edit({ id: 't1', time: '08:30' }, { decision: 'deny' });
     expect(no.r).toBe(TASK_UPDATE_CANCELLED);
     expect(no.log.map(([fn]) => fn)).not.toContain('tasks.save');
+  });
+
+  it('存的時候帶卡片跳出來時的原本內容（接回時重讀的是現在的，卡片等著時設定頁可能改過，全面檢查 08C-12）', async () => {
+    const shown = { ...infos.t1!.draft, name: '卡片跳出來時的名稱' };
+    const a = await edit({ id: 't1', time: '08:30' }, { decision: 'allow' }, { before: shown });
+    expect(a.log.at(-1)?.[0]).toBe('tasks.save');
+    expect((a.log.at(-1)?.[1] as { base: unknown }).base).toEqual(shown);
   });
 
   it('找不到就丟錯，不跳卡', async () => {

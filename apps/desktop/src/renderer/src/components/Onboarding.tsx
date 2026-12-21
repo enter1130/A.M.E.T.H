@@ -59,6 +59,15 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
 
   // 精靈裡的操作做不成：原因都在按鈕旁邊（UI-35）
   const finish = () => void run(api.app.finishOnboarding).then((ok) => ok && onDone());
+  /**
+   * 稍後再設定：這一頁已經填的稱呼、選的模型先存（跟按「下一步」同一個存法），再結束精靈（全面檢查 08F-12）。
+   * 提供者那一頁的 Key 沒測過不存
+   */
+  const later = () =>
+    void run(async () => {
+      if (step === 0 || (step === 2 && pickedModel())) await save();
+      await api.app.finishOnboarding();
+    }).then((ok) => ok && onDone());
 
   /** 換選單上的提供者：測試結果、選的模型都不算了 */
   const pick = (v: string) => {
@@ -69,6 +78,9 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
     setModel('');
     setErr('');
   };
+
+  /** 模型那一頁選的（有清單是選的或第一個，沒有是自己填的） */
+  const pickedModel = () => (models.length ? model || models[0] || '' : manual).trim();
 
   /** 每一步按「下一步」要存的：稱呼；提供者（Key 和測試查到的模型一起存，存好選單改選它）；模型 */
   const save = async () => {
@@ -90,7 +102,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
       setKey('');
     }
     if (step === 2 && choice.id) {
-      const m = (models.length ? model || models[0] || '' : manual).trim();
+      const m = pickedModel();
       await api.providers.setModel(
         modelChoice(
           choice.id,
@@ -300,7 +312,7 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
         </div>
       )}
       <div className="obf">
-        <button className="btn txt" disabled={busy} onClick={finish}>
+        <button className="btn txt" disabled={busy} onClick={later}>
           稍後再設定
         </button>
         <span className="sp" />

@@ -208,6 +208,50 @@ describe('buildWorkspace', () => {
     );
   });
 
+  it('回答中移除授權：那個資料夾不能再讀寫、不問，錯誤說原因、不列它；別的照常（全面檢查 13、08E-38）', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const docs = path.join(root, 'private');
+    const work = path.join(root, 'work');
+    fs.mkdirSync(docs);
+    fs.mkdirSync(work);
+    fs.writeFileSync(path.join(docs, 'a.txt'), 'a');
+    fs.writeFileSync(path.join(work, 'b.txt'), 'b');
+    let granted = [docs, work];
+    const ws = buildWorkspace({
+      folders: [docs, work],
+      ownFolder: ownOf(root),
+      attachmentDir: path.join(root, 'att'),
+      stillAllowed: (dir) => granted.includes(dir),
+    });
+    await ws.init();
+    const err = (p: Promise<unknown>) =>
+      p.then(
+        () => 'ok',
+        (e: Error) => e.message,
+      );
+    expect(String(await ws.filesystem.readFile('/private/a.txt'))).toBe('a');
+    granted = [work];
+    const gone = '「/private」已經移除授權，不能再讀寫。可以存檔的資料夾：/助理的資料夾、/work';
+    await expect(err(ws.filesystem.readFile('/private/a.txt'))).resolves.toBe(gone);
+    await expect(err(ws.filesystem.writeFile('/private/c.txt', 'c'))).resolves.toBe(gone);
+    await expect(err(ws.filesystem.copyFile('/work/b.txt', '/private/b.txt'))).resolves.toBe(gone);
+    await expect(err(ws.filesystem.exists('/private/a.txt'))).resolves.toBe(gone);
+    expect(() => ws.filesystem.resolveAbsolutePath('/private/a.txt')).toThrow(gone);
+    expect(ws.filesystem.canSave('/private/c.txt')).toBe(false);
+    expect(
+      await workspaceToolAsk(ws.filesystem)('mastra_workspace_write_file', { path: '/private/c.txt', content: 'c' }),
+    ).toBeUndefined();
+    expect(fs.existsSync(path.join(docs, 'c.txt'))).toBe(false);
+    // 對不到的錯誤也不列移除的
+    await expect(err(ws.filesystem.readFile('/文件/a.txt'))).resolves.toBe(
+      '「/文件/a.txt」不在任何資料夾裡。可以存檔的資料夾：/助理的資料夾、/work',
+    );
+    expect(String(await ws.filesystem.readFile('/work/b.txt'))).toBe('b');
+    // 又加回來：照常
+    granted = [docs, work];
+    expect(String(await ws.filesystem.readFile('/private/a.txt'))).toBe('a');
+  });
+
   it('存檔、改檔、建資料夾：存得了才問；對不到的、/附件、/MCP輸出 不問（一定失敗，技術驗證 93）；卡上放要做什麼（UI-33）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const docs = path.join(root, 'private');

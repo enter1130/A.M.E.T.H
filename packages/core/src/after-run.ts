@@ -152,8 +152,9 @@ export async function afterRun(
       ...meta,
       pendingTiming: pending,
       preview,
-      provider: meta.provider ?? args.llm.providerName,
-      model: meta.model ?? args.llm.model,
+      // 側欄右鍵的模型資訊：最近一次回答用的（全面檢查 01-21：原本只記第一次，中途換了模型還是顯示舊的）
+      provider: args.llm.providerName,
+      model: args.llm.model,
     },
   });
   return outcome;

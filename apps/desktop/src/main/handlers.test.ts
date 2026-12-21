@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentChatSendArgs, ChatSent, SkillDraft, TaskDraft } from '@projecta/shared';
+import { UserError, type AgentChatSendArgs, type ChatSent, type SkillDraft, type TaskDraft } from '@projecta/shared';
 import { attachmentsDir } from '@projecta/shared/node';
 import type { AgentHost } from './agent-host.js';
 import { QueuedCopies } from './attachments.js';
@@ -219,6 +219,48 @@ describe('刪對話（UI-43）', () => {
     // 跟任務無關的對話：不通知
     await call('threads.delete', 'th-x');
     expect(onTasksChanged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('設成目前的對話（全面檢查 12）', () => {
+  it('先請 Agent 查是不是這個個人檔案的：不是就不換、丟原因；是就換', async () => {
+    const mine = 'thread-00000000-0000-0000-0000-000000000001';
+    const other = 'thread-00000000-0000-0000-0000-000000000002';
+    const checked: unknown[] = [];
+    const host = {
+      status: 'running',
+      request: vi.fn(async (name: string, args: { threadId?: string }) => {
+        if (name !== 'threads.check') return [];
+        checked.push(args);
+        if (args.threadId === other) throw new UserError('找不到這個對話');
+      }),
+    } as unknown as AgentHost;
+    const { cfg, me, call } = await setup({ host });
+    await expect(call('threads.setCurrent', other)).rejects.toThrow('找不到這個對話');
+    expect(cfg.currentThread).toBeNull();
+    await call('threads.setCurrent', mine);
+    expect(cfg.currentThread).toBe(mine);
+    expect(checked).toEqual([
+      { resourceId: me, threadId: other },
+      { resourceId: me, threadId: mine },
+    ]);
+  });
+});
+
+describe('移除授權資料夾（全面檢查 13）', () => {
+  it('告訴 Agent 這個個人檔案現在的授權資料夾（進行中的回答不能再讀寫移除的）', async () => {
+    const got: [string, unknown][] = [];
+    const host = {
+      status: 'running',
+      request: vi.fn(async (name: string, args: unknown) => void got.push([name, args])),
+    } as unknown as AgentHost;
+    const { cfg, me, call } = await setup({ host });
+    const a = fs.mkdtempSync(path.join(os.tmpdir(), 'fa-'));
+    const b = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-'));
+    cfg.addFolder(a);
+    cfg.addFolder(b);
+    await call('folders.remove', a);
+    expect(got).toEqual([['folders.changed', { resourceId: me, folders: [b] }]]);
   });
 });
 

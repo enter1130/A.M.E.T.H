@@ -9,6 +9,7 @@
 // 也記在這裡，最多每秒寫一次；一步做完就清掉
 import fs from 'node:fs';
 import type { AnswerEnd, AnswerTiming, AskedWith, AttachmentInfo, ChatEventBody, ThreadPart } from '@projecta/shared';
+import { writeJson } from '@projecta/shared/node';
 import type { RunTiming } from './run-timing.js';
 
 /** 還沒做完的那一步最多多久寫一次檔 */
@@ -186,12 +187,11 @@ export class RunningAnswers {
       if (r && step.parts.length) r.step = step.snapshot();
     }
     try {
-      // 先寫暫存檔再改名：寫到一半被關掉也不會留下壞掉的檔案
-      const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify([...this.list.values()]));
-      fs.renameSync(tmp, this.file);
+      // 跟 Main 的設定檔同一個寫法：先寫暫存檔再改名，改名被防毒擋住時稍等再試（全面檢查：原本自己寫、不重試，
+      // 被擋一次就沒存到，重開後多一筆「中途斷掉」；測試偶發失敗就是這個）
+      writeJson(this.file, [...this.list.values()]);
     } catch {
-      /* 寫不進去：只是少了提示，不影響回答 */
+      /* 還是寫不進去：只是少了提示，不影響回答 */
     }
   }
 }

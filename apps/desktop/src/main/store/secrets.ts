@@ -1,7 +1,8 @@
 // 機密（API Key、HTTP 標頭）：safeStorage 加密後存在 secrets.bin（docs/08 §2、§5）
 // 只有 Main 能用；畫面讀不回來，只知道「已設定 / 未設定」
 // 用 Electron 的非同步版（2026-12-08，同步版已過時）；舊的同步版加密的資料一樣解得開（技術驗證 50）
-import { isRecord, readJson, writeJson } from './json-file.js';
+import { isRecord, readJson } from './json-file.js';
+import { writeJson } from '@projecta/shared/node';
 
 /** Electron safeStorage 的介面（測試時換成假的） */
 export interface Crypto {

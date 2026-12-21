@@ -230,8 +230,11 @@ export interface AppApi {
     list(): Promise<TaskInfo[]>;
     /** 錯過的按「知道了」：移到已結束 */
     ack(taskId: string): Promise<void>;
-    /** 設定頁新增（沒給 id，不屬於任何對話）或修改任務（09 §19）；回傳任務 ID。對話中的「建立任務」卡由工具存（09 §21 決定 ③） */
-    save(draft: TaskDraft, id?: string): Promise<string>;
+    /**
+     * 設定頁新增（沒給 id，不屬於任何對話）或修改任務（09 §19）；回傳任務 ID。對話中的「建立任務」卡由工具存（09 §21 決定 ③）。
+     * 修改時 base 是打開時的內容：跟現在存的不一樣（別的地方改過）就不存（TASK_CHANGED，全面檢查 08A-15）
+     */
+    save(draft: TaskDraft, id?: string, base?: TaskDraft): Promise<string>;
     /** 暫停 / 繼續重複的任務（設定頁的開關） */
     setPaused(id: string, paused: boolean): Promise<void>;
     /** 刪除任務（設定頁）：不管狀態，真的刪掉 */

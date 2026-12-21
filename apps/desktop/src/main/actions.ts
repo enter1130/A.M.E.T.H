@@ -19,6 +19,8 @@ export function saveTask(
   threadId: string | null,
   draft: unknown,
   id: unknown,
+  /** 修改時打開的那份內容：跟現在存的不一樣就不存（全面檢查 08A-15） */
+  base?: unknown,
 ): string {
   if (!draft || typeof draft !== 'object') throw new UserError('任務的內容不正確');
   const editId = typeof id === 'string' && id ? id : undefined;
@@ -32,7 +34,13 @@ export function saveTask(
     editId ? taskSkillId(d.tasks.get(editId)) : undefined,
   );
   if (skillBad) throw new UserError(skillBad);
-  const t = d.tasks.save(profileId, threadId, draft as TaskDraft, editId);
+  const t = d.tasks.save(
+    profileId,
+    threadId,
+    draft as TaskDraft,
+    editId,
+    base && typeof base === 'object' ? (base as TaskDraft) : undefined,
+  );
   d.onTasksChanged();
   d.log.info(editId ? '修改任務' : '新增任務');
   return t.id;

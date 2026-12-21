@@ -18,7 +18,8 @@ import {
   UserError,
 } from '@projecta/shared';
 import { newId } from './config.js';
-import { hasList, readJson, writeJson } from './json-file.js';
+import { hasList, readJson } from './json-file.js';
+import { writeJson } from '@projecta/shared/node';
 import type { SecretStore } from './secrets.js';
 
 interface StoredServer {

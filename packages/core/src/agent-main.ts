@@ -153,6 +153,17 @@ const handlers: Record<string, Handler> = {
     const a = args as WithResource;
     return svc.getThread(need(a?.threadId, 'threadId'), need(a?.resourceId, 'resourceId'));
   },
+  // 設定頁加入、移除授權資料夾（全面檢查 13）：進行中的回答移除了的就不能再讀寫
+  'folders.changed': (args) => {
+    const a = args as WithResource & { folders?: unknown };
+    const folders = Array.isArray(a?.folders) ? a.folders.filter((x): x is string => typeof x === 'string') : [];
+    svc.setFolders(need(a?.resourceId, 'resourceId'), folders);
+  },
+  // 設成目前的對話之前（全面檢查 12）：已經有的對話要是這個個人檔案的（跟送出同一個檢查）
+  'threads.check': (args) => {
+    const a = args as WithResource;
+    return svc.checkSendTo(need(a?.threadId, 'threadId'), need(a?.resourceId, 'resourceId'));
+  },
   'threads.delete': async (args) => {
     const a = args as WithResource;
     const threadId = need(a?.threadId, 'threadId');

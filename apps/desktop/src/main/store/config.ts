@@ -32,8 +32,8 @@ import {
   type ProviderInput,
   UserError,
 } from '@projecta/shared';
-import { assistantFilesRoot } from '@projecta/shared/node';
-import { hasList, isRecord, readJson, writeJson } from './json-file.js';
+import { assistantFilesRoot, writeJson } from '@projecta/shared/node';
+import { hasList, isRecord, readJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 
 interface StoredProfile extends Profile {

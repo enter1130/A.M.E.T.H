@@ -165,6 +165,19 @@ export function argsFromDraft(d: TaskDraft): CreateTaskArgs {
   };
 }
 
+/** 存好的任務的內容（修改時的「原本」：對話裡的修改卡、設定頁的表單都從這裡比） */
+export const taskDraftOf = (t: Task): TaskDraft => ({
+  name: t.name,
+  trigger: t.trigger,
+  action: t.action,
+  ...(t.notify === undefined ? {} : { notify: t.notify }),
+  ...(t.allow ? { allow: t.allow } : {}),
+  ...(t.paused ? { paused: true } : {}),
+});
+
+/** 修改時，任務在打開之後又被別的地方改過（全面檢查 08A-15、08C-12）：不存，不然會蓋掉那邊的修改 */
+export const TASK_CHANGED = '這個任務剛在別的地方改過，為了不蓋掉那邊的修改，這次沒有存';
+
 /** 最近執行留幾次 */
 export const TASK_RUNS_KEEP = 10;
 /** 讓助理做事的指令最多幾個字 */

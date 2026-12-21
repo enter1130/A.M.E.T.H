@@ -4,7 +4,8 @@
 // - 點了到哪裡是資料（open），不是函式：存檔後再開也點得到
 // - 提醒真的發出去時才算「提醒過了」（onShown），球也在這時才跳
 import path from 'node:path';
-import { isRecord, readJson, writeJson } from './store/json-file.js';
+import { isRecord, readJson } from './store/json-file.js';
+import { writeJson } from '@projecta/shared/node';
 
 export const PAUSE_MS = 60 * 60_000;
 

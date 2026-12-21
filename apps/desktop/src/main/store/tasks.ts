@@ -9,6 +9,9 @@ import {
   TASK_KEEP_DAYS,
   NAME_MAX,
   TASK_NOT_FOUND,
+  TASK_CHANGED,
+  taskDraftChanges,
+  taskDraftOf,
   parseMcpPreallowKey,
   TASK_PREALLOW,
   TASK_RUNS_KEEP,
@@ -19,7 +22,8 @@ import {
   UserError,
 } from '@projecta/shared';
 import { newId } from './config.js';
-import { hasList, readJson, writeJson } from './json-file.js';
+import { hasList, readJson } from './json-file.js';
+import { writeJson } from '@projecta/shared/node';
 
 /** 2026-12-17 以前存的樣子：單次提醒可以沒有名稱；狀態有「已提醒」「已取消」 */
 type StoredTask = Omit<Task, 'name' | 'status'> & { name?: string; status: Task['status'] | 'notified' | 'cancelled' };
@@ -70,8 +74,10 @@ export class TaskStore {
    * 修改：這個個人檔案的都可以改（等待中、錯過了、已結束），存完回到等待中；保留執行紀錄。
    * 暫停照表單的（UI-42，只有重複的有）。「什麼時候」沒改、也不是從暫停改成繼續的等待中任務，下一次的時間不動
    */
-  save(profileId: string, threadId: string | null, draft: TaskDraft, id?: string): Task {
+  save(profileId: string, threadId: string | null, draft: TaskDraft, id?: string, base?: TaskDraft): Task {
     const old = id ? this.mine(id, profileId) : undefined;
+    // 打開之後別的地方改過（設定頁和對話裡的修改卡同時開著）：不存，不蓋掉那邊的（全面檢查 08A-15、08C-12）
+    if (old && base && taskDraftChanges(base, taskDraftOf(old)).length) throw new UserError(TASK_CHANGED);
     const r = checkTaskDraft(draft, this.now());
     if ('problem' in r) throw new UserError(r.problem);
     const { name, trigger, action, notify, paused } = r.draft;

@@ -8,6 +8,7 @@ import {
   fmtTaskTime,
   fmtTrigger,
   isRecurring,
+  taskDraftOf,
   taskSkillId,
   type Task,
   type TaskInfo,
@@ -239,7 +240,11 @@ function TaskEditor({ s, task, onDone }: { s: AppState; task: Task | null; onDon
   const [askDel, setAskDel] = useState(false);
   const first = useRef(JSON.stringify(form.draft())).current;
   useEditing(JSON.stringify(form.draft()) !== first, title);
-  const save = () => void saving.run(() => api.tasks.save(form.draft(), task?.id)).then((ok) => ok && onDone());
+  // 修改：帶打開時的內容，對話裡的修改卡同時改過就不存（全面檢查 08A-15）
+  const save = () =>
+    void saving
+      .run(() => api.tasks.save(form.draft(), task?.id, task ? taskDraftOf(task) : undefined))
+      .then((ok) => ok && onDone());
   const runNow = () =>
     void running.run(async () => {
       setNote('');

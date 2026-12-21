@@ -98,7 +98,7 @@ const api: AppApi = {
   tasks: {
     list: () => invoke('tasks.list'),
     ack: (taskId) => invoke('tasks.ack', taskId),
-    save: (draft, id) => invoke('tasks.save', { draft, id }),
+    save: (draft, id, base) => invoke('tasks.save', { draft, id, base }),
     setPaused: (id, paused) => invoke('tasks.setPaused', { id, paused }),
     remove: (id) => invoke('tasks.remove', id),
     runNow: (id) => invoke('tasks.runNow', id),

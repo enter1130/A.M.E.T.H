@@ -3,6 +3,7 @@
 import {
   fmtTrigger,
   skillUsageText,
+  taskDraftOf,
   type AgentToMainFn,
   type Base64Image,
   type Task,
@@ -52,22 +53,12 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       const rid = checkedProfileId(cfg, a.resourceId);
       const t = tasks.get(String(a.id ?? ''));
       if (!t || t.profileId !== rid) return null;
-      return {
-        ...brief(t),
-        draft: {
-          name: t.name,
-          trigger: t.trigger,
-          action: t.action,
-          ...(t.notify === undefined ? {} : { notify: t.notify }),
-          ...(t.allow ? { allow: t.allow } : {}),
-          ...(t.paused ? { paused: true } : {}),
-        },
-      };
+      return { ...brief(t), draft: taskDraftOf(t) };
     },
     // 「建立任務」「修改任務」卡片按了「建立」「儲存變更」（09 §21 決定 ③、§29）：記下那次回答的對話
     'tasks.save': (args) => {
       const a = argsOf(args);
-      return saveTask(d, checkedProfileId(cfg, a.resourceId), threadOf(a), a.draft, a.id);
+      return saveTask(d, checkedProfileId(cfg, a.resourceId), threadOf(a), a.draft, a.id, a.base);
     },
     // 刪除（09 §29）：跟設定頁同一個 remove
     'tasks.remove': (args) => {

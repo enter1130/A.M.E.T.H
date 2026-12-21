@@ -16,7 +16,7 @@ import {
   type CreateTaskArgs,
   type TaskDraft,
 } from '@projecta/shared';
-import { askUser, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
+import { askUser, parkedCard, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
 
 interface TaskToolEnv {
   /** 向 Main 發請求；Agent 附上個人檔案和對話 */
@@ -191,8 +191,11 @@ export function createTaskTools(env: TaskToolEnv) {
         if (!r) return undefined;
         if (!saidYes(r)) return TASK_UPDATE_CANCELLED;
         const saved = (r.content as TaskDraft | undefined) ?? draft;
-        const done = await saveFromCard(ctx, { ...card, args: { draft: saved, before: t.draft } }, () =>
-          call('tasks.save', { draft: saved, id }),
+        // 帶卡片跳出來時的內容（接回時工具重新執行，t 是現在的，要用卡片存著的 before）：
+        // 卡片等著時設定頁改過就不存，原因寫在卡上（全面檢查 08C-12）
+        const base = (parkedCard(ctx)?.args as { before?: TaskDraft } | undefined)?.before ?? t.draft;
+        const done = await saveFromCard(ctx, { ...card, args: { draft: saved, before: base } }, () =>
+          call('tasks.save', { draft: saved, id, base }),
         );
         return done ? savedResult('已修改任務', draft, saved) : undefined;
       },

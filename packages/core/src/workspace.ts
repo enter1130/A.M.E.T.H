@@ -135,6 +135,11 @@ interface WorkspaceArgs {
   attachmentDir: string;
   /** 本機 MCP 程式的工作資料夾（這次有 MCP 工具時才給）：裡面有東西就掛成 /MCP輸出（搬得走，不能存檔，技術驗證 27、86） */
   mcpDir?: string;
+  /**
+   * 授權資料夾現在還有沒有授權（全面檢查 13、08E-38）：回答中使用者在設定頁移除了，這次回答就不能再讀寫那個資料夾。
+   * 沒給就照送出時的清單
+   */
+  stillAllowed?: (dir: string) => boolean;
 }
 
 /** 資料夾存在而且裡面有東西 */
@@ -225,18 +230,41 @@ export class FolderTree extends CompositeFilesystem<Record<string, LocalFilesyst
     mounts: Record<string, LocalFilesystem>,
     /** 可以存檔的資料夾在樹裡的名稱（錯誤訊息用） */
     private readonly folders: readonly string[],
+    /** 授權資料夾：樹裡的名稱 → 真實路徑，和它現在還有沒有授權（回答中移除的不能再讀寫，全面檢查 13） */
+    private readonly granted: { dirs: Record<string, string>; still: (dir: string) => boolean } = {
+      dirs: {},
+      still: () => true,
+    },
   ) {
     super({ mounts });
   }
-  /** 路徑實際對到哪裡：對得到資料夾的照原樣；只有檔名的（不是 / 開頭、沒有資料夾）放進助理的資料夾 */
+  /**
+   * 路徑實際對到哪裡：對得到資料夾的照原樣；只有檔名的（不是 / 開頭、沒有資料夾）放進助理的資料夾。
+   * 對到的授權資料夾已經移除授權：丟錯（所有收路徑的方法都經過這裡，讀、寫、搬、刪、讀文件、讀表都擋）
+   */
   private at(p: string): string {
+    const q = this.mapped(p);
+    const m = super.getMountPathForPath(q);
+    const dir = m ? this.granted.dirs[m] : undefined;
+    if (dir && !this.granted.still(dir))
+      throw new Error(`「${m}」已經移除授權，不能再讀寫。${foldersNote(this.live())}`);
+    return q;
+  }
+  private mapped(p: string): string {
     if (super.getMountPathForPath(p)) return p;
     const name = path.posix.normalize(p.replace(/\\/g, '/'));
     return !/^(\/|\.\.?$)/.test(name) && !name.includes('/') ? `${OWN_MOUNT}/${name}` : p;
   }
+  /** 現在還能存檔的資料夾（錯誤訊息用）：移除授權的不列 */
+  private live(): string[] {
+    return this.folders.filter((m) => {
+      const dir = this.granted.dirs[m];
+      return !dir || this.granted.still(dir);
+    });
+  }
   /** 樹裡的完整路徑（確認卡顯示用）：a.txt → /助理的資料夾/a.txt */
   treePath(p: string): string {
-    return path.posix.normalize(`/${this.at(p).replace(/\\/g, '/').replace(/^\/+/, '')}`);
+    return path.posix.normalize(`/${this.mapped(p).replace(/\\/g, '/').replace(/^\/+/, '')}`);
   }
   /** 這裡能不能存檔（寫入、修改、建資料夾、搬進來、刪除）：只有助理的資料夾、授權資料夾；/附件、/MCP輸出、對不到的都不行 */
   canSave(p: string): boolean {
@@ -252,7 +280,7 @@ export class FolderTree extends CompositeFilesystem<Record<string, LocalFilesyst
     } catch (e) {
       if (!(e instanceof Error)) throw e;
       const hit = /^No mount for (?:path|source|dest): (.*)$/.exec(e.message);
-      if (hit) e.message = `「${hit[1]}」不在任何資料夾裡。${foldersNote(this.folders)}`;
+      if (hit) e.message = `「${hit[1]}」不在任何資料夾裡。${foldersNote(this.live())}`;
       else {
         const said = fsErrorText(
           (e as { code?: unknown }).code,
@@ -265,22 +293,33 @@ export class FolderTree extends CompositeFilesystem<Record<string, LocalFilesyst
       throw e;
     }
   }
+  /** 對不到、移除授權的：沒有（不丟錯；確認卡用它判斷要不要問，移除授權的不問、執行時再說原因） */
+  private atOrNone(p: string): string | undefined {
+    try {
+      return this.at(p);
+    } catch {
+      return undefined;
+    }
+  }
   override getFilesystemForPath(p: string) {
-    return super.getFilesystemForPath(this.at(p));
+    const q = this.atOrNone(p);
+    return q === undefined ? undefined : super.getFilesystemForPath(q);
   }
   override getMountPathForPath(p: string) {
-    return super.getMountPathForPath(this.at(p));
+    const q = this.atOrNone(p);
+    return q === undefined ? undefined : super.getMountPathForPath(q);
   }
   override resolveAbsolutePath(p: string) {
     return super.resolveAbsolutePath(this.at(p));
   }
-  override exists(p: string) {
+  // async：移除授權時丟的錯是 rejected promise，呼叫的地方 .catch 接得到
+  override async exists(p: string) {
     return super.exists(this.at(p));
   }
-  override isFile(p: string) {
+  override async isFile(p: string) {
     return super.isFile(this.at(p));
   }
-  override isDirectory(p: string) {
+  override async isDirectory(p: string) {
     return super.isDirectory(this.at(p));
   }
   override readFile(...[p, o]: Parameters<CompositeFilesystem['readFile']>) {
@@ -366,7 +405,10 @@ export function buildWorkspace(a: WorkspaceArgs) {
     id: 'files',
     name: '檔案',
     // 沒有沙箱，傳自己的掛載樹跟傳 mounts 一樣（Mastra 用 mounts 時也是建一個 CompositeFilesystem）
-    filesystem: new FolderTree(mounts, saves),
+    filesystem: new FolderTree(mounts, saves, {
+      dirs: folders,
+      still: a.stillAllowed ?? (() => true),
+    }),
     tools: {
       // 刪除用 App 的（進回收筒，09 §24 ④）；Mastra 的 delete 是直接刪掉
       [F.DELETE]: { enabled: false },

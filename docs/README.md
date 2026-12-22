@@ -460,6 +460,7 @@
 | 2026-12-22 | **按「拒絕」後回給助理的話不改**（[技術驗證 110](../spikes/110-deny-reply/結果.md)，全面檢查 17）：一般確認卡拒絕時只回「使用者拒絕了這個操作，沒有執行」，沒有像建立任務、新增 Skill 的卡多一句「不要再呼叫」。gemma 刪檔、寫檔各 5 次全部拒絕：0/10 又呼叫、10/10 照實說沒做，所以照「提示詞最少」不加。登入卡的取消要真的 OAuth 伺服器，沒量 | [spikes/110](../spikes/110-deny-reply/結果.md) |
 | 2026-12-22 | **工具成功時的結果格式不統一，補上 Mastra 原生的 `outputSchema`**（全面檢查 18；使用者：「不改，補上 outputSchema，主要是讓 agent 好用」）：Mastra 沒有統一的結果格式，它自己的工具也是一個工具一種，所以照各自的內容回。任務、Skill 各四個和搬移、複製、刪除補上 `outputSchema`：做完時 Mastra 照它檢查，不合就換成錯誤交給模型；送給模型的工具定義只有輸入，模型看到的內容不變。查看任務、Skill 的每一筆是 shared 的 `TaskBrief`、`SkillBrief`，Main 照同一個型別回。讀文件的 `outputSchema` 會寫進計算的說明（模型看得到），技術驗證 111 後加上（下一列） | [07](07-工具.md) §2 |
 | 2026-12-22 | **讀文件的回傳型別寫進計算的說明**（[技術驗證 111](../spikes/111-read-document-output/結果.md)；使用者：「可以，加上」）：讀文件補上 Mastra 原生的 `outputSchema`，計算說明裡的 `external_readDocument` 從 `Promise<unknown>` 改成寫出 path、pages、next、content、images。gemma 數會議紀錄的「延期」、算 PDF 頁數，各 3 次：答對一樣 6/6，步數 22 → 13（沒寫時模型先寫一段程式印出結果看格式） | [07](07-工具.md) §2、[spikes/111](../spikes/111-read-document-output/結果.md) |
+| 2026-12-22 | **工具名稱的寫法維持現狀**（全面檢查 19；使用者：「可以，維持現狀」）：Mastra 自己就混用（工作區 `mastra_workspace_read_file`、Skill `skill_search`、計算 `execute_typescript` 是底線，長期記憶 `updateWorkingMemory` 是駝峰）；我們的 Skill 工具 `skill_*` 跟 Mastra 的 Skill 工具一致，任務、檔案工具是駝峰；MCP 工具是「前綴_伺服器的名稱」。沒看到助理因為寫法不同叫錯工具；改名要搬舊對話的步驟和「一律允許」、還要技術驗證，不改。（工作區工具的名稱 Mastra 有原生的 `name` 選項可以改，不是改不了） | [07](07-工具.md) §2 |
 
 ## 目前進度
 
@@ -528,7 +529,6 @@
 - [ ] 登入時沒填用戶端 ID、伺服器又不支援動態註冊：錯誤是英文（「Incompatible auth server…」，2026-12-18 改測試時發現）
 
 **全面檢查第二組：同一件事兩種做法**（計畫 2-1～2-25）
-- [ ] 工具名稱三種寫法（`createTask`、`skill_create`、Mastra 前綴）：Mastra 前綴是 Mastra 自己加的、改不了；改名會讓舊對話的步驟、存好的「一律允許」對不上，要搬資料，要不要改待決定
 - [ ] 同一個任務：設定頁「馬上執行一次」開新對話，打 / 選在目前的對話跑
 - [ ] 助理沒讀圖就說了顏色（技術驗證 109：7 次裡 3 次沒呼叫 read_file 就回答）
 

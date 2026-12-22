@@ -37,6 +37,16 @@ export interface SkillDetail extends SkillDraft {
   id: string;
 }
 
+/** 給助理看的一個 Skill（skill_list 的每一筆，Main 的 skills.list）；工具的 outputSchema 照這個型別寫（packages/tools 的 skills.ts） */
+export interface SkillBrief {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  /** 在這次回答的個人檔案有沒有啟用 */
+  enabled: boolean;
+}
+
 /** 清單的一列 */
 export interface SkillSummary {
   id: string;

@@ -14,6 +14,7 @@ import {
   pad2,
   ymd,
   type CreateTaskArgs,
+  type TaskBrief,
   type TaskDraft,
 } from '@projecta/shared';
 import { askUser, parkedCard, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
@@ -124,6 +125,21 @@ function savedResult(done: string, filled: TaskDraft, saved: TaskDraft) {
   return { ok: `${done}「${saved.name}」：${time}。${note}`, name: saved.name, time };
 }
 
+/*
+ * 回給模型的結果（Mastra 原生的 outputSchema：工具做完時照這個檢查，不合就換成錯誤；送給模型的工具定義只有輸入，模型看不到這裡）。
+ * 卡片跳出來、回答暫停時回的是空的，Mastra 不檢查（suspend）
+ */
+const TaskBriefOut = z.object({
+  id: z.string(),
+  name: z.string(),
+  time: z.string(),
+  text: z.string(),
+  what: z.enum(['只提醒', '讓助理做事']),
+  status: z.enum(['等待中', '錯過了', '已結束']),
+}) satisfies z.ZodType<TaskBrief>;
+/** 建立、修改、刪除做好了：一句說明，加上名稱和時間 */
+const TaskDoneOut = z.object({ ok: z.string(), name: z.string(), time: z.string() });
+
 export function createTaskTools(env: TaskToolEnv) {
   // 失敗就丟錯（Mastra 標準：原因交給模型、那一步記成失敗，技術驗證 66）
   const call = env.request;
@@ -134,7 +150,8 @@ export function createTaskTools(env: TaskToolEnv) {
       description:
         '查看使用者的任務，提醒也在這裡（ID、名稱、時間、內容、狀態）。狀態：等待中、錯過了（時間到的時候 App 沒開）、已結束（已經提醒過或做完）。',
       inputSchema: z.object({}),
-      execute: () => call('tasks.list', {}).then((r) => (Array.isArray(r) ? { tasks: r } : r)),
+      outputSchema: z.object({ tasks: z.array(TaskBriefOut) }),
+      execute: () => call('tasks.list', {}).then((r) => ({ tasks: r as TaskBrief[] })),
     }),
     // 建立（09 §19、§21 決定 ③）：跳「建立任務」確認卡（可以改），按「建立」後用改好的內容存
     createTask: createTool({
@@ -142,6 +159,7 @@ export function createTaskTools(env: TaskToolEnv) {
       description:
         '建立任務：時間到了提醒使用者（remind），或讓助理到時候做一件事（run）；單次、重複都用這個。App 會跳出確認卡讓使用者修改、按「建立」，你直接呼叫即可。',
       inputSchema: z.object(TASK_FIELDS),
+      outputSchema: z.union([TaskDoneOut, z.literal(TASK_CANCELLED)]),
       execute: async (input, ctx) => {
         const draft = draftFromArgs(input);
         const card: CardRequest = {
@@ -176,6 +194,7 @@ export function createTaskTools(env: TaskToolEnv) {
             .optional()
             .describe('重複的任務要暫停填 true（時間到不會執行，任務還在）、要繼續填 false；不改就不填'),
         }),
+      outputSchema: z.union([TaskDoneOut, z.literal(TASK_UPDATE_CANCELLED)]),
       execute: async ({ id, ...edit }, ctx) => {
         const t = await taskOf(call, id);
         if (!t) throw new Error(NOT_FOUND);
@@ -206,6 +225,7 @@ export function createTaskTools(env: TaskToolEnv) {
       description:
         '刪除一個任務（ID 用 listTasks 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。',
       inputSchema: z.object({ id: z.string().describe('任務的 ID') }),
+      outputSchema: TaskDoneOut,
       execute: async ({ id }) => {
         const t = await taskOf(call, id);
         if (!t) throw new Error(NOT_FOUND);

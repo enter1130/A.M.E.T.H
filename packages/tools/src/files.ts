@@ -172,6 +172,16 @@ export function createFileTools(env: FileToolEnv) {
   };
 
   const Items = z.object({ items: z.array(z.object({ from: PathIn, to: PathIn })).min(1) });
+  /*
+   * 回給模型的結果（Mastra 原生的 outputSchema：做完時照這個檢查，模型看不到這裡）：做好的、失敗的原因；
+   * 中途按停止時多 stopped 和說明（做到哪裡）。一個都沒做成是丟錯，不在這裡（outcome）
+   */
+  const Stop = { stopped: z.literal(true).optional(), note: z.string().optional() };
+  const MovedOut = z.object({
+    done: z.array(z.object({ from: z.string(), to: z.string() })),
+    errors: z.array(z.string()),
+    ...Stop,
+  });
   const CONFIRM_NOTE = 'App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。';
 
   // 一直都有：樹裡一定有助理的資料夾，可以存檔（UI-34）
@@ -180,6 +190,7 @@ export function createFileTools(env: FileToolEnv) {
       id: 'moveFiles',
       description: `搬移或改名檔案、資料夾。to 可以是資料夾（搬進去）或新的路徑（改名）。不會覆蓋已經存在的。${CONFIRM_NOTE}`,
       inputSchema: Items,
+      outputSchema: MovedOut,
       execute: (input, ctx) => run(ctx, () => eachItem(input.items, 'move')),
     }),
 
@@ -187,6 +198,7 @@ export function createFileTools(env: FileToolEnv) {
       id: 'copyFiles',
       description: `複製檔案、資料夾。to 可以是資料夾（複製進去）或新的路徑。不會覆蓋已經存在的。${CONFIRM_NOTE}`,
       inputSchema: Items,
+      outputSchema: MovedOut,
       execute: (input, ctx) => run(ctx, () => eachItem(input.items, 'copy')),
     }),
 
@@ -194,6 +206,7 @@ export function createFileTools(env: FileToolEnv) {
       id: 'deleteFiles',
       description: `刪除檔案或資料夾：移到資源回收筒（macOS 是垃圾桶），不會永久刪除。${CONFIRM_NOTE}`,
       inputSchema: z.object({ paths: z.array(PathIn).min(1) }),
+      outputSchema: z.object({ done: z.array(z.string()), errors: z.array(z.string()), ...Stop }),
       execute: (input, ctx) =>
         run(ctx, async () => {
           const done: string[] = [];
@@ -203,7 +216,7 @@ export function createFileTools(env: FileToolEnv) {
               return {
                 done,
                 errors,
-                stopped: true,
+                stopped: true as const,
                 note: `使用者停止：已刪除 ${done.length} 個，剩 ${input.paths.length - i} 個沒刪`,
               };
             try {
@@ -341,7 +354,7 @@ export function createFileTools(env: FileToolEnv) {
         return {
           done,
           errors,
-          stopped: true,
+          stopped: true as const,
           note: `使用者停止：已${verb} ${done.length} 個，剩 ${items.length - i} 個沒${verb}`,
         };
       // 實際的目的地（to 是資料夾時放進去）：停止時的說明也用
@@ -376,7 +389,7 @@ export function createFileTools(env: FileToolEnv) {
           return {
             done,
             errors,
-            stopped: true,
+            stopped: true as const,
             note:
               `使用者停止：「${it.from}」${verb}到一半，已複製 ${e.files} 個檔案到「${to}」` +
               (mode === 'move' ? '，原本的資料夾還在' : '') +

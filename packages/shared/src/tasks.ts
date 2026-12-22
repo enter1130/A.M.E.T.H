@@ -35,6 +35,21 @@ export interface TaskRun {
   makeup?: boolean;
 }
 
+/**
+ * 給助理看的一筆任務：listTasks 的每一筆（Main 的 tasks.list），tasks.get 另外加上 draft。
+ * 工具的 outputSchema 照這個型別寫（packages/tools 的 tasks.ts）
+ */
+export interface TaskBrief {
+  id: string;
+  name: string;
+  /** 什麼時候（「每天 08:30」「12/15（二）15:00」，暫停的加「（已暫停）」） */
+  time: string;
+  /** 提醒的內容或要助理做的事 */
+  text: string;
+  what: '只提醒' | '讓助理做事';
+  status: '等待中' | '錯過了' | '已結束';
+}
+
 /** tasks.json 裡的一筆（Main 保存） */
 export interface Task {
   id: string;

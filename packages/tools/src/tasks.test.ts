@@ -1,7 +1,7 @@
 // 對話中建立任務（09 §19 步驟 4、§21）：createTask 跳確認卡（可以改內容，每次都問），按「建立」後用改好的內容經 Main 存；
 // 修改、刪除（09 §29）：updateTask 跳同一張卡（帶原本的內容），deleteTask 執行前要問（危險等級）。Mastra 的 ctx（暫停、接回）和 Main 用假的
 import { describe, expect, it } from 'vitest';
-import { draftFromArgs, type CreateTaskArgs } from '@projecta/shared';
+import { draftFromArgs, type CreateTaskArgs, type TaskBrief } from '@projecta/shared';
 import type { Reply } from './confirm.js';
 import { createTaskTools, mergeTaskEdit, taskToolAsk, TASK_UPDATE_CANCELLED, type TaskEntry } from './tasks.js';
 
@@ -239,10 +239,21 @@ describe('deleteTask', () => {
 
 describe('listTasks', () => {
   it('工具只有查看、建立、修改、刪除四個；查看回 { tasks }', async () => {
-    const t = createTaskTools({ request: async () => [{ id: 't1', name: '整理週報' }] });
+    const row: TaskBrief = {
+      id: 't1',
+      name: '整理週報',
+      time: '每週五 16:00',
+      text: '整理',
+      what: '讓助理做事',
+      status: '等待中',
+    };
+    const t = createTaskTools({ request: async () => [row] });
     expect(Object.keys(t).sort()).toEqual(['createTask', 'deleteTask', 'listTasks', 'updateTask']);
-    expect(await (t.listTasks as unknown as AnyTool).execute({}, {})).toEqual({
-      tasks: [{ id: 't1', name: '整理週報' }],
-    });
+    expect(await (t.listTasks as unknown as AnyTool).execute({}, {})).toEqual({ tasks: [row] });
+  });
+
+  it('查看：Main 回的不是這個樣子時，結果是 Mastra 的檢查錯誤（outputSchema），不會把奇怪的資料交給模型', async () => {
+    const t = createTaskTools({ request: async () => [{ id: 't1', name: '整理週報' }] });
+    expect(await (t.listTasks as unknown as AnyTool).execute({}, {})).toMatchObject({ error: true });
   });
 });

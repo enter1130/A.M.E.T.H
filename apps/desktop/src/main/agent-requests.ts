@@ -6,7 +6,9 @@ import {
   taskDraftOf,
   type AgentToMainFn,
   type Base64Image,
+  type SkillBrief,
   type Task,
+  type TaskBrief,
   UserError,
 } from '@projecta/shared';
 import { checkTrash } from '@projecta/shared/node';
@@ -22,13 +24,17 @@ interface AgentRequestDeps extends ActionDeps, Pick<HandlerDeps, 'mcp' | 'userDa
   trashItem: (p: string) => Promise<void>;
 }
 
-const STATUS_TEXT: Record<Task['status'], string> = { pending: '等待中', missed: '錯過了', ended: '已結束' };
+const STATUS_TEXT: Record<Task['status'], TaskBrief['status']> = {
+  pending: '等待中',
+  missed: '錯過了',
+  ended: '已結束',
+};
 
 /**
  * 給助理看的一筆任務（listTasks 的每一筆、修改和刪除前拿的那一筆都是這個樣子，技術驗證 101）。
  * 名稱和內容分開給：只給名稱時，模型修改時會把名稱抄進內容、蓋掉原本的指令（技術驗證 78）
  */
-const brief = (t: Task) => ({
+const brief = (t: Task): TaskBrief => ({
   id: t.id,
   name: t.name,
   time: fmtTrigger(t.trigger) + (t.paused ? '（已暫停）' : ''),
@@ -77,7 +83,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
     // 跟設定頁同一份（所有的，標出這個個人檔案有沒有啟用）
     'skills.list': (args) => {
       const on = new Set(cfg.skillsEnabled(checkedProfileId(cfg, argsOf(args).resourceId)));
-      return d.skills.list().map((s) => ({
+      return d.skills.list().map((s): SkillBrief => ({
         id: s.id,
         name: s.name,
         description: s.description,

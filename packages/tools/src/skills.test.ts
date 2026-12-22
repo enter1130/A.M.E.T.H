@@ -88,7 +88,10 @@ const fakeMain = () => {
   const request = async (fn: string, a: Record<string, unknown>) => {
     calls.push([fn, a]);
     if (fn === 'skills.get') return a.id === OLD.id ? OLD : null;
-    if (fn === 'skills.list') return [{ id: OLD.id, name: OLD.name }];
+    if (fn === 'skills.list')
+      return [
+        { id: OLD.id, name: OLD.name, description: OLD.description, instructions: OLD.instructions, enabled: true },
+      ];
     return 'skill-1';
   };
   return { calls, tools: createSkillTools({ request }), request };
@@ -105,7 +108,17 @@ const exec = (t: unknown, input: object, reply: Reply | null, asked: unknown[] =
 describe('skill_list、skill_update、skill_delete（UI-42）', () => {
   it('查看：Main 的清單（有中文名稱）', async () => {
     const m = fakeMain();
-    expect(await exec(m.tools.skill_list, {}, null)).toEqual({ skills: [{ id: 'skill-1', name: '會議紀錄整理' }] });
+    expect(await exec(m.tools.skill_list, {}, null)).toEqual({
+      skills: [
+        {
+          id: 'skill-1',
+          name: '會議紀錄整理',
+          description: OLD.description,
+          instructions: OLD.instructions,
+          enabled: true,
+        },
+      ],
+    });
   });
 
   it('修改：卡片帶入原本的加上助理改的、原本的內容和 ID；按了照卡片存，參考檔和匯入來源照原本的', async () => {

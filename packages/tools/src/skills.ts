@@ -5,7 +5,7 @@
 // 刪除：執行前確認（危險等級，跟刪除任務一樣），確認卡寫名稱和指定它的任務
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { skillDraftChanges, type SkillDetail, type SkillDraft } from '@projecta/shared';
+import { skillDraftChanges, type SkillBrief, type SkillDetail, type SkillDraft } from '@projecta/shared';
 import { askUser, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
 
 interface SkillToolEnv {
@@ -66,6 +66,20 @@ const FIELDS = {
   instructions: z.string().describe('做法（Markdown，一步一步）'),
 };
 
+/*
+ * 回給模型的結果（Mastra 原生的 outputSchema，跟任務的工具同一個做法：做完時照這個檢查，模型看不到這裡）。
+ * 卡片跳出來、回答暫停時回的是空的，Mastra 不檢查（suspend）
+ */
+const SkillBriefOut = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  enabled: z.boolean(),
+}) satisfies z.ZodType<SkillBrief>;
+/** 新增、修改、刪除做好了：一句說明，加上名稱 */
+const SkillDoneOut = z.object({ ok: z.string(), name: z.string() });
+
 export function createSkillTools(env: SkillToolEnv) {
   const call = env.request;
   return {
@@ -73,7 +87,8 @@ export function createSkillTools(env: SkillToolEnv) {
       id: 'skill_list',
       description: '查看使用者的 Skill（內部名稱、中文名稱、什麼時候用、做法、在目前的個人檔案有沒有啟用）。',
       inputSchema: z.object({}),
-      execute: () => call('skills.list', {}).then((r) => (Array.isArray(r) ? { skills: r } : r)),
+      outputSchema: z.object({ skills: z.array(SkillBriefOut) }),
+      execute: () => call('skills.list', {}).then((r) => ({ skills: r as SkillBrief[] })),
     }),
     skill_create: createTool({
       id: 'skill_create',
@@ -85,6 +100,7 @@ export function createSkillTools(env: SkillToolEnv) {
         // 確認卡用工具名稱的前綴預先勾「需要的 MCP 伺服器」（跟這段對話用過的合在一起；技術驗證 58：gemma 15/15 對）
         mcpTools: z.array(z.string()).optional().describe('做法要用到的 MCP 工具（照你看到的工具名稱）；不用就不填'),
       }),
+      outputSchema: z.union([SkillDoneOut, z.literal(SKILL_CANCELLED)]),
       execute: async (input, ctx) => {
         const card: CardRequest = {
           toolName: 'skill_create',
@@ -124,6 +140,7 @@ export function createSkillTools(env: SkillToolEnv) {
         .object(FIELDS)
         .partial()
         .extend({ id: z.string().describe('Skill 的內部名稱（例如 skill-7f3a）') }),
+      outputSchema: z.union([SkillDoneOut, z.literal(SKILL_UPDATE_CANCELLED)]),
       execute: async ({ id, ...edit }, ctx) => {
         const old = await skillOf(call, id);
         if (!old) throw new Error(NOT_FOUND);
@@ -163,6 +180,7 @@ export function createSkillTools(env: SkillToolEnv) {
       description:
         '刪除一個 Skill（ID 用 skill_list 查）。App 會在執行前跳出確認卡讓使用者允許或拒絕，你直接呼叫即可，不要先用文字詢問。',
       inputSchema: z.object({ id: z.string().describe('Skill 的內部名稱（例如 skill-7f3a）') }),
+      outputSchema: SkillDoneOut,
       execute: async ({ id }) => {
         const s = await skillOf(call, id);
         if (!s) throw new Error(NOT_FOUND);

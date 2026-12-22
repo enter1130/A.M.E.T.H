@@ -38,9 +38,9 @@ const RUN_TEXT: Record<TaskRun['status'], string> = {
 };
 const BAD_RUN: readonly TaskRun['status'][] = ['failed', 'incomplete'];
 const whatOf = (t: Task) => (t.action.kind === 'remind' ? '只提醒' : '讓助理做事');
-/** 已結束的那一次：提醒發出去了、提醒錯過了（按過「知道了」）、讓助理做事 */
+/** 已結束的那一次：錯過了（按過「知道了」；提醒、超過 24 小時沒補做的讓助理做事）、提醒發出去了、讓助理做事 */
 const endedHow = (t: Task): 'reminded' | 'missed' | 'ran' =>
-  t.action.kind === 'run' ? 'ran' : t.runs?.[0]?.status === 'missed' ? 'missed' : 'reminded';
+  t.runs?.[0]?.status === 'missed' ? 'missed' : t.action.kind === 'run' ? 'ran' : 'reminded';
 /** 清單上那一列的狀態字：讓助理做事的寫最近一次執行的結果 */
 const endedText = (t: Task): string => {
   const how = endedHow(t);

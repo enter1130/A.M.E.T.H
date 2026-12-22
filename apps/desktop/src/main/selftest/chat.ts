@@ -499,7 +499,7 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
     ctx.tasks.remove(pending.taskId, pid);
   }
   // 第 5 階段：上一次關掉時還沒到點的提醒 → 錯過（09 §9）
-  const missedNote = ctx.notes.find((n) => n.title.startsWith('錯過的提醒：'));
+  const missedNote = ctx.notes.find((n) => n.title.startsWith('錯過的任務：'));
   type TaskRow = { task: { id: string; status: string }; threadTitle?: string | null };
   const ml = await t.call<TaskRow[]>('tasks.list()');
   const plist2 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
@@ -510,8 +510,8 @@ export async function phaseRestart(ctx: Ctx, t: Tools, check: Check, newUrl: str
   const ml2 = await t.call<TaskRow[]>('tasks.list()');
   const plist3 = await t.call<{ hasMissed?: boolean }[]>('profiles.list()');
   check(
-    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知「錯過的提醒：1 個」、點了打開任務頁；紅點；「知道了」後移到已結束、紅點消失；對話刪掉了顯示「來自已刪除的對話」',
-    missedNote?.title === '錯過的提醒：1 個' &&
+    '5-7. 重開後：App 關著時到點的提醒是「錯過」；一則通知「錯過的任務：1 個」、點了打開任務頁；紅點；「知道了」後移到已結束、紅點消失；對話刪掉了顯示「來自已刪除的對話」',
+    missedNote?.title === '錯過的任務：1 個' &&
       ml.length === 1 &&
       ml[0]?.task.status === 'missed' &&
       ml[0]?.threadTitle === null &&

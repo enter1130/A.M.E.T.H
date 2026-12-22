@@ -472,4 +472,38 @@ describe('任務（第二版）', () => {
       ['每天整理', '12/1 11:00'],
     ]);
   });
+
+  it('錯過的讓助理做事：最近的那一次超過 24 小時就不補做，跟提醒一樣記成錯過、算進通知（全面檢查 08A-9）', () => {
+    const { store } = setup();
+    // L0 是 11/27（五）10:00
+    const w = store.save('p', null, weekly);
+    const old = store.save('p', null, {
+      ...weekly,
+      name: '整理桌面',
+      trigger: { kind: 'once', at: new Date(L0 + 3_600_000).toISOString() },
+    });
+    store.save('p', null, {
+      ...weekly,
+      name: '寄信',
+      trigger: { kind: 'once', at: new Date(2026, 11, 14, 1, 0).toISOString() },
+    });
+    // 關到 12/14（一）12:00：週報最近一次是 12/11（五）16:00（68 小時前）、整理桌面兩週多前、寄信 11 小時前
+    vi.setSystemTime(new Date(2026, 11, 14, 12, 0).getTime());
+    const s2 = new TaskStore(dir, () => false);
+    const ran: string[] = [];
+    const sch = new TaskScheduler(s2, {
+      notify: () => {},
+      run: (t, o) => ran.push(t.name + (o.makeup ? '（補做）' : '')),
+      onChanged: () => {},
+    });
+    const missed = sch.start();
+    expect(ran).toEqual(['寄信（補做）']);
+    expect(missed.map((t) => [t.name, s2.get(t.id)?.status, s2.get(t.id)?.runs?.[0]?.status])).toEqual([
+      ['整理桌面', 'missed', 'missed'],
+      ['週報', 'pending', 'missed'],
+    ]);
+    // 重複的照樣排下一次
+    expect(hm(s2.get(w.id)?.next)).toBe('12/18 16:00');
+    expect(s2.get(old.id)?.status).toBe('missed');
+  });
 });

@@ -1073,8 +1073,8 @@ app.whenReady().then(async () => {
     notifier.post({
       title:
         one.size === 1
-          ? titleFor(`錯過的提醒：${missed.length} 個`, missed[0]!.profileId)
-          : `錯過的提醒：${missed.length} 個`,
+          ? titleFor(`錯過的任務：${missed.length} 個`, missed[0]!.profileId)
+          : `錯過的任務：${missed.length} 個`,
       // 好幾個個人檔案的：別的個人檔案的在名稱後面加個人檔案（跟一個時標題的寫法一樣，全面檢查 08G-19）
       body: missed.map((t) => (one.size === 1 ? t.name : titleFor(t.name, t.profileId))).join('、'),
       open: { kind: 'tasks', ...(target ? { profileId: target } : {}) },

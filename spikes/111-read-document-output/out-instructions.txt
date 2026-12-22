@@ -1,0 +1,45 @@
+=== 現在 ===
+# Code Mode
+
+You have access to the `execute_typescript` tool. Instead of calling tools one at a time,
+write a single TypeScript program that orchestrates them and returns one result.
+
+Rules:
+- Call the available tools via the `external_*` functions declared below. Each
+  returns a Promise — `await` it.
+- Batch independent calls with `Promise.all`. Do arithmetic and data shaping in
+  JavaScript, not in your head.
+- End the program by `return`-ing the final value (objects/arrays are fine).
+- The only supported capabilities are the `external_*` functions. Do not rely
+  on filesystem, network, or process access — depending on the configured
+  sandbox and transport, the program may run fully isolated with none of those
+  available.
+- Use `console.log` for debugging; logs are captured and returned.
+
+Available functions:
+
+/** 讀 PDF 和 Office 檔（docx、xlsx、pptx），文字檔不用這個讀。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 30,000 字的整頁內容（掃描檔一次 5 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。 */
+declare function external_readDocument(input: { path: string; page?: number; offset?: number }): Promise<unknown>;
+
+=== 加上 ===
+# Code Mode
+
+You have access to the `execute_typescript` tool. Instead of calling tools one at a time,
+write a single TypeScript program that orchestrates them and returns one result.
+
+Rules:
+- Call the available tools via the `external_*` functions declared below. Each
+  returns a Promise — `await` it.
+- Batch independent calls with `Promise.all`. Do arithmetic and data shaping in
+  JavaScript, not in your head.
+- End the program by `return`-ing the final value (objects/arrays are fine).
+- The only supported capabilities are the `external_*` functions. Do not rely
+  on filesystem, network, or process access — depending on the configured
+  sandbox and transport, the program may run fully isolated with none of those
+  available.
+- Use `console.log` for debugging; logs are captured and returned.
+
+Available functions:
+
+/** 讀 PDF 和 Office 檔（docx、xlsx、pptx），文字檔不用這個讀。簡報一張投影片一頁、試算表一個工作表一頁。從 page 那一頁開始，一次回傳最多 30,000 字的整頁內容（掃描檔一次 5 頁），還有後面的，結果的 next 會告訴你下一次怎麼讀。 */
+declare function external_readDocument(input: { path: string; page?: number; offset?: number }): Promise<{ path: string; pages: number; next?: string; content: string; images?: string[] }>;

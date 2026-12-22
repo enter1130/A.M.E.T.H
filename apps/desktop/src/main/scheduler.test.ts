@@ -354,6 +354,19 @@ describe('任務（第二版）', () => {
     expect(store.runnableOf(t.id, 'p').id).toBe(t.id);
   });
 
+  it('手動執行：已結束、錯過的也可以（任務的回答按重試、繼續），狀態不變；別的個人檔案、刪掉的找不到', () => {
+    const { store } = setup();
+    const ended = remind(store, new Date(L0 + 60_000).toISOString(), '寄信');
+    store.setStatus([ended.id], 'ended');
+    expect(store.runnableOf(ended.id, 'p').status).toBe('ended');
+    const missed = remind(store, new Date(L0 + 60_000).toISOString(), '開會');
+    store.setStatus([missed.id], 'missed');
+    expect(store.runnableOf(missed.id, 'p').status).toBe('missed');
+    expect(() => store.runnableOf(ended.id, 'other')).toThrow('找不到這個任務');
+    store.remove(ended.id, 'p');
+    expect(() => store.runnableOf(ended.id, 'p')).toThrow('找不到這個任務');
+  });
+
   it('只有重複的任務可以暫停：單次、手動的擋下；之前存著的「單次＋暫停」讀檔時取消暫停，過了時間照一般規則算錯過', () => {
     const { store } = setup();
     const once = remind(store, new Date(L0 + 60_000).toISOString(), '開會');

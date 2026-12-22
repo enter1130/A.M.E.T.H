@@ -33,6 +33,16 @@ import { isEditing, leave } from './components/leave';
 import { setMcpServers } from './components/toolText';
 import { stepStateOf, withSent } from './runs';
 
+/** 送出時帶的任務：任務 ID；任務的回答按「繼續」的加 continued（Main 不組任務的指令，提問就是「繼續」） */
+export interface SendTask {
+  id: string;
+  continued?: boolean;
+}
+
+/** 提問上記的任務卡 → 重試時帶的任務（按「繼續」的那則還是「繼續」） */
+export const sendTaskOf = (card: TaskCardInfo | undefined): SendTask | undefined =>
+  card ? { id: card.id, ...(card.continued ? { continued: true } : {}) } : undefined;
+
 export const api = getApi();
 
 /** 助理（Agent）不是運作中時，設定頁各處要用到它的地方寫這一句（全面檢查 03-27：原本有的寫、有的只把按鈕灰掉，說法也不一樣） */
@@ -78,7 +88,7 @@ export interface LiveRun {
   userText: string;
   /** 打 / 指定的 Skill（回答一開始就顯示「使用了 Skill：名稱」，10 §8） */
   skill?: { id: string; name: string };
-  /** 打 / 選的任務卡（回答一開始就顯示「執行任務：名稱」，09 §19 決定 ⑤） */
+  /** 任務的執行（回答一開始就顯示「執行任務：名稱」，09 §19 決定 ⑤） */
   taskCard?: TaskCardInfo;
   /** 這則提問的附件（顯示在提問氣泡上方） */
   attachments?: AttachmentInfo[];
@@ -519,17 +529,18 @@ export function useAppState() {
 
   /**
    * 送出。提問氣泡由 Main 的 chat.onSent 畫（每個視窗都收到，包含送出的這個），這裡不另外畫。
-   * attachments：路徑和名稱（重試時是紀錄裡那則提問的附件）；newThread：不管現在開著哪個對話，開新對話送出（內容太長時「在新對話重問」）
+   * attachments：路徑和名稱（重試時是紀錄裡那則提問的附件）；task：任務 ID，任務的回答按「繼續」的加 continued；
+   * newThread：不管現在開著哪個對話，開新對話送出（內容太長時「在新對話重問」）
    */
   const send = async (
     text: string,
     attachments: SendAttachment[] = [],
     skill?: string,
-    task?: string,
+    task?: SendTask,
     newThread = false,
   ) => {
     // 暗號（09 §22）：整句剛好是某個造型的暗號就切換懸浮球的角色，不送給助理、不建對話（Main 比對雜湊）
-    const phrase = ballPhraseCandidate(text, { attachments: attachments.length, skill, task });
+    const phrase = ballPhraseCandidate(text, { attachments: attachments.length, skill, task: task?.id });
     if (phrase && (await api.app.trySkinPhrase(phrase))) return;
     let threadId = newThread ? null : currentRef.current;
     // 新對話的第一則還沒回來（還不知道對話 ID）又送一則：等它回來，送進同一個新對話，不另開一個（全面檢查 08B-29）
@@ -539,7 +550,7 @@ export function useAppState() {
       ...(threadId ? { threadId } : {}),
       ...(attachments.length ? { attachments } : {}),
       ...(skill ? { skill } : {}),
-      ...(task ? { task } : {}),
+      ...(task ? { task: task.id, ...(task.continued ? { continued: true } : {}) } : {}),
     });
     const mine = threadId
       ? null

@@ -51,6 +51,8 @@ export interface ChatSendArgs {
   skill?: string;
   /** 打 / 選的任務卡（任務 ID，09 §19 決定 ⑤）：text 是補充的話，可以空白；Main 組成提問（任務的指令，補充的話接在後面） */
   task?: string;
+  /** 任務的回答按「繼續」（跟 task 一起）：提問就是 text（「繼續」），不組任務的指令；一樣帶任務的預先允許、記一筆執行 */
+  continued?: boolean;
 }
 
 export interface ChatSendResult {

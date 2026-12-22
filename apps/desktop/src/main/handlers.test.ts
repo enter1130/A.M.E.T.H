@@ -148,7 +148,7 @@ describe('執行任務送給 Agent 的內容', () => {
     expect(sent[1]?.allow).toBeUndefined();
   });
 
-  it('馬上執行一次：提問是任務的指令、任務的 Skill、預先允許；新對話記著任務', async () => {
+  it('馬上執行一次：提問是任務的指令、任務的 Skill、預先允許；新對話記著任務，提問記著任務卡（重試、繼續照它走）', async () => {
     const { sent, shown, call, save, skillId } = await setup();
     const t = save({ trigger: { kind: 'weekly', time: '16:00', days: [5] } });
     expect(await call('tasks.runNow', t.id)).toBe('started');
@@ -159,8 +159,22 @@ describe('執行任務送給 Agent 的內容', () => {
       allow: ['mastra_workspace_write_file'],
       task: { id: t.id, name: '週報' },
     });
-    expect(sent[0]?.taskCard).toBeUndefined();
-    expect(shown[0]?.text).toBe('整理這週的週報');
+    expect(sent[0]?.taskCard).toEqual({ id: t.id, name: '週報', prompt: '整理這週的週報' });
+    expect(shown[0]).toMatchObject({ text: '整理這週的週報', taskCard: { id: t.id } });
+  });
+
+  it('任務的回答按「繼續」：提問只有「繼續」、帶預先允許、記一筆執行；已結束的任務也可以', async () => {
+    const { tasks, sent, shown, call, save } = await setup();
+    const t = save();
+    tasks.setStatus([t.id], 'ended');
+    const r = (await call('chat.send', { text: '繼續', task: t.id, continued: true })) as { threadId: string };
+    expect(sent[0]).toMatchObject({
+      text: '繼續',
+      allow: ['mastra_workspace_write_file'],
+      taskCard: { id: t.id, name: '週報', prompt: '整理這週的週報', extra: '繼續', continued: true },
+    });
+    expect(shown[0]?.text).toBe('繼續');
+    expect(tasks.get(t.id)).toMatchObject({ status: 'ended', runs: [{ status: 'running', threadId: r.threadId }] });
   });
 
   it('同一個任務上一次還沒結束：打 / 再選、馬上執行一次都不送，附件也不複製', async () => {

@@ -223,12 +223,17 @@ export interface AnswerTiming {
   steps?: Record<string, { sec?: number; decided?: ApprovalDecision; stopped?: boolean; file?: string }>;
 }
 
-/** 任務卡（打 / 選來執行的任務）：名稱和指令（點開「執行任務：名稱 ›」看）、使用者補充的話（重試時再送） */
+/**
+ * 任務卡（任務的每一次執行都記：時間到、馬上執行一次、打 / 選的，還有任務的回答按「繼續」）：
+ * 名稱和指令（點開「執行任務：名稱 ›」看）、使用者補充的話（重試時再送；按「繼續」的是「繼續」）
+ */
 export interface TaskCardInfo {
   id: string;
   name: string;
   prompt: string;
   extra?: string;
+  /** 按「繼續」送的：重試時一樣只送「繼續」，不重送任務的指令 */
+  continued?: true;
 }
 
 // ---- LLM 提供者（providers，所有個人檔案共用，06 §7） ----

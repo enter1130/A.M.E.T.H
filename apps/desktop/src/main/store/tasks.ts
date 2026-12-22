@@ -254,16 +254,19 @@ export class TaskStore {
     return t;
   }
 
-  /** 這個個人檔案、還在等待中的任務（暫停；手動執行再加上沒暫停，見 runnableOf）；沒有就是「找不到」 */
+  /** 這個個人檔案、還在等待中的任務（暫停用）；沒有就是「找不到」 */
   pendingOf(id: string, profileId: string): Task {
     const t = this.mine(id, profileId);
     if (t.status !== 'pending') throw new UserError(TASK_NOT_FOUND);
     return t;
   }
 
-  /** 現在手動執行（馬上執行一次、打 / 選的任務卡）：等待中、沒暫停的（全面檢查第一組 ①） */
+  /**
+   * 現在手動執行（馬上執行一次、打 / 選的任務卡、任務的回答按重試或繼續）：沒暫停的（全面檢查第一組 ①）。
+   * 已結束、錯過的也可以（只是再跑一次，不改任務的狀態）；刪掉的、清掉的就是「找不到」
+   */
   runnableOf(id: string, profileId: string): Task {
-    const t = this.pendingOf(id, profileId);
+    const t = this.mine(id, profileId);
     if (t.paused) throw new UserError('這個任務已暫停，請先按繼續');
     return t;
   }

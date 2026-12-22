@@ -30,6 +30,7 @@ import {
   ymd,
   type SkillMcpMissing,
   type Task,
+  type TaskCardInfo,
   UserError,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
@@ -298,16 +299,23 @@ export function createHandlers(d: HandlerDeps): {
 
   /**
    * 執行任務送給 Agent 的內容（時間到、馬上執行一次、打 / 選的都是這一份，技術驗證 103、104）：任務所屬個人檔案的設定；
-   * 提問是任務的指令（打 / 選時補充的話接在後面）、任務指定的 Skill、預先允許
+   * 提問（任務的指令，打 / 選時補充的話接在後面；按「繼續」的是「繼續」）、任務指定的 Skill、預先允許
    */
-  const taskArgs = (task: Task, threadId: string, extra = ''): AgentChatSendArgs => ({
-    ...agentArgs(
-      task.profileId,
-      threadId,
-      taskPrompt(task, extra),
-      task.action.kind === 'run' ? task.action.skill?.id : undefined,
-    ),
+  const taskArgs = (task: Task, threadId: string, text: string): AgentChatSendArgs => ({
+    ...agentArgs(task.profileId, threadId, text, task.action.kind === 'run' ? task.action.skill?.id : undefined),
     ...(task.allow?.length ? { allow: task.allow } : {}),
+  });
+
+  /**
+   * 記在提問上的任務卡（每一次執行都記，三種入口同一份）：回答上方「執行任務：名稱 ›」；重試、繼續照它走任務的路
+   * （預先允許、記一筆執行）。typed 是補充的話；continued 是按「繼續」送的（typed 就是「繼續」）
+   */
+  const taskCardOf = (task: Task, typed = '', continued = false): TaskCardInfo => ({
+    id: task.id,
+    name: task.name,
+    prompt: taskPrompt(task),
+    ...(typed.trim() ? { extra: typed.trim() } : {}),
+    ...(continued ? { continued: true as const } : {}),
   });
 
   /**
@@ -315,10 +323,11 @@ export function createHandlers(d: HandlerDeps): {
    * 不開放給畫面，所以不放在 handler 表裡（全面檢查 33）
    */
   const startTaskRun = async (o: StartTaskRun): Promise<ChatSendResult> => {
-    const req: AgentChatSendArgs = { ...taskArgs(o.task, newThreadId()), task: o.thread };
+    const taskCard = taskCardOf(o.task);
+    const req: AgentChatSendArgs = { ...taskArgs(o.task, newThreadId(), taskPrompt(o.task)), task: o.thread, taskCard };
     const r = (await host.request('chat.send', req)) as ChatSendResult;
     d.onChatSent(
-      { runId: r.runId, threadId: r.threadId, text: req.text, ...(req.skill ? { skill: req.skill } : {}) },
+      { runId: r.runId, threadId: r.threadId, text: req.text, ...(req.skill ? { skill: req.skill } : {}), taskCard },
       req.resourceId,
     );
     return r;
@@ -328,11 +337,13 @@ export function createHandlers(d: HandlerDeps): {
     // ---- 對話 ----
     'chat.send': async (args) => {
       const a = args as ChatSendArgs;
-      // 任務卡（09 §19 決定 ⑤）：打 / 選的任務，在目前的對話裡跑；提問是任務的指令，補充的話（可以空白）接在後面
+      // 任務卡（09 §19 決定 ⑤）：打 / 選的任務、任務的回答按重試，在目前的對話裡跑；提問是任務的指令，補充的話（可以空白）接在後面。
+      // 任務的回答按「繼續」：提問就是「繼續」，一樣走任務的路（預先允許、記一筆執行）
       const card = a?.task ? d.tasks.runnableOf(String(a.task), cfg.currentProfile().id) : undefined;
       if (card && card.action.kind !== 'run') throw new UserError('只提醒的任務不能在對話裡執行');
       const typed = typeof a?.text === 'string' ? a.text : '';
-      const text = card ? taskPrompt(card, typed) : typed;
+      const continued = !!card && a.continued === true;
+      const text = card && !continued ? taskPrompt(card, typed) : typed;
       // 一定要輸入問題；只有附件不能送（10 §6.4，2026-11-26）
       if (!text.trim()) throw new UserError('請輸入問題');
       // 對話 ID：畫面送來的先檢查格式（之後拿來當附件資料夾名稱）；新對話由 Main 產生（附件要先複製到這個對話的資料夾）
@@ -340,17 +351,10 @@ export function createHandlers(d: HandlerDeps): {
       const threadId = a.threadId || newThreadId();
       // Main 附上目前個人檔案的設定；還沒設定 LLM 就在這裡擋下，不建立對話
       const base = card
-        ? taskArgs(card, threadId, typed)
+        ? taskArgs(card, threadId, text)
         : agentArgs(cfg.currentProfile().id, threadId, text, a.skill || undefined);
-      // 記著是哪個任務（提問和回答的 metadata）：回答上方「執行任務：名稱 ›」；補充的話重試時再送
-      const taskCard = card
-        ? {
-            id: card.id,
-            name: card.name,
-            prompt: taskPrompt(card),
-            ...(typed.trim() ? { extra: typed.trim() } : {}),
-          }
-        : undefined;
+      // 記著是哪個任務（提問和回答的 metadata）
+      const taskCard = card ? taskCardOf(card, typed, continued) : undefined;
       /** 複製附件、送出 */
       const post = async () => {
         const { list: attachments, copied } = await prepareAttachments(

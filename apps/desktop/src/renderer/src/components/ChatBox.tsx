@@ -17,7 +17,16 @@ import {
   type SendAttachment,
   type ThreadMessage,
 } from '@projecta/shared';
-import { api, type AppState, type Draft, type LiveRun, type Picked, type SettingsCat } from '../state';
+import {
+  api,
+  sendTaskOf,
+  type AppState,
+  type Draft,
+  type LiveRun,
+  type Picked,
+  type SendTask,
+  type SettingsCat,
+} from '../state';
 import { helloLine } from './hello';
 import { IcAlert, IcClip, IcFile, IcPlus, IcSend, IcStop, IcTasks } from './icons';
 import { Menu, useMenu } from './Menu';
@@ -135,13 +144,13 @@ export function useChatBox(
     value: string,
     attachments: SendAttachment[] = [],
     skillId?: string,
-    taskId?: string,
+    task?: SendTask,
     newThread = false,
   ): Promise<boolean> => {
     // 任務卡可以不寫補充（提問是任務的指令，Main 組）
-    if ((!value.trim() && !taskId) || blocked) return false;
+    if ((!value.trim() && !task) || blocked) return false;
     stick(true); // 送出（含重試）時一定跳到最新（2026-11-30）
-    return run(() => s.send(value, attachments, skillId, taskId, newThread));
+    return run(() => s.send(value, attachments, skillId, task, newThread));
   };
   /**
    * 送出（Enter、送出鈕）：只送出；停止只在 ■ 停止鈕和 Esc（10 §6.4）。
@@ -156,7 +165,7 @@ export function useChatBox(
       v,
       draft.files.map((f) => ({ path: f.path, name: f.name })),
       skillId,
-      taskId,
+      taskId ? { id: taskId } : undefined,
     ).then((sent) => {
       // 送出去了才告訴球（小面板：紙飛機射出，UI-38 ②）；送不出去球不動
       if (sent) opts.onSent?.();
@@ -165,12 +174,17 @@ export function useChatBox(
   };
   /**
    * 重試：同一則提問連同附件（App 資料夾裡的複本，Main 直接用）、打 / 指定的 Skill 再送一次；
-   * 任務卡重送的是補充的話和任務（提問由 Main 照任務現在的指令重組）
+   * 任務的提問（有任務卡）重送的是補充的話和任務（提問由 Main 照任務現在的指令重組；按「繼續」的那則還是只送「繼續」）
    */
   const retry = (q: Question, newThread = false) => {
     const card = q.asked?.taskCard;
     const attachments = (q.attachments ?? []).flatMap((a) => (a.path ? [{ path: a.path, name: a.name }] : []));
-    void doSend(card ? (card.extra ?? '') : q.text, attachments, q.asked?.skill?.id, card?.id, newThread);
+    void doSend(card ? (card.extra ?? '') : q.text, attachments, q.asked?.skill?.id, sendTaskOf(card), newThread);
+  };
+  /** 繼續：送出一則「繼續」；任務的回答一樣走任務的路（預先允許、記一筆執行），不重送任務的指令 */
+  const goOn = (q: Question) => {
+    const card = q.asked?.taskCard;
+    void doSend('繼續', [], q.asked?.skill?.id, card ? { id: card.id, continued: true } : undefined);
   };
 
   /** 加入附件：先依副檔名檢查一次，正式檢查在 Main（07 §4.5）；拖到懸浮球上的是路徑 */
@@ -266,7 +280,7 @@ export function useChatBox(
         ? {
             retry: () => retry(q),
             newThread: () => retry(q, true),
-            continue: () => void doSend('繼續', [], q.asked?.skill?.id),
+            continue: () => goOn(q),
           }
         : undefined;
     return (

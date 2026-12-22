@@ -165,6 +165,7 @@ function Step({
               按了把改好的內容回覆給助理，由工具經 Main 存（09 §21 決定 ③） */}
           {s.toolName === 'skill_create' || s.toolName === 'skill_update' ? (
             <SkillDraftCard
+              toolCallId={s.toolCallId}
               args={s.approval.args}
               usedTools={usedTools}
               edit={s.toolName === 'skill_update'}
@@ -174,6 +175,7 @@ function Step({
             />
           ) : s.toolName === 'createTask' || s.toolName === 'updateTask' ? (
             <TaskDraftCard
+              toolCallId={s.toolCallId}
               args={s.approval.args}
               edit={s.toolName === 'updateTask'}
               {...(s.approval.note ? { note: s.approval.note } : {})}
@@ -185,7 +187,7 @@ function Step({
             <LoginCard toolCallId={s.toolCallId} login={login} reason={s.approval.reason} onRespond={respond} />
           ) : input ? (
             // MCP 伺服器要你填資料（技術驗證 45）：照伺服器的表單填，送出把填好的內容回覆給助理
-            <InputCard reason={s.approval.reason} input={input} onRespond={respond} />
+            <InputCard toolCallId={s.toolCallId} reason={s.approval.reason} input={input} onRespond={respond} />
           ) : (
             <ConfirmCard approval={s.approval} onRespond={respond} />
           )}

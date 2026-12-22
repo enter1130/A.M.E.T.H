@@ -1,12 +1,13 @@
 // 對話裡用 Skill 和任務卡（第二版，10 §8、UI-06）：輸入欄打 / 出現清單（Skill 一組、任務一組）→ 選了之後輸入欄前面一個標籤；
 // 需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { fmtTrigger, mcpMissingWhy, type SkillSummary, type TaskInfo } from '@projecta/shared';
-import { api, type Draft, type SettingsCat } from '../state';
+import { type Draft, type SettingsCat } from '../state';
 import { IcSkill, IcTasks } from './icons';
 import { McpMissingTag } from './McpNeeds';
 import { useSkills } from './useSkills';
+import { useTasks } from './useTasks';
 import { Alert } from './Alert';
 
 /** 提問的內容：你寫的；沒寫就是「使用「名稱」」（Skill 要的資料由助理在對話裡問，2026-12-08 拿掉欄位表單，技術驗證 47） */
@@ -24,6 +25,8 @@ export function useSkillPicker(
   clearText: () => void,
   tag: Draft['tag'],
   setTag: (t: Draft['tag']) => void,
+  /** 目前的個人檔案：換了就重讀任務（清單是這個個人檔案的；步驟上的任務名稱也跟著換） */
+  profileId: string | undefined,
 ) {
   // 這個個人檔案啟用的 Skill
   const sk = useSkills();
@@ -33,16 +36,10 @@ export function useSkillPicker(
   /** 選了的任務卡 */
   const card = tag?.kind === 'task' ? tag.task : null;
   /** 可以在對話裡跑的任務：讓助理做事的（手動的、定時的都可以） */
-  const [tasks, setTasks] = useState<TaskInfo[]>([]);
+  const tk = useTasks([profileId]);
+  const tasks = (tk.list ?? []).filter(({ task: t }) => t.status === 'pending' && t.action.kind === 'run' && !t.paused);
   /** 選到缺 MCP 伺服器的 Skill：跳出的提示 */
   const [need, setNeed] = useState<SkillSummary | null>(null);
-
-  const loadTasks = () =>
-    void api.tasks.list().then(
-      (l) => setTasks(l.filter(({ task: t }) => t.status === 'pending' && t.action.kind === 'run' && !t.paused)),
-      () => {},
-    );
-  useEffect(loadTasks, []);
 
   const q = menu?.q.toLowerCase() ?? '';
   const skillItems = menu ? skills.filter((x) => !q || (x.name + x.description).toLowerCase().includes(q)) : [];
@@ -70,7 +67,7 @@ export function useSkillPicker(
     if (!chosen && !card && v.startsWith('/') && !v.includes('\n')) {
       if (!menu) {
         sk.load();
-        loadTasks();
+        tk.load();
       }
       setMenu({ q: v.slice(1).trim(), i: 0 });
     } else if (menu) setMenu(null);

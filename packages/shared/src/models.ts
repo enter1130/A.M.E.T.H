@@ -627,6 +627,18 @@ export interface SuspendedRunsArgs {
   profiles: Record<string, Pick<AgentChatSendArgs, 'folders' | 'ownFolder' | 'mcpServers'>>;
 }
 
+/**
+ * 回答裡的樹裡路徑連結換成電腦上的位置（Agent 的 files.resolve，全面檢查）：那個對話、它的個人檔案現在的設定
+ * （授權資料夾、助理的資料夾、啟用的 MCP 伺服器），跟送出時同一份
+ */
+export interface ResolvePathArgs extends Pick<
+  AgentChatSendArgs,
+  'resourceId' | 'folders' | 'ownFolder' | 'mcpServers'
+> {
+  threadId: string;
+  path: string;
+}
+
 export interface AgentChatSendArgs {
   threadId?: string;
   text: string;

@@ -2,8 +2,9 @@
 // 修改 Skill 卡（UI-42）傳原本的內容：跟原本不一樣的欄位標藍框，旁邊小字「原本 X」（跟修改任務卡同一個樣子）
 // 名稱、什麼時候用、做法（下面一行字數，超過打不下去）、需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）；參考檔和刪除只在設定頁（Skills.tsx）
 // 填的不對（名稱空白、跟別的 Skill 同名、沒填什麼時候用或做法）：一次說一個，紅字在那一欄下面，外面的「儲存」灰掉
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { NAME_MAX, nameProblem, SKILL_LIMITS, type SkillDraft, type SkillMcpNeed } from '@projecta/shared';
+import { useField, type CardDraft } from './cardDraft';
 import { McpNeedRows } from './McpNeeds';
 import { useSkills } from './useSkills';
 import { Count } from './controls';
@@ -17,6 +18,7 @@ const short = (s: string) => {
 
 /**
  * id：編輯中的 Skill（同名檢查不算自己）；onGoMcp：還沒有任何 MCP 伺服器時多一列「前往 MCP 伺服器…」（設定頁才有）；
+ * card：對話裡的確認卡，欄位放在 Main（主視窗和小面板同一份；設定頁沒有）；
  * before：對話中「修改 Skill」卡傳原本的內容（UI-42）。
  * problem：還不能存的原因（顯示在那一欄下面）；沒有是 null
  */
@@ -26,12 +28,14 @@ export function useSkillForm(
     id?: string;
     onGoMcp?: () => void;
     before?: Pick<SkillDraft, 'name' | 'description' | 'instructions'>;
+    card?: CardDraft | undefined;
   } = {},
 ): { el: ReactNode; fields: Fields; problem: string | null } {
-  const [name, setName] = useState(init.name);
-  const [description, setDescription] = useState(init.description);
-  const [instructions, setInstructions] = useState(init.instructions);
-  const [mcp, setMcp] = useState<SkillMcpNeed[]>(init.mcp ?? []);
+  const { card } = opts;
+  const [name, setName] = useField(card, 'name', init.name);
+  const [description, setDescription] = useField(card, 'description', init.description);
+  const [instructions, setInstructions] = useField(card, 'instructions', init.instructions);
+  const [mcp, setMcp] = useField<SkillMcpNeed[]>(card, 'mcp', init.mcp ?? []);
   const others = (useSkills().list ?? []).filter((x) => x.id !== opts.id).map((x) => x.name);
   // 一次說一個（跟任務表單一樣），照欄位的順序；Main 存之前用同一份 nameProblem 再檢查一次
   const nameBad = nameProblem(name, others, 'Skill');

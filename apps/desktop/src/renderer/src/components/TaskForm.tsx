@@ -21,6 +21,7 @@ import {
   type TaskField,
   type TaskTrigger,
 } from '@projecta/shared';
+import { useField, type CardDraft } from './cardDraft';
 import { DateField, DayField, TimeField } from './Pickers';
 import { Count, PageHead, Seg, Switch } from './controls';
 import { IcChev, IcMcp } from './icons';
@@ -79,6 +80,8 @@ export function useTaskForm(
   before?: Partial<TaskDraft>,
   /** 存著的那個任務原本指定的 Skill（修改時）：它不在了才說「已刪除」（UI-40） */
   had?: string,
+  /** 對話裡的確認卡：欄位放在 Main（主視窗和小面板同一份）；設定頁沒有 */
+  card?: CardDraft,
 ): {
   el: ReactNode;
   /** 點進了 MCP 伺服器（el 是那個伺服器的工具清單）：外面只放 el，其他的（標題、按鈕）先收起來 */
@@ -88,19 +91,19 @@ export function useTaskForm(
   problem: string | null;
 } {
   const f0 = fieldsOf(init);
-  const [name, setName] = useState(f0.name);
-  const [mode, setMode] = useState<Mode>(f0.mode);
-  const [rep, setRep] = useState<Rep>(f0.rep);
-  const [at, setAt] = useState(f0.at);
-  const [time, setTime] = useState(f0.time);
-  const [days, setDays] = useState<number[]>(f0.days);
-  const [day, setDay] = useState(f0.day);
-  const [what, setWhat] = useState<TaskAction['kind']>(f0.what);
-  const [text, setText] = useState(f0.text);
-  const [skill, setSkill] = useState(f0.skill);
-  const [notify, setNotify] = useState(f0.notify);
-  const [allow, setAllow] = useState<string[]>(f0.allow);
-  const [paused, setPaused] = useState(f0.paused);
+  const [name, setName] = useField(card, 'name', f0.name);
+  const [mode, setMode] = useField<Mode>(card, 'mode', f0.mode);
+  const [rep, setRep] = useField<Rep>(card, 'rep', f0.rep);
+  const [at, setAt] = useField(card, 'at', f0.at);
+  const [time, setTime] = useField(card, 'time', f0.time);
+  const [days, setDays] = useField<number[]>(card, 'days', f0.days);
+  const [day, setDay] = useField(card, 'day', f0.day);
+  const [what, setWhat] = useField<TaskAction['kind']>(card, 'what', f0.what);
+  const [text, setText] = useField(card, 'text', f0.text);
+  const [skill, setSkill] = useField(card, 'skill', f0.skill);
+  const [notify, setNotify] = useField(card, 'notify', f0.notify);
+  const [allow, setAllow] = useField<string[]>(card, 'allow', f0.allow);
+  const [paused, setPaused] = useField(card, 'paused', f0.paused);
   /** 點進去的 MCP 伺服器 */
   const [srvId, setSrvId] = useState<string | null>(null);
   const mcp = useMcpAsk();

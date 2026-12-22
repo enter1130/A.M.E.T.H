@@ -29,7 +29,7 @@ import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import 'katex/dist/katex.min.css';
-import { localPath, protectCurrency, protectWindowsLinks, webLink } from '@projecta/shared';
+import { localPath, protectCurrency, protectWindowsLinks, treePath, webLink } from '@projecta/shared';
 import { api } from '../state';
 import { runChat } from './chatErr';
 import { useFileMenu, type FileAction } from './FileButton';
@@ -164,10 +164,11 @@ const components: Components = {
   },
   td: ({ children }) => <td className={NUM.test(textOf(children)) ? 'n' : undefined}>{children}</td>,
   // 連結：用預設瀏覽器打開（只有 http/https），不在 App 裡打開；滑過顯示網址
-  // 本機檔案連結（2026-11-30）：授權資料夾或附件裡的用預設程式開，其他的、執行檔在資料夾中顯示（Main 決定）；右鍵同檔案標籤（UI-38 ⑨）
+  // 本機檔案連結（2026-11-30）：授權資料夾或附件裡的用預設程式開，其他的、執行檔在資料夾中顯示（Main 決定）；右鍵同檔案標籤（UI-38 ⑨）。
+  // 樹裡路徑（/下載/報價單.pdf，全面檢查）一樣，Main 先換成電腦上的位置，對不到寫「找不到這個檔案」
   a: ({ children, href }) => {
     const url = webLink(href);
-    const file = url ? null : localPath(href);
+    const file = url ? null : (localPath(href) ?? treePath(href));
     if (file) return <FileLink file={file}>{children}</FileLink>;
     return (
       <a

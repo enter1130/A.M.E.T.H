@@ -296,8 +296,22 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
           u: [...document.querySelectorAll('.u')].map((x) => x.textContent).slice(-3),
         }))()`);
     const current = await t.call<string | null>('threads.getCurrent()');
-    if (card) await t.js(`document.querySelector('.dcard .btn.pri')?.click()`);
-    else {
+    // 另一個視窗（小面板）改了指令：這張卡跟著變，按「建立」存的是改過的（欄位放在 Main，全面檢查）
+    const OTHER = '整理這週的週報，列三點';
+    let synced = false;
+    if (card) {
+      const ask = (await t.eventsOf(r.runId)).find((e) => e.type === 'approvalRequired');
+      if (ask?.type === 'approvalRequired')
+        await t.call(
+          `chat.setCardDraft(${JSON.stringify({ toolCallId: ask.toolCallId, field: 'text', value: OTHER, from: 'panel' })})`,
+        );
+      const t1 = Date.now();
+      while (!synced && Date.now() - t1 < 5_000) {
+        synced = await t.js<boolean>(`document.querySelector('.dcard textarea')?.value === ${JSON.stringify(OTHER)}`);
+        if (!synced) await wait(100);
+      }
+      await t.js(`document.querySelector('.dcard .btn.pri')?.click()`);
+    } else {
       const ask = (await t.eventsOf(r.runId)).find((e) => e.type === 'approvalRequired');
       if (ask?.type === 'approvalRequired')
         await t.call(`chat.respondApproval(${JSON.stringify(ask.toolCallId)}, 'deny')`);
@@ -310,6 +324,11 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
       (x) => x.id === saved?.id,
     );
     if (saved) ctx.tasks.remove(saved.id, pid);
+    check(
+      '19-4c. 主視窗和小面板開著同一張「建立任務」卡：另一邊改的指令這邊跟著變，按「建立」存的是改過的',
+      synced && saved?.action.kind === 'run' && saved.action.prompt === OTHER,
+      { 跟著變: synced, 存的指令: saved?.action.kind === 'run' ? saved.action.prompt : null },
+    );
     check(
       '19-4b. 建好的任務，助理用「查看任務」查得到（讓助理做事、時間「每週五 16:00」、等待中）',
       inList?.what === '讓助理做事' && inList.time === '每週五 16:00' && inList.status === '等待中',

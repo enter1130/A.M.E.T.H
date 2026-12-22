@@ -83,6 +83,18 @@ export interface ChatSent {
   stored?: { parts: ThreadPart[]; timing?: AnswerTiming };
 }
 
+/**
+ * 確認卡改了一欄（建立 / 修改任務、新增 / 修改 Skill、MCP 要你填的資料；全面檢查）：Main 記著、通知所有視窗，
+ * 主視窗和小面板開著同一張卡時兩邊是同一份，按「建立」「儲存」「送出」送的就是兩邊一起改的
+ */
+export interface CardDraftChange {
+  toolCallId: string;
+  field: string;
+  value: unknown;
+  /** 改的那個視窗（Main 通知回來時，自己改的不用再套一次） */
+  from: string;
+}
+
 /** 進行中的回答（chat.live）：畫面載入時補上，接得上正在進行的回答 */
 export interface LiveRunEvents {
   sent?: ChatSent;
@@ -118,6 +130,11 @@ export interface AppApi {
      * 已經登入好了再呼叫：等接回的結果，接不回時丟原因（UI-31）
      */
     verifyLogin(toolCallId: string, reopen?: boolean): Promise<void>;
+    /** 確認卡改到一半的內容（欄位 → 值）：卡片出現時拿，另一個視窗已經改的照它；確認結束了是空的 */
+    cardDraft(toolCallId: string): Promise<Record<string, unknown>>;
+    /** 改了確認卡的一欄：Main 記下來、通知所有視窗（確認已經結束就不記） */
+    setCardDraft(change: CardDraftChange): Promise<void>;
+    onCardDraft(handler: (change: CardDraftChange) => void): Unsubscribe;
   };
   /** 授權資料夾（07 §3.3、§7.5）、助理的資料夾（UI-34）：作用在目前的個人檔案 */
   folders: {
@@ -313,6 +330,8 @@ export const RENDERER_FUNCTIONS = [
   'chat.stop',
   'chat.respondApproval',
   'chat.verifyLogin',
+  'chat.cardDraft',
+  'chat.setCardDraft',
   'chat.live',
   'folders.list',
   'folders.own',
@@ -407,6 +426,7 @@ export const CHANNELS = {
   invoke: 'app:invoke',
   chatEvent: 'chat:event',
   chatSent: 'chat:sent',
+  cardDraft: 'chat:cardDraft',
   agentStatus: 'app:agentStatus',
   currentThread: 'threads:currentChanged',
   mcpStatus: 'mcp:statusChanged',

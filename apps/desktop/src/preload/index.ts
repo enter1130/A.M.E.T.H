@@ -12,6 +12,7 @@ import {
   type NavigateTo,
   type AppApi,
   type ChatEvent,
+  type CardDraftChange,
   type ChatSent,
   type McpStatus,
   type RendererFunction,
@@ -47,6 +48,9 @@ const api: AppApi = {
     respondApproval: (toolCallId, decision, content) =>
       invoke('chat.respondApproval', { toolCallId, decision, ...(content !== undefined ? { content } : {}) }),
     verifyLogin: (toolCallId, reopen) => invoke('chat.verifyLogin', { toolCallId, reopen: !!reopen }),
+    cardDraft: (toolCallId) => invoke('chat.cardDraft', toolCallId),
+    setCardDraft: (change) => invoke('chat.setCardDraft', change),
+    onCardDraft: (handler) => subscribe<CardDraftChange>(CHANNELS.cardDraft, handler),
   },
   mcp: {
     list: () => invoke('mcp.list'),

@@ -908,6 +908,7 @@ app.whenReady().then(async () => {
       runProfiles.set(s.runId, profileId);
       broadcast(CHANNELS.chatSent, s);
     },
+    onCardDraft: (c) => broadcast(CHANNELS.cardDraft, c),
     parkedRun: (toolCallId) => {
       for (const runId of liveRuns.keys()) {
         const last = waitingCard(runId);

@@ -78,6 +78,22 @@ export function localPath(href: unknown): string | null {
   return p.replace(/\//g, '\\');
 }
 
+/**
+ * 回答裡的樹裡路徑連結（`/下載/報價單.pdf`、`/助理的資料夾/週報.md`，助理看到的檔案位置；全面檢查）：
+ * `/` 開頭、不是 `//` 開頭的；不是回傳 null。電腦上的位置由 Agent 用這個對話的掛載樹換（跟檔案工具同一棵）
+ */
+export function treePath(href: unknown): string | null {
+  if (typeof href !== 'string') return null;
+  const h = href.trim();
+  let p: string;
+  try {
+    p = decodeURIComponent(h);
+  } catch {
+    p = h;
+  }
+  return /^\/(?!\/)/.test(p) ? p : null;
+}
+
 /** 點了會直接執行的檔案：不開，只在資料夾中顯示 */
 const EXECUTABLE =
   /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|url|reg|hta|cpl|jar|pif|scf|inf|py|pyw|appref-ms)$/i;

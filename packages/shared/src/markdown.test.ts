@@ -1,6 +1,14 @@
 // 價格的 $ 不能被當成公式（10 §6.3，2026-11-26 使用者要求測價格）
 import { describe, expect, it } from 'vitest';
-import { isExecutable, localPath, plainText, protectCurrency, protectWindowsLinks, webLink } from './markdown.js';
+import {
+  isExecutable,
+  localPath,
+  plainText,
+  protectCurrency,
+  protectWindowsLinks,
+  treePath,
+  webLink,
+} from './markdown.js';
 
 describe('protectCurrency', () => {
   it('價格的 $ 跳脫', () => {
@@ -52,6 +60,18 @@ describe('webLink', () => {
       42,
     ])
       expect(webLink(bad)).toBeNull();
+  });
+});
+
+describe('treePath（回答裡的樹裡路徑連結）', () => {
+  it('/ 開頭的是（編碼過的中文解回來）；網址、Windows 路徑、// 開頭、相對路徑不是', () => {
+    expect(treePath('/%E4%B8%8B%E8%BC%89/%E5%A0%B1%E5%83%B9%E5%96%AE.pdf')).toBe('/下載/報價單.pdf');
+    expect(treePath('/助理的資料夾/週報.md')).toBe('/助理的資料夾/週報.md');
+    expect(treePath('https://example.com/a')).toBeNull();
+    expect(treePath('C:\\rba\\a.xlsx')).toBeNull();
+    expect(treePath('//server/share')).toBeNull();
+    expect(treePath('週報.md')).toBeNull();
+    expect(treePath(undefined)).toBeNull();
   });
 });
 

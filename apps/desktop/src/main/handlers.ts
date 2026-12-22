@@ -26,8 +26,11 @@ import {
   pad2,
   SKILL_DELETED,
   taskPrompt,
+  treePath,
   webLink,
   ymd,
+  type CardDraftChange,
+  type ResolvePathArgs,
   type SkillMcpMissing,
   type Task,
   type TaskCardInfo,
@@ -89,6 +92,8 @@ export interface HandlerDeps {
   log: Logger;
   /** 送出了：通知所有視窗；記著這個回答屬於哪個個人檔案（接回暫停的回答時用，09 §21） */
   onChatSent: (sent: ChatSent, profileId: string) => void;
+  /** 確認卡改了一欄：通知所有視窗（主視窗和小面板同一份） */
+  onCardDraft: (change: CardDraftChange) => void;
   /** 暫停中、等這個確認的回答：哪個回答、對話、個人檔案、Main 手上最後的流水號（09 §21） */
   parkedRun: (
     toolCallId: string,
@@ -333,6 +338,34 @@ export function createHandlers(d: HandlerDeps): {
     return r;
   };
 
+  /**
+   * 確認卡改到一半的內容（確認 ID → 欄位 → 值）：主視窗和小面板開著同一張卡時兩邊同一份。
+   * 只留還在等的確認（回覆了、回答停掉或結束就拿掉，每次讀寫時順便清；存不了再出現的卡內容就是改好的，留著也一樣）
+   */
+  const cardDrafts = new Map<string, Record<string, unknown>>();
+  const dropEndedCards = () => {
+    for (const id of cardDrafts.keys()) if (!d.parkedRun(id)) cardDrafts.delete(id);
+  };
+
+  /**
+   * 回答裡的本機檔案連結 → 電腦上的位置：Windows 路徑照用；樹裡路徑（/下載/報價單.pdf）請 Agent 用目前對話的掛載樹換
+   * （跟檔案工具同一棵，全面檢查），對不到就是找不到
+   */
+  const linkFile = async (href: unknown): Promise<string> => {
+    const p = localPath(href);
+    if (p) return p;
+    const tree = treePath(href);
+    if (!tree) throw new UserError('這個連結不能打開');
+    const threadId = cfg.currentThread;
+    const profileId = cfg.currentProfile().id;
+    const req: ResolvePathArgs | null = threadId
+      ? { ...placesFor(cfg, d.mcp, profileId), resourceId: profileId, threadId, path: tree }
+      : null;
+    const real = req ? ((await host.request('files.resolve', req)) as string | null) : null;
+    if (!real) throw new UserError(MISSING_FILE);
+    return real;
+  };
+
   const handlers: Record<string, Handler> = {
     // ---- 對話 ----
     'chat.send': async (args) => {
@@ -435,6 +468,20 @@ export function createHandlers(d: HandlerDeps): {
       });
     },
 
+    'chat.cardDraft': (id) => {
+      dropEndedCards();
+      return cardDrafts.get(str(id, '確認')) ?? {};
+    },
+    'chat.setCardDraft': (args) => {
+      const c = args as CardDraftChange;
+      const id = str(c?.toolCallId, '確認');
+      dropEndedCards();
+      if (!d.parkedRun(id)) return;
+      const field = str(c.field, '欄位');
+      cardDrafts.set(id, { ...cardDrafts.get(id), [field]: c.value });
+      d.onCardDraft({ toolCallId: id, field, value: c.value, from: String(c.from ?? '') });
+    },
+
     // 「需要登入」的卡（UI-14）：登入那個回答的個人檔案（不是目前選的）；登入完成由 index.ts 接回那個回答。
     // 已經登入好了（在設定頁先登入了，或卡片看到登入完成）就接回那一步；接不回丟原因給卡片（UI-31）
     'chat.verifyLogin': async (args) => {
@@ -518,8 +565,7 @@ export function createHandlers(d: HandlerDeps): {
     // 右鍵「在資料夾中顯示」（UI-38 ⑨）：直接在資料夾中顯示，規則一樣（只收磁碟機開頭的本機路徑）
     'app.openLocalLink': async (args) => {
       const { href, reveal } = (args ?? {}) as { href?: unknown; reveal?: unknown };
-      const p = localPath(href);
-      if (!p) throw new UserError('這個連結不能打開');
+      const p = await linkFile(href);
       if (!fs.existsSync(p)) throw new UserError(MISSING_FILE);
       if (reveal !== true && !isExecutable(p)) {
         const inside = await allowedFile(p).catch(() => null);

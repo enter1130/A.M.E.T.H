@@ -34,6 +34,14 @@ export const skillName = (id: unknown): string => {
   if (name) return name;
   return skillNamesLoaded && /^skill-[0-9a-f]{4,8}$/.test(s) ? '已刪除的 Skill' : s;
 };
+/** 任務的名稱（目前個人檔案的任務；模型看到的是 ID） */
+let taskNames = new Map<string, string>();
+export function setTaskNames(list: { id: string; name: string }[]): void {
+  taskNames = new Map(list.map((x) => [x.id, x.name]));
+}
+/** 修改、刪除任務那一步是哪一筆（拒絕、失敗的沒有工具回的名稱，全面檢查）：任務已經不在了就不寫 */
+const taskName = (id: unknown): string => taskNames.get(String(id ?? '')) ?? '';
+
 /** skill 工具的參數 → 內部名稱（模型可能給名稱，也可能給 SKILL.md 的路徑） */
 export const skillIdOf = (v: unknown): string | null => /skill-[0-9a-f]{4,8}/.exec(String(v ?? ''))?.[0] ?? null;
 
@@ -106,11 +114,12 @@ export function stepDesc(name: string, args: unknown, result: unknown, bad = fal
       return typeof a.code === 'string' ? `${a.code.split('\n').length} 行程式` : '';
     case 'updateWorkingMemory':
       return typeof a.memory === 'string' ? `${a.memory.length.toLocaleString()} 字` : '';
-    // 建立、修改、刪除（09 §29）：結果帶存好的名稱和時間
+    // 建立、修改、刪除（09 §29）：結果帶存好的名稱和時間；還沒做成（拒絕、失敗）的，建立寫模型填的名稱，修改、刪除寫是哪一筆
     case 'createTask':
+      return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : String(a.name ?? '');
     case 'updateTask':
     case 'deleteTask':
-      return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : String(a.name ?? '');
+      return typeof r.name === 'string' ? `${r.name} · ${String(r.time ?? '')}` : taskName(a.id);
     case 'listTasks':
       return Array.isArray(r.tasks) ? `${r.tasks.length} 個` : '';
     case 'skill':

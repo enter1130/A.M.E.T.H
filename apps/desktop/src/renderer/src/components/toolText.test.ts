@@ -1,6 +1,6 @@
 // 點開步驟看到的結果（04 §7 規則 6）：工具結果只在這裡截
 import { describe, expect, it } from 'vitest';
-import { allowedText, setMcpServers, stepDesc, stepResult } from './toolText';
+import { allowedText, setMcpServers, setTaskNames, stepDesc, stepResult } from './toolText';
 
 describe('stepResult', () => {
   it('沒有結果回 null；短的照原樣', () => {
@@ -56,6 +56,19 @@ describe('stepDesc：MCP 工具那一步的說明（UI-36 ⑦）', () => {
       stepDesc('github_shot', { url: 'a' }, { content: [{ type: 'image', data: '', mimeType: 'image/png' }] }),
     ).toBe('url: a · 1 張圖片');
     expect(stepDesc('other_tool', { repo: 'x' }, {})).toBe('');
+  });
+});
+
+describe('stepDesc：修改、刪除任務是哪一筆（全面檢查）', () => {
+  it('做成了寫工具回的名稱和時間；拒絕、還沒做成的照任務清單寫名稱；任務已經不在了不寫', () => {
+    setTaskNames([{ id: 'task-1', name: '週報' }]);
+    expect(stepDesc('deleteTask', { id: 'task-1' }, { ok: '已刪除', name: '週報', time: '每週五 16:00' })).toBe(
+      '週報 · 每週五 16:00',
+    );
+    expect(stepDesc('deleteTask', { id: 'task-1' }, undefined)).toBe('週報');
+    expect(stepDesc('updateTask', { id: 'task-1', name: '月報' }, undefined)).toBe('週報');
+    expect(stepDesc('deleteTask', { id: 'task-9' }, undefined)).toBe('');
+    expect(stepDesc('createTask', { name: '日報' }, undefined)).toBe('日報');
   });
 });
 

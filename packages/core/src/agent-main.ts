@@ -6,6 +6,7 @@ import type {
   IpcMessage,
   LlmConfig,
   McpServerConfig,
+  ResolvePathArgs,
   SuspendedRunsArgs,
 } from '@projecta/shared';
 import type { Decision } from '@projecta/tools';
@@ -159,6 +160,14 @@ const handlers: Record<string, Handler> = {
     const a = args as WithResource & { folders?: unknown };
     const folders = Array.isArray(a?.folders) ? a.folders.filter((x): x is string => typeof x === 'string') : [];
     svc.setFolders(need(a?.resourceId, 'resourceId'), folders);
+  },
+  // 回答裡的樹裡路徑連結（全面檢查）：Main 開檔前請 Agent 用這個對話的掛載樹換成電腦上的位置
+  'files.resolve': (args) => {
+    const a = args as ResolvePathArgs;
+    need(a?.resourceId, 'resourceId');
+    need(a?.threadId, 'threadId');
+    need(a?.path, 'path');
+    return svc.resolvePath(a, APP_DIR);
   },
   // 設成目前的對話之前（全面檢查 12）：已經有的對話要是這個個人檔案的（跟送出同一個檢查）
   'threads.check': (args) => {

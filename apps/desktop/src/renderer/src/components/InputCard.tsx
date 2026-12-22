@@ -6,6 +6,7 @@
 // 規則是 shared 的 readField，跟 Agent 轉答案時用的同一份）。沒有「一律允許」（每次都問）
 import { useLayoutEffect, useRef, useState } from 'react';
 import { readField, type ApprovalInput, type InputField } from '@projecta/shared';
+import { useCardDraft } from './cardDraft';
 import { CardNote, useReply, type Respond } from './cardReply';
 import { Markdown } from './Markdown';
 import { CHOICE_LIST_MAX, ChoiceList } from './ChoiceList';
@@ -22,13 +23,15 @@ function initial(f: InputField): Value {
 /** 文字欄位的輸入框種類（伺服器給的格式） */
 const INPUT_TYPE: Record<string, string> = { email: 'email', uri: 'url', date: 'date', 'date-time': 'datetime-local' };
 
-export function InputCard(props: { reason: string; input: ApprovalInput; onRespond: Respond }) {
+export function InputCard(props: { toolCallId: string; reason: string; input: ApprovalInput; onRespond: Respond }) {
   const { fields } = props.input;
-  const [vals, setVals] = useState<Record<string, Value>>(() =>
-    Object.fromEntries(fields.map((f) => [f.key, initial(f)])),
+  // 填的內容放在 Main：主視窗和小面板開著同一張卡時兩邊同一份（cardDraft.ts）
+  const card = useCardDraft(props.toolCallId);
+  const vals: Record<string, Value> = Object.fromEntries(
+    fields.map((f) => [f.key, f.key in card.values ? (card.values[f.key] as Value) : initial(f)]),
   );
   const reply = useReply(props.onRespond);
-  const set = (k: string, v: Value) => setVals((o) => ({ ...o, [k]: v }));
+  const set = (k: string, v: Value) => card.set(k, v);
   const reads = fields.map((f) => ({ f, r: readField(f, vals[f.key]) }));
   const blocked = reads.some(({ f, r }) => 'problem' in r || ('empty' in r && f.required));
   // 沒填的選填欄位不送；數字照字串送，Agent 照欄位型別轉
@@ -47,7 +50,7 @@ export function InputCard(props: { reason: string; input: ApprovalInput; onRespo
           onChange={(v) => set(f.key, v)}
         />
       ))}
-      <CardNote text={reply.err} />
+      <CardNote text={reply.err || card.err} />
       <div className="acts">
         <button className="btn txt" disabled={reply.busy} onClick={() => void reply.send('deny')}>
           拒絕

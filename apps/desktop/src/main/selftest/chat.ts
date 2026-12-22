@@ -53,6 +53,7 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
     'panel.onOpen',
     'panel.onFiles',
     'chat.onSent',
+    'chat.onCardDraft',
   ].sort();
   check(
     '1-8. 畫面碰不到 Node 和 Electron；介面只有開放的功能',

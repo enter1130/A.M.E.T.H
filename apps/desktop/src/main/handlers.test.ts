@@ -224,6 +224,29 @@ describe('執行任務送給 Agent 的內容', () => {
   });
 });
 
+describe('確認卡改到一半的內容（主視窗和小面板同一份）', () => {
+  it('還在等的確認：記下每一欄、通知所有視窗；確認結束了就不記、讀到空的', async () => {
+    const waiting = new Set(['tc-1']);
+    const told: unknown[] = [];
+    const { call } = await setup({
+      parkedRun: (id) => (waiting.has(id) ? { runId: 'r', threadId: 't', profileId: 'p', seq: 1 } : null),
+      onCardDraft: (c) => told.push(c),
+    });
+    await call('chat.setCardDraft', { toolCallId: 'tc-1', field: 'name', value: '週報', from: 'w1' });
+    await call('chat.setCardDraft', { toolCallId: 'tc-1', field: 'days', value: [1, 5], from: 'w2' });
+    expect(await call('chat.cardDraft', 'tc-1')).toEqual({ name: '週報', days: [1, 5] });
+    expect(told).toEqual([
+      { toolCallId: 'tc-1', field: 'name', value: '週報', from: 'w1' },
+      { toolCallId: 'tc-1', field: 'days', value: [1, 5], from: 'w2' },
+    ]);
+    // 回覆了、停掉了：不再等這個確認
+    waiting.delete('tc-1');
+    await call('chat.setCardDraft', { toolCallId: 'tc-1', field: 'name', value: '月報', from: 'w1' });
+    expect(told).toHaveLength(2);
+    expect(await call('chat.cardDraft', 'tc-1')).toEqual({});
+  });
+});
+
 describe('刪對話（UI-43）', () => {
   it('任務「最近執行」用那段對話的標成對話已刪除、通知任務改了；threadId 留著；沒用到的不動', async () => {
     const onTasksChanged = vi.fn();
@@ -338,6 +361,39 @@ describe('存 MCP 伺服器（全面檢查 08D-4）', () => {
     loggingIn = false;
     await call('mcp.save', { id: 'hr', name: 'HR2', type: 'url', url: 'https://x' });
     expect(saved).toHaveLength(1);
+  });
+});
+
+describe('回答裡的樹裡路徑連結（全面檢查）', () => {
+  it('請 Agent 用目前對話的掛載樹換成電腦上的位置再開；沒有對話、對不到寫找不到', async () => {
+    const file = path.join(dir, '下載', '報價單.pdf');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'x');
+    const asked: { path?: string }[] = [];
+    const shownIn: string[] = [];
+    const host = {
+      status: 'running',
+      request: vi.fn(async (name: string, a: { path?: string }) => {
+        if (name !== 'files.resolve') return [];
+        asked.push(a);
+        return a.path === '/下載/報價單.pdf' ? file : null;
+      }),
+    } as unknown as AgentHost;
+    const { cfg, call } = await setup({ host, showInFolder: (p) => void shownIn.push(p) });
+    await expect(call('app.openLocalLink', { href: '/下載/報價單.pdf' })).rejects.toThrow('找不到這個檔案');
+    expect(asked).toEqual([]);
+    const threadId = `thread-${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}`;
+    cfg.setCurrentThread(threadId);
+    const href = '/%E4%B8%8B%E8%BC%89/%E5%A0%B1%E5%83%B9%E5%96%AE.pdf';
+    expect(await call('app.openLocalLink', { href, reveal: true })).toEqual({ action: 'shown' });
+    expect(shownIn).toEqual([path.resolve(file)]);
+    expect(asked[0]).toMatchObject({
+      resourceId: cfg.currentProfile().id,
+      threadId,
+      path: '/下載/報價單.pdf',
+      ownFolder: cfg.ownFolder(),
+    });
+    await expect(call('app.openLocalLink', { href: '/沒有/a.txt' })).rejects.toThrow('找不到這個檔案');
   });
 });
 

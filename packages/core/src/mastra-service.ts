@@ -22,6 +22,7 @@ import {
   type ThreadMessage,
   type ThreadSummary,
   type SuspendedRun,
+  type ResolvePathArgs,
   type SuspendedRunsArgs,
   type ThreadTask,
   DEFAULT_PERSONA,
@@ -932,6 +933,17 @@ export class MastraService {
   }
 
   /** 是這個個人檔案的對話才回傳，不是就丟「找不到這個對話」（刪除、改名、讀之前先查） */
+  /**
+   * 回答裡的樹裡路徑連結（/下載/報價單.pdf）→ 電腦上的位置（全面檢查）：用這個對話現在的掛載樹，跟檔案工具同一棵
+   * （Mastra 原生的 resolveAbsolutePath）；對不到（沒有這個掛載、已經移除授權）是 null
+   */
+  async resolvePath(a: ResolvePathArgs, appDataDir: string): Promise<string | null> {
+    await this.owned(a.threadId, a.resourceId);
+    const tree = this.workspaceFor(a.threadId, { ...a, appDataDir }).filesystem;
+    if (!tree.getMountPathForPath(a.path)) return null;
+    return tree.resolveAbsolutePath(a.path) ?? null;
+  }
+
   async owned(threadId: string, resourceId: string) {
     const t = await this.memory.getThreadById({ threadId });
     if (!t || t.resourceId !== resourceId) throw new UserError('找不到這個對話');

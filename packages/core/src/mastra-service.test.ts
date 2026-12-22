@@ -263,6 +263,26 @@ describe('MastraService（假 LLM 伺服器）', () => {
     await expect(svc.checkSendTo('thread-還沒建', 'other')).resolves.toBeUndefined();
   });
 
+  it('回答裡的樹裡路徑連結：用這個對話現在的掛載樹換成電腦上的位置；對不到、別人的對話不行（全面檢查）', async () => {
+    const { send } = makeQueue();
+    const r = await send('我的對話');
+    // 授權資料夾放在另一個暫存資料夾（這組測試共用的資料夾有別的測試逐一讀檔）
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'link-'));
+    const dl = path.join(root, '下載');
+    fs.mkdirSync(dl);
+    const own = path.join(root, '助理');
+    const a = { resourceId: 'me', threadId: r.threadId, folders: [dl], ownFolder: own };
+    expect(await svc.resolvePath({ ...a, path: '/下載/報價單.pdf' }, dir)).toBe(path.join(dl, '報價單.pdf'));
+    expect(await svc.resolvePath({ ...a, path: '/助理的資料夾/週報.md' }, dir)).toBe(path.join(own, '週報.md'));
+    expect(await svc.resolvePath({ ...a, path: '/沒有這個資料夾/a.txt' }, dir)).toBeNull();
+    // 授權資料夾移除了：對不到
+    expect(await svc.resolvePath({ ...a, folders: [], path: '/下載/報價單.pdf' }, dir)).toBeNull();
+    await expect(svc.resolvePath({ ...a, resourceId: 'other', path: '/下載/a.txt' }, dir)).rejects.toThrow(
+      '找不到這個對話',
+    );
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it('排隊中的回答：排進去就記下來（App 關掉時還在）；排隊中取消就拿掉', async () => {
     const { q, finished } = makeQueue();
     const first = q.send(chatArgs(cfg(), dir, { text: '請慢慢回答' }));

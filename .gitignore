@@ -33,3 +33,4 @@ docs/資訊系統維護申請單取號.xlsx
 
 # 技術驗證 109 的結果有伺服器位址
 spikes/109-folder-image-rules/out.json
+spikes/110-deny-reply/out-*.json

@@ -140,4 +140,9 @@ describe('storedStep：存好的工具步驟（存好的回答、App 重開後�
     expect(storedStep(tool, { steps: { c1: { stopped: true } } }).step.state).toBe('stop');
     expect(storedStep({ ...tool, isError: true }, undefined).step.state).toBe('bad');
   });
+  it('在卡片上拒絕、取消的：重開對話後還是失敗（跟進行中一樣，全面檢查 38b）', () => {
+    const cancel = { ...tool, toolName: 'createTask', result: '使用者在確認卡上按了取消，任務沒有建立。' };
+    expect(storedStep(cancel, { steps: { c1: { decided: 'deny' } } }).step.state).toBe('bad');
+    expect(storedStep(cancel, { steps: { c1: { decided: 'allow' } } }).step.state).toBe('ok');
+  });
 });

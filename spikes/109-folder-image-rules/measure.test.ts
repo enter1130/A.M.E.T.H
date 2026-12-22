@@ -136,7 +136,9 @@ it('每種圖問一次', async () => {
   for (const c of CASES) fs.writeFileSync(path.join(folder, c.file), c.data());
   const svc = new MastraService({ dataDir: root });
   svc.bridge = { request: async () => ({}) } as never;
-  for (const c of CASES) {
+  // ONLY=大圖.png,小圖.png 只跑這幾題（第二輪）
+  const only = process.env.ONLY?.split(',');
+  for (const c of CASES.filter((x) => !only || only.includes(x.file))) {
     sent = [];
     const events: ChatEvent[] = [];
     const queue = new ChatQueue<AgentChatSendArgs>((e) => events.push(e), {
@@ -146,7 +148,8 @@ it('每種圖問一次', async () => {
     });
     const r = queue.send({
       text: c.q,
-      resourceId: 'p',
+      // 每題一個個人檔案：第一輪共用一個，後面兩題模型沒讀圖就照前面的記憶回答「藍色」
+      resourceId: `p${CASES.indexOf(c)}`,
       llm: llm(),
       maxSteps: 6,
       nickname: '測試者',

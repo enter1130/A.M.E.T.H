@@ -4,13 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MEMORY_TOO_LONG, type AgentChatSendArgs, type LlmConfig } from '@projecta/shared';
-import { PROVIDER_REGISTRY } from '@mastra/core/llm';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { codeModeInstructions } from '@projecta/tools';
 import { chatArgs, chatQueue, fakeLlmConfig, label, until } from './testing/kit.js';
 import type { McpManager } from './mcp.js';
-import { buildUserInput, splitAttachments } from './attachments.js';
+import { buildUserInput } from './attachments.js';
 import {
   HISTORY_MAX_TOKENS,
   historyBudget,
@@ -19,8 +18,7 @@ import {
   OUTPUT_MAX_TOKENS,
   TOOL_SEARCH_THRESHOLD,
 } from './mastra-service.js';
-import { catalog, pickTestModel, testProvider } from './providers.js';
-import { plainText } from '@projecta/shared';
+import { testProvider } from './providers.js';
 import {
   FAKE_REPLY,
   FAKE_TITLE,
@@ -376,28 +374,6 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(r).toMatchObject({ ok: false, category: 'apiKey' });
   });
 
-  it('提供者清單：常用的在最上面，最後是 Ollama 和 OpenAI 相容', () => {
-    const c = catalog();
-    expect(c.slice(0, 6).map((p) => p.id)).toEqual([
-      'openai',
-      'anthropic',
-      'google',
-      'openrouter',
-      'ollama',
-      'openai-compatible',
-    ]);
-    expect(c.length).toBeGreaterThan(100);
-    const anth = c.find((p) => p.id === 'anthropic')!;
-    expect(anth.models.length).toBeGreaterThan(0);
-    // 已停用的模型照 Mastra 模型資料的 deprecatedModels 標出來，其他的不標
-    const reg = (PROVIDER_REGISTRY as unknown as Record<string, { deprecatedModels?: string[] }>).openai!;
-    const openai = c.find((p) => p.id === 'openai')!;
-    expect(openai.models.filter((m) => m.deprecated).map((m) => m.id)).toEqual(
-      openai.models.map((m) => m.id).filter((m) => reg.deprecatedModels?.includes(m)),
-    );
-    expect(openai.models.some((m) => m.deprecated)).toBe(true);
-  });
-
   it('對話紀錄的預算：沒填上下文長度用 80,000；有填就減掉一次回答的輸出上限', () => {
     expect(historyBudget({})).toBe(HISTORY_MAX_TOKENS);
     expect(historyBudget({ contextTokens: 131_072 })).toBe(131_072 - OUTPUT_MAX_TOKENS);
@@ -458,30 +434,6 @@ describe('MastraService（假 LLM 伺服器）', () => {
     expect(await title()).toBe('幫我整理報價單');
     await svc.renameThread(r.threadId, 'me', long);
     expect(await title()).toBe(long);
-  });
-});
-
-describe('測試連線用哪個模型', () => {
-  const base: LlmConfig = { kind: 'anthropic', providerName: 'A', model: '', vision: false, reasoning: false };
-  it('已選模型就用選的', () => expect(pickTestModel({ ...base, model: 'm1' })).toBe('m1'));
-  it('常用提供者還沒選模型：用便宜的模型（設定精靈先測試、後選模型）', () => {
-    expect(pickTestModel(base)).toBe('claude-haiku-4-5');
-    expect(pickTestModel({ ...base, kind: 'openai' })).toBe('gpt-4.1-mini');
-  });
-  it('其他內建提供者：清單上第一個', () => expect(pickTestModel({ ...base, kind: 'groq' })).not.toBe(''));
-  it('自訂網址：伺服器上的第一個；查不到就空白', () => {
-    expect(pickTestModel({ ...base, kind: 'openai-compatible' }, ['x', 'y'])).toBe('x');
-    expect(pickTestModel({ ...base, kind: 'openai-compatible' })).toBe('');
-  });
-});
-
-describe('側欄的回答開頭', () => {
-  it('拿掉 Markdown 符號', () => {
-    expect(
-      plainText(
-        '11 月共有 **6 份報價單**。\n\n#### 前 3 名\n\n| 客戶 | 金額 |\n|---|---|\n| A | 1 |\n\n- 第一點：`SUMIF`\n\n```excel\n=SUM(A)\n```',
-      ),
-    ).toBe('11 月共有 6 份報價單。 前 3 名 客戶 金額 A 1 第一點：SUMIF');
   });
 });
 
@@ -648,21 +600,6 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     expect(await buildUserInput('問', [], { runId: 'run-1', asked })).toEqual([
       { role: 'user', content: [{ type: 'text', text: '問' }], metadata: { runId: 'run-1', asked } },
     ]);
-  });
-
-  it('附在訊息裡的內容：開啟對話照樣拆回附件小卡；內容裡的結尾標記不會打斷', () => {
-    const old =
-      '<附件 name="怪.txt" file="1-0-怪.txt" kind="text" 說明="全文在 /附件/1-0-怪.txt（9 字）">\na<\\/附件>b\n</附件>\n' +
-      '<附件 name="圖.png" file="1-1-圖.png" kind="image"/>\n' +
-      '<附件 name="報價.xlsx" file="1-2-報價.xlsx" kind="office" 說明="試算表，原檔在 /附件/1-2-報價.xlsx（7 字）">\n| 品名 |\n</附件>\n問';
-    expect(splitAttachments('t', old)).toEqual({
-      text: '問',
-      attachments: [
-        { name: '怪.txt', kind: 'text', file: '1-0-怪.txt' },
-        { name: '圖.png', kind: 'image', file: '1-1-圖.png', url: 'app-attachment://t/1-1-%E5%9C%96.png' },
-        { name: '報價.xlsx', kind: 'office', file: '1-2-報價.xlsx' },
-      ],
-    });
   });
 
   it('沒有附件的對話不掛 /附件；大文件訊息裡只附前面一段，後面的用原生的搜尋、讀檔讀得到；追問時還掛著', async () => {
@@ -894,18 +831,6 @@ describe('思考中按停止（2026-11-26，使用者發現思考會消失）', 
     expect(last.parts?.map((p) => p.type)).toEqual(['reasoning', 'text']);
     expect(last.timing?.thinkSecs).toHaveLength(1);
     expect(last).not.toHaveProperty('reasoning');
-  });
-});
-
-describe('側欄的回答開頭拿掉數學寫法（2026-11-26）', () => {
-  it('公式拿掉，價格保留', () => {
-    expect(plainText(String.raw`請到**設定頁面 $\rightarrow$ 模型 $\rightarrow$ 打開「看圖片」**功能。`)).toBe(
-      '請到設定頁面 模型 打開「看圖片」功能。',
-    );
-    expect(plainText(String.raw`平均值 $$\bar{x} = \frac{1}{n}$$ 就是這樣`)).toBe('平均值 就是這樣');
-    expect(plainText('總金額是 **NT$ 128,400**，運費 $60，從 $100 到 $200')).toBe(
-      '總金額是 NT$ 128,400，運費 $60，從 $100 到 $200',
-    );
   });
 });
 

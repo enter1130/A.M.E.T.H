@@ -5,6 +5,20 @@ import type { AnswerTiming, ChatSent, ThreadPart } from '@projecta/shared';
 import type { LivePart, LiveRun, LiveStep } from './state';
 
 /**
+ * 一步的狀態（進行中收到結果、存好的紀錄同一條，全面檢查 38b）：停止的是 stop；出錯或在卡片上拒絕、取消的是 bad。
+ * 原本存好的只看出錯，拒絕、取消的那一步重開對話後從紅 ✕ 變綠 ✓
+ */
+export function stepStateOf(
+  result: unknown,
+  isError: boolean | undefined,
+  decided?: string,
+  stopped?: boolean,
+): LiveStep['state'] {
+  if (stopped || (result && typeof result === 'object' && (result as { stopped?: boolean }).stopped)) return 'stop';
+  return isError || decided === 'deny' ? 'bad' : 'ok';
+}
+
+/**
  * 存好的工具步驟 → 畫面的步驟：存好的回答（Answer.tsx 的 storedParts）和 App 重開後補上的暫停中回答共用。
  * 狀態、確認的決定、檔案、圖片照存好的；秒數另外給（存好的回答直接顯示，進行中的換成開始和結束）
  */
@@ -13,14 +27,13 @@ export function storedStep(
   timing: AnswerTiming | undefined,
 ): { step: Omit<LiveStep, 'from' | 'to'>; sec?: number } {
   const t = timing?.steps?.[p.toolCallId];
-  const res = p.result as { stopped?: boolean } | undefined;
   return {
     step: {
       toolCallId: p.toolCallId,
       toolName: p.toolName,
       args: p.args,
       result: p.result,
-      state: t?.stopped || res?.stopped ? 'stop' : p.isError ? 'bad' : 'ok',
+      state: stepStateOf(p.result, p.isError, t?.decided, t?.stopped),
       ...(t?.decided ? { approval: { reason: '', decided: t.decided } } : {}),
       ...(p.file ? { file: p.file } : {}),
       ...(p.images?.length ? { images: p.images } : {}),

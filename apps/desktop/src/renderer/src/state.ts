@@ -31,7 +31,7 @@ import {
 import { runChat } from './components/chatErr';
 import { isEditing, leave } from './components/leave';
 import { setMcpServers } from './components/toolText';
-import { withSent } from './runs';
+import { stepStateOf, withSent } from './runs';
 
 export const api = getApi();
 
@@ -414,12 +414,10 @@ export function useAppState() {
         case 'toolResult': {
           const st = step(e.toolCallId);
           if (st) {
-            const res = e.result as { stopped?: boolean } | null;
             st.result = e.result;
             if (e.file) st.file = e.file;
             st.to = now;
-            st.state = res && typeof res === 'object' && res.stopped ? 'stop' : e.isError ? 'bad' : 'ok';
-            if (st.approval?.decided === 'deny') st.state = 'bad';
+            st.state = stepStateOf(e.result, e.isError, st.approval?.decided);
           }
           break;
         }

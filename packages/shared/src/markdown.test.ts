@@ -1,6 +1,6 @@
 // 價格的 $ 不能被當成公式（10 §6.3，2026-11-26 使用者要求測價格）
 import { describe, expect, it } from 'vitest';
-import { isExecutable, localPath, protectCurrency, protectWindowsLinks, webLink } from './markdown.js';
+import { isExecutable, localPath, plainText, protectCurrency, protectWindowsLinks, webLink } from './markdown.js';
 
 describe('protectCurrency', () => {
   it('價格的 $ 跳脫', () => {
@@ -86,5 +86,25 @@ describe('protectWindowsLinks（連結直接寫 Windows 路徑）', () => {
   });
   it('Markdown 編碼過的路徑（C:%5C…）也認得', () => {
     expect(localPath('C:%5CUsers%5Cme%5C%E5%A0%B1%E5%91%8A.pdf')).toBe('C:\\Users\\me\\報告.pdf');
+  });
+});
+
+describe('plainText（側欄的回答開頭，全面檢查 06-32 從 core 的 mastra-service.test.ts 搬過來）', () => {
+  it('拿掉 Markdown 符號', () => {
+    expect(
+      plainText(
+        '11 月共有 **6 份報價單**。\n\n#### 前 3 名\n\n| 客戶 | 金額 |\n|---|---|\n| A | 1 |\n\n- 第一點：`SUMIF`\n\n```excel\n=SUM(A)\n```',
+      ),
+    ).toBe('11 月共有 6 份報價單。 前 3 名 客戶 金額 A 1 第一點：SUMIF');
+  });
+
+  it('公式拿掉，價格保留', () => {
+    expect(plainText(String.raw`請到**設定頁面 $\rightarrow$ 模型 $\rightarrow$ 打開「看圖片」**功能。`)).toBe(
+      '請到設定頁面 模型 打開「看圖片」功能。',
+    );
+    expect(plainText(String.raw`平均值 $$\bar{x} = \frac{1}{n}$$ 就是這樣`)).toBe('平均值 就是這樣');
+    expect(plainText('總金額是 **NT$ 128,400**，運費 $60，從 $100 到 $200')).toBe(
+      '總金額是 NT$ 128,400，運費 $60，從 $100 到 $200',
+    );
   });
 });

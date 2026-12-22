@@ -105,8 +105,12 @@ function Step({
   usedTools: readonly string[];
 }) {
   const [showRes, setShowRes] = useState(false);
-  const res = s.state === 'ok' || s.state === 'bad' || s.state === 'stop' ? stepResult(s.toolName, s.result) : null;
   const decided = s.approval?.decided;
+  // 在卡片上拒絕、取消的：結果是寫給助理的指示，不給你看（下面那一行已經寫了你的決定，全面檢查 38b）
+  const res =
+    (s.state === 'ok' || s.state === 'bad' || s.state === 'stop') && decided !== 'deny'
+      ? stepResult(s.toolName, s.result)
+      : null;
   const login = s.approval?.login;
   const input = s.approval?.input;
   const respond: Respond | undefined = onRespond && ((d, content) => onRespond(s.toolCallId, d, content));

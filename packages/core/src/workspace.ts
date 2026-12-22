@@ -15,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CompositeFilesystem, LocalFilesystem, Workspace, WORKSPACE_TOOLS } from '@mastra/core/workspace';
 import { pathItem, SCANNED_PAGES_SHOWN, type Ask, type Describe } from '@projecta/tools';
+import { ATTACHMENT_MAX_IMAGE_BYTES, IMAGE_MEDIA_TYPES } from '@projecta/shared';
+import type { ShrinkImage } from './tool-output.js';
 
 /**
  * 給模型讀的附件放在附件資料夾底下的這個資料夾（刪除對話時跟附件一起刪掉）：檔名照 readableName。
@@ -140,6 +142,36 @@ interface WorkspaceArgs {
    * 沒給就照送出時的清單
    */
   stillAllowed?: (dir: string) => boolean;
+  /** 太大的圖片請 Main 縮小（跟 MCP 的圖同一個，技術驗證 80）；沒給就照原樣（太大的不送） */
+  shrink?: ShrinkImage;
+}
+
+/**
+ * read_file 讀到太大的圖片（超過附件的上限）：先縮小再交給模型，跟 MCP 的圖、附件同一個上限（全面檢查 08E-27，技術驗證 109）。
+ * 用 Mastra 工作區工具原生的 beforeToolCall：回 proceed false 就用這裡的結果，格式跟 read_file 讀圖片一樣
+ * （`__workspaceMedia`，Mastra 的 toModelOutput 照常轉成圖片）。不是太大的圖、縮不了、讀不到都交回 read_file 照常處理
+ */
+async function shrinkBigImage(tree: FolderTree, input: unknown, shrink: ShrinkImage) {
+  const a = (input ?? {}) as { path?: unknown; encoding?: unknown };
+  if (typeof a.path !== 'string' || a.encoding) return undefined;
+  try {
+    const st = await tree.stat(a.path);
+    if (!st.mimeType || !IMAGE_MEDIA_TYPES.includes(st.mimeType) || st.size <= ATTACHMENT_MAX_IMAGE_BYTES)
+      return undefined;
+    const small = await shrink(String(await tree.readFile(a.path, { encoding: 'base64' })));
+    if (!small) return undefined;
+    return {
+      proceed: false as const,
+      output: {
+        __workspaceMedia: true,
+        text: `${st.path} (${st.size} bytes, ${st.mimeType})`,
+        mediaType: small.mediaType,
+        data: small.data,
+      },
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /** 資料夾存在而且裡面有東西 */
@@ -401,21 +433,32 @@ export function buildWorkspace(a: WorkspaceArgs) {
   if (a.mcpDir && hasEntries(a.mcpDir)) mounts[MCP_MOUNT] = new McpOutputFilesystem(a.mcpDir, saves);
   mounts[OWN_MOUNT] = new CsvBomFilesystem(a.ownFolder, OWN_LABEL);
   for (const [m, dir] of Object.entries(folders)) mounts[m] = new CsvBomFilesystem(dir, FOLDER_LABEL);
+  // 沒有沙箱，傳自己的掛載樹跟傳 mounts 一樣（Mastra 用 mounts 時也是建一個 CompositeFilesystem）
+  const tree = new FolderTree(mounts, saves, {
+    dirs: folders,
+    still: a.stillAllowed ?? (() => true),
+  });
+  const shrink = a.shrink;
   return new Workspace({
     id: 'files',
     name: '檔案',
-    // 沒有沙箱，傳自己的掛載樹跟傳 mounts 一樣（Mastra 用 mounts 時也是建一個 CompositeFilesystem）
-    filesystem: new FolderTree(mounts, saves, {
-      dirs: folders,
-      still: a.stillAllowed ?? (() => true),
-    }),
+    filesystem: tree,
     tools: {
+      ...(shrink
+        ? {
+            hooks: {
+              beforeToolCall: (c) =>
+                c.workspaceToolName === F.READ_FILE ? shrinkBigImage(tree, c.input, shrink) : undefined,
+            },
+          }
+        : {}),
       // 刪除用 App 的（進回收筒，09 §24 ④）；Mastra 的 delete 是直接刪掉
       [F.DELETE]: { enabled: false },
       [F.AST_EDIT]: { enabled: false },
-      // 圖片用 read_file 原生的媒體交給模型（之前附的、授權資料夾裡的圖片；送出前 tool-output.ts 搬到使用者訊息，技術驗證 34）；
+      // 圖片用 read_file 原生的媒體交給模型（之前附的、授權資料夾裡的圖片；送出前 tool-output.ts 搬到使用者訊息，技術驗證 34）：
+      // 只有附件收的那幾種（svg 這類伺服器解不開的會讓整個請求被拒，技術驗證 109），其他的 read_file 只回檔案資訊；
       // PDF 不當成媒體（gemma 收不了 PDF，技術驗證 31），用 App 的 readDocument；每段 10,000 tokens（09 §24 ⑧）
-      [F.READ_FILE]: { mediaTypes: ['image/*'], maxOutputTokens: READ_MAX_TOKENS } as never,
+      [F.READ_FILE]: { mediaTypes: [...IMAGE_MEDIA_TYPES], maxOutputTokens: READ_MAX_TOKENS } as never,
     },
   });
 }

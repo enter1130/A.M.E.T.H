@@ -63,6 +63,32 @@ describe('buildWorkspace', () => {
     expect(String(await tools.mastra_workspace_read_file!.execute({ path: `${OWN_MOUNT}/a.txt` }, ctx))).toContain('x');
   });
 
+  it('read_file 的圖片：只有附件收的那幾種當圖片；太大的先縮小（全面檢查 08E-27，技術驗證 109）', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    const dir = path.join(root, '圖');
+    fs.mkdirSync(dir);
+    const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    fs.writeFileSync(path.join(dir, 'small.png'), Buffer.from(PNG_1PX, 'base64'));
+    fs.writeFileSync(path.join(dir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    fs.writeFileSync(path.join(dir, 'big.png'), Buffer.alloc(6 * 1024 * 1024, 1));
+    const shrunk: string[] = [];
+    const ws = buildWorkspace({
+      folders: [dir],
+      ownFolder: ownOf(root),
+      attachmentDir: path.join(root, 'att'),
+      shrink: async (data) => (shrunk.push(data), { data: 'c21hbGw=', mediaType: 'image/jpeg' }),
+    });
+    const tools = (await createWorkspaceTools(ws as never)) as unknown as Record<string, Tool>;
+    const read = (p: string) => tools.mastra_workspace_read_file!.execute({ path: `/圖/${p}` }, { workspace: ws });
+    // 一般的 png：照 read_file 原本的，當圖片
+    expect(await read('small.png')).toMatchObject({ __workspaceMedia: true, mediaType: 'image/png', data: PNG_1PX });
+    // svg：不當圖片（伺服器解不開會整個請求被拒），read_file 只回檔案資訊
+    expect(await read('logo.svg')).not.toHaveProperty('__workspaceMedia');
+    // 太大的 png：交給縮圖，送縮過的
+    expect(await read('big.png')).toMatchObject({ __workspaceMedia: true, mediaType: 'image/jpeg', data: 'c21hbGw=' });
+    expect(shrunk).toHaveLength(1);
+  });
+
   it('授權資料夾被刪掉了：不掛上去，也不會被建回來（技術驗證 26 第 5 部分）', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     const docs = path.join(root, '文件');

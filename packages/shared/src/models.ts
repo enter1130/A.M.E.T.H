@@ -102,6 +102,13 @@ const fileType = (name: string) => FILE_TYPES[name.slice(name.lastIndexOf('.')).
 export const attachmentKind = (name: string): AttachmentInfo['kind'] | null => fileType(name)?.kind ?? null;
 /** 圖片的格式（image/png…）；不是圖片的是 undefined */
 export const imageMediaType = (name: string): string | undefined => fileType(name)?.mediaType;
+/**
+ * 當圖片送給模型的格式（附件和授權資料夾的 read_file 同一份，全面檢查 08E-27）：
+ * svg 這類伺服器解不開的會讓整個請求被拒（技術驗證 109）
+ */
+export const IMAGE_MEDIA_TYPES: readonly string[] = [
+  ...new Set(Object.values(FILE_TYPES).flatMap((t) => (t.mediaType ? [t.mediaType] : []))),
+];
 /** 試算表（讀表讀得了的）：附件放進 /附件 時只放原始檔、不放讀出來的文字（技術驗證 73） */
 export const isTable = (name: string): boolean => fileType(name)?.table === true;
 export const ATTACHMENT_MAX_COUNT = 5;

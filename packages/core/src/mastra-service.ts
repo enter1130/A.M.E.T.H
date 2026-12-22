@@ -64,6 +64,7 @@ import {
 } from './model.js';
 import { afterRun, type Since } from './after-run.js';
 import { messagesSince, textOf, toThreadMessages, type DbMessage } from './thread-view.js';
+import type { ShrinkImage } from './tool-output.js';
 
 /**
  * MCP 工具超過這個數量就改用 Mastra 的工具搜尋（09 §14 決定 ②）。2026-12-16 由 20 改成 60（技術驗證 90）：
@@ -650,6 +651,7 @@ export class MastraService {
       attachmentDir: attachmentsDir(a.appDataDir, threadId),
       ...(mcpDir ? { mcpDir } : {}),
       stillAllowed: (dir) => this.grantedFolders.get(a.resourceId)?.includes(dir) ?? true,
+      ...(this.shrinkImage ? { shrink: this.shrinkImage } : {}),
     });
   }
 
@@ -888,6 +890,8 @@ export class MastraService {
   mcp?: McpManager;
   /** 向 Main 發請求（agent-main 設定） */
   bridge?: MainBridge;
+  /** 太大的圖片請 Main 縮小（agent-main 設定；授權資料夾的圖片用，MCP 的圖在 McpManager 用同一個） */
+  shrinkImage?: ShrinkImage;
 
   /** 收尾出錯時記日誌（agent-main 設定） */
   onError?: (err: unknown) => void;

@@ -38,8 +38,9 @@ svc.mcp = new McpManager((status) => post({ kind: 'mcpStatus', status }), {
 });
 // 本機 MCP 程式的工作資料夾（Mastra 原生的 cwd；沒給時沿用 App 的資料夾，MCP 存的檔案會跑進 App 裡，技術驗證 27）
 if (process.env.AGENT_MCP_DIR) svc.mcp.workDir = process.env.AGENT_MCP_DIR;
-// MCP 工具回傳的圖片超過上限：請 Main 縮小（Electron 的 nativeImage 只有 Main 能用，技術驗證 80）
-svc.mcp.shrinkImage = (data) => bridge.request('images.shrink', { data }) as Promise<Base64Image | null>;
+// 圖片超過上限：請 Main 縮小（Electron 的 nativeImage 只有 Main 能用，技術驗證 80）；MCP 的圖、授權資料夾的圖同一個（全面檢查 08E-27）
+svc.shrinkImage = (data) => bridge.request('images.shrink', { data }) as Promise<Base64Image | null>;
+svc.mcp.shrinkImage = svc.shrinkImage;
 svc.onError = (err) => log.error('回答收尾時出錯', { name: (err as Error)?.name });
 // 每次呼叫模型的計時和大小（只有數字，不含內容，08 §3；2026-11-30 查「送出到開始思考很慢」）
 svc.onModelCall = (t) => log.info('呼叫模型', { ...t });

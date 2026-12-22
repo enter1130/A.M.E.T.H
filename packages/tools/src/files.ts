@@ -132,6 +132,17 @@ export const readDocumentSpec = {
     page: z.number().int().min(1).optional().describe('從第幾頁開始讀，預設第 1 頁'),
     offset: z.number().int().min(0).optional().describe('一頁太長、結果叫你接著讀同一頁時才用：從那一頁的第幾個字開始'),
   }),
+  /*
+   * 回傳的樣子（Mastra 原生的 outputSchema）：計算的說明會寫出這個型別（技術驗證 111：沒寫時模型先寫一段程式印出來看格式，
+   * 步數 22 → 13、答對一樣）；做完時 Mastra 也照它檢查。掃描檔多 images（頁面圖片），toModelOutput 換成圖片給模型
+   */
+  outputSchema: z.object({
+    path: z.string(),
+    pages: z.number(),
+    next: z.string().optional(),
+    content: z.string(),
+    images: z.array(z.string()).optional(),
+  }),
 };
 
 /** 整個資料夾一層一層複製到一半被停止：複製了幾個檔案 */

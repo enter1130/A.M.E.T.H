@@ -87,7 +87,10 @@ describe('計算（execute_typescript）', () => {
     expect(s).toContain('declare function external_readTable(input: { path: string })');
     expect(s).toContain('filled');
     expect(s).toContain('declare function external_readText(input: { path: string })');
-    expect(s).toContain('declare function external_readDocument(');
+    // 讀文件寫出回傳的樣子（outputSchema，技術驗證 111：沒寫時模型先寫一段程式看格式）
+    expect(s).toContain(
+      'declare function external_readDocument(input: { path: string; page?: number; offset?: number }): Promise<{ path: string; pages: number; next?: string; content: string; images?: string[] }>;',
+    );
     expect(s.match(/declare function external_/g)).toHaveLength(3);
     // 最後是中立的例子：完整的樹裡路徑、程式裡只用 external_*（技術驗證 83）
     expect(s).toMatch(

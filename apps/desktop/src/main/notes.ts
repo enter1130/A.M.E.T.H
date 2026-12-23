@@ -4,8 +4,7 @@
 // - 點了到哪裡是資料（open），不是函式：存檔後再開也點得到
 // - 提醒真的發出去時才算「提醒過了」（onShown），球也在這時才跳
 import path from 'node:path';
-import { isRecord, readJson } from './store/json-file.js';
-import { writeJson } from '@projecta/shared/node';
+import { isRecord, JsonFile, readJson } from './store/json-file.js';
 import type { SettingsCat } from '@projecta/shared';
 
 export const PAUSE_MS = 60 * 60_000;
@@ -48,16 +47,19 @@ interface NotifierDeps {
 }
 
 export class Notifier {
-  private readonly file: string;
+  private readonly file: JsonFile<Saved>;
   private readonly now: () => number;
-  private s: Saved;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly d: NotifierDeps) {
-    this.file = path.join(d.userData, 'notes-paused.json');
+    const file = path.join(d.userData, 'notes-paused.json');
     this.now = d.now ?? Date.now;
-    const v = readJson<Saved>(this.file, { pausedUntil: 0, held: [] }, (x) => isRecord(x) && Array.isArray(x.held));
-    this.s = { pausedUntil: Number(v.pausedUntil) || 0, held: v.held };
+    const v = readJson<Saved>(file, { pausedUntil: 0, held: [] }, (x) => isRecord(x) && Array.isArray(x.held));
+    this.file = new JsonFile(file, { pausedUntil: Number(v.pausedUntil) || 0, held: v.held });
+  }
+
+  private get s(): Saved {
+    return this.file.data;
   }
 
   /** App 啟動、設定都讀好之後：還在暫停就等到時間；時間已經過了，留著的現在發 */
@@ -88,8 +90,7 @@ export class Notifier {
   }
 
   pause(ms = PAUSE_MS): void {
-    this.s.pausedUntil = this.now() + ms;
-    this.save();
+    this.file.record((d) => void (d.pausedUntil = this.now() + ms));
     this.arm();
     this.d.onPauseChanged();
   }
@@ -99,8 +100,7 @@ export class Notifier {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     const { held, pausedUntil } = this.s;
-    this.s = { pausedUntil: 0, held: [] };
-    if (held.length || pausedUntil) this.save();
+    if (held.length || pausedUntil) this.file.record((d) => void Object.assign(d, { pausedUntil: 0, held: [] }));
     this.deliver(held);
     this.d.onPauseChanged();
   }
@@ -109,8 +109,7 @@ export class Notifier {
   post(...notes: Note[]): void {
     if (!notes.length) return;
     if (!this.paused) return this.deliver(notes);
-    this.s.held.push(...notes);
-    this.save();
+    this.file.record((d) => void d.held.push(...notes));
   }
 
   private deliver(notes: Note[]): void {
@@ -123,10 +122,6 @@ export class Notifier {
     if (this.timer) clearTimeout(this.timer);
     // setTimeout 最多 24.8 天；暫停只有 1 小時
     this.timer = setTimeout(() => this.resume(), Math.max(0, this.s.pausedUntil - this.now()));
-  }
-
-  private save(): void {
-    writeJson(this.file, this.s);
   }
 
   stop(): void {

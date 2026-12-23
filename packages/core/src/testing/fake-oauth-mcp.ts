@@ -49,6 +49,8 @@ export async function startFakeOAuthMcp(
      * 登入伺服器在別的路徑（issuer＝<base>/as）
      */
     headerOnlyDiscovery?: boolean;
+    /** 登入頁一直不回來（使用者還沒在瀏覽器登入）：測等待中的畫面和取消 */
+    hangAuthorize?: boolean;
   } = {},
 ): Promise<FakeOAuthMcp> {
   const life = opts.tokenLifeMs ?? 60_000;
@@ -109,6 +111,7 @@ export async function startFakeOAuthMcp(
     if (u.pathname === '/authorize') {
       const p = Object.fromEntries(u.searchParams);
       seen.authorize.push(p.redirect_uri ?? '');
+      if (opts.hangAuthorize) return;
       if (p.client_id !== clientId && !registered.has(p.client_id ?? '')) return json(400, { error: 'invalid_client' });
       const code = b64url(crypto.randomBytes(16));
       codes.set(code, {
@@ -224,6 +227,10 @@ export async function startFakeOAuthMcp(
       const loc = r.headers.get('location');
       if (loc) await fetch(loc);
     },
-    close: () => new Promise<void>((ok) => srv.close(() => ok())),
+    close: () =>
+      new Promise<void>((ok) => {
+        srv.close(() => ok());
+        srv.closeAllConnections();
+      }),
   };
 }

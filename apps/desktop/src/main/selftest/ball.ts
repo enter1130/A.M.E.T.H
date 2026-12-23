@@ -257,9 +257,24 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       const other = phase() === 'closed' || phase() === 'closing' ? null : otherAppInFront();
       if (other) taken.push(other);
     });
+    // 展開後「最上層」不見（技術驗證 114）：記下是第幾毫秒、那時小面板的階段和最前面的視窗
+    const lost: string[] = [];
+    let top = false;
+    let since = 0;
+    const watch = setInterval(() => {
+      const win = ctx.ball.panelWin;
+      const now = !!win && !win.isDestroyed() && win.isAlwaysOnTop();
+      if (now && !top) since = Date.now();
+      if (!now && top) lost.push(`${Date.now() - since} 毫秒，${phase()}，最前面是 ${otherAppInFront() ?? '這個 App'}`);
+      top = now;
+    }, 10);
     const focusTaken = () => {
       const by = taken.splice(0);
-      return by.length ? { 焦點被別的程式拿走: by } : {};
+      const gone = lost.splice(0);
+      return {
+        ...(by.length ? { 焦點被別的程式拿走: by } : {}),
+        ...(gone.length ? { 最上層不見: gone } : {}),
+      };
     };
     /** 展開好了（伸縮動畫約 0.75 秒）再量小面板畫在螢幕上的像素 */
     const openAndMeasure = async () => {
@@ -365,6 +380,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       洋紅像素: px6,
       ...focusTaken(),
     });
+    clearInterval(watch);
   }
 
   // 6b-7、6b-8：球是小面板的子視窗（2026-12-02：一開始打字，Windows 就把小面板排到球前面）
@@ -393,6 +409,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     // 6b-9. 最上層被拿掉（技術驗證 114）：下次展開就恢復，球也是
     dropTopmost(ctx.ball.panelWin!);
     const dropped = !ctx.ball.panelWin!.isAlwaysOnTop();
+    const front9 = otherAppInFront(); // App 不在前景時 Windows 可能擋掉（技術驗證 115）
     await clickBall();
     await until(() => phase() === 'open');
     const top9 = { 小面板: ctx.ball.panelWin!.isAlwaysOnTop(), 球: ctx.ball.win!.isAlwaysOnTop() };
@@ -401,6 +418,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     check('6b-9. 小面板的「最上層」被拿掉後，下次展開就恢復；球也在最上層', dropped && top9.小面板 && top9.球, {
       拿掉了: dropped,
       ...top9,
+      展開前最前面的視窗: front9 ?? '這個 App',
     });
 
     // 6b-8. 小面板的頁面當掉：小面板重建，球（子視窗會一起被關掉）也重建、滾出來、畫在螢幕上，點得開新的小面板

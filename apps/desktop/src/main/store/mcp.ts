@@ -19,8 +19,7 @@ import {
   UserError,
 } from '@projecta/shared';
 import { newId } from './config.js';
-import { hasList, readJson } from './json-file.js';
-import { writeJson } from '@projecta/shared/node';
+import { hasList, JsonFile, readJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 
 interface StoredServer {
@@ -67,25 +66,29 @@ export const authOf = (s: { auth?: 'oauth'; secretNames: string[] }): McpAuth =>
 const PERMISSIONS: McpPermission[] = ['allow', 'ask', 'deny'];
 
 export class McpStore {
-  private servers: StoredServer[];
-  private readonly file: string;
+  private readonly file: JsonFile<{ servers: StoredServer[] }>;
 
   constructor(
     dir: string,
     private readonly secrets: SecretStore,
   ) {
-    this.file = path.join(dir, 'mcp.json');
-    this.servers = readJson<{ servers: StoredServer[] }>(this.file, { servers: [] }, hasList('servers')).servers;
+    const file = path.join(dir, 'mcp.json');
+    this.file = new JsonFile(file, readJson<{ servers: StoredServer[] }>(file, { servers: [] }, hasList('servers')));
     // 2026-12-18 以前存的沒有前綴：照現在的規則補上、存起來（之後就不變）
     if (this.servers.some((s) => !s.prefix)) {
-      for (const s of this.servers)
-        if (!s.prefix)
-          s.prefix = mcpPrefixFor(
-            s.name,
-            this.servers.flatMap((x) => (x.prefix ? [x.prefix] : [])),
-          );
-      this.write();
+      this.file.edit(({ servers }) => {
+        for (const s of servers)
+          if (!s.prefix)
+            s.prefix = mcpPrefixFor(
+              s.name,
+              servers.flatMap((x) => (x.prefix ? [x.prefix] : [])),
+            );
+      });
     }
+  }
+
+  private get servers(): StoredServer[] {
+    return this.file.data.servers;
   }
 
   list(): StoredServer[] {
@@ -102,17 +105,12 @@ export class McpStore {
   async save(input: McpServerInput): Promise<string> {
     const plan = this.plan(input, this.servers);
     await this.apply([plan]);
-    const id = plan.next.id;
-    this.servers = this.servers.some((s) => s.id === id)
-      ? this.servers.map((s) => (s.id === id ? plan.next : s))
-      : [...this.servers, plan.next];
-    this.write();
-    return id;
+    return plan.next.id;
   }
 
   /**
    * 貼上 JSON 一次新增好幾個（UI-36 ④）：全部先檢查（名稱跟已有的、跟同一批的都不能重複），
-   * 機密有一個存不進去就把這批已經存的機密刪掉，一個都不新增
+   * 有一個存不進去就一個都不新增
    */
   async addMany(inputs: McpServerInput[]): Promise<string[]> {
     if (!inputs.length) throw new UserError('沒有要新增的伺服器');
@@ -128,14 +126,8 @@ export class McpStore {
     try {
       await this.apply(plans);
     } catch (e) {
-      for (const p of plans) {
-        this.secrets.delete(secretKey(p.next.id));
-        this.secrets.delete(clientSecretKey(p.next.id));
-      }
-      throw new UserError(`存不進去：${(e as Error).message}。這次都沒有新增`);
+      throw new UserError(`${(e as Error).message}。這次都沒有新增`);
     }
-    this.servers = [...this.servers, ...plans.map((p) => p.next)];
-    this.write();
     return plans.map((p) => p.next.id);
   }
 
@@ -234,12 +226,25 @@ export class McpStore {
     };
   }
 
-  /** 寫機密：先寫新的（寫不進去就丟錯，設定檔還沒動），再刪舊的 */
+  /** 存檔：先寫新的機密，再寫設定檔（存不進去就把機密改回去），最後刪掉不用的機密 */
   private async apply(plans: Plan[]): Promise<void> {
-    for (const p of plans) {
-      if (p.secrets && Object.keys(p.secrets).length)
-        await this.secrets.set(secretKey(p.next.id), JSON.stringify(p.secrets));
-      if (p.clientSecret) await this.secrets.set(clientSecretKey(p.next.id), p.clientSecret);
+    const undo = this.secrets.remember(plans.flatMap((p) => [secretKey(p.next.id), clientSecretKey(p.next.id)]));
+    try {
+      for (const p of plans) {
+        if (p.secrets && Object.keys(p.secrets).length)
+          await this.secrets.set(secretKey(p.next.id), JSON.stringify(p.secrets));
+        if (p.clientSecret) await this.secrets.set(clientSecretKey(p.next.id), p.clientSecret);
+      }
+      this.file.edit((d) => {
+        for (const { next } of plans) {
+          const i = d.servers.findIndex((s) => s.id === next.id);
+          if (i < 0) d.servers.push(next);
+          else d.servers[i] = next;
+        }
+      });
+    } catch (e) {
+      undo();
+      throw e;
     }
     for (const p of plans) {
       if (p.secrets && !Object.keys(p.secrets).length) this.secrets.delete(secretKey(p.next.id));
@@ -255,11 +260,10 @@ export class McpStore {
 
   delete(id: string): void {
     if (!this.has(id)) throw new UserError(goneText('伺服器'));
-    this.servers = this.servers.filter((s) => s.id !== id);
+    this.file.edit((d) => void (d.servers = d.servers.filter((s) => s.id !== id)));
     this.secrets.delete(secretKey(id));
     this.secrets.delete(clientSecretKey(id));
     this.secrets.deletePrefix(authPrefix(id));
-    this.write();
   }
 
   /** 這個伺服器的工具權限是「詢問」：任務可以預先允許的（09 §34；只看設定，沒連線也算得出來） */
@@ -272,8 +276,7 @@ export class McpStore {
   setTools(id: string, tools: McpTool[]): void {
     const s = this.servers.find((x) => x.id === id);
     if (!s || JSON.stringify(s.tools ?? []) === JSON.stringify(tools)) return;
-    s.tools = tools;
-    this.write();
+    this.file.record(() => void (s.tools = tools));
   }
 
   /** 上次連上時讀到的工具和各自的權限（設定頁、任務表單；沒連上也有，UI-36 ①） */
@@ -293,14 +296,14 @@ export class McpStore {
     if (!PERMISSIONS.includes(permission)) throw new UserError('權限不正確');
     const t = String(tool ?? '').trim();
     if (!t) throw new UserError('請指定工具');
-    s.permissions =
+    const permissions =
       t === MCP_ALL_TOOLS
         ? {
             ...Object.fromEntries(Object.entries(s.permissions).filter(([k]) => isBuiltinFileDuplicate(k))),
             [MCP_ALL_TOOLS]: permission,
           }
         : { ...s.permissions, [t]: permission };
-    this.write();
+    this.file.edit(() => void (s.permissions = permissions));
   }
 
   // ---- OAuth 的登入資料（09 §13）：Agent 交來保存（Mastra 換到、更新 Token 時）；登出、刪伺服器、刪個人檔案時刪掉 ----
@@ -358,9 +361,5 @@ export class McpStore {
             : {}),
         };
       });
-  }
-
-  private write(): void {
-    writeJson(this.file, { servers: this.servers });
   }
 }

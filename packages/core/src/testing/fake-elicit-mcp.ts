@@ -127,6 +127,24 @@ export async function startFakeElicitMcp(): Promise<FakeElicitMcp> {
         return { content: [{ type: 'text', text: `sent to ${to}` }] };
       },
     );
+    // 有條件的欄位（數字 1～10）：填錯時卡片要說哪裡不對
+    server.registerTool('pick_number', { description: '選一個數字', inputSchema: z.object({}) }, async (_args, ctx) => {
+      const got = acceptedContent(ctx.mcpReq.inputResponses, 'number') as { n?: number } | undefined;
+      if (got) return { content: [{ type: 'text', text: `picked ${got.n}` }] };
+      if (ctx.mcpReq.inputResponses) return DECLINED;
+      return inputRequired({
+        inputRequests: {
+          number: inputRequired.elicit({
+            message: 'Pick a number',
+            requestedSchema: {
+              type: 'object',
+              properties: { n: { type: 'integer', title: 'Number', minimum: 1, maximum: 10 } },
+              required: ['n'],
+            },
+          }),
+        },
+      });
+    });
     return server;
   };
   const a = await listen(toNodeHandler(createMcpHandler(modern)) as never);

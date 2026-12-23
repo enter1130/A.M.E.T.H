@@ -33,8 +33,8 @@ import {
   goneText,
   UserError,
 } from '@projecta/shared';
-import { assistantFilesRoot, writeJson } from '@projecta/shared/node';
-import { hasList, isRecord, readJson } from './json-file.js';
+import { assistantFilesRoot } from '@projecta/shared/node';
+import { hasList, isRecord, JsonFile, readJson } from './json-file.js';
 import type { SecretStore } from './secrets.js';
 
 interface StoredProfile extends Profile {
@@ -70,47 +70,25 @@ const NO_ENCRYPTION = '目前無法讀取系統的加密功能，請重新啟動
 export const newId = (p: string) => `${p}-${crypto.randomUUID().slice(0, 8)}`;
 
 export class ConfigStore {
-  private profiles: ProfilesFile;
-  private providers: StoredProvider[];
-  private settings: AppSettings;
-  private readonly f: { profiles: string; providers: string; settings: string };
+  private readonly f: {
+    profiles: JsonFile<ProfilesFile>;
+    providers: JsonFile<{ providers: StoredProvider[] }>;
+    settings: JsonFile<AppSettings>;
+  };
 
   constructor(
     private readonly dir: string,
     private readonly secrets: SecretStore,
   ) {
-    this.f = {
-      profiles: path.join(dir, 'profiles.json'),
-      providers: path.join(dir, 'providers.json'),
-      settings: path.join(dir, 'settings.json'),
-    };
-    this.profiles = readJson<ProfilesFile>(this.f.profiles, { currentId: '', profiles: [] }, hasList('profiles'));
-    // 第一次啟動：自動建立「我的」（10 §5.3）
-    if (!this.profiles.profiles.length) {
-      const id = newId('profile');
-      this.profiles = {
-        currentId: id,
-        profiles: [
-          {
-            id,
-            name: '我的',
-            nickname: '',
-            type: 'other',
-            color: 'blue',
-            model: null,
-            currentThread: null,
-          },
-        ],
-      };
-      this.write(this.f.profiles, this.profiles);
-    }
-    this.providers = readJson<{ providers: StoredProvider[] }>(
-      this.f.providers,
+    const at = (name: string) => path.join(dir, name);
+    const profiles = readJson<ProfilesFile>(at('profiles.json'), { currentId: '', profiles: [] }, hasList('profiles'));
+    const providers = readJson<{ providers: StoredProvider[] }>(
+      at('providers.json'),
       { providers: [] },
       hasList('providers'),
-    ).providers;
-    const s = readJson<Partial<AppSettings>>(this.f.settings, {}, isRecord);
-    this.settings = {
+    );
+    const s = readJson<Partial<AppSettings>>(at('settings.json'), {}, isRecord);
+    const settings: AppSettings = {
       maxSteps: validSteps(s.maxSteps) ? s.maxSteps : MAX_STEPS_DEFAULT,
       onboarded: s.onboarded ?? false,
       appearance: APPEARANCES.includes(s.appearance as Appearance) ? (s.appearance as Appearance) : 'system',
@@ -131,18 +109,49 @@ export class ConfigStore {
         return u.length ? { unlockedSkins: u } : {};
       })(),
     };
+    this.f = {
+      profiles: new JsonFile(at('profiles.json'), profiles),
+      providers: new JsonFile(at('providers.json'), providers),
+      settings: new JsonFile(at('settings.json'), settings),
+    };
+    // 第一次啟動：自動建立「我的」（10 §5.3）
+    if (!profiles.profiles.length) {
+      const id = newId('profile');
+      this.edit('profiles', (d) => {
+        d.currentId = id;
+        d.profiles = [
+          {
+            id,
+            name: '我的',
+            nickname: '',
+            type: 'other',
+            color: 'blue',
+            model: null,
+            currentThread: null,
+          },
+        ];
+      });
+    }
+  }
+
+  private get profiles(): ProfilesFile {
+    return this.f.profiles.data;
+  }
+  private get providers(): StoredProvider[] {
+    return this.f.providers.data.providers;
+  }
+  private get settings(): AppSettings {
+    return this.f.settings.data;
   }
 
   /** 啟動時：解不開的 Key 已被 SecretStore 刪掉，把那些提供者標成「需要重新輸入」 */
   markClearedSecrets(cleared: string[]): string[] {
-    const names: string[] = [];
-    for (const p of this.providers)
-      if (cleared.includes(keyName(p.id))) {
-        p.keyNeedsReentry = true;
-        names.push(p.name);
-      }
-    if (names.length) this.saveProviders();
-    return names;
+    const hit = this.providers.filter((p) => cleared.includes(keyName(p.id)));
+    if (hit.length)
+      this.edit('providers', () => {
+        for (const p of hit) p.keyNeedsReentry = true;
+      });
+    return hit.map((p) => p.name);
   }
 
   // ---- 個人檔案 ----
@@ -163,14 +172,14 @@ export class ConfigStore {
     const set = new Set(p[key] ?? []);
     if (enabled) set.add(id);
     else set.delete(id);
-    p[key] = [...set];
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', () => void (p[key] = [...set]));
   }
 
   /** 刪除 MCP 伺服器或 Skill：所有個人檔案一起移除 */
   private removeEverywhere(key: 'mcpServers' | 'skills', id: string): void {
-    for (const p of this.profiles.profiles) p[key] = (p[key] ?? []).filter((x) => x !== id);
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', (d) => {
+      for (const p of d.profiles) p[key] = (p[key] ?? []).filter((x) => x !== id);
+    });
   }
 
   currentProfile(): Profile {
@@ -218,7 +227,6 @@ export class ConfigStore {
     return n;
   }
 
-  /** 新增（10 §5.3）：模型複製目前的；授權資料夾、MCP 是空的；不切換 */
   /** 新增：模型沒給就跟目前的個人檔案一樣；授權資料夾由呼叫的人檢查（checkFolderToAdd），這裡只存 */
   createProfile(input: ProfileInput): string {
     const id = newId('profile');
@@ -226,61 +234,63 @@ export class ConfigStore {
     const model = input?.model === undefined ? (cur ? { ...cur } : null) : input.model && this.checkModel(input.model);
     const name = this.checkName(input?.name);
     const folders = input?.folders ?? [];
-    this.profiles.profiles.push({
-      id,
-      name,
-      nickname: shortText(input?.nickname, '稱呼'),
-      type: checkType(input?.type),
-      color: checkColor(input?.color),
-      model,
-      ...(folders.length ? { folders: [...folders] } : {}),
-      currentThread: null,
+    this.edit('profiles', (d) => {
+      d.profiles.push({
+        id,
+        name,
+        nickname: shortText(input?.nickname, '稱呼'),
+        type: checkType(input?.type),
+        color: checkColor(input?.color),
+        model,
+        ...(folders.length ? { folders: [...folders] } : {}),
+        currentThread: null,
+      });
     });
-    this.write(this.f.profiles, this.profiles);
     return id;
   }
 
   updateProfile(u: ProfileUpdate): void {
     const p = this.profiles.profiles.find((x) => x.id === u?.id);
     if (!p) throw new UserError(goneText('個人檔案'));
-    if (u.name !== undefined) p.name = this.checkName(u.name, p.id);
-    if (u.nickname !== undefined) p.nickname = shortText(u.nickname, '稱呼');
-    // 助理的名字（UI-10）：最多 NAME_MAX 字（跟稱呼一樣），空白＝沒取（不留欄位）
-    if (u.assistantName !== undefined) {
-      const n = shortText(u.assistantName, '助理的名字');
-      if (n) p.assistantName = n;
-      else delete p.assistantName;
-    }
-    // 角色設定（UI-10）：空白或跟預設一樣＝還原預設（不留欄位）；最多 PERSONA_MAX 字
-    if (u.persona !== undefined) {
-      const t = String(u.persona).trim();
-      if (t.length > PERSONA_MAX) throw new UserError(`角色設定最多 ${PERSONA_MAX.toLocaleString()} 個字`);
-      if (!t || t === DEFAULT_PERSONA) delete p.persona;
-      else p.persona = t;
-    }
-    // 整理長對話（UI-16）：預設打開，只有關掉時留欄位
-    if (u.organizeHistory !== undefined) {
-      if (u.organizeHistory === false) p.organizeHistory = false;
-      else delete p.organizeHistory;
-    }
-    if (u.type !== undefined) p.type = checkType(u.type);
-    if (u.color !== undefined) p.color = checkColor(u.color);
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', () => {
+      if (u.name !== undefined) p.name = this.checkName(u.name, p.id);
+      if (u.nickname !== undefined) p.nickname = shortText(u.nickname, '稱呼');
+      // 助理的名字（UI-10）：最多 NAME_MAX 字（跟稱呼一樣），空白＝沒取（不留欄位）
+      if (u.assistantName !== undefined) {
+        const n = shortText(u.assistantName, '助理的名字');
+        if (n) p.assistantName = n;
+        else delete p.assistantName;
+      }
+      // 角色設定（UI-10）：空白或跟預設一樣＝還原預設（不留欄位）；最多 PERSONA_MAX 字
+      if (u.persona !== undefined) {
+        const t = String(u.persona).trim();
+        if (t.length > PERSONA_MAX) throw new UserError(`角色設定最多 ${PERSONA_MAX.toLocaleString()} 個字`);
+        if (!t || t === DEFAULT_PERSONA) delete p.persona;
+        else p.persona = t;
+      }
+      // 整理長對話（UI-16）：預設打開，只有關掉時留欄位
+      if (u.organizeHistory !== undefined) {
+        if (u.organizeHistory === false) p.organizeHistory = false;
+        else delete p.organizeHistory;
+      }
+      if (u.type !== undefined) p.type = checkType(u.type);
+      if (u.color !== undefined) p.color = checkColor(u.color);
+    });
   }
 
   setCurrentProfile(id: string): void {
     if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError(goneText('個人檔案'));
-    this.profiles.currentId = id;
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', (d) => void (d.currentId = id));
   }
 
   /** 移除（對話、記憶、附件由呼叫的人先清掉）；刪的是目前的就切到剩下的第一個（10 §4.1） */
   removeProfile(id: string): void {
     if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError(goneText('個人檔案'));
     if (this.profiles.profiles.length <= 1) throw new UserError('至少要保留一個個人檔案');
-    this.profiles.profiles = this.profiles.profiles.filter((p) => p.id !== id);
-    if (this.profiles.currentId === id) this.profiles.currentId = this.profiles.profiles[0]!.id;
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', (d) => {
+      d.profiles = d.profiles.filter((p) => p.id !== id);
+      if (d.currentId === id) d.currentId = d.profiles[0]!.id;
+    });
   }
 
   get currentThread(): string | null {
@@ -288,8 +298,7 @@ export class ConfigStore {
   }
 
   setCurrentThread(threadId: string | null): void {
-    this.current().currentThread = threadId;
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', () => void (this.current().currentThread = threadId));
   }
 
   // ---- 授權資料夾（07 §3.3、§7.5）：檢查由呼叫的人做（checkFolderToAdd），這裡只存 ----
@@ -317,15 +326,13 @@ export class ConfigStore {
 
   addFolder(real: string): void {
     const p = this.current();
-    p.folders = [...(p.folders ?? []), real];
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', () => void (p.folders = [...(p.folders ?? []), real]));
   }
 
   removeFolder(folder: string): void {
     const p = this.current();
     if (!(p.folders ?? []).includes(folder)) throw new UserError('找不到這個資料夾，可能已經移除了');
-    p.folders = (p.folders ?? []).filter((x) => x !== folder);
-    this.write(this.f.profiles, this.profiles);
+    this.edit('profiles', () => void (p.folders = (p.folders ?? []).filter((x) => x !== folder)));
   }
 
   // ---- MCP 伺服器的開關（07 §7.2）：作用在目前的個人檔案 ----
@@ -421,8 +428,6 @@ export class ConfigStore {
     const id = old?.id ?? newId('provider');
     const kindChanged = !!old && old.kind !== kind;
     const key = String(input.key ?? '').trim();
-    if (key) await this.secrets.set(keyName(id), key);
-    else if (kindChanged) this.secrets.delete(keyName(id));
     const p: StoredProvider = { id, kind, name, ...(url ? { url } : {}) };
     // Key 解不開要重新輸入：輸入了新的才算好
     if (old?.keyNeedsReentry && !key && !kindChanged) p.keyNeedsReentry = true;
@@ -437,16 +442,27 @@ export class ConfigStore {
       if (old.serverModels) p.serverModels = old.serverModels;
       if (old.serverContext) p.serverContext = old.serverContext;
     }
-    this.providers = old ? this.providers.map((x) => (x.id === id ? p : x)) : [...this.providers, p];
+    const undo = this.secrets.remember([keyName(id)]);
+    if (key) await this.secrets.set(keyName(id), key);
+    else if (kindChanged) this.secrets.delete(keyName(id));
     try {
-      this.saveProviders();
+      const before = this.providers;
+      this.edit(
+        'providers',
+        (d) => void (d.providers = old ? before.map((x) => (x.id === id ? p : x)) : [...before, p]),
+      );
+      if (kindChanged)
+        try {
+          this.edit('profiles', (d) => {
+            for (const prof of d.profiles) if (prof.model?.providerId === id) prof.model = null;
+          });
+        } catch (e) {
+          this.edit('providers', (d) => void (d.providers = before));
+          throw e;
+        }
     } catch (e) {
-      if (!old && key) this.secrets.delete(keyName(id));
+      undo();
       throw e;
-    }
-    if (kindChanged) {
-      for (const prof of this.profiles.profiles) if (prof.model?.providerId === id) prof.model = null;
-      this.write(this.f.profiles, this.profiles);
     }
     return id;
   }
@@ -455,14 +471,13 @@ export class ConfigStore {
     if (!this.providers.some((p) => p.id === id)) throw new UserError(goneText('提供者'));
     const users = this.usersOf(id);
     if (users.length) throw new UserError(providerInUse(users));
-    this.providers = this.providers.filter((p) => p.id !== id);
+    this.edit('providers', (d) => void (d.providers = d.providers.filter((p) => p.id !== id)));
     this.secrets.deletePrefix(`provider:${id}:`);
-    this.saveProviders();
   }
 
   setModel(choice: ModelChoice): void {
-    this.current().model = this.checkModel(choice);
-    this.write(this.f.profiles, this.profiles);
+    const model = this.checkModel(choice);
+    this.edit('profiles', () => void (this.current().model = model));
   }
 
   /** 選的模型：提供者要在、模型名稱不能空白、上下文長度在範圍內 */
@@ -545,18 +560,18 @@ export class ConfigStore {
   /** 設定改了就通知（Main 廣播給所有視窗重讀，03 §2）；同一輪改好幾個檔只通知一次 */
   onChanged: () => void = () => {};
   private notifying = false;
-  private write(file: string, data: unknown): void {
-    writeJson(file, data);
+  /** 使用者改的設定（存不進去就整個不算，JsonFile） */
+  private edit<K extends 'profiles' | 'providers' | 'settings'>(
+    which: K,
+    change: (data: ConfigStore['f'][K]['data']) => void,
+  ): void {
+    (this.f[which] as JsonFile<ConfigStore['f'][K]['data']>).edit(change);
     if (this.notifying) return;
     this.notifying = true;
     queueMicrotask(() => {
       this.notifying = false;
       this.onChanged();
     });
-  }
-
-  private saveProviders(): void {
-    this.write(this.f.providers, { providers: this.providers });
   }
 
   // ---- 一般設定（03 §6） ----
@@ -566,14 +581,12 @@ export class ConfigStore {
   }
 
   finishOnboarding(): void {
-    this.settings.onboarded = true;
-    this.write(this.f.settings, this.settings);
+    this.edit('settings', (d) => void (d.onboarded = true));
   }
 
   setAppearance(a: Appearance): void {
     if (!APPEARANCES.includes(a)) throw new UserError('外觀不正確');
-    this.settings.appearance = a;
-    this.write(this.f.settings, this.settings);
+    this.edit('settings', (d) => void (d.appearance = a));
   }
 
   /** 目前個人檔案的懸浮球造型（09 §22，每個個人檔案一個）：沒選是白球 */
@@ -585,64 +598,63 @@ export class ConfigStore {
   toggleBallSkin(target: BallSkin): BallSkin {
     if (!isSkinId(target)) throw new UserError('角色不正確');
     if (!this.settings.unlockedSkins?.includes(target)) {
-      this.settings.unlockedSkins = [...(this.settings.unlockedSkins ?? []), target];
-      this.write(this.f.settings, this.settings);
+      this.edit('settings', (d) => void (d.unlockedSkins = [...(d.unlockedSkins ?? []), target]));
     }
     return this.setBallSkin(this.current().ballSkin === target ? 'ball' : target);
   }
 
   /** 設定頁直接選目前個人檔案的造型（09 §22）：'ball'＝白球（不留欄位）；能不能選（畫面拿得到的）由 handler 看造型包 */
   setBallSkin(target: BallSkin): BallSkin {
-    const p = this.current();
-    if (target === 'ball') delete p.ballSkin;
-    else if (isSkinId(target)) p.ballSkin = target;
-    else throw new UserError('角色不正確');
-    this.write(this.f.profiles, this.profiles);
+    if (target !== 'ball' && !isSkinId(target)) throw new UserError('角色不正確');
+    this.edit('profiles', () => {
+      const p = this.current();
+      if (target === 'ball') delete p.ballSkin;
+      else p.ballSkin = target;
+    });
     return this.ballSkin();
   }
 
   /**
    * 視窗擺在哪裡（懸浮球的位置、隱藏，主視窗的大小、位置）：Main 自己用、畫面不能改，也不算「設定改了」——
-   * 存檔不通知各視窗重讀（拖一下球不用讓主視窗、小面板重讀設定，UI-38 ⑫）
+   * 存檔不通知各視窗重讀（拖一下球不用讓主視窗、小面板重讀設定，UI-38 ⑫）；存不進去也不打斷（JsonFile 的 record）
    */
-  private savePlace(): void {
-    writeJson(this.f.settings, this.settings);
+  private savePlace(change: (data: AppSettings) => void): void {
+    this.f.settings.record(change);
   }
 
   setMainWindow(place: MainWindowPlace): void {
     const r = (n: number) => Math.round(n);
-    this.settings.mainWindow = {
+    const mainWindow = {
       x: r(place.x),
       y: r(place.y),
       width: r(place.width),
       height: r(place.height),
       maximized: place.maximized,
     };
-    this.savePlace();
+    this.savePlace((d) => void (d.mainWindow = mainWindow));
   }
 
   /** 懸浮球的位置、隱藏 */
   setBall(u: { hidden?: boolean; position?: { x: number; y: number } | null }): void {
-    if (u.hidden !== undefined) {
-      if (u.hidden) this.settings.ballHidden = true;
-      else delete this.settings.ballHidden;
-    }
-    if (u.position !== undefined) {
-      if (u.position) this.settings.ballPosition = { x: Math.round(u.position.x), y: Math.round(u.position.y) };
-      else delete this.settings.ballPosition;
-    }
-    this.savePlace();
+    this.savePlace((d) => {
+      if (u.hidden !== undefined) {
+        if (u.hidden) d.ballHidden = true;
+        else delete d.ballHidden;
+      }
+      if (u.position !== undefined) {
+        if (u.position) d.ballPosition = { x: Math.round(u.position.x), y: Math.round(u.position.y) };
+        else delete d.ballPosition;
+      }
+    });
   }
 
   setLaunchAtLogin(on: boolean): void {
-    this.settings.launchAtLogin = on;
-    this.write(this.f.settings, this.settings);
+    this.edit('settings', (d) => void (d.launchAtLogin = on));
   }
 
   setMaxSteps(n: number): void {
     if (!validSteps(n)) throw new UserError(`步數上限要在 ${MAX_STEPS_RANGE[0]}～${MAX_STEPS_RANGE[1]} 之間`);
-    this.settings.maxSteps = n;
-    this.write(this.f.settings, this.settings);
+    this.edit('settings', (d) => void (d.maxSteps = n));
   }
 }
 

@@ -104,4 +104,9 @@ if (process.env.FAKE_FILE_TOOL === '1')
     content: [{ type: 'text', text: '存好了' }],
   }));
 
+// 這個程式的 PID：測 App 結束、助理重新啟動時本機程式有沒有一起關掉。只有 FAKE_PIDFILE 時才寫
+if (process.env.FAKE_PIDFILE) fs.writeFileSync(process.env.FAKE_PIDFILE, String(process.pid));
+// 連線斷了也不自己結束（有計時器、開著瀏覽器的程式會這樣）。只有 FAKE_STAY=1 時才有
+if (process.env.FAKE_STAY === '1') setInterval(() => {}, 1_000);
+
 await server.connect(new StdioServerTransport());

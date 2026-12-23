@@ -77,16 +77,36 @@ export class SecretStore {
     if (!(await this.crypto.isAsyncEncryptionAvailable()))
       throw new Error('目前無法使用系統的加密功能，請重新啟動 App 再試');
     const b64 = (await this.crypto.encryptStringAsync(value)).toString('base64');
-    this.encrypted[name] = b64;
+    this.save({ ...this.encrypted, [name]: b64 });
     this.plain.set(name, value);
-    writeJson(this.file, this.encrypted);
   }
 
   delete(name: string): void {
     if (!(name in this.encrypted) && !this.plain.has(name)) return;
-    delete this.encrypted[name];
+    const { [name]: _gone, ...rest } = this.encrypted;
+    this.save(rest);
     this.plain.delete(name);
-    writeJson(this.file, this.encrypted);
+  }
+
+  /** 先寫檔、寫得進去才算數（跟設定檔的 JsonFile.edit 同一個規則） */
+  private save(next: Record<string, string>): void {
+    writeJson(this.file, next);
+    this.encrypted = next;
+  }
+
+  /** 記下這幾筆現在的樣子；回傳的函式改回去（機密先存好、接著設定檔存不進去時用） */
+  remember(names: string[]): () => void {
+    const was = names.map((n) => [n, this.encrypted[n], this.plain.get(n)] as const);
+    return () => {
+      const next = { ...this.encrypted };
+      for (const [n, b64] of was)
+        if (b64 === undefined) delete next[n];
+        else next[n] = b64;
+      this.save(next);
+      for (const [n, , value] of was)
+        if (value === undefined) this.plain.delete(n);
+        else this.plain.set(n, value);
+    };
   }
 
   /** 名稱開頭是 prefix 的全部刪掉（刪除提供者時） */

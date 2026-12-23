@@ -22,8 +22,7 @@ import {
   UserError,
 } from '@projecta/shared';
 import { newId } from './config.js';
-import { hasList, readJson } from './json-file.js';
-import { writeJson } from '@projecta/shared/node';
+import { hasList, JsonFile, readJson } from './json-file.js';
 
 /** 2026-12-17 以前存的樣子：單次提醒可以沒有名稱；狀態有「已提醒」「已取消」 */
 type StoredTask = Omit<Task, 'name' | 'status'> & { name?: string; status: Task['status'] | 'notified' | 'cancelled' };
@@ -53,8 +52,7 @@ function upgrade(list: StoredTask[]): Task[] {
 }
 
 export class TaskStore {
-  private readonly file: string;
-  private tasks: Task[];
+  private readonly file: JsonFile<{ tasks: Task[] }>;
 
   /**
    * mcpAsks：MCP 伺服器的這個工具權限是不是「詢問」（預先允許只收這些，09 §34）
@@ -64,9 +62,14 @@ export class TaskStore {
     private readonly mcpAsks: (serverId: string, tool: string) => boolean,
     private readonly now: () => number = Date.now,
   ) {
-    this.file = path.join(dir, 'tasks.json');
-    this.tasks = upgrade(readJson<{ tasks: StoredTask[] }>(this.file, { tasks: [] }, hasList('tasks')).tasks);
+    const file = path.join(dir, 'tasks.json');
+    const { tasks } = readJson<{ tasks: StoredTask[] }>(file, { tasks: [] }, hasList('tasks'));
+    this.file = new JsonFile(file, { tasks: upgrade(tasks) });
     this.prune();
+  }
+
+  private get tasks(): Task[] {
+    return this.file.data.tasks;
   }
 
   /**
@@ -103,9 +106,10 @@ export class TaskStore {
       updatedAt: iso,
       status: 'pending',
     };
-    if (old) this.tasks[this.tasks.indexOf(old)] = task;
-    else this.tasks.push(task);
-    this.save_();
+    this.file.edit((d) => {
+      if (old) d.tasks[d.tasks.indexOf(old)] = task;
+      else d.tasks.push(task);
+    });
     return task;
   }
 
@@ -126,28 +130,30 @@ export class TaskStore {
   dropMcp(serverId: string): void {
     const hit = this.usingMcp(serverId);
     if (!hit.length) return;
-    for (const t of hit) {
-      const allow = t.allow!.filter((k) => parseMcpPreallowKey(k)?.serverId !== serverId);
-      if (allow.length) t.allow = allow;
-      else delete t.allow;
-    }
-    this.save_();
+    this.file.edit(() => {
+      for (const t of hit) {
+        const allow = t.allow!.filter((k) => parseMcpPreallowKey(k)?.serverId !== serverId);
+        if (allow.length) t.allow = allow;
+        else delete t.allow;
+      }
+    });
   }
 
   /** 刪對話時：用那段對話的執行標成「對話已刪除」（UI-43）；有改到才回 true */
   dropThread(threadId: string): boolean {
     const hit = this.tasks.flatMap((t) => (t.runs ?? []).filter((r) => r.threadId === threadId && !r.threadGone));
     if (!hit.length) return false;
-    for (const r of hit) r.threadGone = true;
-    this.save_();
+    // 對話已經刪掉了
+    this.file.record(() => {
+      for (const r of hit) r.threadGone = true;
+    });
     return true;
   }
 
   /** 刪除（設定頁、對話中的 deleteTask，09 §29 ③）：這個個人檔案的都可以刪，從檔案拿掉（執行紀錄一起；執行過的對話留著） */
   remove(id: string, profileId: string): Task {
     const t = this.mine(id, profileId);
-    this.tasks = this.tasks.filter((x) => x !== t);
-    this.save_();
+    this.file.edit((d) => void (d.tasks = d.tasks.filter((x) => x !== t)));
     return t;
   }
 
@@ -155,7 +161,7 @@ export class TaskStore {
   ack(id: string, profileId: string): void {
     const t = this.mine(id, profileId);
     if (t.status !== 'missed') throw new UserError(TASK_NOT_FOUND);
-    this.setStatus([id], 'ended');
+    this.file.edit(() => this.changeStatus([id], 'ended'));
   }
 
   /** 等待中、指定了這個 Skill 的任務（所有個人檔案；刪 Skill 的確認列出來，UI-40） */
@@ -170,21 +176,23 @@ export class TaskStore {
     const hit = this.usingSkill(skillId).filter((t) => isRecurring(t.trigger) && !t.paused);
     if (!hit.length) return;
     const iso = new Date(this.now()).toISOString();
-    for (const t of hit) {
-      t.paused = true;
-      t.updatedAt = iso;
-    }
-    this.save_();
+    this.file.edit(() => {
+      for (const t of hit) {
+        t.paused = true;
+        t.updatedAt = iso;
+      }
+    });
   }
 
   /** 暫停 / 繼續（只有重複的任務；單次的取消或改時間，手動的沒有時間可以停）：繼續時從現在重算下一次 */
   setPaused(id: string, profileId: string, paused: boolean): Task {
     const t = this.pendingOf(id, profileId);
     if (!isRecurring(t.trigger)) throw new UserError('只有重複的任務可以暫停');
-    t.paused = paused || undefined;
-    if (!paused) t.next = this.nextOf(t.trigger);
-    t.updatedAt = new Date(this.now()).toISOString();
-    this.save_();
+    this.file.edit(() => {
+      t.paused = paused || undefined;
+      if (!paused) t.next = this.nextOf(t.trigger);
+      t.updatedAt = new Date(this.now()).toISOString();
+    });
     return t;
   }
 
@@ -192,8 +200,7 @@ export class TaskStore {
   advance(id: string): void {
     const t = this.get(id);
     if (!t) return;
-    t.next = this.nextOf(t.trigger);
-    this.save_();
+    this.file.record(() => void (t.next = this.nextOf(t.trigger)));
   }
 
   /** 記一次執行（新的在前，最多留 TASK_RUNS_KEEP 次） */
@@ -201,8 +208,8 @@ export class TaskStore {
     const t = this.get(id);
     if (!t) return;
     // 還沒結束的（排隊中、執行中、等你確認）不管多舊都留著：不然之後找不到那一筆來改狀態
-    t.runs = [run, ...(t.runs ?? [])].filter((r, i) => i < TASK_RUNS_KEEP || OPEN_RUN.includes(r.status));
-    this.save_();
+    const runs = [run, ...(t.runs ?? [])].filter((r, i) => i < TASK_RUNS_KEEP || OPEN_RUN.includes(r.status));
+    this.file.record(() => void (t.runs = runs));
   }
 
   /** 拿掉某一次執行（排隊中、輪到時不做的那一筆） */
@@ -210,9 +217,10 @@ export class TaskStore {
     const t = this.get(id);
     if (!t?.runs) return;
     const runs = t.runs.filter((x) => x.at !== at);
-    if (runs.length) t.runs = runs;
-    else delete t.runs;
-    this.save_();
+    this.file.record(() => {
+      if (runs.length) t.runs = runs;
+      else delete t.runs;
+    });
   }
 
   /**
@@ -234,8 +242,7 @@ export class TaskStore {
   updateRun(id: string, at: string, patch: Partial<TaskRun>): void {
     const r = this.get(id)?.runs?.find((x) => x.at === at);
     if (!r) return;
-    Object.assign(r, patch);
-    this.save_();
+    this.file.record(() => void Object.assign(r, patch));
   }
 
   /** 全部的任務（全部個人檔案；啟動時找上次沒做完的執行） */
@@ -300,35 +307,33 @@ export class TaskStore {
     return new Set(this.tasks.filter((t) => t.status === 'missed').map((t) => t.profileId));
   }
 
+  /** 到點、錯過了 */
   setStatus(ids: string[], status: Task['status']): void {
-    if (!ids.length) return;
+    if (ids.length) this.file.record(() => this.changeStatus(ids, status));
+  }
+
+  private changeStatus(ids: string[], status: Task['status']): void {
     const iso = new Date(this.now()).toISOString();
     for (const t of this.tasks)
       if (ids.includes(t.id)) {
         t.status = status;
         t.updatedAt = iso;
       }
-    this.save_();
   }
 
   /** 刪除個人檔案時：它的任務全部刪掉（10 §5.3） */
   removeProfile(profileId: string): number {
     const n = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => t.profileId !== profileId);
-    if (this.tasks.length !== n) this.save_();
-    return n - this.tasks.length;
+    const left = this.tasks.filter((t) => t.profileId !== profileId);
+    if (left.length !== n) this.file.edit((d) => void (d.tasks = left));
+    return n - left.length;
   }
 
   /** 已結束超過 TASK_KEEP_DAYS 天的刪掉，檔案不會一直變大 */
   private prune(): void {
     const limit = this.now() - TASK_KEEP_DAYS * DAY_MS;
-    const n = this.tasks.length;
-    this.tasks = this.tasks.filter((t) => t.status !== 'ended' || new Date(t.updatedAt).getTime() >= limit);
-    if (this.tasks.length !== n) this.save_();
-  }
-
-  private save_(): void {
-    writeJson(this.file, { tasks: this.tasks });
+    const left = this.tasks.filter((t) => t.status !== 'ended' || new Date(t.updatedAt).getTime() >= limit);
+    if (left.length !== this.tasks.length) this.file.record((d) => void (d.tasks = left));
   }
 }
 

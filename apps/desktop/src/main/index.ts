@@ -55,7 +55,7 @@ import { createHandlers, placesFor } from './handlers.js';
 import { runSelftest } from './selftest/index.js';
 import { cleanOldFiles, MCP_TMP_KEEP_DAYS } from './tmp-cleanup.js';
 import { ConfigStore } from './store/config.js';
-import { takeBrokenFiles } from './store/json-file.js';
+import { onSaveFailed, takeBrokenFiles } from './store/json-file.js';
 import { McpStore } from './store/mcp.js';
 import { SecretStore } from './store/secrets.js';
 import { TaskStore } from './store/tasks.js';
@@ -601,6 +601,7 @@ app.whenReady().then(async () => {
     packaged: app.isPackaged,
     selftest: SELFTEST,
   });
+  onSaveFailed((file) => log.warn('設定檔存不進去，下次存檔再一起寫', { file: path.basename(file) }));
   // 機密：先暖機再逐筆解密；解不開的刪掉並記下是哪個提供者（08 §5，不記內容）
   const secrets = new SecretStore(path.join(userData, 'secrets.bin'), safeStorage);
   const loaded = await secrets.load();

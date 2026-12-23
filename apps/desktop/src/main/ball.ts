@@ -214,7 +214,8 @@ export class Ball {
         const pw = this.panelWin;
         if (!this.alive(pw)) return;
         pw.setBounds(e.win);
-        // 每次展開都設：最上層會被 App 以外的動作拿掉，拿掉後不會自己恢復，會被別的視窗蓋住（技術驗證 114）
+        // 最上層會被 App 以外的動作拿掉，拿掉後不會自己恢復：展開時再設一次（技術驗證 114）。
+        // App 不在前景時 Windows 會擋掉這次設定，所以建立視窗時就要設好（ensurePanel，技術驗證 115）
         pw.setAlwaysOnTop(true, 'screen-saver');
         if (!pw.isVisible()) pw.show();
         pw.focus();
@@ -313,11 +314,13 @@ export class Ball {
       skipTaskbar: true,
       ...(process.platform === 'win32' ? { type: 'toolbar' as const } : {}),
       hasShadow: false,
+      alwaysOnTop: true,
       show: false,
       focusable: true,
       backgroundColor: '#00000000',
       webPreferences: secureWebPreferences(),
     });
+    win.setAlwaysOnTop(true, 'screen-saver');
     win.webContents.on('did-finish-load', () => {
       this.d.onLoaded(win);
       this.dispatch({ t: 'panelLoaded' });

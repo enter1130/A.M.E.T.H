@@ -12,6 +12,7 @@ import {
   type Ctx,
   KEY,
   SECRET_TEXT,
+  until,
   wait,
   API,
   type Check,
@@ -24,6 +25,9 @@ import {
 } from './common.js';
 import { phase3a, phaseAttach, phaseMemory } from './files.js';
 import { phaseMcp, phaseMcpOAuth, phaseMcpStepUp } from './mcp.js';
+import { phaseCards } from './cards.js';
+import { phaseSettings } from './settings.js';
+import { openScreen } from './screen.js';
 import { phaseProfiles } from './profiles.js';
 import { phaseTasks } from './tasks.js';
 import { phaseConfirm } from './confirm.js';
@@ -372,7 +376,25 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   // 設定精靈完成前沒有懸浮球和系統匣，按了「開始使用」才出現（UI-37 ⑨）
   const shell = () => ({ 球: (ctx.ball as unknown) != null, 系統匣: (ctx.tray as unknown) != null });
   const beforeOnboard = shell();
-  await t.call('app.finishOnboarding()');
+  await t.call(`profiles.update(${JSON.stringify({ id: prof.id, nickname: '改之前' })})`);
+  const ob = await openScreen(t, ctx.win);
+  // 第二頁選已經設定的提供者：不用再填 Key，測試成功才能下一步；再回第一頁
+  await ob.fill(ob.el('.ob input'), '第一次填的');
+  await ob.click(ob.el('.ob .obf .btn', '下一步'));
+  await ob.focus(ob.el('.pvin'));
+  await ob.type('假伺服器');
+  await ob.key('Enter');
+  const canNext = () => ob.read<boolean>(`!${ob.el('.ob .obf .btn', '下一步')}.disabled`);
+  const picked = {
+    Key: await ob.read<string>(`${ob.inRow('API Key', '.val')}?.textContent`),
+    測試前: await canNext(),
+    測試後: false as boolean | null,
+  };
+  await ob.click(ob.el('.ob .btn', '測試連線'));
+  await until(async () => !!(picked.測試後 = await canNext()));
+  await ob.click(ob.el('.ob .obf .btn', '上一步'));
+  await ob.fill(ob.el('.ob input'), '小明');
+  await ob.click(ob.el('.ob .obf .btn', '稍後再設定'));
   const t0o = Date.now();
   while (!shell().球 && Date.now() - t0o < 5_000) await wait(100);
   const afterOnboard = shell();
@@ -381,12 +403,25 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
     !beforeOnboard.球 && !beforeOnboard.系統匣 && afterOnboard.球 && afterOnboard.系統匣,
     { 完成前: beforeOnboard, 完成後: afterOnboard },
   );
+  const nickname = (await t.call<{ nickname: string }>('profiles.getCurrent()')).nickname;
+  check(
+    '41-1. 設定精靈：選已經設定的提供者不用再填 Key、測試成功才能下一步；第一頁填了稱呼按「稍後再設定」會存、進到對話頁',
+    picked.Key === '已設定' &&
+      picked.測試前 === false &&
+      picked.測試後 === true &&
+      nickname === '小明' &&
+      (await ob.waitFor(ob.el('.composer'))),
+    { 提供者: picked, 稱呼: nickname },
+  );
+  await ob.close();
   ctx.win.webContents.reload();
   await t.ready();
   await phaseMcp(ctx, t, check, llm);
   await phaseMcpOAuth(ctx, t, check, llm);
   await phaseMcpStepUp(t, check);
   await phaseProfiles(ctx, t, check);
+  await phaseSettings(ctx, t, check);
+  await phaseCards(ctx, t, check);
   await phaseTasks(ctx, t, check);
   await phaseBall(ctx, t, check);
   await phaseConfirm(ctx, t, check);

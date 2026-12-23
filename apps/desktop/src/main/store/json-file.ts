@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pad2, ymd } from '@projecta/shared';
+import { writeJson } from '@projecta/shared/node';
 
 /** 讀不出來、改名留著的設定檔：file 原本的位置、kept 留著的位置 */
 interface BrokenFile {
@@ -40,5 +41,43 @@ export function readJson<T>(file: string, fallback: T, shape: (v: unknown) => bo
     fs.renameSync(file, kept);
     broken.push({ file, kept });
     return fallback;
+  }
+}
+
+let saveFailed: (file: string) => void = () => {};
+/** 已經發生的事存不進去時通知誰（App 啟動時接到日誌） */
+export const onSaveFailed = (f: (file: string) => void): void => void (saveFailed = f);
+
+/**
+ * 一個設定檔：記憶體裡的內容和硬碟上的一起改，只有兩種改法（2026-12-23：原本先改記憶體再寫檔，寫不進去時
+ * 畫面說沒改成、實際上已經照新的做，下次存別的又一起寫進去）
+ * - edit：使用者改的。做到一半不行、存不進去就整個不算，丟出原因給畫面顯示
+ * - record：已經發生的事（提醒到點、執行的結果、視窗的位置）。存不進去也算數，記一筆，下次存檔一起寫
+ */
+export class JsonFile<T extends object> {
+  constructor(
+    private readonly file: string,
+    public data: T,
+  ) {}
+
+  edit<R>(change: (data: T) => R): R {
+    const before = structuredClone(this.data);
+    try {
+      const r = change(this.data);
+      writeJson(this.file, this.data);
+      return r;
+    } catch (e) {
+      this.data = before;
+      throw e;
+    }
+  }
+
+  record(change: (data: T) => void): void {
+    change(this.data);
+    try {
+      writeJson(this.file, this.data);
+    } catch {
+      saveFailed(this.file);
+    }
   }
 }

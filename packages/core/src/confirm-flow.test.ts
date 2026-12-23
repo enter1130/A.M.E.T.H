@@ -409,6 +409,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
   /** 假的 MCP：一個權限是「允許」的讀網頁工具（不問），結果裡藏著給助理的指令 */
   const fakeFetch = () =>
     ({
+      unavailable: () => [],
       toolsFor: () => ({
         fake_fetch: createTool({
           id: 'fake_fetch',
@@ -496,6 +497,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     const { docs, s } = make('external-restart');
     const data = path.join(root, 'external-restart');
     const mcp = {
+      unavailable: () => [],
       toolsFor: () => ({
         fake_fetch: createTool({
           id: 'fake_fetch',

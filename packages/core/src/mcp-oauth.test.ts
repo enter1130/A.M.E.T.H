@@ -58,6 +58,8 @@ describe('MCP 伺服器的登入（OAuth）', () => {
     await until(() => t.last('work')?.state === 'needsLogin' && t.last('home')?.state === 'needsLogin', '要登入');
     expect(t.last('work')?.state).toBe('needsLogin');
     expect(t.last('home')?.state).toBe('needsLogin');
+    // 附給助理的「現在用不了」（技術驗證 112）
+    expect(t.mgr.unavailable(['mcp-o', '沒這個'], 'work')).toEqual([{ name: 'Notion', why: 'login' }]);
     expect(t.opened).toEqual([]);
     expect(Object.keys(await t.mgr.toolsFor(['mcp-o'], env, 'work'))).toEqual([]);
   });
@@ -180,14 +182,14 @@ describe('MCP 伺服器的登入（OAuth）', () => {
   it('沒填用戶端 ID、伺服器不支援動態註冊：登入失敗，說要填用戶端 ID', async () => {
     const r = setup();
     r.mgr.configure([server({ work: {} }, '')]);
-    // 連線時就失敗（現在是英文的錯誤，全面檢查「MCP 設定和連線」那批處理）；按登入後才說要填用戶端 ID
-    await until(() => r.last('work')?.state === 'error', '連線結束');
+    // 連線時、按登入後：同一個狀態、同一句
+    const same = { state: 'needsLogin', error: '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID' };
+    await until(() => r.last('work')?.state !== 'connecting', '連線結束');
+    expect(r.last('work')).toMatchObject(same);
     r.mgr.login('mcp-o', 'work');
-    await until(() => !!r.last('work')?.error && !r.last('work')?.loggingIn, '登入失敗');
-    expect(r.last('work')).toMatchObject({
-      state: 'needsLogin',
-      error: '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID',
-    });
+    await until(() => !!r.last('work')?.loggingIn, '登入開始');
+    await until(() => !r.last('work')?.loggingIn, '登入失敗');
+    expect(r.last('work')).toMatchObject(same);
     expect(r.opened).toEqual([]);
     await r.mgr.closeAll();
   });

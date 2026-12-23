@@ -347,10 +347,13 @@ describe('MastraService（假 LLM 伺服器）', () => {
         resourceId: 'cut',
       });
       await until(() => holding, '工具卡住');
-      // 最多每秒寫一次檔：等到檔案裡有這一步
-      await until(() => fs.readFileSync(file, 'utf8').includes('"step"'), '還沒做完的那一步寫進檔案');
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { threadId: string; resourceId: string }[];
-      const threadId = saved.find((x) => x.resourceId === 'cut')!.threadId;
+      // 最多每秒寫一次檔：等到檔案裡有這個回答的這一步（前面的測試也會留下別的回答的）
+      const mine = () =>
+        (JSON.parse(fs.readFileSync(file, 'utf8')) as { threadId: string; resourceId: string; step?: unknown }[]).find(
+          (x) => x.resourceId === 'cut',
+        );
+      await until(() => mine()?.step, '還沒做完的那一步寫進檔案');
+      const threadId = mine()!.threadId;
       // 同一個資料夾開第二個（像 App 重開）
       const svc2 = new MastraService({ dataDir: dir });
       const last = (await svc2.getThread(threadId, 'cut')).at(-1)!;
@@ -1018,6 +1021,7 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
       outputDir: function (this: { workDir?: string }, pid: string) {
         return this.workDir && path.join(this.workDir, pid);
       },
+      unavailable: () => [],
       toolsFor: () =>
         Object.fromEntries(
           Array.from({ length: n }, (_, i) => {
@@ -1048,6 +1052,36 @@ describe('MCP 工具很多時用 Mastra 的工具搜尋（09 §14、spikes/15）
         expect(toolsSent()).toContain('fake_echo');
         expect(toolsSent()).not.toContain('search_tools');
       }
+    } finally {
+      svc.mcp = old;
+    }
+  });
+
+  it('啟用了但沒連上的 MCP：跟現在時間同一則附上，不存進對話；都連上時沒有這句（技術驗證 112）', async () => {
+    const old = svc.mcp;
+    const LINE = '現在用不了的 MCP 伺服器：Notion（需要登入）、GitHub（連不上）。';
+    const contextSent = () =>
+      JSON.stringify(
+        (llm.requests.filter((x) => x.body.stream).at(-1)!.body.messages as { role: string }[])
+          .filter((m) => m.role === 'user')
+          .at(-2),
+      );
+    try {
+      svc.mcp = {
+        ...fakeMcp(1),
+        unavailable: () => [
+          { name: 'Notion', why: 'login' },
+          { name: 'GitHub', why: 'error' },
+        ],
+      } as unknown as McpManager;
+      const r = await makeQueue().send('找會議紀錄', { mcpServers: ['x', 'y', 'z'] } as Partial<AgentChatSendArgs>);
+      expect(contextSent()).toContain('現在時間：');
+      expect(contextSent()).toContain(LINE);
+      expect(JSON.stringify(await svc.getThread(r.threadId, 'me'))).not.toContain('現在用不了');
+      svc.mcp = fakeMcp(1);
+      await makeQueue().send('再找一次', { threadId: r.threadId, mcpServers: ['x'] } as Partial<AgentChatSendArgs>);
+      expect(contextSent()).toContain('現在時間：');
+      expect(contextSent()).not.toContain('現在用不了');
     } finally {
       svc.mcp = old;
     }
@@ -1155,6 +1189,7 @@ describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確�
     );
     const old = svc.mcp;
     svc.mcp = {
+      unavailable: () => [],
       toolsFor: () => tools,
       owns: (n: string) => n.startsWith('fake_'),
       outputDir: () => undefined,
@@ -1212,6 +1247,7 @@ describe('MCP 工具很多時（搜尋 → 載入的工具）：執行前的確�
     );
     const mcpWith = (t: Record<string, unknown>, onTools = () => {}) =>
       ({
+        unavailable: () => [],
         toolsFor: () => (onTools(), t),
         owns: (n: string) => n.startsWith('fake_'),
         outputDir: () => undefined,

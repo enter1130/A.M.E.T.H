@@ -7,6 +7,8 @@ import {
   paintedPixels,
   windowAbove,
   inputChildVisible,
+  otherAppInFront,
+  dropTopmost,
   type Ctx,
   until,
   wait,
@@ -170,7 +172,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       ctx.ball.setHidden(false);
       await shown();
       await wait(300);
-      painted.push(await paintedPixels(ctx.ball.win!, '.body'));
+      painted.push(await paintedPixels(ctx.ball.win!, '.body', 500));
     }
     const bwin = ctx.ball.win!;
     const pwin = ctx.ball.panelWin!;
@@ -249,11 +251,21 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     const clickBall = () => ballJs(`${API}.ball.click()`);
     const phase = () => ctx.ball.state().panelPhase;
     const pw = () => ctx.ball.panelWin!;
+    // 測試途中有人用別的程式：小面板失去焦點就照設計收起，看起來像沒畫出來（2026-12-23 查到）。失敗時寫出是誰拿走焦點
+    const taken: string[] = [];
+    pw().on('blur', () => {
+      const other = phase() === 'closed' || phase() === 'closing' ? null : otherAppInFront();
+      if (other) taken.push(other);
+    });
+    const focusTaken = () => {
+      const by = taken.splice(0);
+      return by.length ? { 焦點被別的程式拿走: by } : {};
+    };
     /** 展開好了（伸縮動畫約 0.75 秒）再量小面板畫在螢幕上的像素 */
     const openAndMeasure = async () => {
       const ok = await until(() => phase() === 'open');
       await wait(900);
-      return ok ? await paintedPixels(pw(), '.pnl') : -1;
+      return ok ? await paintedPixels(pw(), '.pnl', 5_000) : -1;
     };
     const closeIt = async () => {
       if (phase() !== 'closed') await clickBall();
@@ -261,30 +273,18 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     };
 
     // 6b-1. 開關 5 次：每次展開都真的畫在螢幕上、收起後視窗藏起來（12/01 兩次「開著卻透明」）。
-    // 量的是螢幕擷取：沒畫出來的那次記下小面板視窗的狀態，分得出是被別的視窗蓋住，還是又「開著卻透明」（2026-12-03）
+    // 量的是螢幕擷取：沒畫出來的那次留下截圖和視窗狀態（paintedPixels）
     const px: number[] = [];
-    const notPainted: unknown[] = [];
     let hid = true;
     for (let i = 0; i < 5; i++) {
       await clickBall();
-      const n = await openAndMeasure();
-      px.push(n);
-      if (n <= 5_000)
-        notPainted.push({
-          第幾次: i + 1,
-          狀態: phase(),
-          顯示: pw().isVisible(),
-          最上層: pw().isAlwaysOnTop(),
-          不透明度: pw().getOpacity(),
-          位置: pw().getBounds(),
-          焦點視窗: BrowserWindow.getFocusedWindow()?.getTitle() ?? '（不是這個 App 的視窗）',
-        });
+      px.push(await openAndMeasure());
       hid = (await closeIt()) && hid;
     }
     check('6b-1. 小面板開關 5 次：每次展開都真的畫在螢幕上，收起後視窗藏起來', px.every((n) => n > 5_000) && hid, {
       洋紅像素: px,
       收起: hid,
-      ...(notPainted.length ? { 沒畫出來時: notPainted } : {}),
+      ...focusTaken(),
     });
 
     // 6b-2. 小面板的頁面重新載入中點球（#1）：載入好才送展開，回報了才算開著，畫在螢幕上
@@ -296,6 +296,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     check('6b-2. 小面板頁面重新載入中點球：載入好才展開、畫在螢幕上', during === 'opening' && px2 > 5_000 && closed2, {
       點的時候: during,
       洋紅像素: px2,
+      ...focusTaken(),
     });
 
     // 6b-3. 球的頁面重新載入後點（#3）：狀態從 Main 拿，點得開
@@ -305,7 +306,10 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     await clickBall();
     const px3 = await openAndMeasure();
     const closed3 = await closeIt();
-    check('6b-3. 球的頁面重新載入後點：小面板展開、畫在螢幕上', px3 > 5_000 && closed3, { 洋紅像素: px3 });
+    check('6b-3. 球的頁面重新載入後點：小面板展開、畫在螢幕上', px3 > 5_000 && closed3, {
+      洋紅像素: px3,
+      ...focusTaken(),
+    });
 
     // 6b-4. 小面板開著時拖球（#4）：先收起再拖；放開後球停著（放開那一刻的位置＝0.5 秒後的位置）。
     // 拖動中球跟著電腦真正的游標走：測試時有人動滑鼠，球會被拖到別的地方、記成新位置（正確行為），
@@ -359,6 +363,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     check('6b-6. 小面板開著時螢幕設定變了：小面板不收起、照樣畫在螢幕上', phase6 === 'open' && px6 > 5_000 && closed6, {
       之後: phase6,
       洋紅像素: px6,
+      ...focusTaken(),
     });
   }
 
@@ -385,6 +390,19 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
       { 展開後: above1, 小面板被排到最前面後: above2 },
     );
 
+    // 6b-9. 最上層被拿掉（技術驗證 114）：下次展開就恢復，球也是
+    dropTopmost(ctx.ball.panelWin!);
+    const dropped = !ctx.ball.panelWin!.isAlwaysOnTop();
+    await clickBall();
+    await until(() => phase() === 'open');
+    const top9 = { 小面板: ctx.ball.panelWin!.isAlwaysOnTop(), 球: ctx.ball.win!.isAlwaysOnTop() };
+    if (phase() !== 'closed') await clickBall();
+    await until(() => phase() === 'closed');
+    check('6b-9. 小面板的「最上層」被拿掉後，下次展開就恢復；球也在最上層', dropped && top9.小面板 && top9.球, {
+      拿掉了: dropped,
+      ...top9,
+    });
+
     // 6b-8. 小面板的頁面當掉：小面板重建，球（子視窗會一起被關掉）也重建、滾出來、畫在螢幕上，點得開新的小面板
     const oldPanel = ctx.ball.panelWin!;
     oldPanel.webContents.forcefullyCrashRenderer();
@@ -394,7 +412,7 @@ export async function phaseBall(ctx: Ctx, t: Tools, check: Check) {
     );
     await until(() => !ctx.ball.panelWin!.webContents.isLoading());
     await wait(500);
-    const px8 = back ? await paintedPixels(ctx.ball.win!, '.body') : -1;
+    const px8 = back ? await paintedPixels(ctx.ball.win!, '.body', 500) : -1;
     const child8 = back && ctx.ball.win!.getParentWindow() === ctx.ball.panelWin;
     if (back) await clickBall();
     const open8 = back && (await until(() => phase() === 'open'));

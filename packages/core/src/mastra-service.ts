@@ -30,7 +30,9 @@ import {
   firstTitle,
   MEMORY_MAX_CHARS,
   MEMORY_TOO_LONG,
+  mcpMissingText,
   type MemorySave,
+  type SkillMcpMissing,
   goneText,
   UserError,
 } from '@projecta/shared';
@@ -211,15 +213,18 @@ function runInstructions(
 }
 
 /**
- * 這次才有的資訊（spikes/23）：用 Mastra 原生的 context（每次呼叫帶的額外訊息）送，排在舊對話後面、這次的提問前面，
+ * 這次才有的資訊（現在時間、用不了的 MCP 伺服器、指定的 Skill；spikes/23）：用 Mastra 原生的 context（每次呼叫帶的額外訊息）送，排在舊對話後面、這次的提問前面，
  * 不存進對話紀錄；前面的指示和舊對話每次都一樣，伺服器的前綴快取用得到（實測快了將近 10 倍）。
  * 要用 user 角色：system 角色的訊息 Mastra 一律放到最前面
  */
-function runContext(now: Date, skill?: { id: string; name: string }): string {
+function runContext(now: Date, mcpOff: readonly SkillMcpMissing[], skill?: { id: string; name: string }): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }).format(now);
   // 不加「App 附上的資訊」這類標記：gemma 會以為使用者附了圖或檔案，到處找（技術驗證 85）
   const lines = [`現在時間：${time}（時區 ${tz}）。`];
+  // 啟用了但沒連上的 MCP 伺服器：沒這句時助理不知道有這個伺服器，只說做不到、叫使用者自己上傳檔案（技術驗證 112）
+  if (mcpOff.length)
+    lines.push(`現在用不了的 MCP 伺服器：${mcpMissingText(mcpOff)}。使用者可以到設定頁「MCP 伺服器」處理。`);
   // 使用者打 / 指定的 Skill：只有這次加一句（09 §17 決定 ① A，技術驗證 18：gemma 照做）
   if (skill)
     lines.push(`使用者這次指定了 Skill「${skill.name}」（${skill.id}）：請先用 skill 工具啟用它，照它的做法回答。`);
@@ -422,6 +427,7 @@ export class MastraService {
         { signal, track, waiting: (servers) => send({ type: 'mcpWait', servers }) },
         args.resourceId,
       )) ?? {};
+    const mcpOff = this.mcp?.unavailable(args.mcpServers ?? [], args.resourceId) ?? [];
     // App 的檔案工具（搬移、複製、刪除、讀文件）：用同一個 Workspace 的 filesystem
     const fileTools = createFileTools({
       fs: workspace.filesystem,
@@ -495,8 +501,8 @@ export class MastraService {
         codeModeInstructions(),
         Object.keys(mcpTools).length > 0,
       ),
-      // 這次才有的（現在時間、Skill）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
-      context: [{ role: 'user' as const, content: runContext(new Date(), args.skill) }],
+      // 這次才有的（現在時間、用不了的 MCP 伺服器、Skill）：放在舊對話後面，不讓最前面的指示每次都變（spikes/23）
+      context: [{ role: 'user' as const, content: runContext(new Date(), mcpOff, args.skill) }],
       maxSteps: args.maxSteps,
       // 每一步做完就存（Mastra 原生，技術驗證 49）：App 被關掉時，提問和做完的步驟不會不見
       savePerStep: true,

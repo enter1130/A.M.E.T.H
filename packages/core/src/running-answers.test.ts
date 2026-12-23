@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RunningAnswers } from './running-answers.js';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'running-')), 'running-answers.json');
@@ -54,6 +54,23 @@ describe('還沒存進紀錄的回答（10 §6.3，技術驗證 49）', () => {
     r.progress('r1', step as never);
     r.end('r1', { kind: 'stopped' });
     expect(new RunningAnswers(f).endedIn('t1')[0]).toMatchObject({ step: { parts: [{ text: '想一下' }] } });
+  });
+
+  it('回答結束後不再晚一次寫檔：還在等的那次寫入跟著取消（不然會用舊的清單蓋掉之後寫的）', () => {
+    vi.useFakeTimers();
+    try {
+      const f = file();
+      const r = new RunningAnswers(f);
+      r.start(a('r1'));
+      const step = { parts: [{ type: 'text' as const, text: '一' }], snapshot: () => ({ parts: step.parts }) };
+      r.progress('r1', step as never);
+      r.end('r1');
+      fs.writeFileSync(f, '之後寫的');
+      vi.advanceTimersByTime(5_000);
+      expect(fs.readFileSync(f, 'utf8')).toBe('之後寫的');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('刪除對話一起拿掉；檔案壞掉當成沒有', () => {

@@ -33,6 +33,7 @@ import {
   type McpServerConfig,
   type McpStatus,
   type McpTool,
+  type SkillMcpMissing,
 } from '@projecta/shared';
 import { askUser, parkedCard, saidYes, toolCallIdOf, type Describe } from '@projecta/tools';
 import { answerOf, formOf, type ElicitAnswer } from './elicit.js';
@@ -248,6 +249,7 @@ async function fileStamps(dir: string): Promise<Map<string, string>> {
 }
 /** MCP 工具執行時：這條連線要重新登入（toolsFor 裡用） */
 const NEEDS_LOGIN = Symbol('needsLogin');
+const NO_REGISTRATION = '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID';
 /** 一次最多列幾個新檔案 */
 const NEW_FILES_SHOWN = 5;
 
@@ -393,9 +395,7 @@ export class McpManager {
         // 「已登入」看有沒有 Token：Mastra 的 getServerAuthState 連上就算 authorized，
         // 沒登入也能連線的伺服器（Google）取消登入時會被當成已登入、顯示錯誤（2026-12-08 稽核發現）
         const stillNeeds = !(await provider.hasValidTokens().catch(() => false));
-        const error = (await this.noRegistration(provider))
-          ? '這個伺服器不支援自動註冊：請在進階設定填用戶端 ID'
-          : this.clean(c, e);
+        const error = (await this.noRegistration(c)) ? NO_REGISTRATION : this.clean(c, e);
         this.emit(
           c,
           stillNeeds && c.loginStopped
@@ -425,9 +425,9 @@ export class McpManager {
    * 沒填用戶端 ID、登入伺服器又不支援動態註冊：MCP SDK 先存下找到的登入伺服器資料、才去註冊，
    * 資料裡沒有註冊的網址（registration_endpoint）就是這個情況（不比對 SDK 的錯誤文字）
    */
-  private async noRegistration(provider: MCPOAuthClientProvider): Promise<boolean> {
-    if (await provider.clientInformation()) return false;
-    const meta = (await provider.discoveryState())?.authorizationServerMetadata;
+  private async noRegistration(c: Conn): Promise<boolean> {
+    if (!c.provider || (await c.provider.clientInformation())) return false;
+    const meta = (await c.provider.discoveryState())?.authorizationServerMetadata;
     return !!meta && !meta.registration_endpoint;
   }
 
@@ -489,6 +489,18 @@ export class McpManager {
     await c.provider?.clear();
     void c.client?.disconnect().catch(() => {});
     this.connect(c.cfg, c.attempt, profileId, c.storage);
+  }
+
+  /**
+   * 這個個人檔案啟用、但現在用不了的伺服器（要登入、連不上），toolsFor 等完連線之後看：附給助理，問到時說得出原因（技術驗證 112）。
+   * 登入過期的不算：工具還在，呼叫時跳「需要登入」的卡
+   */
+  unavailable(serverIds: readonly string[], profileId: string): SkillMcpMissing[] {
+    return serverIds.flatMap((id): SkillMcpMissing[] => {
+      const c = this.conns.get(connIdOf(id, profileId));
+      if (c?.status.state === 'error') return [{ name: c.cfg.name, why: 'error' }];
+      return c?.status.state === 'needsLogin' && !c.expired ? [{ name: c.cfg.name, why: 'login' }] : [];
+    });
   }
 
   /**
@@ -901,7 +913,13 @@ export class McpManager {
         if (!c.loggingIn) void client.disconnect().catch(() => {});
         return;
       }
-      this.emit(c, { ...base, state: 'error', error: this.clean(c, e) });
+      // 沒填用戶端 ID、又不能自動註冊：連線時就會失敗，跟按了登入才失敗同一個狀態、同一句。
+      // 有錯誤代碼、HTTP 狀態的是別的原因（連不上、逾時），照 clean
+      const known = e as { code?: unknown; httpStatus?: unknown };
+      if (known.code === undefined && known.httpStatus === undefined && (await this.noRegistration(c))) {
+        if (this.conns.get(cid) !== c) return;
+        this.emit(c, { ...base, state: 'needsLogin', error: NO_REGISTRATION });
+      } else this.emit(c, { ...base, state: 'error', error: this.clean(c, e) });
       if (!c.loggingIn) void client.disconnect().catch(() => {});
       throw e;
     }

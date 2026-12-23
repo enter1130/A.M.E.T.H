@@ -36,3 +36,5 @@ spikes/109-folder-image-rules/out.json
 spikes/110-deny-reply/out-*.json
 spikes/111-read-document-output/out-A.json
 spikes/111-read-document-output/out-B.json
+spikes/112-mcp-unavailable/out-*.json
+spikes/113-same-mcp-two-profiles/out*.json

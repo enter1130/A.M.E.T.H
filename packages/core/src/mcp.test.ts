@@ -204,6 +204,7 @@ describe('MCP（假伺服器）', () => {
     const errorOf = (id: string) => statuses.find((s) => s.serverId === id && s.state === 'error')?.error;
     await until(() => ['u1', 'u2', 'u3'].every((id) => errorOf(id)), '三個都有錯誤');
     expect(errorOf('u1')).toBe('連不上這個網址');
+    expect(mgr.unavailable(['u1'], P)).toMatchObject([{ why: 'error' }]);
     expect(errorOf('u2')).toBe('驗證失敗：請確認 Token 或 HTTP 標頭');
     expect(errorOf('u3')).toBe('伺服器回應錯誤（HTTP 500）');
     await new Promise((ok) => srv.close(ok));

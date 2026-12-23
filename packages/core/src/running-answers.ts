@@ -193,14 +193,16 @@ export class RunningAnswers {
   }
 
   private save(): void {
+    // 寫的是整份，還在等的那次（progress）不用再寫：留著的話，回答結束後會晚一次用舊的清單寫檔
+    // （2026-12-23 查到：好幾個 MastraService 共用資料夾的測試偶發失敗，就是被前一個晚到的寫入蓋掉）
+    clearTimeout(this.timer);
+    this.timer = undefined;
     for (const [id, step] of this.steps) {
       const r = this.list.get(id);
       if (r && step.parts.length) r.step = step.snapshot();
     }
     try {
-      // 跟 Main 的設定檔同一個寫法：先寫暫存檔再改名，改名被擋住（防毒在掃剛寫好的檔案）時稍等再試。
-      // 原本自己寫、不重試，被擋一次就沒存到，重開後多一筆「中途斷掉」（2026-12-22：測試在同一個地方偶發失敗兩次，沒重現出來；
-      // Main 11/30 查到同一類問題，照那次的修法）
+      // 跟 Main 的設定檔同一個寫法：先寫暫存檔再改名，改名被擋住（防毒在掃剛寫好的檔案）時稍等再試
       writeJson(this.file, [...this.list.values()]);
     } catch {
       /* 還是寫不進去：只是少了提示，不影響回答 */

@@ -226,10 +226,17 @@ export function Answer(props: {
       ),
     ]),
   ].filter((x): x is string => !!x);
-  // 助理存好的檔案：回答結束後才放在最後面（進行中放最後會夾在還在長的步驟下面，2026-11-30 使用者回報）
-  const files = (props.live ? [] : parts)
-    .flatMap((p) => (p.kind === 'tools' ? p.steps.map((x) => (x.state === 'ok' ? x.file : undefined)) : []))
-    .filter((x): x is string => !!x);
+  // 助理做出來的檔案（寫入、修改、複製、搬移）：回答結束後才放在最後面（進行中放最後會夾在還在長的步驟下面，2026-11-30 使用者回報）；
+  // 同一個檔案改了好幾次只放一個（停止的那一步也算：做成的那幾個已經在了）
+  const files = [
+    ...new Set(
+      (props.live ? [] : parts).flatMap((p) =>
+        p.kind === 'tools'
+          ? p.steps.flatMap((x) => (x.state === 'ok' || x.state === 'stop' ? (x.files ?? []) : []))
+          : [],
+      ),
+    ),
+  ];
   // MCP 工具產生的圖片（UI-20）：跟存好的檔案同一個規則，回答結束後放在最後面（存好的紀錄才有）
   const images = (props.live ? [] : parts).flatMap((p) =>
     p.kind === 'tools' ? p.steps.flatMap((x) => x.images ?? []) : [],

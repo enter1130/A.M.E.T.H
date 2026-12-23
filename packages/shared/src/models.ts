@@ -42,8 +42,8 @@ export type ThreadPart =
       isError?: boolean;
       /** MCP 工具回傳的圖片：存在附件資料夾，跟附件一樣有網址、Main 補上路徑（UI-20） */
       images?: AttachmentInfo[];
-      /** 存好的檔案的實際位置（寫入檔案做完的；回答裡的檔案標籤，UI-34） */
-      file?: string;
+      /** 這一步做出來的檔案的實際位置（寫入、修改、複製、搬移做完的；回答裡的檔案標籤，UI-34） */
+      files?: string[];
     }
   /** 整理之前的對話（觀察記憶，UI-16）：排在實際整理的位置，花了幾秒 */
   | { type: 'organize'; sec: number };
@@ -241,8 +241,8 @@ export interface AnswerTiming {
    * 一個字都沒寫「模型沒有寫出回答 · 繼續」（2026-12-08，技術驗證 51）
    */
   reason?: CutReason;
-  /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止、存好的檔案的實際位置（回答裡的檔案標籤） */
-  steps?: Record<string, { sec?: number; decided?: ApprovalDecision; stopped?: boolean; file?: string }>;
+  /** 每一步（工具呼叫 ID）：花的秒數（等確認的時間也算）、確認的決定、被停止、做出來的檔案的實際位置（回答裡的檔案標籤） */
+  steps?: Record<string, { sec?: number; decided?: ApprovalDecision; stopped?: boolean; files?: string[] }>;
 }
 
 /**

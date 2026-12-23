@@ -6,7 +6,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import { skillDraftChanges, type SkillBrief, type SkillDetail, type SkillDraft } from '@projecta/shared';
-import { askUser, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
+import { askUser, DELETE_WARN, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
 
 interface SkillToolEnv {
   /** 向 Main 發請求；Agent 附上個人檔案 */
@@ -38,10 +38,15 @@ export function skillToolAsk(request: SkillToolEnv['request']): Describe {
     try {
       s = await skillOf(request, input.id);
     } catch {
-      return { level: 'danger', reason: '刪除 Skill' };
+      return { level: 'danger', reason: '刪除 Skill', warn: DELETE_WARN };
     }
     if (!s) return undefined;
-    return { level: 'danger', reason: `刪除 Skill「${s.name}」`, ...(s.usage ? { note: s.usage } : {}) };
+    return {
+      level: 'danger',
+      reason: `刪除 Skill「${s.name}」`,
+      warn: DELETE_WARN,
+      ...(s.usage ? { note: s.usage } : {}),
+    };
   };
 }
 

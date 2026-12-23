@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getApi } from '@projecta/shared';
 import { useChatBox } from '../components/ChatBox';
 import { systemDialogOpen } from '../components/systemDialog';
-import { IcPerson, IcPlus } from '../components/icons';
+import { IcDown, IcPerson, IcPlus } from '../components/icons';
 import { ProfileMenu, useAccent } from '../components/Profiles';
 import { menuOpen, useMenu } from '../components/Menu';
 import { useAppState, type AppState } from '../state';
@@ -128,6 +128,15 @@ export function PanelApp() {
           <div className="pmsgs" ref={box.msgsRef} onScroll={box.onScroll}>
             {box.messages(<div className="hi2">{box.helloText}</div>)}
           </div>
+          {/* 捲到最新：跟主視窗同一個按鈕（全面檢查） */}
+          <button
+            className={'tobot' + (box.atBottom ? '' : ' on')}
+            aria-label="捲到最新訊息"
+            title="捲到最新訊息"
+            onClick={() => box.msgsRef.current?.scrollTo({ top: box.msgsRef.current.scrollHeight, behavior: 'smooth' })}
+          >
+            <IcDown />
+          </button>
           {box.agstEl}
         </div>
         {box.composer}

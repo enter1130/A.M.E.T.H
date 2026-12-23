@@ -90,8 +90,8 @@ export class Translator {
   private suspendedAt: string | null = null;
   /** 這一段是使用者拒絕（或等確認時按停止）後接回的：拒絕的原因（Mastra 的 tool-output-denied 不帶原因） */
   declineReason: string | null = null;
-  /** 做完的工具存好的檔案在哪（這次回答的掛載樹算的，workspace.ts savedFileOf）：工具結果帶給畫面 */
-  savedFile: (toolName: string, args: unknown) => string | undefined = () => undefined;
+  /** 做完的工具做出來的檔案在哪（這次回答的掛載樹算的，workspace.ts savedFilesOf）：工具結果帶給畫面 */
+  savedFiles: (toolName: string, args: unknown, result: unknown) => string[] = () => [];
 
   constructor(private readonly ctx: { secrets?: readonly (string | undefined)[]; customUrl?: string } = {}) {}
 
@@ -137,7 +137,7 @@ export class Translator {
       case 'tool-result':
       case 'tool-error': {
         const failed = chunk.type === 'tool-error' || p.isError === true;
-        const file = failed ? undefined : this.savedFile(String(p.toolName), p.args);
+        const files = failed ? [] : this.savedFiles(String(p.toolName), p.args, p.result);
         out.push({
           type: 'toolResult',
           toolCallId: String(p.toolCallId),
@@ -146,7 +146,7 @@ export class Translator {
               ? { error: String((p.error as { message?: string })?.message ?? p.error ?? p.result) }
               : { ok: p.result },
           ),
-          ...(file ? { file } : {}),
+          ...(files.length ? { files } : {}),
         });
         break;
       }

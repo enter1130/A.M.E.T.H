@@ -257,10 +257,10 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     const file = path.join(s.args().ownFolder, 'a.txt');
     expect(fs.readFileSync(file, 'utf8')).toBe('內容');
     const [res] = results(s, r.runId);
-    expect(res).toMatchObject({ isError: false, file });
+    expect(res).toMatchObject({ isError: false, files: [file] });
     const answer = (await s.svc.getThread(r.threadId, 'me')).find((m) => m.role === 'assistant');
-    expect(answer?.timing?.steps?.[res!.toolCallId]).toMatchObject({ decided: 'allow', file });
-    expect(answer?.parts?.find((p) => p.type === 'tool')).toMatchObject({ file });
+    expect(answer?.timing?.steps?.[res!.toolCallId]).toMatchObject({ decided: 'allow', files: [file] });
+    expect(answer?.parts?.find((p) => p.type === 'tool')).toMatchObject({ files: [file] });
   });
 
   it('改版前存的回答（時間裡沒記位置）：重開對話時從 Mastra 回傳的「(resolved to …)」取出來；只給檔名的沒有', () => {
@@ -288,7 +288,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
       },
     ];
     const parts = toThreadMessages('thread-x', old)[1]!.parts!;
-    expect(parts.map((p) => (p.type === 'tool' ? p.file : null))).toEqual(['C:\\x\\a.csv', undefined]);
+    expect(parts.map((p) => (p.type === 'tool' ? p.files : null))).toEqual([['C:\\x\\a.csv'], undefined]);
   });
 
   it('預先允許的寫入（不跳卡）：結果一樣帶實際位置', async () => {
@@ -301,7 +301,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     );
     await s.finished(r.runId);
     expect(s.asks(r.runId)).toEqual([]);
-    expect(results(s, r.runId)[0]).toMatchObject({ isError: false, file: path.join(s.args().ownFolder, 'b.txt') });
+    expect(results(s, r.runId)[0]).toMatchObject({ isError: false, files: [path.join(s.args().ownFolder, 'b.txt')] });
   });
 
   it('一定失敗的寫入（/附件、/MCP輸出、對不到的資料夾）不跳卡，錯誤直接回給模型', async () => {
@@ -389,7 +389,11 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     const del = (f: string) => calls([{ name: 'deleteFiles', args: { paths: [`/danger-docs/${f}`] } }]);
     const r = s.q.send(s.args({ text: del('a.txt') }));
     await until(() => s.asks(r.runId).length === 1, '確認卡');
-    expect(s.asks(r.runId)[0]).toMatchObject({ level: 'danger', reason: '刪除 1 個項目（移到資源回收筒）' });
+    expect(s.asks(r.runId)[0]).toMatchObject({
+      level: 'danger',
+      reason: '刪除 1 個項目（移到資源回收筒）',
+      warn: '刪除每次都會問，不能一律允許。',
+    });
     s.q.respond(r.runId, { decision: 'allowAlways' });
     await s.finished(r.runId);
     expect(s.of(r.runId).find((e) => e.type === 'userResponded')).toMatchObject({ decision: 'allow' });
@@ -543,6 +547,8 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     s.q.respond(r.runId, { decision: 'allow' });
     await s.finished(r.runId);
     expect(fs.existsSync(path.join(docs, '新的', 'a.txt'))).toBe(true);
+    // 搬好的位置帶給畫面（回答裡的檔案標籤，全面檢查）
+    expect(results(s, r.runId).find((x) => x.files)).toMatchObject({ files: [path.join(docs, '新的', 'a.txt')] });
   });
 
   it('同一步兩個要問的工具：一張一張問，允許的那個馬上執行；第二張按停止，第二個沒有執行，資料庫不留暫停的狀態', async () => {

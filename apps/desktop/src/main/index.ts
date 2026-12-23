@@ -1021,6 +1021,7 @@ app.whenReady().then(async () => {
       // 跟系統匣的「開啟主頁面」「設定」同一條（showMain）：開啟主頁面不換頁，設定回到上次停的分類（全面檢查 05-22、03-58）
       openMain: (page) => void showMain(page ? { page } : undefined),
       newChat: () => handlers['threads.setCurrent']?.(null),
+      pauseItem: () => notifier.menuItem(),
     });
     ball.create();
     ball.setMainOpen(!!mainWin && !mainWin.isDestroyed() && mainWin.isVisible());
@@ -1054,10 +1055,7 @@ app.whenReady().then(async () => {
       setBallHidden: (h) => ball?.setHidden(h),
       openMain: () => void showMain(),
       openSettings: () => void showMain({ page: 'settings' }),
-      paused: () => notifier.paused,
-      pauseLeftMinutes: () => notifier.pauseLeftMinutes(),
-      pause: () => notifier.pause(),
-      resume: () => notifier.resume(),
+      pauseItem: () => notifier.menuItem(),
       quit: () => void quitApp(),
     });
     const t = tray;

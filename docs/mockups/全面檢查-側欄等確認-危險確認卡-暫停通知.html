@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <title>全面檢查：側欄等確認、危險的確認卡、通知暫停【已確認 2026-12-23】</title>
+    <!-- 直接用 App 的樣式（跟真的畫面同一份），只加 mockup 的排版 -->
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/apple.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/bot.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/main-window.css" />
+    <style>
+      /* mockup 自己的排版：現在／改成各一個框；改成的都照 App 裡已有的做法（使用者：「只要統一整個系統邏輯就好」） */
+      body { padding: 24px; overflow: auto; height: auto; }
+      .mk h2 { font-size: 20px; margin: 28px 0 4px; }
+      .mk > p { color: var(--ink-3); margin: 0 0 12px; font-size: 13px; }
+      .opts { display: flex; flex-wrap: wrap; gap: 20px; }
+      .opt { width: 460px; }
+      .opt > b { display: block; font-size: 13px; margin-bottom: 6px; }
+      .opt > .frame { border-radius: 12px; box-shadow: var(--card-shadow); background: var(--surface); overflow: hidden; }
+      .frame .side { position: static; width: 100%; border-right: 0; height: auto; margin: 0; visibility: visible; padding: 10px 0; }
+      .frame .msgs { height: auto; overflow: visible; padding: 16px 20px; }
+      .frame .card { width: 100%; }
+      .frame .menu { position: static; opacity: 1; translate: none; pointer-events: auto; margin: 16px; display: inline-block; }
+      .frame .th .run.wait { display: block; border: 0; animation: none; color: var(--warn-ink); width: 14px; height: 14px; margin-top: -7px; }
+      .frame .th .run.wait svg { width: 14px; height: 14px; display: block; }
+      .frame .th small.warnt { color: var(--warn-ink); }
+      .side-row { padding: 0 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="mk">
+      <!-- 1. 側欄等確認 -->
+      <h2>1. 別的對話在等你確認：側欄看得出來</h2>
+      <p>現在：等確認時那一列跟回答中一樣只轉圈，要點進去才知道（有通知可以點過去）。改成照回答裡「等你確認」那一步的圖示和顏色，小字寫狀態。</p>
+      <div class="opts">
+        <div class="opt">
+          <b>現在</b>
+          <div class="frame"><aside class="side"><div class="tlist side-row">
+            <div class="grp">今天</div>
+            <div class="th cur"><span class="tt"><b>整理報價單</b><small>好，我先列出這個資料夾裡的檔案</small></span><i class="run"></i></div>
+            <div class="th running"><span class="tt"><b style="padding-right: 18px">清掉下載資料夾的舊檔</b><small>找到 12 個超過半年的檔案</small></span><i class="run"></i></div>
+            <div class="th"><span class="tt"><b>會議紀錄重點</b><small>三個決定：一、下週交付…</small></span><i class="run"></i></div>
+          </div></aside></div>
+        </div>
+        <div class="opt">
+          <b>改成：右邊換成回答裡那一步的圖示，小字橘色「等待你確認：標題」【已確認 2026-12-23】</b>
+          <div class="frame"><aside class="side"><div class="tlist side-row">
+            <div class="grp">今天</div>
+            <div class="th cur"><span class="tt"><b>整理報價單</b><small>好，我先列出這個資料夾裡的檔案</small></span><i class="run"></i></div>
+            <div class="th running"><span class="tt"><b style="padding-right: 18px">清掉下載資料夾的舊檔</b><small class="warnt">等待你確認：刪除 12 個項目</small></span><i class="run wait" title="等待你確認：刪除 12 個項目"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg></i></div>
+            <div class="th"><span class="tt"><b>會議紀錄重點</b><small>三個決定：一、下週交付…</small></span><i class="run"></i></div>
+          </div></aside></div>
+        </div>
+      </div>
+      <p>點那一列照舊打開那段對話，卡片就在回答裡。按了允許或拒絕，那一列換回轉圈（繼續回答）或原本的樣子。</p>
+
+      <!-- 2. 危險的確認卡 -->
+      <h2>2. 危險的確認卡：說為什麼每次都問</h2>
+      <p>現在：刪除檔案、刪除 Skill 這類每次都問的卡，跟一般的長得一樣，只是少了「一律允許」，沒說原因。改成照「會蓋掉舊檔」那一行（橘色警告圖示＋一句話）。</p>
+      <div class="opts">
+        <div class="opt">
+          <b>現在</b>
+          <div class="frame"><div class="msgs">
+            <div class="card">
+              <span class="k">需要確認</span>
+              <b>刪除 2 個項目</b>
+              <div class="cbody group scroll">
+                <div class="gr cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="lbl">舊報價單.xlsx<small>在「下載」</small></span></div>
+                <div class="gr cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="lbl">草稿.docx<small>在「下載」</small></span></div>
+              </div>
+              <div class="acts"><button class="btn txt">拒絕</button><button class="btn pri">允許</button></div>
+            </div>
+          </div></div>
+        </div>
+        <div class="opt">
+          <b>改成：多一行橘字，跟「會蓋掉舊檔」同一種【已確認 2026-12-23】</b>
+          <div class="frame"><div class="msgs">
+            <div class="card">
+              <span class="k">需要確認</span>
+              <b>刪除 2 個項目</b>
+              <p class="over"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></svg>刪除每次都會問，不能一律允許。</p>
+              <div class="cbody group scroll">
+                <div class="gr cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="lbl">舊報價單.xlsx<small>在「下載」</small></span></div>
+                <div class="gr cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="lbl">草稿.docx<small>在「下載」</small></span></div>
+              </div>
+              <div class="acts"><button class="btn txt">拒絕</button><button class="btn pri">允許</button></div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+      <p>那一句由工具給（跟卡片的標題同一個地方），例如刪除 Skill「刪除每次都會問，不能一律允許。」。讀過外部內容後才變成危險的卡，已經有自己的說明（UI-27），不另外加。</p>
+
+      <!-- 3. 通知暫停 -->
+      <h2>3. 通知暫停：懸浮球的右鍵選單也看得到、也能恢復</h2>
+      <p>現在：只有系統匣的選單有「暫停通知 1 小時／恢復通知（剩 N 分）」。改成懸浮球的右鍵選單放同一個項目（同一份做法，文字、剩幾分一樣）。</p>
+      <div class="opts">
+        <div class="opt">
+          <b>現在（懸浮球右鍵）</b>
+          <div class="frame">
+            <div class="menu"><div class="mi">開啟主頁面</div><div class="mi">新對話</div><div class="mi">設定</div></div>
+          </div>
+        </div>
+        <div class="opt">
+          <b>改成：多一項，跟系統匣同一句（暫停中）【已確認 2026-12-23】</b>
+          <div class="frame">
+            <div class="menu"><div class="mi">開啟主頁面</div><div class="mi">新對話</div><div class="mi">恢復通知（剩 42 分）</div><div class="mi">設定</div></div>
+          </div>
+        </div>
+      </div>
+      <p>沒有暫停時那一項是「暫停通知 1 小時」。懸浮球和系統匣的右鍵選單是系統的選單，實際的樣子照 Windows，上面只是示意。</p>
+    </div>
+  </body>
+</html>

@@ -33,7 +33,7 @@ import {
 import { runChat } from './components/chatErr';
 import { isEditing, leave } from './components/leave';
 import { setMcpServers } from './components/toolText';
-import { stepStateOf, withSent } from './runs';
+import { stepStateOf, waitingOf, withSent } from './runs';
 
 /** 送出時帶的任務：任務 ID；任務的回答按「繼續」的加 continued（Main 不組任務的指令，提問就是「繼續」） */
 export interface SendTask {
@@ -68,8 +68,8 @@ export interface LiveStep {
     Partial<Omit<ApprovalCard, 'toolName' | 'reason'>> & { decided?: ApprovalDecision };
   /** MCP 遠端工作（Tasks，09 §15）：狀態和開始時間（毫秒） */
   remote?: { status: RemoteTaskStatus; since: number };
-  /** 存好的檔案的實際位置（寫入檔案做完時 Agent 帶來的，回答裡的檔案標籤，10 §6.3） */
-  file?: string;
+  /** 做出來的檔案的實際位置（寫入、修改、複製、搬移做完時 Agent 帶來的，回答裡的檔案標籤，10 §6.3） */
+  files?: string[];
   /** MCP 工具回傳的圖片（存好的紀錄才有，UI-20） */
   images?: AttachmentInfo[];
 }
@@ -429,7 +429,7 @@ export function useAppState() {
           const st = step(e.toolCallId);
           if (st) {
             st.result = e.result;
-            if (e.file) st.file = e.file;
+            if (e.files) st.files = e.files;
             st.to = now;
             st.state = stepStateOf(e.result, e.isError, st.approval?.decided);
           }
@@ -592,6 +592,7 @@ export function useAppState() {
 
   const currentRuns = useMemo(() => runs.filter((r) => r.threadId === current && !r.finished), [runs, current]);
   const runningThreads = useMemo(() => new Set(runs.filter((r) => !r.finished).map((r) => r.threadId)), [runs]);
+  const waitingThreads = useMemo(() => waitingOf(runs), [runs]);
   /**
    * 已經開始、還在畫面上即時顯示的回答，它存進紀錄的那份先不顯示（避免重複）：
    * 用回答 ID 找到這個回答的提問（Agent 記在提問的 metadata），從那裡開始藏起來；排隊中、還沒開始的不影響
@@ -652,6 +653,7 @@ export function useAppState() {
     runs,
     currentRuns,
     runningThreads,
+    waitingThreads,
     notes,
     view,
     visit,

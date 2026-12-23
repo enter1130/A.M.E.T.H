@@ -118,14 +118,24 @@ export const workspaceToolAsk =
   };
 
 /**
- * 寫入檔案存好的檔案在哪（回答裡的檔案標籤，10 §6.3）：用這次回答的掛載樹算，跟實際寫入同一套對法（只有檔名的在助理的資料夾）。
- * Mastra 的回傳只有絕對路徑才附實際位置（「resolved to」），只給檔名、相對路徑的沒有，所以不從回傳的文字取
+ * 這一步做出來的檔案在哪（回答裡的檔案標籤，10 §6.3）：用這次回答的掛載樹算，跟實際寫入同一套對法（只有檔名的在助理的資料夾）。
+ * 寫入、修改：參數的路徑（Mastra 的回傳只有絕對路徑才附實際位置「resolved to」，所以不從回傳的文字取）；
+ * 複製、搬移：結果裡做成的目的地（to 是資料夾時放進去的那個位置；部分失敗、停止時只有做成的，全面檢查）
  */
-export const savedFileOf =
+export const savedFilesOf =
   (tree: Pick<FolderTree, 'resolveAbsolutePath'>) =>
-  (toolName: string, args: unknown): string | undefined => {
-    const p = (args as { path?: unknown } | undefined)?.path;
-    return toolName === F.WRITE_FILE && typeof p === 'string' ? tree.resolveAbsolutePath(p) : undefined;
+  (toolName: string, args: unknown, result: unknown): string[] => {
+    const at = (p: unknown): string[] => {
+      const abs = typeof p === 'string' ? tree.resolveAbsolutePath(p) : undefined;
+      return abs ? [abs] : [];
+    };
+    if (toolName === F.WRITE_FILE || toolName === F.EDIT_FILE)
+      return at((args as { path?: unknown } | undefined)?.path);
+    if (toolName === 'moveFiles' || toolName === 'copyFiles') {
+      const done = (result as { done?: unknown } | undefined)?.done;
+      return Array.isArray(done) ? done.flatMap((d) => at((d as { to?: unknown } | undefined)?.to)) : [];
+    }
+    return [];
   };
 
 interface WorkspaceArgs {

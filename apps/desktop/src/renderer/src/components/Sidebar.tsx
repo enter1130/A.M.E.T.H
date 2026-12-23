@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { DAY_MS, errText, fmtTaskTime, type ThreadSummary } from '@projecta/shared';
 import { runChat, setChatErr } from './chatErr';
 import { api, type AppState } from '../state';
-import { IcChevDown, IcGear, IcPencil, IcSearch, IcSelect, IcTasks, IcTrash } from './icons';
+import { IcChevDown, IcGear, IcPencil, IcSearch, IcSelect, IcStepWait, IcTasks, IcTrash } from './icons';
 import { ProfileMenu } from './Profiles';
 import { Avatar } from './controls';
 import { Alert, Confirm } from './Alert';
@@ -152,6 +152,7 @@ export function Sidebar({ s }: { s: AppState }) {
           const head = g !== lastGroup ? <div className="grp">{g}</div> : null;
           lastGroup = g;
           const pending = t.pending || (!t.title && s.runningThreads.has(t.id));
+          const waiting = s.waitingThreads.get(t.id);
           return (
             <div key={t.id}>
               {head}
@@ -160,6 +161,7 @@ export function Sidebar({ s }: { s: AppState }) {
                   'th' +
                   (t.id === s.current ? ' cur' : '') +
                   (s.runningThreads.has(t.id) ? ' running' : '') +
+                  (waiting ? ' waiting' : '') +
                   (sel?.has(t.id) ? ' picked' : '')
                 }
                 {...(sel && !t.pending ? { role: 'checkbox', 'aria-checked': sel.has(t.id) } : {})}
@@ -185,9 +187,20 @@ export function Sidebar({ s }: { s: AppState }) {
                       <Highlight text={t.title} q={query} />
                     )}
                   </b>
-                  <small>{pending ? '正在產生標題…' : t.preview}</small>
+                  {/* 在等你（別的對話也看得到，全面檢查）：小字換成橘色的狀態，右邊是回答裡那一步的圖示 */}
+                  {waiting ? (
+                    <small className="warnt">{waiting}</small>
+                  ) : (
+                    <small>{pending ? '正在產生標題…' : t.preview}</small>
+                  )}
                 </span>
-                <i className="run" title="回答中" />
+                {waiting ? (
+                  <i className="run wait" title={waiting}>
+                    <IcStepWait />
+                  </i>
+                ) : (
+                  <i className="run" title="回答中" />
+                )}
               </div>
             </div>
           );

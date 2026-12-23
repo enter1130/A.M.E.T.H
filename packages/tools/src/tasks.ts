@@ -17,7 +17,7 @@ import {
   type TaskBrief,
   type TaskDraft,
 } from '@projecta/shared';
-import { askUser, parkedCard, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
+import { askUser, DELETE_WARN, parkedCard, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
 
 interface TaskToolEnv {
   /** 向 Main 發請求；Agent 附上個人檔案和對話 */
@@ -56,12 +56,13 @@ export function taskToolAsk(request: TaskToolEnv['request']): Describe {
     try {
       t = await taskOf(request, input.id);
     } catch {
-      return { level: 'danger', reason: '刪除任務' };
+      return { level: 'danger', reason: '刪除任務', warn: DELETE_WARN };
     }
     if (!t) return undefined;
     return {
       level: 'danger',
       reason: `刪除任務「${t.name}」· ${t.time}`,
+      warn: DELETE_WARN,
       args: { ...input, name: t.name, time: t.time },
     };
   };

@@ -107,11 +107,12 @@ describe('確認卡的內容', () => {
 
   it('執行前的確認：等級、標題從工具呼叫算；要顯示的參數另外給的用那個；算不出來的當成危險', () => {
     const call = { toolName: 'deleteTask', args: { id: 'r1' } };
-    expect(askCard({ level: 'danger', reason: '刪除提醒「開會」' }, call)).toEqual({
+    expect(askCard({ level: 'danger', reason: '刪除提醒「開會」', warn: '刪除每次都會問' }, call)).toEqual({
       toolName: 'deleteTask',
       args: { id: 'r1' },
       reason: '刪除提醒「開會」',
       level: 'danger',
+      warn: '刪除每次都會問',
     });
     expect(askCard({ level: 'danger', reason: 'x', args: { id: 'r1', name: '開會' } }, call).args).toEqual({
       id: 'r1',

@@ -11,7 +11,7 @@ import {
   folderMounts,
   MCP_MOUNT,
   OWN_MOUNT,
-  savedFileOf,
+  savedFilesOf,
   workspaceToolAsk,
 } from './workspace.js';
 import { makePdf, makeOffice } from '@projecta/shared/testing';
@@ -54,10 +54,17 @@ describe('buildWorkspace', () => {
     await tools.mastra_workspace_write_file!.execute({ path: 'a.txt', content: 'x' }, ctx);
     expect(fs.readFileSync(path.join(ownOf(root), 'a.txt'), 'utf8')).toBe('x');
     // 回答裡的檔案標籤：用同一棵樹算實際位置（Mastra 的回傳只有絕對路徑才附）
-    const saved = savedFileOf(ws.filesystem);
-    expect(saved('mastra_workspace_write_file', { path: 'a.txt' })).toBe(path.join(ownOf(root), 'a.txt'));
-    expect(saved('mastra_workspace_write_file', { path: `${OWN_MOUNT}/a.txt` })).toBe(path.join(ownOf(root), 'a.txt'));
-    expect(saved('mastra_workspace_read_file', { path: 'a.txt' })).toBeUndefined();
+    const saved = savedFilesOf(ws.filesystem);
+    const own = (f: string) => path.join(ownOf(root), f);
+    expect(saved('mastra_workspace_write_file', { path: 'a.txt' }, 'ok')).toEqual([own('a.txt')]);
+    expect(saved('mastra_workspace_write_file', { path: `${OWN_MOUNT}/a.txt` }, 'ok')).toEqual([own('a.txt')]);
+    // 修改、複製、搬移也有（全面檢查）：複製、搬移照結果裡做成的目的地，沒做成的不算
+    expect(saved('mastra_workspace_edit_file', { path: 'a.txt' }, 'ok')).toEqual([own('a.txt')]);
+    const moved = { done: [{ from: 'a.txt', to: `${OWN_MOUNT}/報告/a.txt` }], errors: ['找不到：b.txt'] };
+    expect(saved('moveFiles', { items: [] }, moved)).toEqual([own(path.join('報告', 'a.txt'))]);
+    expect(saved('copyFiles', { items: [] }, moved)).toEqual([own(path.join('報告', 'a.txt'))]);
+    expect(saved('deleteFiles', { paths: ['a.txt'] }, { done: ['a.txt'] })).toEqual([]);
+    expect(saved('mastra_workspace_read_file', { path: 'a.txt' }, 'x')).toEqual([]);
     await tools.mastra_workspace_mkdir!.execute({ path: '報告' }, ctx);
     expect(fs.statSync(path.join(ownOf(root), '報告')).isDirectory()).toBe(true);
     expect(String(await tools.mastra_workspace_read_file!.execute({ path: `${OWN_MOUNT}/a.txt` }, ctx))).toContain('x');

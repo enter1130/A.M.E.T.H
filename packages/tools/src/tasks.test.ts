@@ -2,7 +2,7 @@
 // 修改、刪除（09 §29）：updateTask 跳同一張卡（帶原本的內容），deleteTask 執行前要問（危險等級）。Mastra 的 ctx（暫停、接回）和 Main 用假的
 import { describe, expect, it } from 'vitest';
 import { draftFromArgs, type CreateTaskArgs, type TaskBrief } from '@projecta/shared';
-import type { Reply } from './confirm.js';
+import { DELETE_WARN, type Reply } from './confirm.js';
 import { createTaskTools, mergeTaskEdit, taskToolAsk, TASK_UPDATE_CANCELLED, type TaskEntry } from './tasks.js';
 
 type AnyTool = { execute: (input: unknown, ctx: unknown) => Promise<unknown> };
@@ -210,6 +210,7 @@ describe('deleteTask', () => {
     expect(await ask('deleteTask', { id: 't1' })).toEqual({
       level: 'danger',
       reason: '刪除任務「整理週報」· 每週五 16:00',
+      warn: DELETE_WARN,
       args: { id: 't1', name: '整理週報', time: '每週五 16:00' },
     });
     expect(await ask('deleteTask', { id: 'r1' })).toMatchObject({ reason: '刪除任務「開會」· 12/15（二）15:00' });
@@ -218,7 +219,11 @@ describe('deleteTask', () => {
     const broken = taskToolAsk(async () => {
       throw new Error('App 還沒準備好');
     });
-    expect(await broken('deleteTask', { id: 't1' })).toEqual({ level: 'danger', reason: '刪除任務' });
+    expect(await broken('deleteTask', { id: 't1' })).toEqual({
+      level: 'danger',
+      reason: '刪除任務',
+      warn: DELETE_WARN,
+    });
   });
 
   it('刪除那一筆（tasks.remove），回報名稱和時間；找不到就丟錯', async () => {

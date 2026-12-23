@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createTool } from '@mastra/core/tools';
 import type { WorkspaceFilesystem } from '@mastra/core/workspace';
 import { z } from 'zod';
-import { toolCallIdOf, type Describe } from './confirm.js';
+import { DELETE_WARN, toolCallIdOf, type Describe } from './confirm.js';
 import { DOCUMENT_CHARS_PER_CALL, markPage, readPages, renderPdfPages, SCANNED_PAGES_SHOWN } from './read.js';
 import { attachmentShownName, errText, extsText } from '@projecta/shared';
 import { isInside } from '@projecta/shared/node';
@@ -115,6 +115,7 @@ export const fileToolAsk =
       return {
         level: 'danger',
         reason: `刪除 ${paths.length} 個項目（移到資源回收筒）`,
+        warn: DELETE_WARN,
         show: { kind: 'items', items: paths.map((p) => pathItem(fs.treePath(p))) },
       };
     }

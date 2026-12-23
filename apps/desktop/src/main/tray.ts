@@ -3,17 +3,14 @@
 import path from 'node:path';
 import { Menu, nativeImage, Tray, type NativeImage } from 'electron';
 import { PRODUCT } from '@projecta/shared';
-import { PAUSE_MS } from './notes.js';
 
 interface TrayDeps {
   /** 啟動時的圖示（懸浮球目前的角色，09 §22）；之後換角色由呼叫的人 setImage */
   icon: () => NativeImage;
   openMain: () => void;
   openSettings: () => void;
-  paused: () => boolean;
-  pauseLeftMinutes: () => number;
-  pause: () => void;
-  resume: () => void;
+  /** 暫停通知 / 恢復通知（剩 N 分）：跟懸浮球右鍵選單同一項（Notifier.menuItem） */
+  pauseItem: () => { label: string; click: () => void };
   quit: () => void;
   /** 懸浮球隱藏了嗎；隱藏 / 顯示（提案-懸浮球 §5，重開後還記得） */
   ballHidden: () => boolean;
@@ -48,9 +45,7 @@ export function createTray(d: TrayDeps): Tray {
       d.ballHidden()
         ? { label: '顯示懸浮球', click: () => d.setBallHidden(false) }
         : { label: '隱藏懸浮球', click: () => d.setBallHidden(true) },
-      d.paused()
-        ? { label: `恢復通知（剩 ${d.pauseLeftMinutes()} 分）`, click: d.resume }
-        : { label: `暫停通知 ${PAUSE_MS / 3_600_000} 小時`, click: d.pause },
+      d.pauseItem(),
       { label: '設定', click: d.openSettings },
       { type: 'separator' },
       { label: '結束', click: d.quit },

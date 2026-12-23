@@ -14,7 +14,7 @@ export interface TimingState {
   thinks?: { ms: number; from?: number }[];
   /** 整理失敗（那一行會拿掉，前後的思考在畫面上接成一段）：下一次思考接回上一段 */
   rejoin?: boolean;
-  steps: Record<string, { from: number; to?: number; decided?: ApprovalDecision; stopped?: boolean; file?: string }>;
+  steps: Record<string, { from: number; to?: number; decided?: ApprovalDecision; stopped?: boolean; files?: string[] }>;
   /**
    * 這次提問讀過外部內容（MCP 工具的結果或錯誤，UI-27）：之後需確認的每次都問。跟著暫停的狀態存，
    * Agent 重新啟動、App 重開後還原確認卡照樣算（全面檢查 01-3）
@@ -74,7 +74,7 @@ export class RunTiming {
         st.to = now;
         const r = e.result as { stopped?: boolean } | null;
         if (r && typeof r === 'object' && r.stopped) st.stopped = true;
-        if (e.file) st.file = e.file;
+        if (e.files) st.files = e.files;
         break;
       }
       case 'userResponded': {
@@ -109,7 +109,7 @@ export class RunTiming {
         ...(st.to ? { sec: (st.to - st.from) / 1000 } : {}),
         ...(st.decided ? { decided: st.decided } : {}),
         ...(st.stopped || !st.to ? { stopped: true } : {}),
-        ...(st.file ? { file: st.file } : {}),
+        ...(st.files ? { files: st.files } : {}),
       };
     if (Object.keys(steps).length) out.steps = steps;
     return out;

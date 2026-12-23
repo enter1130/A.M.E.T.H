@@ -28,6 +28,8 @@ export interface Ask {
   allowKey?: string;
   /** 確認卡標題下面的說明（讀過外部內容後改成每次問時說原因，UI-27） */
   note?: string;
+  /** 本來就每次都問（危險等級）的原因：卡上一行橘字（全面檢查） */
+  warn?: string;
   /** 確認卡上這一步要做什麼（UI-33：送出的參數、搬到哪裡、寫入的內容） */
   show?: ApprovalShow;
 }
@@ -38,6 +40,9 @@ export interface Ask {
 export type Describe = (toolName: string, args: unknown) => Ask | undefined | Promise<Ask | undefined>;
 
 /** 按了停止、還沒開始做的工具：給模型和畫面的結果（跟做到一半被停止的同一種：stopped＋note） */
+/** 刪除（檔案、任務、Skill）每次都問：卡上的那一行橘字 */
+export const DELETE_WARN = '刪除每次都會問，不能一律允許。';
+
 export const STOPPED_RESULT = { stopped: true, note: '使用者已停止' } as const;
 /** 等確認時按停止：拒絕的原因（Mastra 的 declineToolCall） */
 export const STOP_REASON = STOPPED_RESULT.note;

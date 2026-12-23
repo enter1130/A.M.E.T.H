@@ -54,6 +54,7 @@ export const askCard = (ask: Ask | undefined, call: { toolName?: unknown; args?:
     reason: ask?.reason ?? fallbackTitle(toolName),
     level: ask?.level ?? UNKNOWN_CARD,
     ...(ask?.note ? { note: ask.note } : {}),
+    ...(ask?.warn ? { warn: ask.warn } : {}),
     ...(ask?.show ? { show: ask.show } : {}),
   };
 };

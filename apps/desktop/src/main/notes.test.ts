@@ -39,6 +39,18 @@ describe('通知', () => {
     expect(batches).toEqual([['A', 'B']]);
   });
 
+  it('系統匣、懸浮球右鍵選單的那一項：沒暫停時「暫停通知 1 小時」，暫停中寫剩幾分、按了恢復', () => {
+    const { n } = setup();
+    n.start();
+    expect(n.menuItem().label).toBe('暫停通知 1 小時');
+    n.menuItem().click();
+    expect(n.paused).toBe(true);
+    vi.advanceTimersByTime(18 * 60_000);
+    expect(n.menuItem().label).toBe('恢復通知（剩 42 分）');
+    n.menuItem().click();
+    expect(n.paused).toBe(false);
+  });
+
   it('暫停：所有通知先留著，恢復時一次發出；1 小時後自動恢復', () => {
     const { n, shown, batches, changed } = setup();
     n.start();

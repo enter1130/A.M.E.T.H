@@ -197,6 +197,14 @@
 [data-theme='dark'] .fb .agst {
   background: #232325;
 }
+/* 捲到最新（跟主視窗同一個 .tobot）：膠囊在下面時在膠囊上方，膠囊在上面時貼著面板底部 */
+.fb .tobot {
+  right: 14px;
+  bottom: 66px;
+}
+.fb.up .tobot {
+  bottom: 12px;
+}
 
 /* ---------- 輸入膠囊：跟主視窗同一個元件，浮在面板前面、貼著面板底部，訊息捲到它後面；沒有送出鈕（10 §7） ---------- */
 .fb.up .composer {

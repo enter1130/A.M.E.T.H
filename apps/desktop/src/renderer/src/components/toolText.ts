@@ -2,6 +2,11 @@
 // 工具的中文名稱在 shared 的 TOOL_LABELS（任務的預先允許也用同一張）；確認卡的等級由事件帶來（2026-12-08）
 import { attachmentShownName, mcpContent, mcpMatches, TOOL_LABELS } from '@projecta/shared';
 import { basename, obj, type Obj } from '../util';
+import type { LiveStep } from '../state';
+
+/** 等你的那一步怎麼稱呼（回答裡那一組步驟的標題、側欄那段對話的小字同一句，全面檢查） */
+export const waitingText = (a: LiveStep['approval']) =>
+  a?.login ? '等待你登入' : a?.input ? '等待你回答' : '等待你確認';
 
 /** 結果超過 5,000 字只顯示前面（04 §7 規則 6） */
 const RESULT_MAX = 5_000;

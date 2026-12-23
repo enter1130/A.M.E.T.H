@@ -18,7 +18,7 @@ import { InputCard } from './InputCard';
 import { SkillDraftCard } from './SkillDraftCard';
 import { TaskDraftCard } from './TaskDraftCard';
 import { ToolImages } from './ToolImages';
-import { allowedText, stepDesc, stepResult, toolLabel, toolSource } from './toolText';
+import { allowedText, stepDesc, stepResult, toolLabel, toolSource, waitingText } from './toolText';
 
 /**
  * 畫面顯示的一步：跟進行中的一樣，只是時間換成花了幾秒（存好的紀錄沒有開始、結束時間）；
@@ -69,7 +69,7 @@ export function Steps(props: {
   const n = props.steps.length;
   // 等你的那一步：登入、回答、確認都寫是這一組的第幾步（全面檢查 07-67，原本回答卡沒寫）
   const title = waiting
-    ? `${waiting.approval?.login ? '等待你登入' : waiting.approval?.input ? '等待你回答' : '等待你確認'} · 第 ${props.steps.indexOf(waiting) + 1} 步`
+    ? `${waitingText(waiting.approval)} · 第 ${props.steps.indexOf(waiting) + 1} 步`
     : props.live && running
       ? `正在執行 · 第 ${n} 步`
       : stopped && !props.live
@@ -263,6 +263,13 @@ function ConfirmCard(props: { approval: NonNullable<StepView['approval']>; onRes
       <b>{approval.reason}</b>
       {/* 讀過外部內容後才有：為什麼這次要問、沒有「一律允許」（UI-27） */}
       {approval.note && <p>{approval.note}</p>}
+      {/* 本來就每次都問的（刪除）：為什麼沒有「一律允許」，跟「會蓋掉舊檔」同一種橘字（全面檢查） */}
+      {approval.warn && (
+        <p className="over">
+          <IcWarn />
+          {approval.warn}
+        </p>
+      )}
       {show?.kind === 'text' && show.overwrite && (
         <p className="over">
           <IcWarn />

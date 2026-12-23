@@ -51,6 +51,8 @@ interface BallDeps {
   openMain: (page?: 'settings') => void;
   /** 右鍵選單「新對話」：切到新對話（接著展開小面板） */
   newChat: () => Promise<unknown> | unknown;
+  /** 右鍵選單「暫停通知 / 恢復通知（剩 N 分）」：跟系統匣同一項（Notifier.menuItem，全面檢查） */
+  pauseItem: () => { label: string; click: () => void };
 }
 
 /** 拖到球上的檔案給小面板：檔名、大小（附件清單顯示用；讀不到大小是 0） */
@@ -397,6 +399,7 @@ export class Ball {
             () => this.dispatch({ t: 'openPanel' }),
           ),
       },
+      this.d.pauseItem(),
       { label: '設定', click: () => this.d.openMain('settings') },
     ]).popup({ window: this.win });
   }

@@ -55,13 +55,14 @@ export type DbMessage = {
 
 const WRITE_FILE = 'mastra_workspace_write_file';
 /**
- * 那一步存好的檔案在哪（回答裡的檔案標籤）：記在回答的時間裡（`timing.steps[id].file`，2026-12-18 起）。
- * 改版前存的回答沒記，位置在 Mastra 寫入檔案的回傳文字「(resolved to …)」裡（只有絕對路徑才有）：讀紀錄時照舊取出來，畫面只認 file
+ * 那一步做出來的檔案在哪（回答裡的檔案標籤）：記在回答的時間裡（`timing.steps[id].files`，2026-12-18 起）。
+ * 改版前存的回答沒記，寫入檔案的位置在 Mastra 回傳的文字「(resolved to …)」裡（只有絕對路徑才有）：讀紀錄時照舊取出來，畫面只認 files
  */
-function fileOf(part: Extract<ThreadPart, { type: 'tool' }>, timing: AnswerTiming | undefined): string | undefined {
-  const saved = timing?.steps?.[part.toolCallId]?.file;
-  if (saved || part.isError || part.toolName !== WRITE_FILE || typeof part.result !== 'string') return saved;
-  return / \(resolved to (.+)\)$/m.exec(part.result.split('\n')[0] ?? '')?.[1];
+function filesOf(part: Extract<ThreadPart, { type: 'tool' }>, timing: AnswerTiming | undefined): string[] {
+  const saved = timing?.steps?.[part.toolCallId]?.files;
+  if (saved || part.isError || part.toolName !== WRITE_FILE || typeof part.result !== 'string') return saved ?? [];
+  const old = / \(resolved to (.+)\)$/m.exec(part.result.split('\n')[0] ?? '')?.[1];
+  return old ? [old] : [];
 }
 
 /** Mastra 存進回答的「整理之前的對話」結束標記（觀察記憶；反思也是這個） */
@@ -192,8 +193,8 @@ export function toThreadMessages(threadId: string, messages: DbMessage[]): Threa
   for (const m of merged)
     for (const p of m.parts ?? []) {
       if (p.type !== 'tool') continue;
-      const file = fileOf(p, m.timing);
-      if (file) p.file = file;
+      const files = filesOf(p, m.timing);
+      if (files.length) p.files = files;
     }
   return merged;
 }

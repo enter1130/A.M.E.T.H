@@ -155,7 +155,7 @@ export async function phase3a(ctx: Ctx, t: Tools, check: Check) {
       approvals(r6.ev).length === 0 &&
       approvals(r7.ev).length === 1 &&
       // 回答裡的檔案標籤：工具結果帶實際位置（Agent 用這次的掛載樹算，UI-34）
-      r5.ev.some((e) => e.type === 'toolResult' && e.file === path.join(ws, '匯出1.csv')) &&
+      r5.ev.some((e) => e.type === 'toolResult' && e.files?.[0] === path.join(ws, '匯出1.csv')) &&
       fs.existsSync(path.join(ws, '匯出2.csv')),
     { 第一次: approvals(r5.ev).length, 同對話: approvals(r6.ev).length, 新對話: approvals(r7.ev).length },
   );

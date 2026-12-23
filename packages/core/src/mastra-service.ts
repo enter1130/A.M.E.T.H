@@ -48,7 +48,7 @@ import {
   type Describe,
   type Reply,
 } from '@projecta/tools';
-import { buildWorkspace, savedFileOf, workspaceToolAsk, type FilesWorkspace } from './workspace.js';
+import { buildWorkspace, savedFilesOf, workspaceToolAsk, type FilesWorkspace } from './workspace.js';
 import { afterExternal, approvalCard, askCard, Confirmations, describeWith, toolGuard } from './approval.js';
 import { recordOf, RunningAnswers, StepParts } from './running-answers.js';
 import type { MainBridge } from './main-bridge.js';
@@ -411,7 +411,7 @@ export class MastraService {
     const workspace = this.workspaceFor(threadId, args);
     // 執行前要不要問、確認卡的等級、標題和要做什麼：全部的工具同一張表（07 §3.2）；檔案的看這次的掛載樹
     const describe = this.askFor(args.resourceId, threadId, timing, workspace.filesystem, args.allow ?? []);
-    t.savedFile = savedFileOf(workspace.filesystem);
+    t.savedFiles = savedFilesOf(workspace.filesystem);
     // 接回：先送出「使用者已回覆」，再等 MCP 連線、建工具（不然按了允許，卡片要等 MCP 連完才有反應）
     const start = 'resume' in begin ? await this.decide(runId, threadId, args, begin.resume, describe, send) : begin;
     // MCP：只有這個個人檔案啟用的伺服器（07 §7.3）；同一套「等工具真的結束」

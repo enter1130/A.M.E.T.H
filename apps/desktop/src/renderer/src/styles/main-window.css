@@ -186,6 +186,23 @@ dialog.alert .row .pri:disabled {
 .th.running .run {
   display: block;
 }
+/* 在等你（確認、登入、回答）：轉圈換成回答裡「等你」那一步的圖示和顏色（全面檢查） */
+.th .run.wait {
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border: 0;
+  animation: none;
+  color: var(--warn-ink);
+}
+.th .run.wait svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.th small.warnt {
+  color: var(--warn-ink);
+}
 .th.running b {
   padding-right: 18px;
 }

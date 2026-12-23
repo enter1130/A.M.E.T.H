@@ -97,8 +97,8 @@ export type ChatEventBody =
       toolCallId: string;
       result: unknown;
       isError: boolean;
-      /** 存好的檔案的實際位置（寫入檔案做完時，回答裡的檔案標籤用，UI-34） */
-      file?: string;
+      /** 這一步做出來的檔案的實際位置（寫入、修改、複製、搬移做完時，回答裡的檔案標籤用，UI-34、全面檢查） */
+      files?: string[];
     } // 6. 工具結果
   | ({ type: 'approvalRequired'; toolCallId: string } & ApprovalCard) // 7. 需要確認
   | {
@@ -142,6 +142,8 @@ export interface ApprovalCard {
   level: ApprovalLevel;
   /** 標題下面的說明：這次讀過外部內容，所以要先問（UI-27、技術驗證 97） */
   note?: string;
+  /** 本來就每次都問的操作（刪除）：卡上一行橘字說為什麼沒有「一律允許」，跟「會蓋掉舊檔」那一行同一種（全面檢查） */
+  warn?: string;
   /** 這一步要做什麼（UI-33）；沒有就是只有標題 */
   show?: ApprovalShow;
   /** 可以改內容的卡：上一次按了之後存不了的原因（卡片帶著你改過的內容再跳一次） */

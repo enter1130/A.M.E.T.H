@@ -1,7 +1,7 @@
 // 提問同步到每個視窗（2026-11-30 使用者回報：主視窗送的提問，懸浮球小面板看不到）
 import { describe, expect, it } from 'vitest';
 import type { LiveRun } from './state';
-import { storedStep, withSent } from './runs';
+import { storedStep, waitingOf, withSent } from './runs';
 
 const sent = { runId: 'r1', threadId: 't1', text: '幫我整理報價單' };
 const started: LiveRun = {
@@ -126,7 +126,7 @@ describe('storedStep：存好的工具步驟（存好的回答、App 重開後�
   it('狀態、確認的決定、檔案、圖片照存好的；0 秒也是秒數', () => {
     const img = [{ name: 'a.png', kind: 'image' as const, file: 'a.png' }];
     const r = storedStep(
-      { ...tool, result: 'ok', file: 'C:/f/a.txt', images: img },
+      { ...tool, result: 'ok', files: ['C:/f/a.txt'], images: img },
       {
         steps: { c1: { sec: 0, decided: 'allow' } },
       },
@@ -139,7 +139,7 @@ describe('storedStep：存好的工具步驟（存好的回答、App 重開後�
         result: 'ok',
         state: 'ok',
         approval: { reason: '', decided: 'allow' },
-        file: 'C:/f/a.txt',
+        files: ['C:/f/a.txt'],
         images: img,
       },
       sec: 0,
@@ -154,5 +154,35 @@ describe('storedStep：存好的工具步驟（存好的回答、App 重開後�
     const cancel = { ...tool, toolName: 'createTask', result: '使用者在確認卡上按了取消，任務沒有建立。' };
     expect(storedStep(cancel, { steps: { c1: { decided: 'deny' } } }).step.state).toBe('bad');
     expect(storedStep(cancel, { steps: { c1: { decided: 'allow' } } }).step.state).toBe('ok');
+  });
+});
+
+describe('waitingOf：側欄看得出在等你的對話（全面檢查）', () => {
+  const step = (state: 'wait' | 'run', approval?: { reason: string; login?: never; input?: never }) => ({
+    toolCallId: 'c1',
+    toolName: 'deleteFiles',
+    args: {},
+    state,
+    from: 0,
+    ...(approval ? { approval } : {}),
+  });
+  it('等確認的寫卡片的標題；在跑、結束的不算', () => {
+    const rs: LiveRun[] = [
+      {
+        ...started,
+        runId: 'a',
+        threadId: 't1',
+        parts: [{ kind: 'tools', steps: [step('wait', { reason: '刪除 12 個項目' })] }],
+      },
+      { ...started, runId: 'b', threadId: 't2', parts: [{ kind: 'tools', steps: [step('run')] }] },
+      {
+        ...started,
+        runId: 'c',
+        threadId: 't3',
+        finished: 'complete' as const,
+        parts: [{ kind: 'tools', steps: [step('wait', { reason: 'x' })] }],
+      },
+    ];
+    expect([...waitingOf(rs)]).toEqual([['t1', '等待你確認：刪除 12 個項目']]);
   });
 });

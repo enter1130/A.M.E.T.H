@@ -299,6 +299,7 @@ describe('刪除（進資源回收筒）', () => {
     expect(await fileToolAsk(tree)('deleteFiles', { paths })).toEqual({
       level: 'danger',
       reason: '刪除 4 個項目（移到資源回收筒）',
+      warn: '刪除每次都會問，不能一律允許。',
       show: {
         kind: 'items',
         items: [

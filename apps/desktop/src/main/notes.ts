@@ -80,6 +80,13 @@ export class Notifier {
     return Math.max(0, Math.ceil((this.s.pausedUntil - this.now()) / 60_000));
   }
 
+  /** 系統匣、懸浮球右鍵選單的那一項（同一句、同一個做法，UI-37 ④、全面檢查）：暫停中寫剩幾分、按了恢復 */
+  menuItem(): { label: string; click: () => void } {
+    return this.paused
+      ? { label: `恢復通知（剩 ${this.pauseLeftMinutes()} 分）`, click: () => this.resume() }
+      : { label: `暫停通知 ${PAUSE_MS / 3_600_000} 小時`, click: () => this.pause() };
+  }
+
   pause(ms = PAUSE_MS): void {
     this.s.pausedUntil = this.now() + ms;
     this.save();

@@ -3,6 +3,7 @@
 // 補上進行中的回答時（chat.live）也用它；收到幾次、跟「開始」事件誰先到都要一樣
 import { markUnreadable, type AnswerTiming, type ChatSent, type ThreadPart } from '@projecta/shared';
 import type { LivePart, LiveRun, LiveStep } from './state';
+import { waitingText } from './components/toolText';
 
 /**
  * 一步的狀態（進行中收到結果、存好的紀錄同一條，全面檢查 38b）：停止的是 stop；出錯或在卡片上拒絕、取消的是 bad。
@@ -35,7 +36,7 @@ export function storedStep(
       result: p.result,
       state: stepStateOf(p.result, p.isError, t?.decided, t?.stopped),
       ...(t?.decided ? { approval: { reason: '', decided: t.decided } } : {}),
-      ...(p.file ? { file: p.file } : {}),
+      ...(p.files ? { files: p.files } : {}),
       ...(p.images?.length ? { images: p.images } : {}),
     },
     ...(t?.sec !== undefined ? { sec: t.sec } : {}),
@@ -78,6 +79,17 @@ function join(before: LivePart[], after: LivePart[]): LivePart[] {
   if (last?.kind === 'tools' && first?.kind === 'tools')
     return [...before.slice(0, -1), { kind: 'tools', steps: [...last.steps, ...first.steps] }, ...after.slice(1)];
   return [...before, ...after];
+}
+
+/** 在等你的對話（確認、登入、回答）→ 側欄那一列的小字「等待你確認：卡片的標題」，跟回答裡那一步同一句（全面檢查） */
+export function waitingOf(runs: readonly LiveRun[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const r of runs) {
+    if (r.finished) continue;
+    const w = r.parts.flatMap((p) => (p.kind === 'tools' ? p.steps : [])).find((x) => x.state === 'wait');
+    if (w) m.set(r.threadId, `${waitingText(w.approval)}${w.approval?.reason ? `：${w.approval.reason}` : ''}`);
+  }
+  return m;
 }
 
 export function withSent(runs: LiveRun[], s: ChatSent, now: number): LiveRun[] {

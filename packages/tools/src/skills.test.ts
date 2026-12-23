@@ -169,6 +169,7 @@ describe('skill_list、skill_update、skill_delete（UI-42）', () => {
     expect(await ask('skill_delete', { id: 'skill-1' })).toEqual({
       level: 'danger',
       reason: '刪除 Skill「會議紀錄整理」',
+      warn: '刪除每次都會問，不能一律允許。',
       note: OLD.usage,
     });
     expect(await ask('skill_delete', { id: 'skill-x' })).toBeUndefined();

@@ -32,6 +32,7 @@ import { IcAlert, IcClip, IcFile, IcPlus, IcSend, IcStop, IcTasks } from './icon
 import { Menu, useMenu } from './Menu';
 import { openingSystemDialog } from './systemDialog';
 import { runChat as run, setChatErr as setErr, useChatLine } from './chatErr';
+import { AgentDown, agentDown } from './AgentDown';
 import { useSkillPicker } from './SkillPicker';
 import { Answer, AttachLine, liveParts, storedParts, type AnswerActs } from './Answer';
 
@@ -367,7 +368,7 @@ export function useChatBox(
     if (!empty) return;
     const load = () => {
       void api.folders.list().then(
-        (f) => setFolderCount(f.length),
+        (f) => setFolderCount(f.filter((x) => !x.missing).length),
         () => {},
       );
       void Promise.all(liveKey ? liveKey.split('|').map((id) => api.mcp.listTools(id)) : []).then(
@@ -387,26 +388,9 @@ export function useChatBox(
     </>
   );
 
-  // 送不出時：輸入欄正上方一行小字（10 §6.5）
+  // 送不出時：輸入欄正上方一行小字（10 §6.5）；助理無法啟動、重新啟動中是共用的 AgentDown（跟設定精靈、設定頁同一個）
   let agst: React.ReactNode = null;
-  if (s.status === 'restarting')
-    agst = (
-      <>
-        <i className="sp2" />
-        助理重新啟動中…
-      </>
-    );
-  else if (s.status === 'failed')
-    agst = (
-      <>
-        <IcAlert />
-        助理無法啟動。<span className="dot">·</span>
-        <button className="lnk2" onClick={() => void run(() => api.app.restartAgent(), '重新啟動不了')}>
-          重新啟動
-        </button>
-      </>
-    );
-  else if (!s.llmReady)
+  if (!s.llmReady)
     agst = (
       <>
         <IcAlert />
@@ -474,7 +458,11 @@ export function useChatBox(
     </>
   );
 
-  const agstEl = <div className={'agst' + (agst ? ' on' : '')}>{agst}</div>;
+  const agstEl = agentDown(s.status) ? (
+    <AgentDown status={s.status} />
+  ) : (
+    <div className={'agst' + (agst ? ' on' : '')}>{agst}</div>
+  );
 
   const composer = (
     <div className={'composer' + (noLlm ? ' off' : '')} style={pop.anchor}>

@@ -96,6 +96,27 @@ describe('懸浮球的位置', () => {
     // 放得下的時候不動（膠囊對齊球心）
     expect(panelLayout({ x: 900, y: 600 }, [laptop, above]).win.y + PANEL_MARGIN).toBe(600 + 30 - PANEL.height);
   });
+
+  it('小面板：照上下半部那一邊放不下、另一邊放得下就換邊，膠囊還是對著球（全面檢查 08G-40）', () => {
+    // 1920×1080 開 125%：1536×864，工作區高 816
+    const s125 = d(1, 0, 0, 1536, 864);
+    // 球在上半部偏中間（螢幕中線 432）：往下放不下（底邊會到 847），往上放得下 → 往上展開、底邊在球心下 30
+    const flip = panelLayout({ x: 900, y: 425 }, [s125]);
+    expect(flip.up).toBe(false);
+    expect(flip.win.y + PANEL_MARGIN + PANEL.height).toBe(455);
+    // 兩邊都差一點：往下要推 11、往上要推 17 → 往下、推 11（頂邊 364）
+    const tight = panelLayout({ x: 900, y: 405 }, [s125]);
+    expect(tight.up).toBe(true);
+    expect(tight.win.y + PANEL_MARGIN).toBe(816 - PANEL.height);
+    // 兩邊都放得下：照上下半部
+    expect(panelLayout({ x: 900, y: 600 }, [s125]).up).toBe(false);
+    expect(panelLayout({ x: 900, y: 100 }, [s125]).up).toBe(true);
+    // 1366×768 開 150%：911×512，工作區高 464，球在中間兩邊都放不下 → 往內推得少的那一邊
+    const s150 = d(1, 0, 0, 911, 512);
+    const mid = panelLayout({ x: 600, y: 240 }, [s150]);
+    expect(mid.up).toBe(false);
+    expect(mid.win.y + PANEL_MARGIN).toBe(0);
+  });
 });
 
 describe('偷看', () => {

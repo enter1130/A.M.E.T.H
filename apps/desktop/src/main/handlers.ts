@@ -30,8 +30,8 @@ import {
   webLink,
   ymd,
   type CardDraftChange,
+  type FolderEntry,
   type ResolvePathArgs,
-  type SkillMcpMissing,
   type Task,
   type TaskCardInfo,
   UserError,
@@ -58,7 +58,7 @@ import {
 import { authOf, type McpStore } from './store/mcp.js';
 import type { SkillStore } from './store/skills.js';
 import type { TaskStore } from './store/tasks.js';
-import { deleteSkill, saveSkill, saveTask } from './actions.js';
+import { deleteSkill, missingMcp, saveSkill, saveTask } from './actions.js';
 import {
   discardCopies,
   type QueuedCopies,
@@ -207,25 +207,6 @@ export function createHandlers(d: HandlerDeps): {
   const resourceId = () => cfg.currentProfile().id;
 
   /**
-   * Skill 需要、現在用不了的 MCP 伺服器（07 §5.9 ⑤、UI-36 ①）：這個個人檔案沒開啟，或開了但需要登入、連不上
-   * （連線中的算可以用：送出時會等它連好）。伺服器還在就用現在的名稱，不在了（別台電腦匯入、被刪掉）用 Skill 裡記的
-   */
-  const missingMcp = (
-    needs: readonly { id: string; name: string }[] | undefined,
-    profileId: string,
-  ): SkillMcpMissing[] => {
-    if (!needs?.length) return [];
-    const on = new Set(cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)));
-    const names = new Map(d.mcp.list().map((s) => [s.id, s.name]));
-    return needs.flatMap((n): SkillMcpMissing[] => {
-      const name = names.get(n.id) ?? n.name;
-      if (!on.has(n.id)) return [{ name, why: 'off' }];
-      const st = d.mcpStatus(n.id, profileId)?.state;
-      return st === 'needsLogin' ? [{ name, why: 'login' }] : st === 'error' ? [{ name, why: 'error' }] : [];
-    });
-  };
-
-  /**
    * 送給 Agent 的一次回答（03 §4）：模型、步數上限、稱呼、助理的名字、角色設定、授權資料夾、MCP、Skill 都用這個個人檔案的。
    * 對話用目前的個人檔案；任務執行用任務所屬的個人檔案（09 §19）。打 / 指定或任務指定的 Skill 要是啟用的。
    * 需要的 MCP 伺服器這個個人檔案沒開啟的 Skill 不交給助理（Mastra 動態解析的 skills，07 §5.9 ⑤）；
@@ -237,12 +218,12 @@ export function createHandlers(d: HandlerDeps): {
     if (skillId && !d.skills.ids().includes(skillId)) throw new UserError(SKILL_DELETED);
     if (skillId && !enabled.includes(skillId)) throw new UserError('這個 Skill 沒有在這個個人檔案啟用');
     if (skillId) {
-      const miss = missingMcp(d.skills.get(skillId).mcp, profileId);
+      const miss = missingMcp(d, d.skills.get(skillId).mcp, profileId);
       if (miss.length) throw new UserError(`這個 Skill 需要的 MCP 伺服器現在用不了：${mcpMissingText(miss)}`);
     }
     const usable = enabled.filter((id) => {
       try {
-        return !missingMcp(d.skills.get(id).mcp, profileId).length;
+        return !missingMcp(d, d.skills.get(id).mcp, profileId).length;
       } catch {
         return false; // 讀不到的 Skill（壞掉、被刪掉）不交給助理
       }
@@ -497,7 +478,13 @@ export function createHandlers(d: HandlerDeps): {
     },
 
     // ---- 授權資料夾（07 §7.5） ----
-    'folders.list': () => cfg.folders(),
+    // 找不到的（改名、刪掉、隨身碟拔掉）標出來：設定頁那一列寫找不到，打招呼不算它（全面檢查）
+    'folders.list': (): FolderEntry[] =>
+      cfg
+        .folders()
+        .map((f) =>
+          fs.statSync(f, { throwIfNoEntry: false })?.isDirectory() ? { path: f } : { path: f, missing: true },
+        ),
     // 助理的資料夾（UI-34）：還沒存過東西時先建好，打開才看得到
     'folders.own': () => cfg.ownFolder(),
     'folders.openOwn': async () => {
@@ -711,7 +698,7 @@ export function createHandlers(d: HandlerDeps): {
         description: s.description,
         imported: !!s.importedFrom,
         enabled: on.has(s.id),
-        missingMcp: missingMcp(s.mcp, resourceId()),
+        missingMcp: missingMcp(d, s.mcp, resourceId()),
       }));
     },
     'skills.get': (id) => d.skills.get(str(id, 'Skill')),

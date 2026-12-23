@@ -59,6 +59,16 @@ describe('withSent', () => {
     expect(rs[1]!.attachments).toEqual(att);
   });
 
+  it('「有附件讀不到」比提問先到（另一個視窗）：補上附件時標上原因', () => {
+    const att = [
+      { name: 'a.pdf', kind: 'pdf' as const, file: '1-0-a.pdf', path: 'C:/x/a.pdf' },
+      { name: 'b.txt', kind: 'text' as const, file: '1-1-b.txt', path: 'C:/x/b.txt' },
+    ];
+    const bad = { ...started, unreadable: [{ file: '1-0-a.pdf', reason: '有密碼' }] };
+    const rs = withSent([bad], { ...sent, attachments: att }, 200);
+    expect(rs[0]!.attachments).toEqual([{ ...att[0], unreadable: '有密碼' }, att[1]]);
+  });
+
   it('App 重開後補上的暫停中回答（2026-12-15）：暫停前存好的內容放在前面，秒數、確認的決定照存好的；收到兩次不重複', () => {
     const stored = {
       parts: [

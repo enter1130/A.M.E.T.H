@@ -1,5 +1,6 @@
 // 回答事件的格式（規格見 docs/04-事件格式.md）
 // Agent 送出、經過 Main 轉送給畫面；畫面用 chat.onEvent 接收
+import type { UnreadableFile } from './models.js';
 
 /** Agent 目前的狀態（04 §4，共 7 種） */
 export type AgentState =
@@ -109,7 +110,8 @@ export type ChatEventBody =
   | { type: 'finish'; reason: FinishReason; usage?: TokenUsage } // 11. 結束
   | { type: 'toolProgress'; toolCallId: string; status: RemoteTaskStatus; since?: string } // 12. 工具進度（MCP 遠端工作的狀態，只在改變時送；since 是工作開始的時間）
   | { type: 'organize'; phase: 'start' | 'end' | 'failed' } // 13. 整理之前的對話（觀察記憶要停下來整理時；技術驗證 52、UI-16）
-  | { type: 'mcpWait'; servers: string[] }; // 14. 等還在連線的 MCP 伺服器（名稱；等完送空的，全面檢查 08D-34）
+  | { type: 'mcpWait'; servers: string[] } // 14. 等還在連線的 MCP 伺服器（名稱；等完送空的，全面檢查 08D-34）
+  | { type: 'unreadable'; files: UnreadableFile[] }; // 15. 有附件讀不到（附件資料夾裡的檔名、原因；只在有讀不到的時候送，全面檢查）
 
 /** 確認卡的種類（07 §3.2；login：技術驗證 40；input：技術驗證 45） */
 export type ApprovalLevel = 'confirm' | 'danger' | 'login' | 'input';

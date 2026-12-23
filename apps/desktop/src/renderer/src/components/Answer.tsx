@@ -10,7 +10,7 @@ import {
   type ThreadMessage,
 } from '@projecta/shared';
 import { api, type AnswerNote, type LiveRun } from '../state';
-import { IcAlert, IcChev, IcFile } from './icons';
+import { IcAlert, IcChev, IcFile, IcStepBad } from './icons';
 import { Fold, keyToggle } from './Fold';
 import { FILE_ACTIONS, FileButton } from './FileButton';
 import { CopyButton, Markdown } from './Markdown';
@@ -455,12 +455,18 @@ function SkillLine({ ids }: { ids: string[] }) {
 
 /**
  * 附件：照 Skill 的做法放在助理那邊（10 §6.3，2026-11-26）——一行灰字「讀了附件：檔名 ›」，
- * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」
+ * 點開是檔案標籤和圖片縮圖；點標籤開啟 App 保存的複本，右鍵「在資料夾中顯示」。
+ * 讀不到的（有密碼、壞掉）：跟工具步驟一樣，標題後面寫「· 讀不到」「· N 個讀不到」，點開每個一行紅字寫原因（全面檢查）
  */
 export function AttachLine({ items }: { items?: AttachmentInfo[] | undefined }) {
   if (!items?.length) return null;
+  const bad = items.filter((a) => a.unreadable !== undefined);
+  const title =
+    items.length === 1
+      ? `讀了附件：${items[0]!.name}${bad.length ? ' · 讀不到' : ''}`
+      : `讀了 ${items.length} 個附件${bad.length ? ` · ${bad.length} 個讀不到` : ''}`;
   return (
-    <Fold title={items.length === 1 ? `讀了附件：${items[0]!.name}` : `讀了 ${items.length} 個附件`}>
+    <Fold title={title}>
       {() => (
         <div className="tb">
           <div className="attl">
@@ -482,6 +488,12 @@ export function AttachLine({ items }: { items?: AttachmentInfo[] | undefined }) 
               ),
             )}
           </div>
+          {bad.map((a, i) => (
+            <div key={i} className="attbad">
+              <IcStepBad />
+              {a.name}：{a.unreadable}
+            </div>
+          ))}
         </div>
       )}
     </Fold>

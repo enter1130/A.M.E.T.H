@@ -138,7 +138,7 @@ export async function phaseProfiles(ctx: Ctx, t: Tools, check: Check) {
     `profiles.create(${JSON.stringify({ name: '測試新增', type: 'work', color: 'blue', model: null, folders: [ws] })})`,
   );
   await t.call(`profiles.setCurrent(${JSON.stringify(made)})`);
-  const madeFolders = await t.call<string[]>('folders.list()');
+  const madeFolders = (await t.call<{ path: string }[]>('folders.list()')).map((f) => f.path);
   const madeModel = (await t.call<Profile>('profiles.getCurrent()')).model;
   // 收拾：切回來、刪掉、回對話頁、主視窗藏起來（selftest 的主視窗平常是藏著的，球的測試要這樣）
   await t.call(`profiles.setCurrent(${JSON.stringify(a.id)})`);

@@ -44,6 +44,7 @@ import { Avatar, Count, FormActions, Lbl, PAGE_HINT, PageHead, SHARED, Switch } 
 import { TasksPage } from './Tasks';
 import { Confirm } from './Alert';
 import { kindGroups, ProviderField } from './ProviderField';
+import { AgentDown } from './AgentDown';
 
 /** 分類的名稱（返回鈕用） */
 const CAT_NAME: Record<SettingsCat, string> = {
@@ -124,6 +125,8 @@ export function Settings({ s, v }: { s: AppState; v: SettingsView }) {
         </button>
       </nav>
       <div className="scon" key={s.visit}>
+        {/* 助理無法啟動：每一頁內容區最上面，跟對話頁同一個（全面檢查；原本設定頁只看到按鈕灰掉、「助理沒在運作」） */}
+        <AgentDown status={s.status} />
         {v.cat === 'profile' && !v.edit && (
           <>
             {head('個人檔案', PAGE_HINT.profile)}

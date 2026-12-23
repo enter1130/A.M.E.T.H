@@ -1,9 +1,39 @@
 // 畫面（handlers.ts）和 Agent（agent-requests.ts）都會做的事：同一份做法，存完一樣通知、記錄
-import { taskSkillId, taskSkillProblem, type SkillDraft, type TaskDraft, UserError } from '@projecta/shared';
+import {
+  taskSkillId,
+  taskSkillProblem,
+  type SkillDraft,
+  type SkillMcpMissing,
+  type TaskDraft,
+  UserError,
+} from '@projecta/shared';
 import type { HandlerDeps } from './handlers.js';
 import type { ConfigStore } from './store/config.js';
 
-export type ActionDeps = Pick<HandlerDeps, 'cfg' | 'log' | 'tasks' | 'skills' | 'onTasksChanged' | 'onSkillsChanged'>;
+export type ActionDeps = Pick<
+  HandlerDeps,
+  'cfg' | 'log' | 'tasks' | 'skills' | 'mcp' | 'mcpStatus' | 'onTasksChanged' | 'onSkillsChanged'
+>;
+
+/**
+ * Skill 需要、現在用不了的 MCP 伺服器（07 §5.9 ⑤、UI-36 ①）：這個個人檔案沒開啟，或開了但需要登入、連不上
+ * （連線中的算可以用：送出時會等它連好）。伺服器還在就用現在的名稱，不在了（別台電腦匯入、被刪掉）用 Skill 裡記的
+ */
+export function missingMcp(
+  d: Pick<ActionDeps, 'cfg' | 'mcp' | 'mcpStatus'>,
+  needs: readonly { id: string; name: string }[] | undefined,
+  profileId: string,
+): SkillMcpMissing[] {
+  if (!needs?.length) return [];
+  const on = new Set(d.cfg.mcpEnabled(profileId).filter((id) => d.mcp.has(id)));
+  const names = new Map(d.mcp.list().map((s) => [s.id, s.name]));
+  return needs.flatMap((n): SkillMcpMissing[] => {
+    const name = names.get(n.id) ?? n.name;
+    if (!on.has(n.id)) return [{ name, why: 'off' }];
+    const st = d.mcpStatus(n.id, profileId)?.state;
+    return st === 'needsLogin' ? [{ name, why: 'login' }] : st === 'error' ? [{ name, why: 'error' }] : [];
+  });
+}
 
 /** 有這個個人檔案才回傳它的 ID（Agent 帶來的 resourceId 要檢查） */
 export function checkedProfileId(cfg: ConfigStore, id: unknown): string {
@@ -24,15 +54,15 @@ export function saveTask(
 ): string {
   if (!draft || typeof draft !== 'object') throw new UserError('任務的內容不正確');
   const editId = typeof id === 'string' && id ? id : undefined;
-  // 指定的 Skill 要在、要在這個個人檔案啟用（跟表單同一句，UI-40）：助理填錯的也擋下，不會到點才失敗
+  // 指定的 Skill 要在、要在這個個人檔案啟用、需要的 MCP 伺服器要開著（跟表單同一句，UI-40）：助理填錯的也擋下，不會到點才失敗
   const enabled = d.cfg.skillsEnabled(profileId);
   const ids = d.skills.ids();
-  const skillBad = taskSkillProblem(
-    draft as TaskDraft,
-    (x) => ids.includes(x),
-    (x) => enabled.includes(x),
-    editId ? taskSkillId(d.tasks.get(editId)) : undefined,
-  );
+  const skillBad = taskSkillProblem(draft as TaskDraft, {
+    exists: (x) => ids.includes(x),
+    enabled: (x) => enabled.includes(x),
+    mcpOff: (x) => missingMcp(d, d.skills.get(x).mcp, profileId).filter((m) => m.why === 'off'),
+    had: editId ? taskSkillId(d.tasks.get(editId)) : undefined,
+  });
   if (skillBad) throw new UserError(skillBad);
   const t = d.tasks.save(
     profileId,

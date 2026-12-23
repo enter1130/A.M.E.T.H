@@ -523,7 +523,7 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     expect(u!.attachments![0]!.url).toBe(`app-attachment://${r.threadId}/${encodeURIComponent('1-0-截圖.png')}`);
   });
 
-  it('讀不到的附件：標記寫原因，不放進 /附件，回答照常進行、照常存；重開對話附件小卡還在', async () => {
+  it('讀不到的附件：標記寫原因，不放進 /附件，回答照常進行、照常存；畫面收到哪個讀不到（事件第 15 種），重開對話也看得到原因', async () => {
     const threadId = tid();
     const files = [attIn(threadId, '筆記2.txt', '代號 KITE-9'), attIn(threadId, '壞.pdf', 'not a pdf', 'pdf')];
     const r = await makeQueue().send('比較這兩份', { threadId, attachments: files } as Partial<AgentChatSendArgs>);
@@ -533,15 +533,19 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
     expect(fs.existsSync(readable(threadId, '1-0-壞.pdf'))).toBe(false);
     expect(fs.existsSync(readable(threadId, '1-0-筆記2.txt'))).toBe(true);
     expect(r.ev.filter((e) => e.type === 'error' || e.type === 'toolResult')).toEqual([]);
+    expect(r.ev.filter((e) => e.type === 'unreadable')).toEqual([
+      expect.objectContaining({ files: [{ file: '1-0-壞.pdf', reason: '檔案損壞、有密碼或格式不正確' }] }),
+    ]);
     const msgs = await svc.getThread(r.threadId, 'me');
     expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant']);
     expect(msgs[0]).toMatchObject({
       text: '比較這兩份',
       attachments: [
         { name: '筆記2.txt', kind: 'text' },
-        { name: '壞.pdf', kind: 'pdf' },
+        { name: '壞.pdf', kind: 'pdf', unreadable: '檔案損壞、有密碼或格式不正確' },
       ],
     });
+    expect(msgs[0]!.attachments![0]).not.toHaveProperty('unreadable');
   });
 
   it('掃描版 PDF（沒有文字）：每頁畫成圖片放進 /附件，訊息附前 5 頁和說明；開啟對話照樣是 PDF 小卡（技術驗證 39）', async () => {

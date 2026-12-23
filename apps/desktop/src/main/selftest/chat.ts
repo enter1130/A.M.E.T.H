@@ -353,11 +353,16 @@ export async function phaseMain(ctx: Ctx, t: Tools, check: Check, llm: Awaited<R
   }
   const failed = host.status === 'failed';
   const sendErr = await t.callErr(`chat.send({ text: 'x' })`);
+  // 畫面（這時停在設定精靈）：共用的那一行（AgentDown，跟對話頁、設定頁同一個）
+  await wait(300);
+  const line = await t.js<string>(`document.querySelector('.agst.on')?.textContent ?? ''`);
   await t.call('app.restartAgent()');
   const rec = await t.untilStatus('running', 10_000);
-  check('1-5. 1 分鐘內當掉 3 次：無法啟動；按重新啟動恢復', failed && rec !== null && /無法使用/.test(sendErr), {
-    送出: sendErr,
-  });
+  check(
+    '1-5. 1 分鐘內當掉 3 次：無法啟動，畫面寫「助理無法啟動。· 重新啟動 · 打開日誌資料夾」；按重新啟動恢復',
+    failed && rec !== null && /無法使用/.test(sendErr) && line === '助理無法啟動。·重新啟動·打開日誌資料夾',
+    { 送出: sendErr, 畫面: line },
+  );
 
   await phase3a(ctx, t, check);
   await phaseAttach(ctx, t, check, llm);

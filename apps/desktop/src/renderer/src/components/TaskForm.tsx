@@ -149,15 +149,15 @@ export function useTaskForm(
   };
 
   // 擋住「建立」「儲存」的原因：跟 Main 存之前是同一份（checkTaskDraft、taskSkillProblem；時間已過、沒填的、
-  // Skill 刪掉或沒啟用都在這裡先擋，確認卡不用存失敗再跳一次）
+  // Skill 刪掉、沒啟用、需要的 MCP 伺服器沒開啟都在這裡先擋，確認卡不用存失敗再跳一次）
   const check = checkTaskDraft(draft(), Date.now());
   const skillBad = loaded
-    ? taskSkillProblem(
-        draft(),
-        (id) => !!all?.some((x) => x.id === id),
-        (id) => skills.some((x) => x.id === id),
+    ? taskSkillProblem(draft(), {
+        exists: (id) => !!all?.some((x) => x.id === id),
+        enabled: (id) => skills.some((x) => x.id === id),
+        mcpOff: (id) => all?.find((x) => x.id === id)?.missingMcp.filter((m) => m.why === 'off') ?? [],
         had,
-      )
+      })
     : null;
   const bad: { field: TaskField | 'skill'; problem: string } | null =
     'problem' in check ? check : skillBad ? { field: 'skill', problem: skillBad } : null;

@@ -57,6 +57,28 @@ export interface AttachmentInfo {
   file?: string;
   /** 複本的完整路徑：Main 補上，點檔案標籤開啟用（10 §6.3） */
   path?: string;
+  /** 讀不到的原因（有密碼、壞掉、檔案不見了）：Agent 從附件標記的說明讀出來，回答中由事件第 15 種帶來（全面檢查） */
+  unreadable?: string;
+}
+
+/** 授權資料夾的一列（folders.list）：路徑；找不到這個資料夾（改名、刪掉、隨身碟拔掉）時 missing */
+export interface FolderEntry {
+  path: string;
+  missing?: true;
+}
+
+/** 讀不到的附件（事件第 15 種）：附件資料夾裡的檔名、原因 */
+export type UnreadableFile = { file: string; reason: string };
+
+/** 附件標上讀不到的原因（回答中收到事件第 15 種時；Agent 記「正在回答」、畫面顯示都用這一個） */
+export function markUnreadable<T extends Pick<AttachmentInfo, 'file'>>(
+  list: readonly T[],
+  files: readonly UnreadableFile[],
+): (T & { unreadable?: string })[] {
+  return list.map((a) => {
+    const bad = files.find((f) => f.file === a.file);
+    return bad ? { ...a, unreadable: bad.reason } : a;
+  });
 }
 
 /**

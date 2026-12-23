@@ -42,12 +42,16 @@ interface RunningAnswer {
   step?: StepSoFar;
 }
 
-/** 要記的這個回答：提問的文字、附件（App 資料夾裡的複本，只記名稱、種類、檔名）、Skill、任務卡；重試時再送一次 */
+/** 要記的這個回答：提問的文字、附件（App 資料夾裡的複本，只記名稱、種類、檔名、讀不到的原因）、Skill、任務卡；重試時再送一次 */
 export function recordOf(
   runId: string,
   threadId: string,
   resourceId: string,
-  q: { text: string; attachments?: Pick<AttachmentInfo, 'name' | 'kind' | 'file'>[]; asked?: AskedWith | undefined },
+  q: {
+    text: string;
+    attachments?: Pick<AttachmentInfo, 'name' | 'kind' | 'file' | 'unreadable'>[];
+    asked?: AskedWith | undefined;
+  },
   at?: number,
 ): Omit<RunningAnswer, 'end'> {
   return {
@@ -56,7 +60,14 @@ export function recordOf(
     resourceId,
     text: q.text,
     ...(q.attachments?.length
-      ? { attachments: q.attachments.map((a) => ({ name: a.name, kind: a.kind, ...(a.file ? { file: a.file } : {}) })) }
+      ? {
+          attachments: q.attachments.map((a) => ({
+            name: a.name,
+            kind: a.kind,
+            ...(a.file ? { file: a.file } : {}),
+            ...(a.unreadable !== undefined ? { unreadable: a.unreadable } : {}),
+          })),
+        }
       : {}),
     ...(q.asked ? { asked: q.asked } : {}),
     ...(at !== undefined ? { at: new Date(at).toISOString() } : {}),

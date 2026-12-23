@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <title>全面檢查：附件讀不到、授權資料夾不見、設定頁重新啟動【已確認 2026-12-23】</title>
+    <!-- 直接用 App 的樣式（跟真的畫面同一份），只加 mockup 的排版 -->
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/apple.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/bot.css" />
+    <link rel="stylesheet" href="../../apps/desktop/src/renderer/src/styles/main-window.css" />
+    <style>
+      /* mockup 自己的排版：每個選項一個框，標題寫是哪一個；使用者：「只要統一整個系統邏輯就好」，照 App 裡已有的做法定 */
+      body { padding: 24px; overflow: auto; height: auto; }
+      .mk h2 { font-size: 20px; margin: 28px 0 4px; }
+      .mk > p { color: var(--ink-3); margin: 0 0 12px; font-size: 13px; }
+      .opts { display: flex; flex-wrap: wrap; gap: 20px; }
+      .opt { width: 460px; }
+      .opt > b { display: block; font-size: 13px; margin-bottom: 6px; }
+      .opt > .frame { border-radius: 12px; box-shadow: var(--card-shadow); background: var(--surface); overflow: hidden; }
+      .opt.wide { width: 940px; }
+      .frame .chat { height: auto; }
+      .frame .msgs { height: auto; overflow: visible; padding: 16px 20px; }
+      .frame .settings { height: 330px; }
+      .frame .scon { overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div class="mk">
+      <!-- 1. 附件讀不到 -->
+      <h2>1. 附件讀不出來（有密碼、壞掉）</h2>
+      <p>現在：一律寫「讀了附件：檔名」，助理其實只看到「無法讀取」。下面是讀不到的那一則提問，附件那一行點開的樣子。</p>
+      <div class="opts">
+        <div class="opt">
+          <b>現在</b>
+          <div class="frame"><section class="chat"><div class="msgs">
+            <div class="u">幫我看這份合約的付款條件</div>
+            <div class="think open">
+              <div class="th0" role="button"><span>讀了附件：合約.pdf</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
+              <div class="tb"><div class="attl"><span class="chip fchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>合約.pdf</span></div></div>
+            </div>
+          </div></section></div>
+        </div>
+        <div class="opt">
+          <b>改成：跟工具步驟的「· N 個失敗」同一套【已確認 2026-12-23】</b>
+          <div class="frame"><section class="chat"><div class="msgs">
+            <div class="u">幫我看這份合約的付款條件</div>
+            <div class="think open">
+              <div class="th0" role="button"><span>讀了附件：合約.pdf · 讀不到</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
+              <div class="tb">
+                <div class="attl"><span class="chip fchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>合約.pdf</span></div>
+                <div class="attbad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>合約.pdf：檔案損壞、有密碼或格式不正確</div>
+              </div>
+            </div>
+            <div class="think open" style="margin-top: 14px">
+              <div class="th0" role="button"><span>讀了 3 個附件 · 1 個讀不到</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
+              <div class="tb">
+                <div class="attl">
+                  <span class="chip fchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>報價單.xlsx</span>
+                  <span class="chip fchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>會議紀錄.docx</span>
+                  <span class="chip fchip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>合約.pdf</span>
+                </div>
+                <div class="attbad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>合約.pdf：檔案損壞、有密碼或格式不正確</div>
+              </div>
+            </div>
+          </div></section></div>
+        </div>
+      </div>
+
+      <!-- 2. 授權資料夾不見 -->
+      <h2>2. 授權資料夾不見了（改名、刪掉、隨身碟拔掉）</h2>
+      <p>設定 → 授權資料夾，「你授權的資料夾」那一組。現在：照樣列、看起來正常，助理其實用不到。</p>
+      <div class="opts">
+        <div class="opt">
+          <b>現在</b>
+          <div class="frame"><div class="scon" style="padding: 16px 20px">
+            <p class="gtitle">你授權的資料夾</p>
+            <div class="group">
+              <div class="gr cap fd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">下載<small>C:\Users\我\Downloads</small></span><button class="act">移除</button></div>
+              <div class="gr cap fd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">專案資料<small>E:\專案資料</small></span><button class="act">移除</button></div>
+              <div class="gr link"><span class="lbl">加入資料夾…</span></div>
+            </div>
+          </div></div>
+        </div>
+        <div class="opt">
+          <b>改成：跟其他設定列一樣，小字換成橘字（UI-36）【已確認 2026-12-23】</b>
+          <div class="frame"><div class="scon" style="padding: 16px 20px">
+            <p class="gtitle">你授權的資料夾</p>
+            <div class="group">
+              <div class="gr cap fd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">下載<small>C:\Users\我\Downloads</small></span><button class="act">移除</button></div>
+              <div class="gr cap fd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">專案資料<small class="warnt">找不到這個資料夾（E:\專案資料），助理用不到它</small></span><button class="act">移除</button></div>
+              <div class="gr link"><span class="lbl">加入資料夾…</span></div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+      <p>打招呼只算還在的資料夾；資料夾回來了（隨身碟插回去）下次打開這頁就恢復正常。</p>
+
+      <!-- 3. 設定頁重新啟動 -->
+      <h2>3. 設定頁：助理無法啟動 · 重新啟動</h2>
+      <p>現在：對話頁輸入框上方、設定精靈有這一行，設定頁沒有（只看到按鈕灰掉、「助理沒在運作」）。文字和按鈕跟對話頁同一個元件。</p>
+      <div class="opts">
+        <div class="opt wide">
+          <b>改成：每一頁內容區最上面（返回連結上方），跟對話頁、設定精靈同一個元件【已確認 2026-12-23】</b>
+          <div class="frame"><div class="settings">
+            <nav class="scat">
+              <button class="item">個人檔案</button><button class="item on">授權資料夾</button><button class="item">MCP 伺服器</button>
+              <div class="sep"></div><button class="item">LLM 提供者</button><button class="item">一般</button>
+            </nav>
+            <div class="scon">
+              <div class="agst on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>助理無法啟動。<span class="dot">·</span><button class="lnk2">重新啟動</button><span class="dot">·</span><button class="lnk2">打開日誌資料夾</button></div>
+              <button class="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>對話</button>
+              <h3>授權資料夾</h3>
+              <p class="hint">助理可以讀寫這裡列出的資料夾，包含子資料夾。</p>
+              <div class="group"><div class="gr cap fd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">下載<small>C:\Users\我\Downloads</small></span><button class="act">移除</button></div></div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+      <p>系統通知「助理無法啟動」點了打開主視窗、停在原本那頁（不再特地帶到對話頁）。</p>
+    </div>
+  </body>
+</html>

@@ -18,8 +18,9 @@ import { useErr } from './useErr';
 import { kindGroups, ProviderField } from './ProviderField';
 import { Bot } from './Bot';
 import { FolderList } from './Folders';
-import { IcAlert, IcCheck, IcFolder, IcKey, IcSpark } from './icons';
+import { IcCheck, IcFolder, IcKey, IcSpark } from './icons';
 import { PAGE_HINT } from './controls';
+import { AgentDown } from './AgentDown';
 
 /** 設定精靈先列幾個模型（其他的按「顯示全部」） */
 const MODELS_SHOWN = 8;
@@ -303,20 +304,8 @@ export function Onboarding({ s, onDone }: { s: AppState; onDone: () => void }) {
           <FolderList />
         </div>
       )}
-      {/* 助理起不來（例如少了系統元件，2026-12-07 Sandbox 實測）：跟聊天畫面同一句（10 §6.5），多一個日誌資料夾 */}
-      {s.status === 'failed' && (
-        <div className="agst on">
-          <IcAlert />
-          助理無法啟動。<span className="dot">·</span>
-          <button className="lnk2" onClick={() => void run(api.app.restartAgent)}>
-            重新啟動
-          </button>
-          <span className="dot">·</span>
-          <button className="lnk2" onClick={() => void run(api.app.openLogsFolder)}>
-            打開日誌資料夾
-          </button>
-        </div>
-      )}
+      {/* 助理起不來（例如少了系統元件，2026-12-07 Sandbox 實測）：跟對話頁、設定頁同一個（10 §6.5） */}
+      <AgentDown status={s.status} />
       <div className="obf">
         <button className="btn txt" disabled={busy} onClick={later}>
           稍後再設定

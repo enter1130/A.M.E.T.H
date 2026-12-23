@@ -1,5 +1,6 @@
 // 任務（07 §5、§5.9、09 §19）：什麼時候（單次、重複、手動）＋做什麼（只提醒、讓助理做事）。提醒就是「只提醒」的任務，只有這一種資料
 import { NAME_MAX } from './models.js';
+import { mcpMissingText, type SkillMcpMissing } from './skills.js';
 import { TOOL_LABELS } from './tool-labels.js';
 import { pad2, WEEK_NAMES, WEEK_ORDER } from './util.js';
 
@@ -211,18 +212,25 @@ export const taskSkillId = (d: Partial<Pick<TaskDraft, 'action'>> | undefined): 
 /**
  * 任務指定的 Skill 對不對（全面檢查 ⑧⑨，UI-40）：表單、Main 存檔同一份。沒指定 Skill 的不用檢查。
  * had：存著的那個任務原本指定的 Skill。原本就指定它、現在不在了才說「已刪除」；
- * 其他對不到的（例如助理填了中文名稱，技術驗證 55）和沒在這個個人檔案啟用的說「沒有啟用」
+ * 其他對不到的（例如助理填了中文名稱，技術驗證 55）和沒在這個個人檔案啟用的說「沒有啟用」。
+ * mcpOff：這個 Skill 需要、這個個人檔案沒開啟的 MCP 伺服器（全面檢查 08A-13：原本存得進去，到點才失敗）；
+ * 需要登入、連不上是一時的，存的時候不擋（執行時照樣檢查）
  */
 export function taskSkillProblem(
   d: Partial<Pick<TaskDraft, 'action'>>,
-  exists: (id: string) => boolean,
-  enabled: (id: string) => boolean,
-  had?: string,
+  c: {
+    exists: (id: string) => boolean;
+    enabled: (id: string) => boolean;
+    mcpOff: (id: string) => readonly SkillMcpMissing[];
+    had?: string | undefined;
+  },
 ): string | null {
   const id = taskSkillId(d);
   if (!id) return null;
-  if (!exists(id) && id === had) return '指定的 Skill 已刪除，請重新選擇 Skill，或選「不使用」';
-  if (!enabled(id)) return '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」';
+  if (!c.exists(id) && id === c.had) return '指定的 Skill 已刪除，請重新選擇 Skill，或選「不使用」';
+  if (!c.enabled(id)) return '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」';
+  const off = c.mcpOff(id);
+  if (off.length) return `指定的 Skill 需要的 MCP 伺服器用不了：${mcpMissingText(off)}。請先開啟，或重新選擇 Skill`;
   return null;
 }
 /** 執行時指定的 Skill 已經刪掉了（任務記失敗、通知的原因） */

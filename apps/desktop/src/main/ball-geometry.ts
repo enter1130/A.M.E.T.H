@@ -77,16 +77,23 @@ export function rollOffset(p: number): number {
 /**
  * 小面板的視窗（09 §18 決定 ③）：透明、固定大小、建好藏著，點球時放到球旁邊。
  * 版面照 UI-05：面板 360×452（panel.css .stack / .pnl），輸入膠囊（44px、離面板底 8px）的中心對齊球心：
- * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（球在上半部：面板頂邊 = 球心 − 30，往下展開）。
- * 視窗四周多留 PANEL_MARGIN 給陰影和展開時的回彈
+ * 面板的右緣在球心（球在左半邊：左緣在球心），面板底邊 = 球心 + 30（往上展開）；往下展開時面板頂邊 = 球心 − 30。
+ * 視窗四周多留 PANEL_MARGIN 給陰影和展開時的回彈。
+ * up：往下展開（球在面板上面）。照球在螢幕的上下半部決定，那一邊放不下、另一邊放得下就換邊（全面檢查 08G-40：
+ * 螢幕矮、縮放比例高時，球在中間附近兩邊只有一邊放得下，原本整個往內推，膠囊不再對著球、球蓋到面板）；
+ * 兩邊都放不下才往內推（往內推得少的那一邊）
  */
 export const PANEL = { width: 360, height: 452 };
 export const PANEL_MARGIN = 40;
 export function panelLayout(c: Point, displays: Display[]): { win: Rect; up: boolean; left: boolean } {
-  const up = inUpperHalf(c, displays);
   const left = rollSide(c, displays) === 'left';
-  // 限制在球所在螢幕的工作區裡（09 §20 #6：螢幕矮時往上展開會伸到上面那台縮放比例不同的螢幕）；放不下就往內移，膠囊就不再對齊球心
+  // 限制在球所在螢幕的工作區裡（09 §20 #6：螢幕矮時往上展開會伸到上面那台縮放比例不同的螢幕）
   const a = displayOf(c, displays).workArea;
+  /** 往下、往上展開時面板頂邊要往內推多少（0 是放得下） */
+  const pushDown = Math.max(0, c.y - 30 + PANEL.height - (a.y + a.height));
+  const pushUp = Math.max(0, a.y - (c.y + 30 - PANEL.height));
+  const half = inUpperHalf(c, displays);
+  const up = (half ? pushDown : pushUp) === 0 ? half : (half ? pushUp : pushDown) === 0 ? !half : pushDown < pushUp;
   const sx = clamp(left ? c.x : c.x - PANEL.width, a.x, a.x + a.width - PANEL.width);
   const sy = clamp(up ? c.y - 30 : c.y + 30 - PANEL.height, a.y, a.y + a.height - PANEL.height);
   return {
@@ -176,7 +183,7 @@ export function rollSide(c: Point, displays: Display[]): 'left' | 'right' {
   return c.x >= b.x + b.width / 2 ? 'right' : 'left';
 }
 
-/** 球在螢幕上半部：小面板往下展開（右鍵是系統選單，位置由系統決定） */
+/** 球在螢幕上半部：小面板先看往下展開放不放得下（右鍵是系統選單，位置由系統決定） */
 function inUpperHalf(c: Point, displays: Display[]): boolean {
   const b = displayOf(c, displays).bounds;
   return c.y < b.y + b.height / 2;

@@ -19,7 +19,9 @@ export type NoteOpen =
   /** 檔案總管打開這個資料夾 */
   | { kind: 'folder'; path: string }
   /** 設定頁的那一類（API Key 要重新輸入：LLM 提供者） */
-  | { kind: 'settings'; cat: SettingsCat };
+  | { kind: 'settings'; cat: SettingsCat }
+  /** 只打開主視窗、停在原本那一頁（助理無法啟動：每一頁都有「重新啟動」，全面檢查） */
+  | { kind: 'main' };
 
 export interface Note {
   title: string;

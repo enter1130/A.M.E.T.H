@@ -9,6 +9,7 @@ import {
   parseTime,
   taskDraftChanges,
   taskPrompt,
+  taskSkillProblem,
   type TaskDraft,
 } from './tasks.js';
 
@@ -94,6 +95,22 @@ describe('檢查任務的內容（表單和 Main 同一份）', () => {
     expect(problem(draftFromArgs({ ...args, schedule: 'weekly', time: '09:00' }))).toBe('每週要選至少一天');
     expect(problem(draftFromArgs({ ...args, schedule: 'daily' }))).toBe('請填時間，例如 16:00');
     expect(problem(draftFromArgs({ ...args, schedule: 'once' }))).toBe('請填日期和時間');
+  });
+});
+
+describe('任務指定的 Skill 對不對（表單和 Main 同一份）', () => {
+  const d = { action: { kind: 'run' as const, prompt: '', skill: { id: 'skill-1' } } };
+  const ok = { exists: () => true, enabled: () => true, mcpOff: () => [] };
+  it('刪掉、沒啟用、需要的 MCP 伺服器沒開啟都擋；沒指定 Skill 不檢查', () => {
+    expect(taskSkillProblem(d, ok)).toBeNull();
+    expect(taskSkillProblem(d, { ...ok, exists: () => false, enabled: () => false, had: 'skill-1' })).toContain(
+      '已刪除',
+    );
+    expect(taskSkillProblem(d, { ...ok, enabled: () => false })).toContain('沒有啟用');
+    expect(taskSkillProblem(d, { ...ok, mcpOff: () => [{ name: 'HR', why: 'off' as const }] })).toBe(
+      '指定的 Skill 需要的 MCP 伺服器用不了：HR（這個個人檔案沒開啟）。請先開啟，或重新選擇 Skill',
+    );
+    expect(taskSkillProblem({ action: { kind: 'run', prompt: '整理' } }, { ...ok, enabled: () => false })).toBeNull();
   });
 });
 

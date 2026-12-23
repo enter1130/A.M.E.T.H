@@ -273,6 +273,8 @@ const mcpStatuses = new Map<string, McpStatus>();
 /** 圖片「另存新檔…」上次存到的資料夾（這次開 App 期間記著，全面檢查 08E-15） */
 let lastSaveDir: string | undefined;
 const statusKey = (s: { serverId: string; profileId: string }) => `${s.serverId}|${s.profileId}`;
+/** 這台伺服器在這個個人檔案的連線狀態（還沒連過是 undefined） */
+const mcpStatus = (serverId: string, profileId: string) => mcpStatuses.get(statusKey({ serverId, profileId }));
 let configureMcp: () => Promise<void> = async () => {};
 /** 連上了：把讀到的工具存起來（沒連上也看得到、設得到權限，UI-36 ①）；設定讀好之後才有 */
 let rememberTools: (s: McpStatus) => Promise<void> = async () => {};
@@ -697,7 +699,7 @@ app.whenReady().then(async () => {
    * 換個人檔案、對話、頁面都交給主視窗一起做（改過沒存的先問，按「繼續編輯」就都不換）
    */
   const resolveOpen = async (o: NoteOpen, taskId?: string): Promise<NavigateTo | null> => {
-    if (o.kind === 'folder') return null;
+    if (o.kind === 'folder' || o.kind === 'main') return null;
     if (o.kind === 'settings') return { page: 'settings', cat: o.cat };
     const profileId = existingProfileId(o.profileId);
     const who = profileId ? { profileId } : {};
@@ -724,7 +726,8 @@ app.whenReady().then(async () => {
     notifier.post({
       title: '助理無法啟動',
       body: `${n ? `有 ${n} 個任務在等助理。` : ''}點這裡打開主視窗，按「重新啟動」`,
-      open: { kind: 'chat' },
+      // 停在原本那一頁：對話頁、設定頁、設定精靈都有「重新啟動」（AgentDown）
+      open: { kind: 'main' },
     });
   };
   const scheduler = new TaskScheduler(tasks, {
@@ -846,7 +849,7 @@ app.whenReady().then(async () => {
     runTask: (t) => runner.enqueue(t),
     runTaskHere: (t, send) => runner.runHere(t, send),
     mcp,
-    mcpStatus: (id, profileId) => mcpStatuses.get(statusKey({ serverId: id, profileId })),
+    mcpStatus,
     configureMcp: () => configureMcp(),
     log,
     userData,
@@ -953,6 +956,7 @@ app.whenReady().then(async () => {
     tasks,
     skills,
     mcp,
+    mcpStatus,
     userData,
     onTasksChanged,
     onSkillsChanged,

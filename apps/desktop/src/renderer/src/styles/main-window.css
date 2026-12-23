@@ -1404,6 +1404,20 @@ dialog.alert .row .pri:disabled {
 .think .attl .fchip {
   margin: 0;
 }
+/* 讀不到的附件：跟失敗的工具步驟同一個圖示和顏色 */
+.think .attbad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+.think .attbad svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
 img.thumb {
   display: block;
   object-fit: cover;
@@ -1704,6 +1718,10 @@ img.thumb {
 }
 .scon .hint + .ghd {
   margin-top: 4px;
+}
+/* 助理無法啟動（AgentDown）：設定頁內容區最上面、返回連結上方，跟內容左邊對齊 */
+.scon > .agst {
+  margin: 0 0 10px;
 }
 .skins {
   display: flex;

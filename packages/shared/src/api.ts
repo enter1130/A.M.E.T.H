@@ -7,6 +7,7 @@ import type {
   BallSkin,
   BallSkinsView,
   AttachmentInfo,
+  FolderEntry,
   AppSettings,
   CatalogProvider,
   MemorySave,
@@ -138,7 +139,8 @@ export interface AppApi {
   };
   /** 授權資料夾（07 §3.3、§7.5）、助理的資料夾（UI-34）：作用在目前的個人檔案 */
   folders: {
-    list(): Promise<string[]>;
+    /** 授權的資料夾；找不到的（改名、刪掉、隨身碟拔掉）帶 missing，設定頁那一列寫找不到、打招呼不算它（全面檢查） */
+    list(): Promise<FolderEntry[]>;
     /** 助理的資料夾在電腦上的位置 */
     own(): Promise<string>;
     /** 用檔案總管打開助理的資料夾 */

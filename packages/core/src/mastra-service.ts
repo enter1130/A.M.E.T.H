@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { attachmentsDir } from '@projecta/shared/node';
 import {
   askedOf,
+  markUnreadable,
   type AgentChatSendArgs,
   type AnswerEnd,
   type AskedWith,
@@ -54,7 +55,7 @@ import type { MainBridge } from './main-bridge.js';
 import type { McpManager } from './mcp.js';
 import { toolResultForScreen, Translator, type RunOutcome } from './translate.js';
 import { RunTiming, type TimingState } from './run-timing.js';
-import { buildUserInput, splitAttachments, toolImageSaver } from './attachments.js';
+import { buildUserInput, splitAttachments, toolImageSaver, unreadableIn } from './attachments.js';
 import {
   createModel,
   reasoningOptions,
@@ -400,6 +401,12 @@ export class MastraService {
     const begin: { resume: ResumeReply } | { input: UserInput } = resume
       ? { resume }
       : { input: await buildUserInput(args.text, args.attachments, { runId, ...(q.asked ? { asked: q.asked } : {}) }) };
+    // 讀不到的附件（有密碼、壞掉）：畫面上那個附件寫原因；記在「正在回答」裡，沒回答完時也看得到
+    const unreadable = 'input' in begin ? unreadableIn(begin.input) : [];
+    if (unreadable.length) {
+      send({ type: 'unreadable', files: unreadable });
+      if (q.attachments) q.attachments = markUnreadable(q.attachments, unreadable);
+    }
     const attDir = attachmentsDir(args.appDataDir, threadId);
     const workspace = this.workspaceFor(threadId, args);
     // 執行前要不要問、確認卡的等級、標題和要做什麼：全部的工具同一張表（07 §3.2）；檔案的看這次的掛載樹

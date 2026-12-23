@@ -315,7 +315,7 @@ export function NewProfileForm({ s, onBack }: { s: AppState; onBack: () => void 
       <p className="gtitle">授權資料夾</p>
       <p className="gnote">{PAGE_HINT.folders}可以不加，之後在「授權資料夾」加。</p>
       <FolderRows
-        folders={folders}
+        folders={folders.map((path) => ({ path }))}
         errOf={rows.of}
         onRemove={(f) => setFolders((list) => list.filter((x) => x !== f))}
         onAdd={addFolder}

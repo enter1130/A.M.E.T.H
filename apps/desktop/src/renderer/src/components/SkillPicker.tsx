@@ -2,7 +2,7 @@
 // 需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useState } from 'react';
-import { fmtTrigger, mcpMissingWhy, type SkillSummary, type TaskInfo } from '@projecta/shared';
+import { fmtTrigger, mcpMissingWhy, taskSkillId, type SkillSummary, type TaskInfo } from '@projecta/shared';
 import { type Draft, type SettingsCat } from '../state';
 import { IcSkill, IcTasks } from './icons';
 import { McpMissingTag } from './McpNeeds';
@@ -49,10 +49,17 @@ export function useSkillPicker(
     ...skillItems.map((sk) => ({ kind: 'skill' as const, sk })),
     ...taskItems.map((t) => ({ kind: 'task' as const, t })),
   ];
+  /** 任務指定的 Skill（缺 MCP 時任務項目也標出來、選了跳同一個提示，全面檢查 08A-13） */
+  const skillOf = (t: TaskInfo) => {
+    const id = taskSkillId(t.task);
+    return id ? sk.list?.find((x) => x.id === id) : undefined;
+  };
   const choose = (it: (typeof items)[number]) => {
     clearText();
     if (it.kind === 'skill') return pick(it.sk);
     setMenu(null);
+    const s = skillOf(it.t);
+    if (s?.missingMcp.length) return setNeed(s);
     setTag({ kind: 'task', task: it.t });
   };
 
@@ -172,8 +179,9 @@ export function useSkillPicker(
       {taskItems.length > 0 && (
         <>
           <div className="sgrp">任務</div>
-          {taskItems.map((t, j) =>
-            opt(
+          {taskItems.map((t, j) => {
+            const miss = skillOf(t)?.missingMcp ?? [];
+            return opt(
               skillItems.length + j,
               t.task.id,
               <IcTasks />,
@@ -181,8 +189,9 @@ export function useSkillPicker(
               t.task.trigger.kind === 'manual'
                 ? '手動 · 在這個對話裡執行'
                 : `${fmtTrigger(t.task.trigger)} · 馬上執行一次`,
-            ),
-          )}
+              miss.length ? <McpMissingTag list={miss} /> : undefined,
+            );
+          })}
         </>
       )}
     </div>

@@ -1,7 +1,7 @@
 // 送出了一則提問：建立或補上那次回答的提問文字和附件（03 §2 chat.onSent，2026-11-30）
 // 提問只有這一個來源（Main 組好的，任務卡是「執行「名稱」」）：主視窗和懸浮球小面板都會收到（包含送出的那個視窗），
 // 補上進行中的回答時（chat.live）也用它；收到幾次、跟「開始」事件誰先到都要一樣
-import type { AnswerTiming, ChatSent, ThreadPart } from '@projecta/shared';
+import { markUnreadable, type AnswerTiming, type ChatSent, type ThreadPart } from '@projecta/shared';
 import type { LivePart, LiveRun, LiveStep } from './state';
 
 /**
@@ -103,6 +103,7 @@ export function withSent(runs: LiveRun[], s: ChatSent, now: number): LiveRun[] {
               ...x,
               userText: s.text,
               ...extra,
+              ...(att.length && x.unreadable ? { attachments: markUnreadable(att, x.unreadable) } : {}),
               sentAt,
               parts: join(stored.parts, x.parts),
               answer: stored.answer + x.answer,

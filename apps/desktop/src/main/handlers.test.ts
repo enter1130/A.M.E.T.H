@@ -306,6 +306,16 @@ describe('移除授權資料夾（全面檢查 13）', () => {
     await call('folders.remove', a);
     expect(got).toEqual([['folders.changed', { resourceId: me, folders: [b] }]]);
   });
+
+  it('清單標出找不到的資料夾（改名、刪掉、隨身碟拔掉）：設定頁寫找不到，打招呼不算它', async () => {
+    const { cfg, call } = await setup();
+    const a = fs.mkdtempSync(path.join(os.tmpdir(), 'fa-'));
+    const b = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-'));
+    cfg.addFolder(a);
+    cfg.addFolder(b);
+    fs.rmSync(b, { recursive: true });
+    expect(await call('folders.list')).toEqual([{ path: a }, { path: b, missing: true }]);
+  });
 });
 
 describe('「需要登入」的卡（chat.verifyLogin）', () => {
@@ -361,6 +371,28 @@ describe('存 MCP 伺服器（全面檢查 08D-4）', () => {
     loggingIn = false;
     await call('mcp.save', { id: 'hr', name: 'HR2', type: 'url', url: 'https://x' });
     expect(saved).toHaveLength(1);
+  });
+});
+
+describe('存任務：指定的 Skill 需要的 MCP 伺服器（全面檢查 08A-13）', () => {
+  it('這個個人檔案沒開啟就不存（到點才失敗）；開了就存；需要登入是一時的，照樣存', async () => {
+    const { cfg, call, tasks, me } = await setup({
+      mcp: { has: () => true, list: () => [{ id: 'hr', name: 'HR' }] } as unknown as McpStore,
+      mcpStatus: (serverId, profileId) => ({ serverId, profileId, state: 'needsLogin' }),
+    });
+    const skills = (await call('skills.list')) as { id: string }[];
+    const sid = skills[0]!.id;
+    await call('skills.save', { draft: { ...skill, mcp: [{ id: 'hr', name: 'HR' }] }, id: sid });
+    const draft = {
+      name: '查人事',
+      trigger: { kind: 'manual' },
+      action: { kind: 'run', prompt: '查', skill: { id: sid } },
+    };
+    await expect(call('tasks.save', { draft })).rejects.toThrow('HR（這個個人檔案沒開啟）');
+    expect(tasks.listFor(me)).toHaveLength(0);
+    cfg.setMcpEnabled('hr', true);
+    await call('tasks.save', { draft });
+    expect(tasks.listFor(me)).toHaveLength(1);
   });
 });
 

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getApi,
   ballPhraseCandidate,
+  markUnreadable,
+  type UnreadableFile,
   firstTitle,
   isCustomKind,
   type AgentStatus,
@@ -92,6 +94,8 @@ export interface LiveRun {
   taskCard?: TaskCardInfo;
   /** 這則提問的附件（顯示在提問氣泡上方） */
   attachments?: AttachmentInfo[];
+  /** 讀不到的附件（事件第 15 種） */
+  unreadable?: UnreadableFile[];
   /** 送出的時間：用來把存好的訊息和進行中的回答分開 */
   sentAt: number;
   queued: boolean;
@@ -447,6 +451,11 @@ export function useAppState() {
         case 'mcpWait':
           if (e.servers.length) u.mcpWait = e.servers;
           else delete u.mcpWait;
+          break;
+        // 有附件讀不到：記下來，附件標上原因（附件那一行寫讀不到，點開寫原因）；提問比它晚到時 withSent 再標一次
+        case 'unreadable':
+          u.unreadable = e.files;
+          if (u.attachments) u.attachments = markUnreadable(u.attachments, e.files);
           break;
         case 'toolProgress': {
           // 遠端工作的狀態（只在改變時送）：開始時間用伺服器給的，沒有就用第一次收到的時間

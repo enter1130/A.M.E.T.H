@@ -12,6 +12,7 @@ import {
   type AgentChatSendArgs,
   type AskedWith,
   type AttachmentInfo,
+  type UnreadableFile,
 } from '@projecta/shared';
 import { FILE_BROKEN, readFullText, renderPdfPages, SCANNED_PAGES_SHOWN, type ReadResult } from '@projecta/tools';
 import {
@@ -26,9 +27,11 @@ import {
 
 type UserPart = { type: 'text'; text: string } | { type: 'image'; image: Uint8Array; mediaType: string };
 const attr = (v: string) => v.replace(/"/g, '＂');
+/** 讀不到的附件：標記的說明用這句開頭，後面是原因（畫面照它寫哪個附件讀不到） */
+const UNREADABLE = '無法讀取：';
 /** 存在對話紀錄裡的附件標記：開啟舊對話時從這裡還原附件小卡（getThread）；>內容</附件> 是附在訊息裡的文件內容 */
 const ATTACHMENT_BLOCK =
-  /^<附件 name="([^"]*)" file="([^"]*)" kind="(image|pdf|office|text)"(?: 說明="[^"]*")?(?:\/>|>[\s\S]*?<\/附件>)\n*/;
+  /^<附件 name="([^"]*)" file="([^"]*)" kind="(image|pdf|office|text)"(?: 說明="([^"]*)")?(?:\/>|>[\s\S]*?<\/附件>)\n*/;
 
 /**
  * 一個附件放進 /附件，回傳它在使用者訊息裡的樣子（07 §4.6、§4.9）：
@@ -41,7 +44,7 @@ const ATTACHMENT_BLOCK =
 async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[number]): Promise<UserPart[]> {
   const head = `<附件 name="${attr(a.name)}" file="${attr(a.file)}" kind="${a.kind}" 說明="`;
   const unreadable = (reason: string): UserPart[] => [
-    { type: 'text', text: `${head}${attr(`無法讀取：${reason}`)}"/>\n` },
+    { type: 'text', text: `${head}${attr(UNREADABLE + reason)}"/>\n` },
   ];
   const dir = path.join(path.dirname(a.path), READABLE_DIR);
   const name = readableName(a.file);
@@ -139,17 +142,26 @@ export function toolImageSaver(dir: string) {
   };
 }
 
+/** 這次的使用者訊息（buildUserInput）裡讀不到的附件：跟開啟舊對話同一個拆法 */
+export function unreadableIn(input: Awaited<ReturnType<typeof buildUserInput>>): UnreadableFile[] {
+  const text = input[0]!.content.map((p) => (p.type === 'text' ? p.text : '')).join('');
+  return splitAttachments('', text).attachments.flatMap((a) =>
+    a.unreadable !== undefined ? [{ file: a.file ?? '', reason: a.unreadable }] : [],
+  );
+}
+
 /** 從存下來的使用者訊息拆出附件標記和使用者真正打的字 */
 export function splitAttachments(threadId: string, text: string): { text: string; attachments: AttachmentInfo[] } {
   const attachments: AttachmentInfo[] = [];
   let rest = text;
   for (let m = ATTACHMENT_BLOCK.exec(rest); m; m = ATTACHMENT_BLOCK.exec(rest)) {
-    const [all, name = '', file = '', kind = 'text'] = m;
+    const [all, name = '', file = '', kind = 'text', note = ''] = m;
     attachments.push({
       name,
       kind: kind as AttachmentInfo['kind'],
       file,
       ...(kind === 'image' ? { url: attachmentUrl(threadId, file) } : {}),
+      ...(note.startsWith(UNREADABLE) ? { unreadable: note.slice(UNREADABLE.length) } : {}),
     });
     rest = rest.slice(all.length);
   }

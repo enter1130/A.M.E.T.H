@@ -1,5 +1,5 @@
 // 從對話存成 Skill 的確認卡（09 §17 步驟 6、10 §8、UI-26）：藍色標籤「新增 Skill」，內容是 Skill 的表單（SkillForm，跟設定頁共用），都可以改
-// edit：對話中修改 Skill（UI-42）：同一張卡，標籤「修改 Skill」，args 多了 before（原本的）和 id；改過的欄位標出原本的值，按「儲存變更」
+// edit：對話中修改 Skill（UI-42）：同一張卡，標籤「修改 Skill」，args 多了 before（原本的）和 id；改過的欄位標出原本的值，按「儲存」
 // 按「儲存」把改好的內容回覆給助理，由工具經 Main 存、在這次回答的個人檔案啟用（09 §21 決定 ③）；
 // 存不了（Main 擋下來，例如字數超過）：卡片帶著改過的內容再出現，problem 是原因（UI-31）
 // 需要的 MCP 伺服器：這段對話用過的、助理說做法要用到的預先選好，可以改（07 §5.9 ⑤、UI-11、技術驗證 58）。主視窗和懸浮球小面板共用（Steps 裡用），
@@ -68,7 +68,7 @@ export function SkillDraftCard(props: {
           disabled={reply.busy || !!form.problem}
           onClick={() => void reply.send('allow', draft)}
         >
-          {props.edit ? '儲存變更' : '儲存'}
+          {props.edit ? '儲存' : '新增'}
         </button>
       </div>
     </div>

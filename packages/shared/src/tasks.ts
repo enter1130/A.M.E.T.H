@@ -2,7 +2,7 @@
 import { NAME_MAX } from './models.js';
 import { mcpMissingText, type SkillMcpMissing } from './skills.js';
 import { TOOL_LABELS } from './tool-labels.js';
-import { pad2, WEEK_NAMES, WEEK_ORDER } from './util.js';
+import { goneText, pad2, WEEK_NAMES, WEEK_ORDER } from './util.js';
 
 /**
  * 狀態：等待中 / 錯過了（單次的提醒到點時 App 沒開，等使用者按「知道了」）/ 已結束（單次的到點了，或錯過的按了「知道了」；留 TASK_KEEP_DAYS 天）。
@@ -79,7 +79,7 @@ export interface Task {
   updatedAt: string;
 }
 
-/** 新增 / 修改任務的內容（設定頁、對話中的「建立任務」確認卡；Main 檢查後存） */
+/** 新增 / 修改任務的內容（設定頁、對話中的「新增任務」確認卡；Main 檢查後存） */
 export interface TaskDraft {
   name: string;
   trigger: TaskTrigger;
@@ -134,8 +134,8 @@ export interface CreateTaskArgs {
 }
 
 /**
- * createTask 的參數 → 任務的內容（確認卡上可以改，按「建立」才存）。
- * 模型沒填的不補預設值（時間空白、星期沒選、幾號是 0）：卡片照樣跳，checkTaskDraft 說少了什麼，使用者填了才能按「建立」
+ * createTask 的參數 → 任務的內容（確認卡上可以改，按「新增」才存）。
+ * 模型沒填的不補預設值（時間空白、星期沒選、幾號是 0）：卡片照樣跳，checkTaskDraft 說少了什麼，使用者填了才能按「新增」
  */
 export function draftFromArgs(a: CreateTaskArgs): TaskDraft {
   const time = String(a.time ?? '');
@@ -203,7 +203,7 @@ export const TASK_PROMPT_MAX = 2_000;
 export const isRecurring = (t: TaskTrigger): boolean => t.kind !== 'once' && t.kind !== 'manual';
 
 /** 找不到（不是這個個人檔案的、已經刪掉的）：Main 和助理的工具同一句 */
-export const TASK_NOT_FOUND = '找不到這個任務，可能已經刪除了';
+export const TASK_NOT_FOUND = goneText('任務');
 
 /** 任務指定的 Skill（讓助理做事才有） */
 export const taskSkillId = (d: Partial<Pick<TaskDraft, 'action'>> | undefined): string | undefined =>
@@ -213,7 +213,7 @@ export const taskSkillId = (d: Partial<Pick<TaskDraft, 'action'>> | undefined): 
  * 任務指定的 Skill 對不對（全面檢查 ⑧⑨，UI-40）：表單、Main 存檔同一份。沒指定 Skill 的不用檢查。
  * had：存著的那個任務原本指定的 Skill。原本就指定它、現在不在了才說「已刪除」；
  * 其他對不到的（例如助理填了中文名稱，技術驗證 55）和沒在這個個人檔案啟用的說「沒有啟用」。
- * mcpOff：這個 Skill 需要、這個個人檔案沒開啟的 MCP 伺服器（全面檢查 08A-13：原本存得進去，到點才失敗）；
+ * mcpOff：這個 Skill 需要、這個個人檔案沒啟用的 MCP 伺服器（全面檢查 08A-13：原本存得進去，到點才失敗）；
  * 需要登入、連不上是一時的，存的時候不擋（執行時照樣檢查）
  */
 export function taskSkillProblem(
@@ -230,7 +230,7 @@ export function taskSkillProblem(
   if (!c.exists(id) && id === c.had) return '指定的 Skill 已刪除，請重新選擇 Skill，或選「不使用」';
   if (!c.enabled(id)) return '指定的 Skill 沒有啟用，請重新選擇 Skill，或選「不使用」';
   const off = c.mcpOff(id);
-  if (off.length) return `指定的 Skill 需要的 MCP 伺服器用不了：${mcpMissingText(off)}。請先開啟，或重新選擇 Skill`;
+  if (off.length) return `指定的 Skill 需要的 MCP 伺服器用不了：${mcpMissingText(off)}。請先啟用，或重新選擇 Skill`;
   return null;
 }
 /** 執行時指定的 Skill 已經刪掉了（任務記失敗、通知的原因） */
@@ -247,7 +247,7 @@ export type TaskField = 'name' | 'mode' | 'at' | 'time' | 'days' | 'day' | 'kind
 type Bad = { problem: string; field: TaskField };
 
 /**
- * 檢查任務的內容（只有這一份：設定頁的表單、對話裡的卡片用它擋「儲存」「建立」，Main 存之前再用它檢查一次）。
+ * 檢查任務的內容（只有這一份：設定頁的表單、對話裡的卡片用它擋「儲存」「新增」，Main 存之前再用它檢查一次）。
  * 可以存：回整理好的內容（名稱去頭尾空白、時間統一成 HH:mm、單次的時間統一成 ISO）；不能存：回原因（給使用者看的一句話）和哪一欄。
  * 預先允許的工具不在這裡檢查（要看 MCP 的權限，在 Main 的 TaskStore）
  */
@@ -389,7 +389,7 @@ export function fmtTrigger(t: TaskTrigger): string {
 }
 
 /**
- * 使用者在「建立任務」「修改任務」卡上改了哪些（filled：助理填的，saved：按「建立」「儲存變更」存的）。
+ * 使用者在「新增任務」「修改任務」卡上改了哪些（filled：助理填的，saved：按「新增」「儲存」存的）。
  * 工具照這個告訴模型，模型才不會照自己原本填的說（技術驗證 96：沒寫改了哪些時，卡片上 08:30 改成 09:30，5/5 還是說 08:30）
  */
 export function taskDraftChanges(filled: TaskDraft, saved: TaskDraft): string[] {

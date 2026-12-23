@@ -34,6 +34,8 @@ import {
   type ResolvePathArgs,
   type Task,
   type TaskCardInfo,
+  goneText,
+  movedText,
   UserError,
 } from '@projecta/shared';
 import type { Logger } from '@projecta/shared/node';
@@ -80,7 +82,7 @@ export interface StartTaskRun {
 /** 同一個任務上一次還沒結束（馬上執行一次、打 / 選都一樣） */
 const TASK_BUSY = '這個任務正在執行或排隊中';
 /** 檔案被搬走或刪掉了（點檔案標籤、圖片、檔案連結；UI-38 ⑧） */
-const MISSING_FILE = '找不到這個檔案，可能已經搬走或刪掉了';
+const MISSING_FILE = movedText('檔案');
 
 export interface HandlerDeps {
   /** 任務馬上執行一次（task-runner 的排隊）：busy 是這個任務上一次還沒結束，沒有排進去 */
@@ -187,16 +189,16 @@ export function createHandlers(d: HandlerDeps): {
   };
   /** 檔案標籤要開的檔案：只接受目前個人檔案白名單內的路徑（03 §2.3） */
   const allowedFile = async (p: unknown): Promise<string> => {
-    if (typeof p !== 'string') throw new UserError('找不到檔案');
+    if (typeof p !== 'string') throw new UserError(MISSING_FILE);
     // 對話的附件（App 保存的複本）：要在 attachments/<對話ID>/ 裡，而且是目前個人檔案的對話（03 §2.3，2026-11-26）
     const attRoot = attachmentsRoot(d.userData);
     if (isInside(path.resolve(p), attRoot)) {
       const real = fs.existsSync(p) ? fs.realpathSync.native(p) : '';
       const rel = real ? path.relative(fs.realpathSync.native(attRoot), real).split(path.sep) : [];
       const tid = rel[0] ?? '';
-      if (rel.length !== 2 || rel.includes('..') || !THREAD_ID_RE.test(tid)) throw new UserError('找不到檔案');
+      if (rel.length !== 2 || rel.includes('..') || !THREAD_ID_RE.test(tid)) throw new UserError(MISSING_FILE);
       const mine = (await host.request('threads.list', { resourceId: resourceId() })) as { id: string }[];
-      if (!mine.some((t) => t.id === tid)) throw new UserError('找不到檔案');
+      if (!mine.some((t) => t.id === tid)) throw new UserError(MISSING_FILE);
       return real;
     }
     const r = checkAccess(p, cfg.fileRoots(), d.userData);
@@ -209,7 +211,7 @@ export function createHandlers(d: HandlerDeps): {
   /**
    * 送給 Agent 的一次回答（03 §4）：模型、步數上限、稱呼、助理的名字、角色設定、授權資料夾、MCP、Skill 都用這個個人檔案的。
    * 對話用目前的個人檔案；任務執行用任務所屬的個人檔案（09 §19）。打 / 指定或任務指定的 Skill 要是啟用的。
-   * 需要的 MCP 伺服器這個個人檔案沒開啟的 Skill 不交給助理（Mastra 動態解析的 skills，07 §5.9 ⑤）；
+   * 需要的 MCP 伺服器這個個人檔案沒啟用的 Skill 不交給助理（Mastra 動態解析的 skills，07 §5.9 ⑤）；
    * 打 / 或任務指定了這種 Skill 就不送出（任務記失敗、通知寫缺哪些）
    */
   const agentArgs = (profileId: string, threadId: string, text: string, skillId?: string): AgentChatSendArgs => {
@@ -503,7 +505,7 @@ export function createHandlers(d: HandlerDeps): {
       log.info('加入授權資料夾'); // 不記路徑（08 §3）
       return { added: r.real };
     },
-    // 新增個人檔案的表單（UI-39）：選、檢查，不存（按「建立」時跟個人檔案一起存，profiles.create 再檢查一次）
+    // 新增個人檔案的表單（UI-39）：選、檢查，不存（按「新增」時跟個人檔案一起存，profiles.create 再檢查一次）
     'folders.pick': async (arg) => {
       const o = (arg ?? {}) as { taken?: unknown; path?: unknown };
       const taken = Array.isArray(o.taken) ? o.taken.filter((x): x is string => typeof x === 'string') : [];
@@ -666,7 +668,7 @@ export function createHandlers(d: HandlerDeps): {
     'mcp.setEnabled': async (args) => {
       const a = args as { serverId?: string; enabled?: boolean };
       const id = str(a?.serverId, '伺服器');
-      if (!d.mcp.has(id)) throw new UserError('找不到這個伺服器');
+      if (!d.mcp.has(id)) throw new UserError(goneText('伺服器'));
       cfg.setMcpEnabled(id, !!a.enabled);
       log.info(a.enabled ? '啟用 MCP 伺服器' : '停用 MCP 伺服器');
       await d.configureMcp();
@@ -784,7 +786,7 @@ export function createHandlers(d: HandlerDeps): {
     // 已經有的對話要是目前個人檔案的（全面檢查 12：跟讀、送出同一個檢查）
     'threads.setCurrent': async (threadId) => {
       if (threadId === null || threadId === undefined || threadId === '') return setCurrent(null);
-      if (typeof threadId !== 'string' || !THREAD_ID_RE.test(threadId)) throw new UserError('找不到這段對話');
+      if (typeof threadId !== 'string' || !THREAD_ID_RE.test(threadId)) throw new UserError(goneText('對話'));
       await host.request('threads.check', { resourceId: resourceId(), threadId });
       return setCurrent(threadId);
     },
@@ -823,7 +825,7 @@ export function createHandlers(d: HandlerDeps): {
     },
     'profiles.switchTo': (id) => {
       const pid = str(id, '個人檔案');
-      if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError('找不到這個個人檔案');
+      if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError(goneText('個人檔案'));
       d.switchProfile(pid);
     },
     'profiles.create': (input) => {
@@ -846,7 +848,7 @@ export function createHandlers(d: HandlerDeps): {
     'profiles.delete': async (id) => {
       const pid = str(id, '個人檔案');
       if (cfg.listProfiles().length <= 1) throw new UserError('至少要保留一個個人檔案');
-      if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError('找不到這個個人檔案');
+      if (!cfg.listProfiles().some((p) => p.id === pid)) throw new UserError(goneText('個人檔案'));
       // Agent：停止它的回答、刪它的對話、清空記憶（09 §8 決定 ③）；Main：刪附件、移除、切到剩下的第一個
       const r = (await host.request('profiles.purge', { resourceId: pid })) as { threadIds?: string[] };
       d.mcp.deleteAuthForProfile(pid); // 它在 MCP 伺服器的登入（09 §13）

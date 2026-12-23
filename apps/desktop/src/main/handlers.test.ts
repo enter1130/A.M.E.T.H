@@ -375,7 +375,7 @@ describe('存 MCP 伺服器（全面檢查 08D-4）', () => {
 });
 
 describe('存任務：指定的 Skill 需要的 MCP 伺服器（全面檢查 08A-13）', () => {
-  it('這個個人檔案沒開啟就不存（到點才失敗）；開了就存；需要登入是一時的，照樣存', async () => {
+  it('這個個人檔案沒啟用就不存（到點才失敗）；開了就存；需要登入是一時的，照樣存', async () => {
     const { cfg, call, tasks, me } = await setup({
       mcp: { has: () => true, list: () => [{ id: 'hr', name: 'HR' }] } as unknown as McpStore,
       mcpStatus: (serverId, profileId) => ({ serverId, profileId, state: 'needsLogin' }),
@@ -388,7 +388,7 @@ describe('存任務：指定的 Skill 需要的 MCP 伺服器（全面檢查 08A
       trigger: { kind: 'manual' },
       action: { kind: 'run', prompt: '查', skill: { id: sid } },
     };
-    await expect(call('tasks.save', { draft })).rejects.toThrow('HR（這個個人檔案沒開啟）');
+    await expect(call('tasks.save', { draft })).rejects.toThrow('HR（這個個人檔案沒啟用）');
     expect(tasks.listFor(me)).toHaveLength(0);
     cfg.setMcpEnabled('hr', true);
     await call('tasks.save', { draft });

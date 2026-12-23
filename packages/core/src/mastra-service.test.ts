@@ -614,7 +614,10 @@ describe('附件一律放進 /附件，也放進這則訊息（07 §4.6、§4.9�
       {
         role: 'user',
         content: [
-          { type: 'text', text: '<附件 name="沒有.png" file="沒有.png" kind="image" 說明="無法讀取：檔案不見了"/>\n' },
+          {
+            type: 'text',
+            text: '<附件 name="沒有.png" file="沒有.png" kind="image" 說明="無法讀取：找不到這個檔案，可能已經搬走或刪除了"/>\n',
+          },
           { type: 'text', text: '問' },
         ],
       },

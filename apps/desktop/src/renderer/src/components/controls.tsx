@@ -16,7 +16,7 @@ export const PAGE_HINT = {
   mcp: '外部工具。伺服器所有個人檔案共用，開關只影響目前的個人檔案。',
   skills: '可以重複使用的做法。所有個人檔案共用，開關只影響目前的個人檔案。',
   memory: '助理在對話中記住的事，這個個人檔案的所有對話共用。',
-  tasks: '時間到自動執行，或在輸入欄打 / 選來執行。在對話中說「每週五下午 4 點整理週報」也能建立。',
+  tasks: '時間到自動執行，或在輸入欄打 / 選來執行。在對話中說「每週五下午 4 點整理週報」也能新增。',
   providers: 'API Key 和連線，所有個人檔案共用。',
   general: SHARED,
 };
@@ -64,11 +64,12 @@ export function FormActions(p: {
   busy: boolean;
   can: boolean;
   save?: string;
-  /** 做到一半時按鈕上的字（沒給是「儲存中…」） */
+  /** 做到一半時按鈕上的字（沒給就是按鈕的字加「中…」：新增中…、儲存中…） */
   busyText?: string;
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const save = p.save ?? '儲存';
   return (
     <div className="frm">
       {p.del && (
@@ -81,7 +82,7 @@ export function FormActions(p: {
         取消
       </button>
       <button className="btn pri" disabled={!p.can || p.busy} onClick={p.onSave}>
-        {p.busy ? (p.busyText ?? '儲存中…') : (p.save ?? '儲存')}
+        {p.busy ? (p.busyText ?? `${save}中…`) : save}
       </button>
     </div>
   );

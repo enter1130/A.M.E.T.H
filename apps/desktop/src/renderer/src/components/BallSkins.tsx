@@ -71,7 +71,7 @@ export function SkinPacks() {
           </span>
           {/* 列裡的按鈕跟設定頁其他列一樣用小的（全面檢查 03-40） */}
           <button className="btn sm" onClick={() => void run(() => api.app.openSkinsFolder())}>
-            開啟資料夾
+            打開資料夾
           </button>
           <button className="btn sm" disabled={busy} onClick={() => void run(() => api.app.reloadSkins())}>
             重新載入

@@ -152,7 +152,7 @@ export async function phaseMcp(ctx: Ctx, t: Tools, check: Check, llm: Awaited<Re
     '3b-3. Skill 需要的 MCP 伺服器：沒開時清單標出缺的、助理拿不到、打 / 指定的不送出；打開後都正常',
     missOff?.join() === 'Fake:off' &&
       !sysOff.includes(needSkill) &&
-      /用不了：Fake（這個個人檔案沒開啟）/.test(pickedErr) &&
+      /用不了：Fake（這個個人檔案沒啟用）/.test(pickedErr) &&
       missOn?.length === 0 &&
       sysOn.includes(needSkill),
     {

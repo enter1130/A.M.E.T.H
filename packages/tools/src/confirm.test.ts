@@ -85,7 +85,7 @@ describe('askUser', () => {
   });
 
   it('可以改內容的卡存不了：Main 擋下來的帶著原因再跳一次（回 null）；其他的錯照樣丟出來；存好了回結果', async () => {
-    const req = card({ toolName: 'createTask', level: 'danger', reason: '建立任務「週報」', args: { name: '改過的' } });
+    const req = card({ toolName: 'createTask', level: 'danger', reason: '新增任務「週報」', args: { name: '改過的' } });
     const { ctx, suspended } = ctxOf({ decision: 'allow' }, req);
     expect(await saveFromCard(ctx, req, async () => 'id-1')).toEqual({ value: 'id-1' });
     expect(suspended).toEqual([]);

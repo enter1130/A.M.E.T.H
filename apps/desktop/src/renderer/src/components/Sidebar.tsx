@@ -175,7 +175,7 @@ export function Sidebar({ s }: { s: AppState }) {
                 {sel && <i className="tk" />}
                 <span className="tt">
                   <b>
-                    {/* 任務執行開的對話：前面一個時鐘（07 §5.9 ③、UI-06） */}
+                    {/* 任務執行開的對話：前面一個任務圖示（07 §5.9 ③、UI-06） */}
                     {t.task && (
                       <span className="tclock" title="任務自動執行">
                         <IcTasks />

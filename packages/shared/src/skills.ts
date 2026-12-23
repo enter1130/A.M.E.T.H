@@ -59,19 +59,19 @@ export interface SkillSummary {
   missingMcp: SkillMcpMissing[];
 }
 
-/** Skill 需要、現在用不了的 MCP 伺服器：這個個人檔案沒開啟，或開了但沒連上（需要登入、連不上） */
+/** Skill 需要、現在用不了的 MCP 伺服器：這個個人檔案沒啟用，或開了但沒連上（需要登入、連不上） */
 export interface SkillMcpMissing {
   name: string;
   why: 'off' | 'login' | 'error';
 }
 const MISSING_WHY: Record<SkillMcpMissing['why'], string> = {
-  off: '這個個人檔案沒開啟',
+  off: '這個個人檔案沒啟用',
   login: '需要登入',
   error: '連不上',
 };
 /** 為什麼用不了（畫面、送出時的錯誤同一份字） */
 export const mcpMissingWhy = (m: SkillMcpMissing): string => MISSING_WHY[m.why];
-/** 「Notion（需要登入）、GitHub（這個個人檔案沒開啟）」 */
+/** 「Notion（需要登入）、GitHub（這個個人檔案沒啟用）」 */
 export const mcpMissingText = (list: readonly SkillMcpMissing[]): string =>
   list.map((m) => `${m.name}（${mcpMissingWhy(m)}）`).join('、');
 
@@ -104,7 +104,7 @@ export const skillUsageText = (tasks: readonly string[]): string =>
     : '';
 
 /**
- * 使用者在「新增 Skill」「修改 Skill」卡上改了哪些（filled：助理填的，saved：按「儲存」「儲存變更」存的）。
+ * 使用者在「新增 Skill」「修改 Skill」卡上改了哪些（filled：助理填的，saved：按「新增」「儲存」存的）。
  * 工具照這個告訴模型，模型才不會照自己原本填的說（跟任務同一個做法，技術驗證 96；全面檢查第二組 10）
  */
 export function skillDraftChanges(

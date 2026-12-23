@@ -408,7 +408,7 @@ export async function phaseAttach(ctx: Ctx, t: Tools, check: Check, llm: Awaited
       /太大/.test(big) &&
       /不支援/.test(exe) &&
       /請輸入問題/.test(noText) &&
-      /找不到檔案/.test(otherAtt),
+      /找不到這個檔案/.test(otherAtt),
     { six, big, exe, noText, otherAtt },
   );
 

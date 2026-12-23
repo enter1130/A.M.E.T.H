@@ -31,6 +31,7 @@ import {
   MEMORY_MAX_CHARS,
   MEMORY_TOO_LONG,
   type MemorySave,
+  goneText,
   UserError,
 } from '@projecta/shared';
 import { INTERNAL_ERROR, type ResumeReply, type Resumer, type Runner } from './chat-queue.js';
@@ -953,7 +954,7 @@ export class MastraService {
 
   async owned(threadId: string, resourceId: string) {
     const t = await this.memory.getThreadById({ threadId });
-    if (!t || t.resourceId !== resourceId) throw new UserError('找不到這個對話');
+    if (!t || t.resourceId !== resourceId) throw new UserError(goneText('對話'));
     return t;
   }
 

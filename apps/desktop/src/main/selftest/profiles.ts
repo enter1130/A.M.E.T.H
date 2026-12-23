@@ -121,7 +121,7 @@ export async function phaseProfiles(ctx: Ctx, t: Tools, check: Check) {
   );
 
   // 38-4. 小面板的設定入口（UI-38 ④）：交給主視窗，到指定的設定分類（不認得的分類不帶）；
-  //       新增個人檔案（UI-39）：主視窗打開表單，按「建立」才建；表單選的授權資料夾一起建進去
+  //       新增個人檔案（UI-39）：主視窗打開表單，按「新增」才建；表單選的授權資料夾一起建進去
   await t.js('window.__nav = []; true');
   await t.call(`app.openMainWindow(${JSON.stringify({ page: 'settings', cat: 'mcp' })})`);
   await t.call(`app.openMainWindow(${JSON.stringify({ page: 'settings', cat: 'nope' })})`);

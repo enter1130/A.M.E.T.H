@@ -5,6 +5,7 @@ import {
   type SkillDraft,
   type SkillMcpMissing,
   type TaskDraft,
+  goneText,
   UserError,
 } from '@projecta/shared';
 import type { HandlerDeps } from './handlers.js';
@@ -16,7 +17,7 @@ export type ActionDeps = Pick<
 >;
 
 /**
- * Skill 需要、現在用不了的 MCP 伺服器（07 §5.9 ⑤、UI-36 ①）：這個個人檔案沒開啟，或開了但需要登入、連不上
+ * Skill 需要、現在用不了的 MCP 伺服器（07 §5.9 ⑤、UI-36 ①）：這個個人檔案沒啟用，或開了但需要登入、連不上
  * （連線中的算可以用：送出時會等它連好）。伺服器還在就用現在的名稱，不在了（別台電腦匯入、被刪掉）用 Skill 裡記的
  */
 export function missingMcp(
@@ -38,7 +39,7 @@ export function missingMcp(
 /** 有這個個人檔案才回傳它的 ID（Agent 帶來的 resourceId 要檢查） */
 export function checkedProfileId(cfg: ConfigStore, id: unknown): string {
   const rid = String(id ?? '');
-  if (!cfg.listProfiles().some((p) => p.id === rid)) throw new UserError('找不到這個個人檔案');
+  if (!cfg.listProfiles().some((p) => p.id === rid)) throw new UserError(goneText('個人檔案'));
   return rid;
 }
 

@@ -2,7 +2,7 @@
 // 換成 App 自己畫的面板（底色、圓角、陰影跟選單和下拉選單一樣）。
 // 面板用共用的 Menu（原生 popover）＋ CSS anchor 定位在欄位下面（空間不夠時往上）
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IcBack, IcCalendar, IcChev, IcTasks } from './icons';
+import { IcBack, IcCalendar, IcChev, IcClock } from './icons';
 import { Menu, useMenu } from './Menu';
 import { pad2, parseTime, WEEK_NAMES, ymd } from '@projecta/shared';
 
@@ -87,7 +87,7 @@ export function TimeField(p: { value: string; onChange: (v: string) => void }) {
       label="時間"
       text={p.value || '-- : --'}
       empty={!p.value}
-      icon={<IcTasks />}
+      icon={<IcClock />}
       panel={() => <TimePanel value={p.value} onChange={p.onChange} />}
     />
   );

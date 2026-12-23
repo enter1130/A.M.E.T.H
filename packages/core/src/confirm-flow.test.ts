@@ -480,7 +480,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     });
   });
 
-  it('工具執行中的卡（建立任務）讀過外部內容後：卡上說明請確認，App 重開還原的卡也有（全面檢查 07-7）', async () => {
+  it('工具執行中的卡（新增任務）讀過外部內容後：卡上說明請確認，App 重開還原的卡也有（全面檢查 07-7）', async () => {
     const { s } = make('draft-external');
     s.svc.mcp = fakeFetch();
     const task = { name: '週報', schedule: 'weekly', time: '16:00', weekdays: [5], action: 'run', text: '整理週報' };
@@ -662,7 +662,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     expect(saved()).toEqual([]);
   });
 
-  it('工具執行中的卡（建立任務）：等的時候按停止，工具不再執行、沒有存，資料庫不留暫停的狀態；按取消是一般的結果', async () => {
+  it('工具執行中的卡（新增任務）：等的時候按停止，工具不再執行、沒有存，資料庫不留暫停的狀態；按取消是一般的結果', async () => {
     const { s } = make('card');
     const saved: unknown[] = [];
     s.svc.bridge = { request: async (fn: string, a: unknown) => void saved.push([fn, a]) } as never;
@@ -670,7 +670,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     const text = calls([{ name: 'createTask', args: task }]);
     const r = s.q.send(s.args({ text }));
     await until(() => s.asks(r.runId).length === 1, '確認卡');
-    expect(s.asks(r.runId)[0]).toMatchObject({ toolName: 'createTask', level: 'danger', reason: '建立任務「週報」' });
+    expect(s.asks(r.runId)[0]).toMatchObject({ toolName: 'createTask', level: 'danger', reason: '新增任務「週報」' });
     expect(await s.suspended()).toMatchObject([{ toolName: 'createTask', level: 'danger' }]);
     s.q.stop(r.runId);
     await s.finished(r.runId);
@@ -773,7 +773,7 @@ describe('執行前的確認：Mastra 原生的 requireToolApproval（技術驗�
     expect(results(s, r4.runId)).toMatchObject([{ isError: true }]);
   });
 
-  it('修改任務（09 §29）：卡片帶合起來的內容和原本的內容；按取消沒有存；按儲存變更用卡上改好的內容存（帶 ID）', async () => {
+  it('修改任務（09 §29）：卡片帶合起來的內容和原本的內容；按取消沒有存；按儲存用卡上改好的內容存（帶 ID）', async () => {
     const { s } = make('edit');
     const before = {
       name: '週報',

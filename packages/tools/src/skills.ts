@@ -1,11 +1,11 @@
 // 對話中的 Skill（09 §17 步驟 6、07 §5.9、10 §8、UI-26、UI-42）：跟任務一樣能新增、查看、修改、刪除，經 Main 存（跟設定頁同一份）
-// 新增、修改：助理整理草稿 → 可以改的卡「新增 Skill」「修改 Skill」→ 按「儲存」「儲存變更」後工具拿到改好的內容，經 Main 存
+// 新增、修改：助理整理草稿 → 可以改的卡「新增 Skill」「修改 Skill」→ 按「新增」「儲存」後工具拿到改好的內容，經 Main 存
 //   （skills.save；新增的在這次回答的個人檔案啟用，09 §21 決定 ③）。每次都問（危險等級：沒有「一律允許」，09 §17 決定 ①）
 // 查看：Mastra 的 Skill 清單只有內部名稱，使用者講中文名稱時先查這裡（技術驗證 108：沒有這個 3 次有 1 次找不到）
 // 刪除：執行前確認（危險等級，跟刪除任務一樣），確認卡寫名稱和指定它的任務
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { skillDraftChanges, type SkillBrief, type SkillDetail, type SkillDraft } from '@projecta/shared';
+import { goneText, skillDraftChanges, type SkillBrief, type SkillDetail, type SkillDraft } from '@projecta/shared';
 import { askUser, DELETE_WARN, saidYes, saveFromCard, type CardRequest, type Describe } from './confirm.js';
 
 interface SkillToolEnv {
@@ -19,7 +19,7 @@ interface SkillToolEnv {
 /** Main 的 skills.get：完整內容，加上刪除確認卡要的「任務「X」指定了它…」 */
 type SkillEntry = SkillDetail & { usage: string };
 
-const NOT_FOUND = '找不到這個 Skill，可能已經刪除了；可以用 skill_list 查';
+const NOT_FOUND = `${goneText('Skill')}；可以用 skill_list 查`;
 
 async function skillOf(request: SkillToolEnv['request'], id: unknown): Promise<SkillEntry | null> {
   const s = await request('skills.get', { id });
@@ -136,7 +136,7 @@ export function createSkillTools(env: SkillToolEnv) {
         return { ok: `已存成 Skill${ref}，在這個對話的個人檔案啟用了${note ? `。${note}` : ''}`, name: saved.name };
       },
     }),
-    // 修改（UI-42）：跳跟新增同一張卡，帶入原本的內容加上模型的修改；按「儲存變更」後經 Main 存（skills.save 帶 ID）
+    // 修改（UI-42）：跳跟新增同一張卡，帶入原本的內容加上模型的修改；按「儲存」後經 Main 存（skills.save 帶 ID）
     skill_update: createTool({
       id: 'skill_update',
       description:

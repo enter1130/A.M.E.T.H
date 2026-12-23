@@ -4,7 +4,7 @@
 //   這次提問用過 MCP 工具（讀了網頁、郵件等外部內容）之後，需確認的改成危險：每次都問、只能允許這一次（afterExternal，UI-27）；
 //   任務打開的工具不算（UI-41），照樣不問。
 //   等級、確認卡的標題和要做什麼從工具呼叫算出來（每種工具自己的 Describe），不另外存；App 重開後還原確認卡也是重新算
-// 工具執行中的卡（新增 Skill、建立任務、MCP 登入、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
+// 工具執行中的卡（新增 Skill、新增任務、MCP 登入、填資料）：Mastra 的 suspend（tools 的 askUser），卡片的內容存在 suspendPayload
 // 「一律允許」存在對話的 metadata（全面檢查 08C-26）：「這個對話」名實相符，Agent 重新啟動、App 重開後照樣算
 import { TOOL_LABELS, type ApprovalCard, type ApprovalLevel } from '@projecta/shared';
 import { STOPPED_RESULT } from '@projecta/tools';

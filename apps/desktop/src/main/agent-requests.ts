@@ -61,7 +61,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       if (!t || t.profileId !== rid) return null;
       return { ...brief(t), draft: taskDraftOf(t) };
     },
-    // 「建立任務」「修改任務」卡片按了「建立」「儲存變更」（09 §21 決定 ③、§29）：記下那次回答的對話
+    // 「新增任務」「修改任務」卡片按了「新增」「儲存」（09 §21 決定 ③、§29）：記下那次回答的對話
     'tasks.save': (args) => {
       const a = argsOf(args);
       return saveTask(d, checkedProfileId(cfg, a.resourceId), threadOf(a), a.draft, a.id, a.base);
@@ -74,7 +74,7 @@ export function createAgentRequests(d: AgentRequestDeps): Record<AgentToMainFn, 
       log.info('刪除任務');
       return { removed: t.id };
     },
-    // 「新增 Skill」「修改 Skill」卡片按了「儲存」「儲存變更」（09 §21 決定 ③、UI-42）：新增的在那次回答的個人檔案啟用
+    // 「新增 Skill」「修改 Skill」卡片按了「新增」「儲存」（09 §21 決定 ③、UI-42）：新增的在那次回答的個人檔案啟用
     'skills.save': (args) => {
       const a = argsOf(args);
       return saveSkill(d, checkedProfileId(cfg, a.resourceId), a.draft, a.id);

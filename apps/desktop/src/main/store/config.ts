@@ -30,6 +30,7 @@ import {
   type ProviderDraft,
   type ProviderInfo,
   type ProviderInput,
+  goneText,
   UserError,
 } from '@projecta/shared';
 import { assistantFilesRoot, writeJson } from '@projecta/shared/node';
@@ -158,7 +159,7 @@ export class ConfigStore {
   /** 個人檔案啟用 / 停用一個 MCP 伺服器或 Skill；沒給 ID 就是目前的個人檔案 */
   private setEnabled(key: 'mcpServers' | 'skills', id: string, enabled: boolean, profileId?: string): void {
     const p = this.profileOf(profileId);
-    if (!p) throw new UserError('找不到這個個人檔案');
+    if (!p) throw new UserError(goneText('個人檔案'));
     const set = new Set(p[key] ?? []);
     if (enabled) set.add(id);
     else set.delete(id);
@@ -241,7 +242,7 @@ export class ConfigStore {
 
   updateProfile(u: ProfileUpdate): void {
     const p = this.profiles.profiles.find((x) => x.id === u?.id);
-    if (!p) throw new UserError('找不到這個個人檔案');
+    if (!p) throw new UserError(goneText('個人檔案'));
     if (u.name !== undefined) p.name = this.checkName(u.name, p.id);
     if (u.nickname !== undefined) p.nickname = shortText(u.nickname, '稱呼');
     // 助理的名字（UI-10）：最多 NAME_MAX 字（跟稱呼一樣），空白＝沒取（不留欄位）
@@ -268,14 +269,14 @@ export class ConfigStore {
   }
 
   setCurrentProfile(id: string): void {
-    if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError('找不到這個個人檔案');
+    if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError(goneText('個人檔案'));
     this.profiles.currentId = id;
     this.write(this.f.profiles, this.profiles);
   }
 
   /** 移除（對話、記憶、附件由呼叫的人先清掉）；刪的是目前的就切到剩下的第一個（10 §4.1） */
   removeProfile(id: string): void {
-    if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError('找不到這個個人檔案');
+    if (!this.profiles.profiles.some((p) => p.id === id)) throw new UserError(goneText('個人檔案'));
     if (this.profiles.profiles.length <= 1) throw new UserError('至少要保留一個個人檔案');
     this.profiles.profiles = this.profiles.profiles.filter((p) => p.id !== id);
     if (this.profiles.currentId === id) this.profiles.currentId = this.profiles.profiles[0]!.id;
@@ -305,7 +306,7 @@ export class ConfigStore {
    */
   ownFolder(profileId?: string): string {
     const p = this.profileOf(profileId);
-    if (!p) throw new UserError('找不到這個個人檔案');
+    if (!p) throw new UserError(goneText('個人檔案'));
     return path.join(assistantFilesRoot(this.dir), p.id);
   }
 
@@ -408,7 +409,7 @@ export class ConfigStore {
     const kind = String(input?.kind ?? '').trim();
     if (!kind) throw new UserError('請選擇提供者');
     const old = input.id ? this.providers.find((x) => x.id === input.id) : undefined;
-    if (input.id && !old) throw new UserError('找不到這個提供者');
+    if (input.id && !old) throw new UserError(goneText('提供者'));
     const name = String(input.name ?? '').trim();
     const bad = nameProblem(
       name,
@@ -451,7 +452,7 @@ export class ConfigStore {
   }
 
   deleteProvider(id: string): void {
-    if (!this.providers.some((p) => p.id === id)) throw new UserError('找不到這個提供者，可能已經刪除了');
+    if (!this.providers.some((p) => p.id === id)) throw new UserError(goneText('提供者'));
     const users = this.usersOf(id);
     if (users.length) throw new UserError(providerInUse(users));
     this.providers = this.providers.filter((p) => p.id !== id);
@@ -466,7 +467,7 @@ export class ConfigStore {
 
   /** 選的模型：提供者要在、模型名稱不能空白、上下文長度在範圍內 */
   private checkModel(choice: ModelChoice): NonNullable<Profile['model']> {
-    if (!this.providers.some((p) => p.id === choice?.providerId)) throw new UserError('找不到這個提供者');
+    if (!this.providers.some((p) => p.id === choice?.providerId)) throw new UserError(goneText('提供者'));
     const model = String(choice.model ?? '').trim();
     if (!model) throw new UserError('請選擇模型');
     const ctx = choice.contextTokens;
@@ -490,7 +491,7 @@ export class ConfigStore {
     const kind = String(d?.kind ?? '').trim();
     if (!kind) throw new UserError('請選擇提供者');
     const old = d.id ? this.providers.find((x) => x.id === d.id) : undefined;
-    if (d.id && !old) throw new UserError('找不到這個提供者');
+    if (d.id && !old) throw new UserError(goneText('提供者'));
     const url = this.urlOf(kind, d.url);
     const same = !!old && old.kind === kind;
     const key = String(d.key ?? '').trim() || (same ? this.savedKey(old.id) : undefined);
@@ -510,7 +511,7 @@ export class ConfigStore {
   /** 對話（目前的個人檔案）或指定的個人檔案（例如任務所屬的）用的模型；還沒設定就拒絕（10 §6.5，不建立對話） */
   llmForChat(profileId?: string): LlmConfig {
     const prof = this.profileOf(profileId);
-    if (!prof) throw new UserError('找不到這個個人檔案');
+    if (!prof) throw new UserError(goneText('個人檔案'));
     const m = prof.model;
     const p = m && this.providers.find((x) => x.id === m.providerId);
     if (!m || !p) throw new UserError('還沒設定 LLM');

@@ -18,8 +18,8 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   };
   const script = (calls: { name: string; args: unknown }[]) => `TOOLCALLS ${JSON.stringify(calls)}`;
   /**
-   * 單次的提醒：助理叫 createTask（名稱和提醒內容都是 text）；runWith 會在「建立任務」卡上按「建立」。
-   * 一次送出只放一個（同時兩張卡是已知限制）；幾秒後到點的至少給 3 秒，按「建立」時時間還沒過
+   * 單次的提醒：助理叫 createTask（名稱和提醒內容都是 text）；runWith 會在「新增任務」卡上按「新增」。
+   * 一次送出只放一個（同時兩張卡是已知限制）；幾秒後到點的至少給 3 秒，按「新增」時時間還沒過
    */
   const remind = (ms: number, text: string) => ({
     name: 'createTask',
@@ -67,7 +67,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   // 通知發出去才記「完成」（07 §5.5）
   const run1 = list1[0] ? ctx.tasks.get(list1[0].task.id)?.runs?.[0]?.status : undefined;
   check(
-    '5-1. 在對話中建立提醒：跳「建立任務」卡、按建立才存、畫面收到變動；時間到發通知「提醒：喝水」（名稱和內容一樣時內文空白），移到已結束',
+    '5-1. 在對話中建立提醒：跳「新增任務」卡、按新增才存、畫面收到變動；時間到發通知「提醒：喝水」（名稱和內容一樣時內文空白），移到已結束',
     r1.ev.some((e) => e.type === 'approvalRequired' && e.toolName === 'createTask') &&
       res1.name === '喝水' &&
       list1.length === 1 &&
@@ -82,7 +82,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     { 工具結果: res1, 清單: list1, 通知: note1 && { title: note1.title, body: note1.body }, 執行紀錄: run1 },
   );
 
-  // 5-2. 時間已經過了：卡片上按「建立」存不了，卡片帶著原因再跳一次（UI-31）；按取消就沒有建立
+  // 5-2. 時間已經過了：卡片上按「新增」存不了，卡片帶著原因再跳一次（UI-31）；按取消就沒有建立
   const r2 = await t.send(script([remind(-60_000, '過去')]));
   created.add(r2.threadId);
   const cardsOf = async () => (await t.eventsOf(r2.runId)).flatMap((e) => (e.type === 'approvalRequired' ? [e] : []));
@@ -98,7 +98,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
   await t.untilFinish(r2.runId);
   const list2 = await waiting();
   check(
-    '5-2. 時間已經過了：按「建立」存不了，卡片帶著原因再跳一次；取消後沒有建立',
+    '5-2. 時間已經過了：按「新增」存不了，卡片帶著原因再跳一次；取消後沒有建立',
     /已經過了/.test(again?.problem ?? '') && list2.length === 0,
     { 原因: again?.problem ?? null, 等待中: list2.length },
   );
@@ -253,8 +253,8 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     );
   }
 
-  // 19-4. 對話中建立任務（09 §19 步驟 4）：助理叫 createTask → 畫面上的「建立任務」卡帶出內容（讀確認機制送來的，不是工具的原始參數；
-  // 12/01 使用者試用時卡片沒帶出內容，單元測試沒測到畫面接起來這段）→ 按「建立」才存
+  // 19-4. 對話中建立任務（09 §19 步驟 4）：助理叫 createTask → 畫面上的「新增任務」卡帶出內容（讀確認機制送來的，不是工具的原始參數；
+  // 12/01 使用者試用時卡片沒帶出內容，單元測試沒測到畫面接起來這段）→ 按「新增」才存
   {
     const args = {
       name: '每週整理',
@@ -296,7 +296,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
           u: [...document.querySelectorAll('.u')].map((x) => x.textContent).slice(-3),
         }))()`);
     const current = await t.call<string | null>('threads.getCurrent()');
-    // 另一個視窗（小面板）改了指令：這張卡跟著變，按「建立」存的是改過的（欄位放在 Main，全面檢查）
+    // 另一個視窗（小面板）改了指令：這張卡跟著變，按「新增」存的是改過的（欄位放在 Main，全面檢查）
     const OTHER = '整理這週的週報，列三點';
     let synced = false;
     if (card) {
@@ -325,7 +325,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
     );
     if (saved) ctx.tasks.remove(saved.id, pid);
     check(
-      '19-4c. 主視窗和小面板開著同一張「建立任務」卡：另一邊改的指令這邊跟著變，按「建立」存的是改過的',
+      '19-4c. 主視窗和小面板開著同一張「新增任務」卡：另一邊改的指令這邊跟著變，按「新增」存的是改過的',
       synced && saved?.action.kind === 'run' && saved.action.prompt === OTHER,
       { 跟著變: synced, 存的指令: saved?.action.kind === 'run' ? saved.action.prompt : null },
     );
@@ -335,7 +335,7 @@ export async function phaseTasks(ctx: Ctx, t: Tools, check: Check) {
       { 查到: inList ?? listed },
     );
     check(
-      '19-4. 對話中建立任務：「建立任務」卡帶出內容（每週五 16:00、讓助理做事、指令），按「建立」才存',
+      '19-4. 對話中建立任務：「新增任務」卡帶出內容（每週五 16:00、讓助理做事、指令），按「新增」才存',
       card?.kind === '每週' &&
         card.time === '16:00' &&
         JSON.stringify(card.days) === '["五"]' &&

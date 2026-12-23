@@ -146,7 +146,7 @@ type View = { page: 'chat' } | { page: 'settings'; cat: SettingsCat; edit?: stri
 export type SettingsView = Extract<View, { page: 'settings' }>;
 
 /**
- * 新增個人檔案（10 §3、UI-39）：改過沒存的先問，再打開設定頁的新增表單（還沒建立，按「建立」才存）；
+ * 新增個人檔案（10 §3、UI-39）：改過沒存的先問，再打開設定頁的新增表單（還沒建立，按「新增」才存）；
  * 主視窗、小面板（經過 Main 叫主視窗做）同一條。from：按之前那一頁，按「取消」回去
  */
 function newProfile(show: (v: View) => void, from: View) {

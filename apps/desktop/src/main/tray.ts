@@ -1,5 +1,5 @@
 // 系統匣（07 §5.7、提案-懸浮球 §5、09 §9 決定 ①④）：圖示是懸浮球角色的臉（白球；換了造型時是那個造型的，09 §22）；左鍵打開主視窗，右鍵選單
-// 選單：開啟主頁面、隱藏 / 顯示懸浮球、暫停通知 1 小時 / 恢復通知（剩 N 分）、設定、結束
+// 選單：打開主頁面、隱藏 / 顯示懸浮球、暫停通知 1 小時 / 恢復通知（剩 N 分）、設定、結束
 import path from 'node:path';
 import { Menu, nativeImage, Tray, type NativeImage } from 'electron';
 import { PRODUCT } from '@projecta/shared';
@@ -41,7 +41,7 @@ export function createTray(d: TrayDeps): Tray {
   // 每次打開選單時重新做：暫停剩幾分鐘要是最新的
   const menu = () =>
     Menu.buildFromTemplate([
-      { label: '開啟主頁面', click: d.openMain },
+      { label: '打開主頁面', click: d.openMain },
       d.ballHidden()
         ? { label: '顯示懸浮球', click: () => d.setBallHidden(false) }
         : { label: '隱藏懸浮球', click: () => d.setBallHidden(true) },

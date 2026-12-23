@@ -1,6 +1,6 @@
 // 「LLM 提供者」「模型」兩列（2026-12-18 使用者決定改成兩段）：第一列選 LLM 提供者，第二列選那個提供者的模型；
 // 伺服器沒有模型清單的提供者，第二列是輸入框（離開欄位就算選好）。換提供者時還沒選，選了模型才算。
-// 助理設定頁（選了就存）和新增個人檔案的表單（按「建立」才存，UI-39）共用
+// 助理設定頁（選了就存）和新增個人檔案的表單（按「新增」才存，UI-39）共用
 import { useState } from 'react';
 import { isCustomKind, type CatalogProvider, type ModelChoice, type ProviderInfo } from '@projecta/shared';
 import { type AppState } from '../state';

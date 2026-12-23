@@ -206,8 +206,8 @@ export function ProfilePage({ s }: { s: AppState }) {
 
 /**
  * 新增個人檔案的表單（UI-39）：名稱、稱呼、類型、強調色（還沒用過的）、模型（預設帶目前個人檔案的）、授權資料夾（預設空的）；
- * MCP 伺服器不在這裡（建好後在「MCP 伺服器」開）。按「建立」才存，建好切過去、停在它的個人檔案頁；
- * 名稱空白、同名時「建立」灰掉；建不了的原因在按鈕左邊；填過再離開先問（UI-35）
+ * MCP 伺服器不在這裡（建好後在「MCP 伺服器」開）。按「新增」才存，建好切過去、停在它的個人檔案頁；
+ * 名稱空白、同名時「新增」灰掉；建不了的原因在按鈕左邊；填過再離開先問（UI-35）
  */
 export function NewProfileForm({ s, onBack }: { s: AppState; onBack: () => void }) {
   const [firstColor] = useState<AccentColor>(() => {
@@ -324,8 +324,7 @@ export function NewProfileForm({ s, onBack }: { s: AppState; onBack: () => void 
         err={saving.err}
         busy={saving.busy}
         can={!!n && !nameErr}
-        save="建立"
-        busyText="建立中…"
+        save="新增"
         onCancel={() => leaveNow(onBack)}
         onSave={create}
       />

@@ -1,5 +1,5 @@
 // Skill 需要的 MCP 伺服器（07 §5.9 ⑤、UI-11）：Skill 的表單（設定頁、對話裡的「新增 Skill」卡共用）裡的選取清單，列的樣子跟任務的「MCP 工具」一樣（UI-26）；
-// 清單和「/」用的紅色標籤：有沒開啟的寫「缺少 MCP」，都開了但沒連上（要登入、連不上）寫「沒連上」（UI-36 ①）；
+// 清單和「/」用的紅色標籤：有沒啟用的寫「缺少 MCP」，都開了但沒連上（要登入、連不上）寫「沒連上」（UI-36 ①）；
 // 不寫伺服器名稱，可能好幾個，滑鼠移上去才列出
 import { mcpMissingText, type SkillMcpMissing, type SkillMcpNeed } from '@projecta/shared';
 import { IcCheck, IcMcp, IcWarn } from './icons';
@@ -70,10 +70,10 @@ export function McpNeedRows(props: {
             {status === 'gone'
               ? '這台電腦沒有這個伺服器'
               : warn
-                ? '需要，但這個個人檔案沒開啟'
+                ? '需要，但這個個人檔案沒啟用'
                 : status === 'on'
-                  ? '這個個人檔案已開啟'
-                  : '這個個人檔案沒開啟'}
+                  ? '這個個人檔案已啟用'
+                  : '這個個人檔案沒啟用'}
           </small>
         </span>
         <IcCheck hidden={!on} />

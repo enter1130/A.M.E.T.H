@@ -3,6 +3,7 @@
 // 規則：先轉成真正的位置（捷徑、連結、8.3 短檔名都展開），再檢查在不在白名單裡、是不是禁止的地方
 import fs from 'node:fs';
 import path from 'node:path';
+import { movedText } from '../util.js';
 
 const WIN = process.platform === 'win32';
 const CASE_INSENSITIVE = WIN || process.platform === 'darwin';
@@ -145,7 +146,7 @@ export function checkFolderToAdd(folder: string, whitelist: readonly string[], a
   try {
     st = fs.statSync(p);
   } catch {
-    return { ok: false, reason: '找不到這個資料夾' };
+    return { ok: false, reason: movedText('資料夾') };
   }
   if (!st.isDirectory()) return { ok: false, reason: '請選資料夾，不是檔案' };
   const real = realPathDeep(p);

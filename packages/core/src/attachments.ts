@@ -7,6 +7,7 @@ import {
   imageMediaType,
   isTable,
   mcpImages,
+  movedText,
   readableName,
   SUPPORTED_EXTS,
   type AgentChatSendArgs,
@@ -59,7 +60,7 @@ async function placeAttachment(a: NonNullable<AgentChatSendArgs['attachments']>[
     await fs.promises.link(a.path, dest).catch(() => fs.promises.copyFile(a.path, dest));
   };
   if (a.kind === 'image') {
-    if (!fs.existsSync(a.path)) return unreadable('檔案不見了');
+    if (!fs.existsSync(a.path)) return unreadable(movedText('檔案'));
     await placeOriginal();
     return [
       { type: 'text', text: `${head}${attr(imageNote(name))}"/>\n` },

@@ -1,5 +1,5 @@
 // 對話裡用 Skill 和任務卡（第二版，10 §8、UI-06）：輸入欄打 / 出現清單（Skill 一組、任務一組）→ 選了之後輸入欄前面一個標籤；
-// 需要的 MCP 伺服器這個個人檔案沒開啟的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
+// 需要的 MCP 伺服器這個個人檔案沒啟用的，選了跳提示、不送出（07 §5.9 ⑤、UI-11）。主視窗和懸浮球小面板共用（useChatBox 裡用）。打 / 指定的 Skill、任務卡跟著 chat.send 送出
 // （09 §17 決定 ① A、§19 決定 ⑤：任務卡在目前的對話裡跑；定時的「讓助理做事」任務也能從這裡馬上執行一次，不影響排程）
 import { useState } from 'react';
 import { fmtTrigger, mcpMissingWhy, taskSkillId, type SkillSummary, type TaskInfo } from '@projecta/shared';

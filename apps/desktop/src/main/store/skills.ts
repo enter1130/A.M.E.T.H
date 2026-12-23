@@ -16,6 +16,7 @@ import {
   type SkillDraft,
   type SkillMcpNeed,
   type SkillReference,
+  goneText,
   UserError,
 } from '@projecta/shared';
 
@@ -100,7 +101,7 @@ export class SkillStore {
   constructor(private readonly dir: string) {}
 
   private dirOf(id: string): string {
-    if (!ID_RE.test(id)) throw new UserError('找不到這個 Skill');
+    if (!ID_RE.test(id)) throw new UserError(goneText('Skill'));
     return path.join(this.dir, id);
   }
 
@@ -116,7 +117,7 @@ export class SkillStore {
   get(id: string): SkillDetail {
     const dir = this.dirOf(id);
     const file = path.join(dir, 'SKILL.md');
-    if (!fs.existsSync(file)) throw new UserError('找不到這個 Skill');
+    if (!fs.existsSync(file)) throw new UserError(goneText('Skill'));
     const p = parse(fs.readFileSync(file, 'utf8'), id);
     const references = fs
       .readdirSync(dir)
@@ -151,7 +152,7 @@ export class SkillStore {
     if (bad) throw new UserError(bad);
     let sid = id;
     if (sid) {
-      if (!fs.existsSync(path.join(this.dirOf(sid), 'SKILL.md'))) throw new UserError('找不到這個 Skill');
+      if (!fs.existsSync(path.join(this.dirOf(sid), 'SKILL.md'))) throw new UserError(goneText('Skill'));
     } else {
       do sid = `skill-${crypto.randomBytes(2).toString('hex')}`;
       while (fs.existsSync(path.join(this.dir, sid)));
@@ -172,7 +173,7 @@ export class SkillStore {
 
   delete(id: string): void {
     const dir = this.dirOf(id);
-    if (!fs.existsSync(path.join(dir, 'SKILL.md'))) throw new UserError('找不到這個 Skill，可能已經刪除了');
+    if (!fs.existsSync(path.join(dir, 'SKILL.md'))) throw new UserError(goneText('Skill'));
     fs.rmSync(dir, { recursive: true, force: true });
   }
 

@@ -28,6 +28,7 @@ import {
   IcGeneral,
   IcImage,
   IcMcp,
+  IcMemory,
   IcSkill,
   IcModel,
   IcOrganize,
@@ -99,7 +100,7 @@ export function Settings({ s, v }: { s: AppState; v: SettingsView }) {
           MCP 伺服器
         </button>
         <button className={'item' + (v.cat === 'memory' ? ' on' : '')} onClick={() => go('memory')}>
-          <IcBulb />
+          <IcMemory />
           長期記憶
         </button>
         <button className={'item' + (v.cat === 'skills' ? ' on' : '')} onClick={() => go('skills')}>
@@ -213,7 +214,8 @@ export function Settings({ s, v }: { s: AppState; v: SettingsView }) {
                 </div>
               )}
               {s.providers.map((p) => (
-                <div key={p.id} className="gr row" onClick={() => go('providers', p.id)}>
+                <div key={p.id} className="gr row cap" onClick={() => go('providers', p.id)}>
+                  <IcProviders />
                   <span className="lbl">
                     {p.name}
                     <small className={p.keyNeedsReentry ? 'err' : undefined}>
@@ -714,6 +716,7 @@ function ProviderEditor({
         err={saving.err}
         busy={saving.busy}
         can={!nameErr && !urlErr && (isNew || dirty)}
+        save={isNew ? '新增' : '儲存'}
         onCancel={() => leaveNow(onBack)}
         onSave={save}
       />

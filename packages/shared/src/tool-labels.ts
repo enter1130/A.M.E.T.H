@@ -33,5 +33,5 @@ export const TOOL_LABELS: Record<string, string> = {
   skill_update: '修改 Skill',
   skill_delete: '刪除 Skill',
   // 任務（09 §19 步驟 4、§29）；提醒就是只提醒的任務
-  createTask: '建立任務',
+  createTask: '新增任務',
 };

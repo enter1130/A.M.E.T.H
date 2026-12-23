@@ -1607,7 +1607,7 @@ img.thumb {
   padding: 2px 0;
 }
 
-/* 任務執行開的對話（09 §19、UI-06）：清單前面的時鐘、對話最上面一行 */
+/* 任務執行開的對話（09 §19、UI-06）：清單前面的任務圖示、對話最上面一行 */
 .tclock svg {
   width: 12px;
   height: 12px;
@@ -1629,7 +1629,7 @@ img.thumb {
   flex: none;
 }
 
-/* Skill 和任務的表單（09 §19、UI-06、UI-26）：Apple 設定頁的分組列；設定頁和對話中的「新增 Skill」「建立任務」卡共用 */
+/* Skill 和任務的表單（09 §19、UI-06、UI-26）：Apple 設定頁的分組列；設定頁和對話中的「新增 Skill」「新增任務」卡共用 */
 .dform .group + .group,
 .dform + .group {
   margin-top: 12px;
@@ -1687,7 +1687,7 @@ img.thumb {
 .ghead .tbtn:hover {
   background: var(--accent-soft);
 }
-/* 對話裡的「新增 Skill」「建立任務」卡：卡片本身就是一張卡，裡面的分組改成扁平（不要卡片裡再一層卡片），只留細線分隔 */
+/* 對話裡的「新增 Skill」「新增任務」卡：卡片本身就是一張卡，裡面的分組改成扁平（不要卡片裡再一層卡片），只留細線分隔 */
 .tsteps .st .card.dcard {
   width: min(480px, 100%);
   max-width: 480px;

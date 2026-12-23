@@ -1,7 +1,7 @@
 // 問使用者（docs/07 §3.2、04 §5、09 §21）：都用 Mastra 原生的機制（技術驗證 66），兩種：
 // - 執行前的確認（搬移、刪除、寫入、MCP 工具…）：工具自己不問。每個工具說明自己要不要問、確認卡的標題（Describe），
 //   core 用 Mastra 的 requireToolApproval 在執行前停下來，允許才執行（approveToolCall / declineToolCall）
-// - 工具執行中的卡（askUser）：要把使用者改好、填好的內容帶回工具的（新增 Skill、建立任務、MCP 登入、MCP 要你填資料），
+// - 工具執行中的卡（askUser）：要把使用者改好、填好的內容帶回工具的（新增 Skill、新增任務、MCP 登入、MCP 要你填資料），
 //   用 Mastra 的 suspend 暫停這次回答（狀態存進資料庫，App 重開也接得回來，技術驗證 21），接回時 Mastra 再執行一次工具
 //   → 工具在 askUser 之前不能做有副作用的事
 // 按了停止之後不會再執行工具（core 在 Mastra 的 beforeToolCall 擋），工具不用自己檢查「開始前已經停止」
@@ -54,7 +54,7 @@ export type Decision = ApprovalDecision | 'stopped';
 
 export interface Reply {
   decision: Decision;
-  /** 可以改內容的卡片（新增 Skill、建立任務）：使用者改好的內容；input：填好的資料 */
+  /** 可以改內容的卡片（新增 Skill、新增任務）：使用者改好的內容；input：填好的資料 */
   content?: unknown;
 }
 
@@ -65,7 +65,7 @@ export interface Reply {
 export const saidYes = (r: Reply): boolean => r.decision === 'allow';
 
 /**
- * 工具執行中的卡的種類：danger（可以改內容的卡：新增 Skill、建立任務）、
+ * 工具執行中的卡的種類：danger（可以改內容的卡：新增 Skill、新增任務）、
  * login（MCP 伺服器的登入過期，要重新登入才能執行，技術驗證 40、UI-14）、input（MCP 伺服器執行工具時要你填資料，技術驗證 45）。
  * 都是每次都問、沒有「一律允許」
  */
@@ -138,7 +138,7 @@ export async function askUser(ctx: unknown, req: CardRequest): Promise<Reply | n
 }
 
 /**
- * 可以改內容的卡按了「建立」「儲存」之後存（經 Main）：Main 擋下來（UserError）就帶著使用者改好的內容和原因，
+ * 可以改內容的卡按了「新增」「儲存」之後存（經 Main）：Main 擋下來（UserError）就帶著使用者改好的內容和原因，
  * 同一張卡再跳一次（回 null，這次回答又暫停；Mastra 的 suspend 可以在接回的那次執行裡再呼叫）。其他的錯照樣丟出去
  */
 export async function saveFromCard<T>(

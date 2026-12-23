@@ -12,6 +12,11 @@ export class UserError extends Error {}
 /** 中文接英文時中間空一格（「的 Skill」「讀不到 Skill」），接中文不空 */
 export const zhJoin = (zh: string, word: string): string => `${zh}${/^[A-Za-z0-9]/.test(word) ? ' ' : ''}${word}`;
 
+/** 要用的東西不在了（別的視窗刪掉、清單還沒更新）：整個 App 同一句（10 §9） */
+export const goneText = (what: string): string => `找不到${zhJoin('這個', what)}，可能已經刪除了`;
+/** 檔案、資料夾可能是在 App 外面搬走的 */
+export const movedText = (what: '檔案' | '資料夾'): string => `找不到這個${what}，可能已經搬走或刪除了`;
+
 /** 補成兩位數 */
 export const pad2 = (n: number): string => String(n).padStart(2, '0');
 /** 本機時間的日期：2026-12-11 */

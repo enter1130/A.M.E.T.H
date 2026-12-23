@@ -86,7 +86,7 @@ export interface ChatSent {
 
 /**
  * 確認卡改了一欄（建立 / 修改任務、新增 / 修改 Skill、MCP 要你填的資料；全面檢查）：Main 記著、通知所有視窗，
- * 主視窗和小面板開著同一張卡時兩邊是同一份，按「建立」「儲存」「送出」送的就是兩邊一起改的
+ * 主視窗和小面板開著同一張卡時兩邊是同一份，按「新增」「儲存」「送出」送的就是兩邊一起改的
  */
 export interface CardDraftChange {
   toolCallId: string;
@@ -123,7 +123,7 @@ export interface AppApi {
     onSent(handler: (sent: ChatSent) => void): Unsubscribe;
     /** 進行中的回答：畫面載入（或重新載入）時拿來補上，之後再接著收新的事件（流水號重複的略過） */
     live(): Promise<LiveRunEvents[]>;
-    /** 回覆「需要確認」（04 §5、09 §21：接回暫停中的回答）：允許 / 一律允許（只在這個對話）/ 拒絕；content：可以改內容的卡片（新增 Skill、建立任務）改好的內容 */
+    /** 回覆「需要確認」（04 §5、09 §21：接回暫停中的回答）：允許 / 一律允許（只在這個對話）/ 拒絕；content：可以改內容的卡片（新增 Skill、新增任務）改好的內容 */
     respondApproval(toolCallId: string, decision: ApprovalDecision, content?: unknown): Promise<void>;
     /**
      * 「需要登入」的卡（UI-14、技術驗證 40）：在瀏覽器打開那個 MCP 伺服器的登入頁（用暫停的那個回答的個人檔案）；
@@ -224,7 +224,7 @@ export interface AppApi {
     click(): Promise<void>;
     /** 頁面開好時問一次目前的狀態（之後的變化由 onView 送來） */
     getView(): Promise<BallView>;
-    /** 右鍵：系統的右鍵選單（開啟主頁面、新對話、設定，09 §18 決定 ②） */
+    /** 右鍵：系統的右鍵選單（打開主頁面、新對話、設定，09 §18 決定 ②） */
     menu(): Promise<void>;
     /** 檔案拖到球上：展開小面板、放進附件 */
     dropFiles(paths: string[]): Promise<void>;
@@ -252,7 +252,7 @@ export interface AppApi {
     /** 錯過的按「知道了」：移到已結束 */
     ack(taskId: string): Promise<void>;
     /**
-     * 設定頁新增（沒給 id，不屬於任何對話）或修改任務（09 §19）；回傳任務 ID。對話中的「建立任務」卡由工具存（09 §21 決定 ③）。
+     * 設定頁新增（沒給 id，不屬於任何對話）或修改任務（09 §19）；回傳任務 ID。對話中的「新增任務」卡由工具存（09 §21 決定 ③）。
      * 修改時 base 是打開時的內容：跟現在存的不一樣（別的地方改過）就不存（TASK_CHANGED，全面檢查 08A-15）
      */
     save(draft: TaskDraft, id?: string, base?: TaskDraft): Promise<string>;

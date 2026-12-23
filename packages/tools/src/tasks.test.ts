@@ -1,4 +1,4 @@
-// 對話中建立任務（09 §19 步驟 4、§21）：createTask 跳確認卡（可以改內容，每次都問），按「建立」後用改好的內容經 Main 存；
+// 對話中建立任務（09 §19 步驟 4、§21）：createTask 跳確認卡（可以改內容，每次都問），按「新增」後用改好的內容經 Main 存；
 // 修改、刪除（09 §29）：updateTask 跳同一張卡（帶原本的內容），deleteTask 執行前要問（危險等級）。Mastra 的 ctx（暫停、接回）和 Main 用假的
 import { describe, expect, it } from 'vitest';
 import { draftFromArgs, type CreateTaskArgs, type TaskBrief } from '@projecta/shared';
@@ -64,9 +64,9 @@ describe('createTask', () => {
     });
   });
 
-  it('每次都跳「建立任務」確認卡（沒有一律允許），卡片帶著任務的內容；按建立回報已建立，取消回報沒有建立', async () => {
+  it('每次都跳「新增任務」確認卡（沒有一律允許），卡片帶著任務的內容；按新增回報已建立，取消回報沒有建立', async () => {
     const p = await run(weekly, null);
-    expect(p.asked).toEqual([{ level: 'danger', reason: '建立任務「整理週報」', args: draftFromArgs(weekly) }]);
+    expect(p.asked).toEqual([{ level: 'danger', reason: '新增任務「整理週報」', args: draftFromArgs(weekly) }]);
     expect(p.r).toBeUndefined();
     expect(p.requests).toEqual([]);
     const a = await run(weekly, { decision: 'allow' });
@@ -81,7 +81,7 @@ describe('createTask', () => {
     expect(no.requests).toEqual([]);
   });
 
-  it('按建立：用卡片上改好的內容存（09 §21 決定 ③），回報存好的、寫出使用者改了哪些（技術驗證 96）', async () => {
+  it('按新增：用卡片上改好的內容存（09 §21 決定 ③），回報存好的、寫出使用者改了哪些（技術驗證 96）', async () => {
     const edited = {
       ...draftFromArgs(weekly),
       name: '週報（改過）',
@@ -178,7 +178,7 @@ describe('updateTask', () => {
     expect(p.log.map(([fn]) => fn)).toEqual(['tasks.get']);
   });
 
-  it('按儲存變更：用卡上改好的內容存（帶 ID），回報名稱和時間；取消：沒有修改', async () => {
+  it('按儲存：用卡上改好的內容存（帶 ID），回報名稱和時間；取消：沒有修改', async () => {
     const changed = { ...infos.t1!.draft, trigger: { kind: 'daily' as const, time: '09:00' } };
     const a = await edit({ id: 't1', time: '08:30' }, { decision: 'allow', content: changed });
     expect(a.log.at(-1)).toEqual(['tasks.save', { draft: changed, id: 't1', base: infos.t1!.draft }]);

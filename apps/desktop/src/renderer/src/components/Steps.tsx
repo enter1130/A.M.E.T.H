@@ -147,11 +147,11 @@ function Step({
             : input
               ? '你拒絕回答'
               : s.toolName === 'skill_create'
-                ? '已取消，沒有存'
+                ? '已取消，沒有新增'
                 : s.toolName === 'skill_update'
                   ? '已取消，沒有修改'
                   : s.toolName === 'createTask'
-                    ? '已取消，沒有建立'
+                    ? '已取消，沒有新增'
                     : s.toolName === 'updateTask'
                       ? '已取消，沒有修改'
                       : '你拒絕了這個操作'}

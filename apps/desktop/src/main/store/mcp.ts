@@ -15,6 +15,7 @@ import {
   type McpServerType,
   type McpTool,
   type McpToolInfo,
+  goneText,
   UserError,
 } from '@projecta/shared';
 import { newId } from './config.js';
@@ -145,7 +146,7 @@ export class McpStore {
     const command = String(input.command ?? '').trim();
     const url = String(input.url ?? '').trim();
     const old = input.id ? all.find((s) => s.id === input.id) : undefined;
-    if (input.id && !old) throw new UserError('找不到這個伺服器');
+    if (input.id && !old) throw new UserError(goneText('伺服器'));
     const others = all.filter((s) => s !== old);
     // 名稱、指令、網址：跟畫面同一份檢查（UI-35）；同名分不出是哪一台（UI-36 ③）
     const bad = mcpFieldProblem(
@@ -253,7 +254,7 @@ export class McpStore {
   }
 
   delete(id: string): void {
-    if (!this.has(id)) throw new UserError('找不到這個伺服器');
+    if (!this.has(id)) throw new UserError(goneText('伺服器'));
     this.servers = this.servers.filter((s) => s.id !== id);
     this.secrets.delete(secretKey(id));
     this.secrets.delete(clientSecretKey(id));
@@ -278,7 +279,7 @@ export class McpStore {
   /** 上次連上時讀到的工具和各自的權限（設定頁、任務表單；沒連上也有，UI-36 ①） */
   listTools(id: string): McpToolInfo[] {
     const s = this.servers.find((x) => x.id === id);
-    if (!s) throw new UserError('找不到這個伺服器');
+    if (!s) throw new UserError(goneText('伺服器'));
     return (s.tools ?? []).map((t) => ({ ...t, permission: mcpPermissionOf(s.permissions, t.name) }));
   }
 
@@ -288,7 +289,7 @@ export class McpStore {
    */
   setPermission(id: string, tool: string, permission: McpPermission): void {
     const s = this.servers.find((x) => x.id === id);
-    if (!s) throw new UserError('找不到這個伺服器');
+    if (!s) throw new UserError(goneText('伺服器'));
     if (!PERMISSIONS.includes(permission)) throw new UserError('權限不正確');
     const t = String(tool ?? '').trim();
     if (!t) throw new UserError('請指定工具');

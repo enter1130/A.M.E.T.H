@@ -1,7 +1,7 @@
 // 任務的工具（docs/07 §5.3、§5.4、09 §19、§21、§29）：保存和計時在 Main，工具經 03 §3.7 向 Main 發請求。
 // 提醒就是「只提醒」的任務，沒有另外的工具（技術驗證 101）
 // 查看是安全；刪除要確認（危險等級，每次都問；Mastra 原生的執行前確認），確認卡顯示名稱和時間；
-// 建立、修改每次都跳可以改的卡，使用者按「建立」「儲存變更」後工具拿到改好的內容，經 Main 存（tasks.save）
+// 建立、修改每次都跳可以改的卡，使用者按「新增」「儲存」後工具拿到改好的內容，經 Main 存（tasks.save）
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import {
@@ -104,7 +104,7 @@ const TASK_FIELDS = {
 };
 
 /**
- * 「建立任務」卡按取消時回給模型的話（技術驗證 77：原本只有「使用者取消了，沒有建立任務」，gemma 4/10 用「好像被取消了」帶過、
+ * 「新增任務」卡按取消時回給模型的話（技術驗證 77：原本只有「使用者取消了，沒有建立任務」，gemma 4/10 用「好像被取消了」帶過、
  * 1/10 叫使用者去按已經取消的卡；講清楚是使用者按的、要照實說後 10/10 都清楚說沒有建立）
  */
 export const TASK_CANCELLED =
@@ -114,7 +114,7 @@ export const TASK_UPDATE_CANCELLED =
   '使用者在確認卡上按了取消，沒有修改。照實跟使用者說沒有修改；使用者沒有再要求就不要再呼叫 updateTask。';
 
 /**
- * 按「建立」「儲存變更」後回給模型的結果：存好的名稱和時間；使用者在卡片上改過的話，寫出改了哪些、照存好的說
+ * 按「新增」「儲存」後回給模型的結果：存好的名稱和時間；使用者在卡片上改過的話，寫出改了哪些、照存好的說
  * （技術驗證 96：只給正確的時間，模型 5/5 還是照自己填的說；寫出「使用者在確認卡上改過…照這張說」後 5/5 說對）
  */
 function savedResult(done: string, filled: TaskDraft, saved: TaskDraft) {
@@ -154,11 +154,11 @@ export function createTaskTools(env: TaskToolEnv) {
       outputSchema: z.object({ tasks: z.array(TaskBriefOut) }),
       execute: () => call('tasks.list', {}).then((r) => ({ tasks: r as TaskBrief[] })),
     }),
-    // 建立（09 §19、§21 決定 ③）：跳「建立任務」確認卡（可以改），按「建立」後用改好的內容存
+    // 建立（09 §19、§21 決定 ③）：跳「新增任務」確認卡（可以改），按「新增」後用改好的內容存
     createTask: createTool({
       id: 'createTask',
       description:
-        '建立任務：時間到了提醒使用者（remind），或讓助理到時候做一件事（run）；單次、重複都用這個。App 會跳出確認卡讓使用者修改、按「建立」，你直接呼叫即可。',
+        '建立任務：時間到了提醒使用者（remind），或讓助理到時候做一件事（run）；單次、重複都用這個。App 會跳出確認卡讓使用者修改、按「新增」，你直接呼叫即可。',
       inputSchema: z.object(TASK_FIELDS),
       outputSchema: z.union([TaskDoneOut, z.literal(TASK_CANCELLED)]),
       execute: async (input, ctx) => {
@@ -167,7 +167,7 @@ export function createTaskTools(env: TaskToolEnv) {
           toolName: 'createTask',
           args: draft,
           level: 'danger',
-          reason: `建立任務「${input.name}」`,
+          reason: `新增任務「${input.name}」`,
         };
         const r = await askUser(ctx, card);
         // 卡片跳了，這次回答暫停
@@ -179,11 +179,11 @@ export function createTaskTools(env: TaskToolEnv) {
         return done ? savedResult('已建立任務', draft, saved) : undefined;
       },
     }),
-    // 修改（09 §29）：跳出跟建立同一張卡，帶入原本的內容加上模型的修改；按「儲存變更」後經 Main 存（tasks.save 帶 ID）
+    // 修改（09 §29）：跳出跟建立同一張卡，帶入原本的內容加上模型的修改；按「儲存」後經 Main 存（tasks.save 帶 ID）
     updateTask: createTool({
       id: 'updateTask',
       description:
-        '修改一個任務（ID 用 listTasks 查），只填要改的欄位；暫停、繼續重複的任務也用這個。App 會跳出確認卡讓使用者修改、按「儲存變更」，你直接呼叫即可。',
+        '修改一個任務（ID 用 listTasks 查），只填要改的欄位；暫停、繼續重複的任務也用這個。App 會跳出確認卡讓使用者修改、按「儲存」，你直接呼叫即可。',
       // 暫停、繼續併在這裡，不另外一個工具（技術驗證 108 第二輪：25/25 對）
       inputSchema: z
         .object(TASK_FIELDS)

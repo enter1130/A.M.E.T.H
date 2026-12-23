@@ -1018,7 +1018,7 @@ app.whenReady().then(async () => {
       },
       onPanelHidden: () => notifyWaiting(),
       onLoaded: (w) => w.webContents.send(CHANNELS.agentStatus, host.status),
-      // 跟系統匣的「開啟主頁面」「設定」同一條（showMain）：開啟主頁面不換頁，設定回到上次停的分類（全面檢查 05-22、03-58）
+      // 跟系統匣的「打開主頁面」「設定」同一條（showMain）：打開主頁面不換頁，設定回到上次停的分類（全面檢查 05-22、03-58）
       openMain: (page) => void showMain(page ? { page } : undefined),
       newChat: () => handlers['threads.setCurrent']?.(null),
       pauseItem: () => notifier.menuItem(),

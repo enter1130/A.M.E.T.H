@@ -176,7 +176,7 @@ export function stepResult(name: string, result: unknown): { text: string; cut?:
 }
 
 /**
- * 卡片按了「允許」「建立」「儲存」「送出」、驗證完之後，那一步下面的結果小字（10 §2、UI-31）：
+ * 卡片按了「允許」「新增」「儲存」「送出」、驗證完之後，那一步下面的結果小字（10 §2、UI-31）：
  * 一般確認卡寫的是你的決定，按了就寫；其他的寫的是做成了什麼，那一步做成了（ok）才寫，沒做成回 null（只有失敗那一行）
  */
 export function allowedText(toolName: string, card: 'confirm' | 'login' | 'input', ok: boolean): string | null {
@@ -185,10 +185,10 @@ export function allowedText(toolName: string, card: 'confirm' | 'login' | 'input
       ? '已重新登入'
       : card === 'input'
         ? '已回答'
-        : toolName === 'skill_create' || toolName === 'skill_update' || toolName === 'updateTask'
+        : toolName === 'skill_update' || toolName === 'updateTask'
           ? '已儲存'
-          : toolName === 'createTask'
-            ? '已建立'
+          : toolName === 'skill_create' || toolName === 'createTask'
+            ? '已新增'
             : null;
   if (!done) return '已允許這一次';
   return ok ? done : null;

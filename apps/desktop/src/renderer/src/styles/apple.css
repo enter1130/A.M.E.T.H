@@ -24,7 +24,7 @@
   --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 10px 30px rgba(0, 0, 0, 0.16);
   /* 選單、下拉清單的底色：不透明（2026-12-08，UI-15；原本是磨砂半透明） */
   --menu-bg: #ffffff;
-  /* 對話裡的卡片（確認卡、新增 Skill、建立任務…）：深色比對話的底色亮一階，看得出卡片的範圍（UI-22） */
+  /* 對話裡的卡片（確認卡、新增 Skill、新增任務…）：深色比對話的底色亮一階，看得出卡片的範圍（UI-22） */
   --card-bg: #ffffff;
   --warn-bg: #fff4e5;
   --warn-ink: #b25000;
@@ -1245,7 +1245,7 @@ dialog.alert .row .del:hover {
   flex: none;
   margin-top: 1.5px;
 }
-/* 列裡的提醒（UI-12 A，貼上 JSON 的本機伺服器）：跟 Skill 頁「需要，但沒開啟」同一種，顏色是提醒的橘色 */
+/* 列裡的提醒（UI-12 A，貼上 JSON 的本機伺服器）：跟 Skill 頁「需要，但沒啟用」同一種，顏色是提醒的橘色 */
 .gr .lbl small.warnt {
   display: flex;
   align-items: center;

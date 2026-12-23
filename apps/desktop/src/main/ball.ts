@@ -390,7 +390,7 @@ export class Ball {
   menu(): void {
     if (!this.alive(this.win)) return;
     Menu.buildFromTemplate([
-      { label: '開啟主頁面', click: () => this.d.openMain() },
+      { label: '打開主頁面', click: () => this.d.openMain() },
       {
         label: '新對話',
         click: () =>

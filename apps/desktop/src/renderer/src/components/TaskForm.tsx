@@ -1,4 +1,4 @@
-// 任務的表單（09 §19、10 §8、UI-06 任務編輯）：設定頁的新增 / 編輯、對話中的「建立任務」確認卡共用；版面是 Apple 設定頁的分組列
+// 任務的表單（09 §19、10 §8、UI-06 任務編輯）：設定頁的新增 / 編輯、對話中的「新增任務」確認卡共用；版面是 Apple 設定頁的分組列
 // 什麼時候：單次 / 重複 / 手動（重複再分每天 / 工作日 / 每週 / 每月）；做什麼：只提醒 / 讓助理做事（手動只能讓助理做事）；
 // 讓助理做事：指令、使用 Skill（Skill 要的資料寫在補充說明裡；欄位 2026-12-08 拿掉，技術驗證 47）、做完通知（指令下面，UI-25）、不用問就可以做的操作
 // 不用問就可以做的操作（UI-22、09 §34）：內建的用開關；MCP 工具每個伺服器一列，點進去（設定頁整頁、對話裡整張卡換成那個伺服器的工具清單）選
@@ -70,7 +70,7 @@ const KIND_L: Record<TaskAction['kind'], string> = { remind: '只提醒', run: '
 const short = (s: string) => (s.length > 12 ? `${s.slice(0, 12)}…` : s || '空白');
 
 /**
- * back：點進 MCP 伺服器後，左上返回鍵的文字（回到這個表單，例如任務名稱、「建立任務」）。
+ * back：點進 MCP 伺服器後，左上返回鍵的文字（回到這個表單，例如任務名稱、「新增任務」）。
  * before：對話中「修改任務」卡（09 §29、UI-06「修改任務」）傳原本的任務內容；
  * 跟原本不一樣的欄位標藍框，旁邊小字「原本 X」
  */
@@ -120,7 +120,7 @@ export function useTaskForm(
   // 手動的任務只能讓助理做事（任務卡，07 §5.9 ④）
   const kind: TaskAction['kind'] = mode === 'manual' ? 'run' : what;
   const sk = skills.find((x) => x.id === skill);
-  // 填的 Skill 對不到啟用中的（例如模型填了中文名稱，技術驗證 55；或已經刪掉，UI-40）：擋住「建立」「儲存」，請使用者重選
+  // 填的 Skill 對不到啟用中的（例如模型填了中文名稱，技術驗證 55；或已經刪掉，UI-40）：擋住「新增」「儲存」，請使用者重選
   const skillMissing = loaded && kind === 'run' && !!skill && !sk;
   /** 原本就指定它、現在不在了＝刪掉了（UI-40）；其他對不到的照舊說沒有啟用 */
   const skillGone = skillMissing && skill === had && !all?.some((x) => x.id === skill);
@@ -148,8 +148,8 @@ export function useTaskForm(
     };
   };
 
-  // 擋住「建立」「儲存」的原因：跟 Main 存之前是同一份（checkTaskDraft、taskSkillProblem；時間已過、沒填的、
-  // Skill 刪掉、沒啟用、需要的 MCP 伺服器沒開啟都在這裡先擋，確認卡不用存失敗再跳一次）
+  // 擋住「新增」「儲存」的原因：跟 Main 存之前是同一份（checkTaskDraft、taskSkillProblem；時間已過、沒填的、
+  // Skill 刪掉、沒啟用、需要的 MCP 伺服器沒啟用都在這裡先擋，確認卡不用存失敗再跳一次）
   const check = checkTaskDraft(draft(), Date.now());
   const skillBad = loaded
     ? taskSkillProblem(draft(), {

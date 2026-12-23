@@ -31,10 +31,10 @@ describe('allowedText：按了允許之後那一步下面的結果小字', () =>
     expect(allowedText('mastra_workspace_write_file', 'confirm', false)).toBe('已允許這一次');
   });
 
-  it('建立、儲存、回答、登入：那一步做成了才寫', () => {
-    expect(allowedText('createTask', 'confirm', true)).toBe('已建立');
+  it('新增、儲存、回答、登入：那一步做成了才寫', () => {
+    expect(allowedText('createTask', 'confirm', true)).toBe('已新增');
     expect(allowedText('updateTask', 'confirm', true)).toBe('已儲存');
-    expect(allowedText('skill_create', 'confirm', true)).toBe('已儲存');
+    expect(allowedText('skill_create', 'confirm', true)).toBe('已新增');
     expect(allowedText('mcp_x', 'input', true)).toBe('已回答');
     expect(allowedText('mcp_x', 'login', true)).toBe('已重新登入');
     for (const [name, card] of [

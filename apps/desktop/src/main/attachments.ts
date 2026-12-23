@@ -46,7 +46,7 @@ export async function prepareAttachments(
     try {
       st = fs.statSync(p);
     } catch {
-      throw new UserError(`找不到檔案：${name}`);
+      throw new UserError(`找不到「${name}」，可能已經搬走或刪除了`);
     }
     if (!st.isFile()) throw new UserError(`「${name}」不是檔案`);
     const big = attachmentTooBig(name, st.size);

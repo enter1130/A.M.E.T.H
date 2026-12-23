@@ -128,7 +128,7 @@ describe('確認卡的內容', () => {
   });
 
   it('工具執行中的卡：讀過外部內容後，可以改內容的卡說原因（UI-33）；登入、填資料的不說', () => {
-    const card = { toolName: 'createTask', args: {}, level: 'danger', reason: '建立任務「x」' };
+    const card = { toolName: 'createTask', args: {}, level: 'danger', reason: '新增任務「x」' };
     expect(approvalCard(card, {}, true).note).toBe(EXTERNAL_DRAFT_NOTE);
     expect(approvalCard(card, {}, false).note).toBeUndefined();
     expect(approvalCard({ ...card, level: 'input' }, {}, true).note).toBeUndefined();
